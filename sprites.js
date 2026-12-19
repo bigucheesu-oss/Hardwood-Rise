@@ -584,6 +584,14 @@ Object.assign(POSE, {
     { x: -3, c: 2, kn: 0.6, fx: [0, 4], lift: [0, 2], f: 'open', h: [[1.0, 0.1], [0.55, 0.6]] },
     { x: -2, c: 3, kn: 0.8, fx: [5, 0], f: 'open', h: [[0.85, 0.45], [1.0, 0.05]] }
   ],
+  // v51 (Shine: "if they slide left because the guy was driving left but they cross over it should freeze you in the
+  // direction you were going with a little stumble"). Drawn going screen-right, mirrored by the scene: he plants the lead
+  // foot wide with everything still going that way, hops once on it with his arms out, then stops and twists back.
+  frozen: [
+    { x: 5, hx: 3, c: 4, tl: 1, kn: 0.8, fx: [-2, 8], lift: [4, 0], f: 'shock', h: [[0.9, -0.4], [0.8, 0.45]] },
+    { x: 6, hx: 3, c: 3, tl: 2, kn: 0.7, fx: [0, 7], lift: [1, 3], f: 'shock', h: [[0.95, -0.15], [0.9, -0.3]] },
+    { x: 1, hx: 2, c: 3, kn: 0.8, fx: [1, 7], f: 'frown', h: [[0.95, 0.15], [0.45, 0.7]] }
+  ],
   // v18 the ankle-breaker (the tutorial flashback). v18.1 (Shine: "it looks weird"): it was a tidy squat straight down.
   // Now he goes the way he was sliding (drawn sliding screen-right, mirrored by the scene): the lead foot shoots out from
   // under him, his arms fly up, he goes over backwards with that leg in the air, lands on the seat of his shorts, rocks
@@ -2053,7 +2061,7 @@ function poseOf(pose, frame) {
   return { P: fr[f], f };
 }
 // pose 'name@b' = the same pose seen from behind (v10 behind-the-ball camera)
-const WIDE = { drive: 1, cross: 1, stance: 1, slide: 1, screen: 1, fall: 1 };   // lunges need a wider canvas (56 px, centre 28)
+const WIDE = { drive: 1, cross: 1, stance: 1, slide: 1, screen: 1, fall: 1, frozen: 1 };   // lunges need a wider canvas (56 px, centre 28)
 const TALL = { shoot: 10, dunk: 10, dunkweak: 10, layup: 8 };   // v11.4 overhead poses get headroom so the ball can go above the head (feet stay anchored)
 // pose 'name@s' = side-on, facing screen-right (v11; only the gaits in SIDE have one, others fall back to the front)
 Object.assign(WIDE, { unc_wind: 1, unc_shove: 1, unc_miss: 1, shoved: 1, tumble: 1, getup: 1 });   // v19

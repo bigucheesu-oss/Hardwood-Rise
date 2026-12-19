@@ -3150,6 +3150,15 @@ window.HR = window.HR || {};
     if (t === 'screencall') { mcCue(g, o.user ? 'SETTING THE SCREEN' : 'SCREEN COMING', false); return true; }
     if (t === 'focus') { if (o.on && o.fresh && /^(play|pass|kick|help|screen|roll|post)$/.test(o.why)) cue(g, o.why, false); return true; }
     if (t === 'call4ball') return true;
+    if (t === 'ankles') {   // v51: a fall is the moment of the game; a freeze is a beat
+      if (o.fall) {
+        if (o.byMe) { bigText('ANKLES!', 'gold result ankles', 1400); Snd.play('cheer'); scene('crowd', { burst: 1 }); }
+        else if (o.me) mcCue(g, 'ANKLES BROKEN', true);
+        else { onCourtCue(g, 'ankles', { side: o.team === 0 ? 'us' : 'them' }); if (o.team === 0) Snd.play('cheer'); }
+      } else if (o.byMe) mcCue(g, 'FROZE HIM', false);
+      else if (o.me) mcCue(g, 'FROZEN', true);
+      return true;
+    }
     return false;
   }
   // PAUSE: everything the old bottom bar had, out of the way of the court
@@ -3538,7 +3547,7 @@ window.HR = window.HR || {};
     if (t === 'jump') { Snd.play('whistle'); return; }
     if (t === 'call') { onCourtCue(g, 'call', { name: o.name, side }); return; }
     if (t === 'iso') { onCourtCue(g, 'iso', { side }); return; }
-    if (t === 'ankles') { onCourtCue(g, 'ankles', { side: o.team === 0 ? 'us' : 'them' }); return; }
+    if (t === 'ankles') { if (o.fall || o.byMe) onCourtCue(g, 'ankles', { side: o.team === 0 ? 'us' : 'them' }); if (o.fall && o.byMe) { bigText('ANKLES!', 'gold result ankles', 1400); Snd.play('cheer'); } return; }
     if (t === 'move' && o.me) { if (!o.label) bigText(MOVE_TXT[o.move] || 'MOVE', 'teal', 600); return; }   // v13: circle moves are named beside the circle
     if (t === 'focus') { if (o.on) { cue(g, o.why, o.fresh); if (o.fresh && !g.exh && (g.spd || 1) > 1.3 && o.why !== 'shot' && o.why !== 'board') g.slow = 0.45; } return; }
     if (t === 'steal' && o.me) { bigText('STEAL!', 'teal result', 1000); Snd.play('cheer'); return; }

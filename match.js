@@ -24,7 +24,7 @@
   var POS_H = { PG: 74.5, SG: 77, SF: 79, PF: 81, C: 83.8 };
   // frames per animation (must match sprites.js POSES)
   var NF = { idle: 4, walk: 8, run: 8, sprint: 8, slide: 4, stance: 2, dribble: 4, dribwalk: 8, dribrun: 8, signal: 4, sizeup: 6,
-    triple: 2, post: 4, screen: 2, cross: 4, drive: 6, drivef: 8, hesi: 4, stepback: 4, shoot: 4, layup: 4, dunk: 4, dunkweak: 4, pass: 2, reach: 2, stumble: 2, celebrate: 4, defend: 2, handle: 1 };
+    triple: 2, post: 4, screen: 2, cross: 4, drive: 6, drivef: 8, hesi: 4, stepback: 4, shoot: 4, layup: 4, dunk: 4, dunkweak: 4, pass: 2, reach: 2, stumble: 2, fall: 6, getup: 4, celebrate: 4, defend: 2, handle: 1 };
   var TIGHT = 0.45;   // v11.8 a contest this heavy (a hand right there) is no shot unless the clock says so
   var STRIDE = { walk: 1.55, dribwalk: 1.5, run: 2.3, dribrun: 2.2, drive: 1.9, drivef: 2.4, sprint: 3.0, slide: 1.0 };
   var BALL_IN_SPRITE = { dribble: 1, dribwalk: 1, dribrun: 1, signal: 1, sizeup: 1, triple: 1, post: 1, cross: 1, drive: 1, drivef: 1, hesi: 1, stepback: 1, shoot: 1, layup: 1, dunk: 1, dunkweak: 1, pass: 1, handle: 1 };
@@ -989,7 +989,7 @@
       var rimShot = d < 2.2, pw = clamp((d - 2.2) / 2.4, 0, 1), skill = lerp(g(cd.a, 'intD'), g(cd.a, 'perD'), pw);
       prox = clamp((2.1 - cdd) / 1.5, 0, 1);
       c = prox * clamp(0.75 + (cd.h - p.h) * 1.4 + (skill - 60) / 110, 0.4, 1.4);
-      if (cd.stun > 0) c *= 0.2;
+      if (cd.stun > 0 || (cd.act && cd.act.type === 'ankle')) c *= cd.act && cd.act.kind === 'fall' ? 0.05 : 0.2;
       else if (cd.biteRec > 0) c *= 0.75;                                                // wrong-footed: he's there, but late and off balance
       // chasing from behind is not a contest: he has to be between the shooter and the rim to bother it properly
       var ax = hx - p.x, az = -p.z, al = hyp(ax, az) || 1, side = ((cd.x - p.x) * ax + (cd.z - p.z) * az) / al;
@@ -1393,7 +1393,7 @@
       if (A.mv !== 'cross') A.frame = Math.min(1, Math.floor(A.t / fake * 2));
       if (d && A.bit && !(d.isMe && !m.autoMe)) {
         // he bites: his weight goes the way of the fake
-        if (A.mv === 'cross') d.bite = { on: true, x: A.lat[0] * (0.9 + A.sell * 0.6), z: A.lat[1] * (0.9 + A.sell * 0.6) };
+        if (A.mv === 'cross') d.bite = { on: true, x: A.lat[0] * (0.9 + A.sell * 0.6), z: A.lat[1] * (0.9 + A.sell * 0.6), x0: d.x, z0: d.z };
         else if (A.mv === 'hesi') d.bite = { on: true, x: -A.fwd[0] * 0.6, z: -A.fwd[1] * 0.6, relax: true };   // he stands up / steps in
         else d.bite = { on: true, x: A.fwd[0] * 1.4, z: A.fwd[1] * 1.4 };                                   // he backs off the drive
       }
@@ -1420,8 +1420,8 @@
         // a defender who bit hard and is moving fast the wrong way can lose his footing (rare: it's physics, not a rating)
         if (d && A.bit && A.mv !== 'step' && !(d.isMe && !m.autoMe)) {
           var vtoward = (d.vx * A.lat[0] + d.vz * A.lat[1]) * (A.mv === 'cross' ? 1 : 0);
-          if (vtoward > 2.4 && m.R() < clamp((g(H.a, 'dribble') - g(d.a, 'perD')) / 120 + 0.05, 0, 0.35)) { d.stun = 0.8; m._ev('ankles', { who: d.name, by: H.name }); }
           if (d.bite) d.bite.on = false; d.react += 0.22; d.biteRec = 0.5;
+          m._ankle(d, H, A.lat, vtoward, d.bite && d.bite.x0 != null ? (d.x - d.bite.x0) * A.lat[0] + (d.z - d.bite.z0) * A.lat[1] : null);   // v51: frozen with a stumble, or on the floor
         }
       }
     } else {                                 // go
@@ -1488,6 +1488,7 @@
       if (A.t >= A.T) { p.act = null; if (A.type === 'sizeup') m._sizeRead(p); }
       return;
     }
+    if (A.type === 'ankle') { m._ankleTick(p, A); return; }
     if (A.type === 'contest') {
       A.frame = A.t < A.jumpAt ? 0 : 1;
       var sh = m.ball.shot && m.ball.shot.by;
@@ -2066,7 +2067,13 @@
       st: clamp((g(d.a, 'steal') - 50) / 45, 0, 1), bk: clamp((g(d.a, 'block') - 50) / 45, -0.25, 1), comp: (trait(d.pl, 'composure') - 50) / 50 });
   };
   MP._hdlFake = function (H, d, w, M, q, amp) {
-    var m = this, hd = H.hd; if (!d || d.stun > 0) return;
+    var m = this, hd = H.hd; if (!d || d.stun > 0 || (d.act && d.act.type === 'ankle')) return;
+    // v51 (Shine): you're steering your defender, so nobody decides whether you bit: you did or you didn't. Sliding hard
+    // the way he was going when he crosses back is the bite, and your own momentum is what freezes or drops you
+    if (d.isMe && m.mc && m.mc.man && !m.autoMe) {
+      if ((M.on === 'cross' || M.on === 'turn') && dist(H, d) < 2.8) { var vu = -(d.vx * w[0] + d.vz * w[1]); m._ankle(d, H, [-w[0], -w[1]], vu * (0.75 + 0.35 * clamp(q, 0, 1))); }
+      return;
+    }
     var T = m.teams[H.team], hx = T.s * HX, f = unit2(hx - H.x, -H.z), old = d.bite && d.bite.on && d.bite.usr ? d.bite : null, G = m._guard(d);
     if (old) {
       // he was already leaning somewhere. Same way: nothing new to read. Another way: he's been had
@@ -2091,7 +2098,7 @@
       return;
     }
     // he bites: his weight goes where the fake said (a disciplined man less far)
-    var far = (0.9 + hd.sell * 0.6) * clamp(amp || 1, 0.6, 1) * (1.08 - 0.33 * Math.max(0, G.pd)), bt = { on: true, usr: true, kind: M.fake, dir: w, t: m.time };
+    var far = (0.9 + hd.sell * 0.6) * clamp(amp || 1, 0.6, 1) * (1.08 - 0.33 * Math.max(0, G.pd)), bt = { on: true, usr: true, kind: M.fake, dir: w, t: m.time, x0: d.x, z0: d.z };
     if (M.fake === 'freeze') { bt.x = -f[0] * 0.6; bt.z = -f[1] * 0.6; bt.relax = true; }        // he stands up / steps in
     else if (M.fake === 'pull') { bt.x = -f[0] * 0.9; bt.z = -f[1] * 0.9; }                      // he comes out after him
     else { bt.x = w[0] * far; bt.z = w[1] * far; }
@@ -2104,7 +2111,7 @@
     d.biteRec = 0.5;
     // bit hard and moving fast the wrong way: now and then his feet go (physics, not a rating; and not every time)
     var vt = d.vx * bite.dir[0] + d.vz * bite.dir[1];
-    if (bite.kind === 'side' && vt > 2.5 && m.R() < clamp((g(H.a, 'dribble') - g(d.a, 'perD')) / 130 + 0.04, 0, 0.26)) { d.stun = 0.8; m._ev('ankles', { who: d.name, by: H.name, team: H.team }); }
+    if (bite.kind === 'side') m._ankle(d, H, bite.dir, vt, bite.x0 != null ? (d.x - bite.x0) * bite.dir[0] + (d.z - bite.z0) * bite.dir[1] : null);   // v51: frozen with a stumble, or on the floor
   };
   // the finger left the circle: go. Straight back out of it is the step-back.
   MP._hdlCommit = function (T, H, d, e) {
@@ -2333,7 +2340,7 @@
     var wall = null, wd = 9;
     D.p.forEach(function (d) {
       var rx = d.x - H.x, rz = d.z - H.z, fw = rx * dir[0] + rz * dir[1], lat = rx * dir[1] - rz * dir[0];
-      if (fw > 0 && fw < 1.2 && Math.abs(lat) < 0.6 && d.stun <= 0 && fw < wd) { wd = fw; wall = d; }
+      if (fw > 0 && fw < 1.2 && Math.abs(lat) < 0.6 && d.stun <= 0 && !(d.act && d.act.type === 'ankle') && fw < wd) { wd = fw; wall = d; }
     });
     if (wall && wd < 0.62 && !dr.hit && dr.t > 0.12) {
       dr.hit = true; dr.hitT = dr.t;
@@ -2576,6 +2583,54 @@
       if (p.x > BASE + 0.9) { p.x = BASE + 0.9; if (p.vx > 0) p.vx = 0; }
       if (Math.abs(p.z) > SIDE + 1.1) { p.z = (SIDE + 1.1) * (p.z < 0 ? -1 : 1); p.vz = 0; }
     }
+  };
+
+  // ------------------------------------------------------------------ v51 (Shine): REAL ANKLE BREAKERS
+  // "faking left and crossing over right ... if they slide left because the guy was driving left but they cross over it
+  // should freeze you in the direction you were going with a little stumble, and if someone bites way too hard and gets
+  // crossed that's when they fall". One rule for everybody, you included: when the ball goes back the other way, how hard
+  // the defender was moving the wrong way (vt, metres a second toward the fake) decides it.
+  //   freeze: he keeps sliding the way he was going, plants, a stumble (arms out), then a beat to recover. ~0.75 s.
+  //   fall:   he was flying that way (most of his top speed) and the handle is good: his feet go out from under him the
+  //           way he was going, he hits the floor, sits there, and gets up. ~2.5 s out of the play.
+  // A good P DEF and a strong base keep you up more often; the better the handle the more often you go down.
+  // moved: how far he has already gone that way since he bit (metres); left out, guessed from his speed
+  MP._ankle = function (d, H, dir, vt, moved) {
+    var m = this; if (!d || !H || d.stun > 0 || (d.act && (d.act.type === 'ankle' || d.act.type === 'shot'))) return null;
+    if (!(vt > 1.2)) return null;
+    var dl = hyp(dir[0], dir[1]) || 1; dir = [dir[0] / dl, dir[1] / dl];
+    if (moved == null) moved = vt * 0.3;
+    // how committed he is: how fast he is going the wrong way (a hard defensive slide is ~3.4 m/s) and how far he went
+    var k = clamp(vt / 3.4, 0, 1.4) * 0.6 + clamp(moved / 1.3, 0, 1.3) * 0.4;
+    var edge = (g(H.a, 'dribble') - g(d.a, 'perD')) / 100, base = clamp(((d.str || 60) - 60) / 250, -0.08, 0.12);
+    var pFall = k > 0.6 ? clamp((k - 0.6) * 1.8 + edge * 0.9 - base, 0, 0.55) : 0;
+    var pFreeze = clamp((k - 0.3) * 1.6 + edge * 0.6 + 0.15 - base, 0, 0.92);
+    var r = m.R(), kind = r < pFall ? 'fall' : r < pFall + pFreeze ? 'freeze' : null;
+    if (!kind) return null;
+    var fall = kind === 'fall';
+    d.bite = null; d.ai = null; d.drive = null; d.anchor = false; d.scr = false;
+    d.act = { type: 'ankle', kind: kind, pose: fall ? 'fall' : 'frozen', t: 0, T: fall ? 2.5 : 0.75, frame: 0, dir: dir, pdir: dir, slide: clamp(vt * (fall ? 0.32 : 0.2), 0.35, fall ? 1.9 : 1.0) };
+    d.ankT = d.act.slide;
+    setT(d, d.x + dir[0] * d.act.slide, d.z + dir[1] * d.act.slide, 'sprint');
+    m._ev('ankles', { who: d.name, by: H.name, team: H.team, fall: fall, me: d.isMe, byMe: H.isMe });
+    if (fall) m._feed((H.isMe ? 'You' : H.name) + ' crosses ' + (d.isMe ? 'you' : d.name) + ' up and ' + (d.isMe ? "you're" : "he's") + ' on the floor!', H.team);
+    if (m._mcOn && m._mcOn()) { if (H.isMe) { m._tg(fall ? 1.6 : 0.6, fall ? 'Ankle breaker' : 'Froze him'); m._fireAdd(fall ? 0.25 : 0.08); } else if (d.isMe) m._tg(fall ? -1.4 : -0.5, fall ? 'Ankles broken' : 'Got frozen'); }
+    return kind;
+  };
+  MP._ankleTick = function (p, A) {
+    var m = this, fall = A.kind === 'fall', dir = A.dir;
+    if (!fall) {
+      // still going the way he was going: plant the lead foot, one hop on it with the arms out, then stop and look back
+      A.frame = A.t < 0.22 ? 0 : A.t < 0.45 ? 1 : 2;
+      if (A.t > 0.45) setT(p, p.x + p.vx * 0.05, p.z + p.vz * 0.05, 'walk');
+      if (A.t >= A.T) { p.act = null; p.biteRec = Math.max(p.biteRec || 0, 0.25); }
+      return;
+    }
+    // feet out from under him (0 .. 0.75 s), on the floor (to 1.9 s), up (to 2.5 s)
+    if (A.t < 0.75) A.frame = Math.min(4, Math.floor(A.t / 0.15));
+    else if (A.t < 1.9) { A.frame = 5; setT(p, p.x, p.z, 'walk'); }
+    else { A.pose = 'getup'; A.pdir = null; A.frame = Math.min(3, Math.floor((A.t - 1.9) / 0.15)); setT(p, p.x, p.z, 'walk'); }
+    if (A.t >= A.T) { p.act = null; p.biteRec = Math.max(p.biteRec || 0, 0.3); }
   };
 
   // ------------------------------------------------------------------ v50 (Shine): MY CAREER PLAY

@@ -377,7 +377,7 @@ window.HR = window.HR || {};
     if (!SIDE_OK) { var s = S(); SIDE_OK = {}; ((s && s.SIDE_POSES) || []).forEach(function (k) { SIDE_OK[k] = 1; }); }
     return !!SIDE_OK[p];
   }
-  var DRV_FLIP = { slide: 1, cross: 1, drive: 1, stumble: 1, fall: 1, unc_wind: 1, unc_shove: 1, unc_miss: 1, unc_down: 1, shoved: 1, tumble: 1 };   // v19: the La Liga flashback's own poses
+  var DRV_FLIP = { slide: 1, cross: 1, drive: 1, stumble: 1, fall: 1, frozen: 1, unc_wind: 1, unc_shove: 1, unc_miss: 1, unc_down: 1, shoved: 1, tumble: 1 };   // v19: the La Liga flashback's own poses
   Actor.prototype.updDrv = function (dt) {
     var D = this.drv, cd = this.rm.camDir, cr = this.rm.camRight;
     this.x = this.tx = D.x; this.z = this.tz = D.z; this.y = D.y; this.vy = 0;
@@ -2717,7 +2717,7 @@ window.HR = window.HR || {};
     if (rm.street) {   // v48 the park reacts
       var K = rm.street;
       if (type === 'score') K.burst = Math.max(K.burst, o.kind === 'dunk' ? 1.6 : o.three ? 1.3 : 0.9);
-      else if (type === 'ankles' || type === 'block') K.burst = Math.max(K.burst, 1.4);
+      else if (type === 'ankles' || type === 'block') K.burst = Math.max(K.burst, type === 'ankles' && !o.fall ? 0.6 : 1.4);
       else if (type === 'steal') K.burst = Math.max(K.burst, 1.0);
       else if (type === 'beat') K.burst = Math.max(K.burst, 0.5);
       else if (type === 'buzzer' && o.final) K.burst = 3.0;
@@ -2729,7 +2729,8 @@ window.HR = window.HR || {};
       else if (o.three || o.and1) flash(rm, o.team === 0 ? 0.7 : 0.3);
       else flash(rm, o.team === 0 ? 0.35 : 0.12);
     } else if (type === 'miss') { var h2 = rm.hoops[side(o.team)]; if (h2) { h2.wbT = now; h2.wbA = 0.12; } }
-    else if (type === 'block' || type === 'ankles') { shake(rm, 0.3); flash(rm, 0.4); }
+    else if (type === 'block') { shake(rm, 0.3); flash(rm, 0.4); }
+    else if (type === 'ankles') { if (o.fall) { shake(rm, 0.4); flash(rm, o.team === 0 ? 0.5 : 0.25); } else if (o.byMe) shake(rm, 0.12); }   // v51
     else if (type === 'buzzer') flash(rm, 0.5);
   };
   Scene._debug = function () { return { room: room, cam: cam, R: R, now: now }; };
