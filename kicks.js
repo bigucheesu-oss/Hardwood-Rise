@@ -338,5 +338,26 @@
         data: { kick: { base: M.base, cfg: cfg, who: M.who || null } } };
     });
   }
-  HR.Kicks = { BASES: BASES, MODELS: MODELS, VIBE: VIBE, items: items, models: models, img: img, paint: paint, smallStar: smallStar };
+  // v52 (Shine): who wears a brand (the league's real shoe deals, biggest names first; you on top when it's yours)
+  function catBrand(cat) { for (var k in BRAND) if (BRAND[k].toLowerCase() === String(cat || '').toLowerCase()) return k; return null; }
+  function signed(st, b) {
+    var EN = HR.Endorse, out = { you: false, list: [] }; if (!EN || !st) return out;
+    try { var d = EN.activeShoe(st); out.you = !!(d && d.b === b); } catch (e) { /* */ }
+    try { out.list = EN.brandRoster(st, b, 999) || []; } catch (e) { out.list = []; }
+    return out;
+  }
+  // v52 (Shine): "use the actual shoes". The shoe a player wears: his own colorway when the wall sells one (King 1's, The
+  // Dashes, The Starboys), the colors his nickname calls for (VIBE), or his team's colors on his brand's shoe; with no
+  // player, the brand's own shoe as Kick Vault sells it. Returns { base, cfg } for img()/paint().
+  function stock(b) { for (var i = 0; i < MODELS.length; i++) if (MODELS[i].base === b && !MODELS[i].who) return { base: b, cfg: MODELS[i].cfg || null }; return { base: BASES[b] ? b : 'swish', cfg: null }; }
+  function shoeFor(b, p, t) {
+    if (!BASES[b]) b = 'swish';
+    if (!p) return stock(b);
+    var full = p.name || ((p.first || '') + ' ' + (p.last || '')).trim(), nick = p.nickname || p.nick || '';
+    for (var i = 0; i < MODELS.length; i++) if (MODELS[i].who && MODELS[i].who === full) return { base: b, cfg: MODELS[i].cfg || null };
+    var V = VIBE[nick]; if (V) return { base: b, cfg: { c: V.c, d: V.d } };
+    var c1 = (t && t.primary) || '#3a6df0', c2 = (t && t.secondary) || '#f4f1ea', ND = NICK_DESIGN[nick];
+    return { base: b, cfg: { c: { u: c1, a: c2, l: '#f4f1ea', t: c1, c: c2, m: '#f4f1ea', s: c1 }, d: { id: ND ? ND[0] : 'speckle', c: c2 } } };
+  }
+  HR.Kicks = { BASES: BASES, BRAND: BRAND, MODELS: MODELS, VIBE: VIBE, items: items, models: models, img: img, paint: paint, smallStar: smallStar, catBrand: catBrand, signed: signed, shoeFor: shoeFor, stock: stock, W: W, H: H };
 })();

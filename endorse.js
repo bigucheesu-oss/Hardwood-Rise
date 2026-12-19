@@ -1107,7 +1107,9 @@
     lgMem(st);
     (st.league && st.league.teams || []).forEach(function (t) { t.roster.forEach(function (p) { if (!p || p.isMe) return; var d = lgDeal(st, p.id); if (d && d.b === b) all.push({ p: p, t: t, d: d }); }); });
     all.sort(function (a, c) { return (c.p.ovr || 0) - (a.p.ovr || 0); });
-    return all.slice(0, n || 3).map(function (x) { return { name: x.p.name, nick: x.p.nickname || null, tid: x.t.id, ovr: x.p.ovr, sig: x.d.sig ? x.d.sig.name : null }; });
+    // v52 (Shine): the whole list for the brand screen ("when you click the shoe brands it tells you who's signed to it")
+    return all.slice(0, n || 3).map(function (x) { return { pid: x.p.id, name: x.p.name, nick: x.p.nickname || x.p.nick || null, tid: x.t.id, abbr: x.t.abbr || '', team: ((x.t.city || '') + ' ' + (x.t.name || '')).trim(), pos: x.p.pos || '',
+      ovr: x.p.ovr, amt: x.d.amt || 0, end: x.d.end, sig: x.d.sig ? x.d.sig.name : null }; });
   }
   function view(st) {
     var E = ensure(st); tick(st);
@@ -1130,7 +1132,7 @@
     });
     var shoes = SHOE_IDS.map(function (b) {
       var r = E.rel[b], B = SHOES[b];
-      return { id: b, brand: B, rel: r.v, relWord: relWord(r.v), decl: r.decl, signed: r.signed, need: shoeThreshold(st, b, mk), home: b === home, athletes: brandRoster(st, b, 3) };
+      return { id: b, brand: B, rel: r.v, relWord: relWord(r.v), decl: r.decl, signed: r.signed, need: shoeThreshold(st, b, mk), home: b === home, athletes: brandRoster(st, b, 3), roster: brandRoster(st, b, 999), you: held[b] ? 1 : 0 };
     });
     return {
       pr: pr, buzzWord: buzzWord(pr.buzz), imageWord: imageWord(pr.image), market: mk, home: home, team: t,

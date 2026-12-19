@@ -186,6 +186,20 @@
     pg(g, c3 || '#ffffff', [x + 4 * s, y - 40 * s, x + 14 * s, y - 46 * s, x + 16 * s, y - 14 * s, x + 4 * s, y - 14 * s]);
     for (let i = 0; i < 4; i++) fr(g, '#ffffff', x + (40 + i * 7) * s, y - (40 - i * 3) * s, Math.max(3, 4 * s), Math.max(2, 2 * s));
   }
+  // v52 (Shine): "use the actual shoes". The brands' real shoes from Kick Vault (kicks.js, Shine's Shoe Lab designs and
+  // the signature colorways), put in pixel for pixel like the game's sprites. m.kb = the brand's shoe, m.kc = the colorway;
+  // posts saved before v52 only know the brand's name, so that picks the brand's own shoe.
+  const KB_OF = { 'SWISH': 'swish', 'THE VEST': 'vest', "BOXI'S": 'boxis' };
+  function kickOf(m) { const KX = window.HR && window.HR.Kicks; if (!KX) return null; const b = m.kb || KB_OF[String(m.bn || '').toUpperCase()]; return b && KX.BASES[b] ? { b, cfg: m.kc || null } : null; }
+  function kickPx(L, base, cfg, x, y, k) {   // (x, y) in 320x200: the middle of the sole; k = whole-pixel scale on the half-size canvas
+    const KX = window.HR && window.HR.Kicks; if (!KX) return false;
+    const cols = KX.paint(base, cfg), W = KX.W || 40, H = KX.H || 24; if (!cols) return false;
+    let x0 = W, x1 = -1, y1 = -1; for (let i = 0; i < cols.length; i++) if (cols[i]) { const xx = i % W, yy = (i / W) | 0; if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy > y1) y1 = yy; }
+    if (x1 < 0) return false;
+    const ox = Math.round(x / 2 - (x0 + x1 + 1) * k / 2), oy = Math.round(y / 2 - (y1 + 1) * k);
+    for (let i = 0; i < cols.length; i++) if (cols[i]) { L.fillStyle = cols[i]; L.fillRect(ox + (i % W) * k, oy + ((i / W) | 0) * k, k, k); }
+    return true;
+  }
   // ---- the off-day scenes: [background, the thing in the picture (outlined), optional sprite/front]
   const SCN = {
     ramen: () => [wall('#5a3e2c', '#7a5634', 100),
@@ -213,7 +227,9 @@
       { ol: 1, sh: 1, v: g => { fr(g, '#6b6f78', 36, 20, 8, 40); fr(g, '#8a4a2a', 32, 56, 16, 22); ln(g, '#6b6f78', 5, [262, 24, 300, 60]);
         fr(g, '#5c3a22', 40, 104, 240, 18); fr(g, '#3a2414', 56, 122, 12, 62); fr(g, '#3a2414', 252, 122, 12, 62); for (let i = 0; i < 9; i++) fr(g, '#4a2e1c', 50 + i * 26, 110, 14, 2); } },
       { ol: 1, v: g => { for (let i = 0; i < 12; i++) el(g, '#e8c48a', 80 + (i * 37) % 170, 188 + (i % 3) * 3, 6, 2, i); } }],
-    shoes: (c) => [{ v: g => { fr(g, '#e9e6ef', 0, 0, 320, 200); } },
+    shoes: (c) => (window.HR && window.HR.Kicks ? [{ v: g => { fr(g, '#e9e6ef', 0, 0, 320, 200); for (let r = 0; r < 3; r++) fr(g, '#bdb7c9', 0, 62 + r * 66, 320, 6); } },
+      { s: L => { const MD = window.HR.Kicks.MODELS, o = (c.R() * MD.length) | 0; for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) { const M = MD[(o + r * 3 + i) % MD.length]; kickPx(L, M.base, M.cfg || null, 56 + i * 104, 62 + r * 66, 1); } } }]
+      : null) || [{ v: g => { fr(g, '#e9e6ef', 0, 0, 320, 200); } },
       { ol: 1, sh: 1, v: g => { const cols = [['#ff5a4e', '#ffffff', '#222222'], ['#2f7bff', '#ffd23f', '#ffffff'], ['#222222', '#ff7ac8', '#ffffff'], ['#f4f1ea', '#2ec4b6', '#222222'], ['#6a2bb8', '#ffd23f', '#ff7ac8'], ['#2a6b3a', '#ffffff', '#c3a25a']];
         for (let r = 0; r < 3; r++) { fr(g, '#bdb7c9', 0, 62 + r * 66, 320, 6); for (let i = 0; i < 3; i++) { const k = cols[(r * 3 + i + (c.R() * 6 | 0)) % cols.length]; sneaker(g, 16 + i * 104, 60 + r * 66, 0.76, k[0], k[1], k[2]); } } } }],
     food: () => [wall('#4a3626', '#8a5a34', 96), { v: g => { for (let i = 0; i < 3; i++) ln(g, '#c8beb0', 3, [130 + i * 30, 100, 124 + i * 30, 80, 134 + i * 30, 60]); } },
@@ -354,13 +370,13 @@
     shoe(m) {
       return [{ d: 40, v: g => { g.fillStyle = gr(g, 0, 0, 320, 200, m.c1 || '#2f7bff', '#0b0a14'); g.fillRect(0, 0, 320, 200); } },
         { v: g => { el(g, mixc(m.c1 || '#2f7bff', '#ffffff', 0.25), 160, 168, 112, 14); } },
-        { ol: 1, sh: 1, v: g => sneaker(g, 64, 160, 1.9, m.c1 || '#2f7bff', m.c2 || '#ffffff', m.c3 || '#222222') },
+        kickOf(m) ? { s: L => kickPx(L, kickOf(m).b, kickOf(m).cfg, 160, 174, 3) } : { ol: 1, sh: 1, v: g => sneaker(g, 64, 160, 1.9, m.c1 || '#2f7bff', m.c2 || '#ffffff', m.c3 || '#222222') },
         { p: L => { if (m.n) ptx(L, ptFit(m.n, 150), 80, 6, '#ffffff', ptW(ptClean(m.n), 2) <= 150 ? 2 : 1, 'c', '#14122b'); if (m.bn) ptx(L, m.bn, 154, 90, m.c2 || '#ffffff', 1, 'r', '#14122b'); } }];
     },
     ad(m, c) {
       return [{ v: g => { fr(g, m.c1 || '#14122b', 0, 0, 320, 200); for (let i = 0; i < 8; i++) pg(g, mixc(m.c1 || '#14122b', '#ffffff', 0.08), [i * 60 - 40, 200, i * 60, 200, i * 60 + 100, 0, i * 60 + 60, 0]); } },
         { s: L => dsp(L, c.me('celebrate', 0), 96, 198, 1) },
-        { ol: 1, sh: 1, v: g => sneaker(g, 190, 170, 0.95, m.c2 || '#ffffff', m.c3 || '#222222', m.c1 || '#2f7bff') },
+        kickOf(m) ? { s: L => kickPx(L, kickOf(m).b, kickOf(m).cfg, 236, 192, 2) } : { ol: 1, sh: 1, v: g => sneaker(g, 190, 170, 0.95, m.c2 || '#ffffff', m.c3 || '#222222', m.c1 || '#2f7bff') },
         { p: L => { ptx(L, ptFit(m.bn || '', 70), 118, 22, m.c2 || '#ffffff', ptW(ptClean(m.bn || ''), 2) <= 72 ? 2 : 1, 'c', '#111111'); if (m.tag) ptx(L, ptFit(m.tag, 72), 118, 40, '#ffffff', 1, 'c', '#111111'); } }];
     },
     bill(m, c) {

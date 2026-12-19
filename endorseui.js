@@ -460,6 +460,18 @@
     var root = el('div', 'en-biz'), open = {};
     ctx.app.appendChild(root);
     function sec(t, r) { return '<div class="en-sec">' + t + (r ? '<small>' + r + '</small>' : '') + '</div>'; }
+    // v52 (Shine): everyone wearing a brand, from the league's real deals (biggest names first), you on top if it's yours
+    function rosterHtml(x) {
+      if (!x) return '';
+      var R = x.roster || [], P = ctx.st.player, rows = [];
+      if (x.you) rows.push('<li class="me"><b>' + esc(P.name || 'You') + '</b><small>YOU</small></li>');
+      R.forEach(function (a) {
+        rows.push('<li><b>' + esc(a.name) + (a.nick ? ' <small>"' + esc(a.nick) + '"</small>' : '') + '</b><small>' + esc([a.abbr, a.pos, a.ovr ? a.ovr + ' OVR' : ''].filter(Boolean).join(' · ')) + (a.amt ? ' · ' + M(a.amt) + '/yr' : '') + '</small>'
+          + (a.sig ? '<em>★ ' + esc(a.sig) + '</em>' : '') + '</li>');
+      });
+      return '<section class="en-roster"><small>SIGNED TO ' + esc(x.brand.name) + ' · ' + rows.length + (rows.length === 1 ? ' PLAYER' : ' PLAYERS') + '</small>'
+        + (rows.length ? '<ol>' + rows.join('') + '</ol>' : '<p>Nobody in the league wears them right now.</p>') + '</section>';
+    }
     function dealCard(d) {
       var co = d.co, shoe = d.kind === 'shoe';
       return '<div class="en-deal ' + (shoe ? 'shoe en-' + d.b : '') + '" style="--c1:' + co.c1 + ';--c2:' + co.c2 + '">' + coLogo(co, 44)
@@ -485,12 +497,14 @@
       var cos = V.companies.map(function (cx, i) {
         var o = open[cx.id];
         return '<button class="en-co ' + (o ? 'open' : '') + '" data-z="co" data-id="' + esc(cx.id) + '" type="button">' + coLogo(cx, 34) + '<div><b>' + esc(cx.name) + '</b><small>' + esc(cx.shoe ? 'Shoe brand · ' + (EN().SHOES[cx.id].tier.toUpperCase()) + ' MARKET' : cx.indLab + ' · ' + cx.product) + '</small></div><span class="en-int i-' + esc(cx.interest.split(' ')[0].toLowerCase()) + '">' + esc(cx.interest) + '</span>'
-          + (o ? '<div class="en-cod"><p><b>Who buys it:</b> ' + esc(cx.aud) + '</p><p><b>What they look for:</b> ' + esc(cx.why) + '</p>' + (cx.shoe ? '<p><b>Shows up at:</b> ' + fansTxt(cx.need) + ' fans</p>' : '') + (cx.faces && cx.faces.length ? '<p><b>On their posters now:</b> ' + cx.faces.map(esc).join(', ') + '</p>' : '') + '</div>' : '') + '</button>';
+          + (o ? '<div class="en-cod"><p><b>Who buys it:</b> ' + esc(cx.aud) + '</p><p><b>What they look for:</b> ' + esc(cx.why) + '</p>' + (cx.shoe ? '<p><b>Shows up at:</b> ' + fansTxt(cx.need) + ' fans</p>' : '') + (cx.faces && cx.faces.length ? '<p><b>On their posters now:</b> ' + cx.faces.map(esc).join(', ') + '</p>' : '') + '</div>' + (cx.shoe ? rosterHtml(V.shoes.filter(function (x) { return x.id === cx.id; })[0]) : '') : '') + '</button>';
       }).join('');
       var brands = V.shoes.map(function (x) {
         var B = x.brand, ath = x.athletes.map(function (a) { return esc(a.name) + (a.sig ? ' ★' : ''); }).join(', ');   // v32: real deals; ★ = his own signature shoe
-        return '<div class="en-brand en-' + x.id + '">' + brandLogo(x.id, 40) + '<div><b>' + esc(B.full) + '</b><small>' + esc(B.slogan) + ' · ' + esc(B.tier.toUpperCase()) + '-MARKET BRAND' + (x.home ? ' · YOUR CITY' : '') + '</small>'
-          + '<span>' + esc(B.rep.name) + ', ' + esc(B.rep.title) + '</span>' + (ath ? '<em>Wears it: ' + ath + '</em>' : '') + '</div><span class="en-rel r-' + esc(x.relWord.toLowerCase()) + '">' + esc(x.relWord) + (x.decl ? '<small>declined ×' + x.decl + '</small>' : '') + '</span></div>';
+        var on = open['brand:' + x.id], n = (x.roster || []).length + (x.you ? 1 : 0);   // v52 (Shine): tap a brand to see everyone signed to it
+        return '<button class="en-brand en-' + x.id + (on ? ' open' : '') + '" data-z="brand" data-id="' + esc(x.id) + '" type="button">' + brandLogo(x.id, 40) + '<div><b>' + esc(B.full) + '</b><small>' + esc(B.slogan) + ' · ' + esc(B.tier.toUpperCase()) + '-MARKET BRAND' + (x.home ? ' · YOUR CITY' : '') + '</small>'
+          + '<span>' + esc(B.rep.name) + ', ' + esc(B.rep.title) + '</span>' + (ath && !on ? '<em>Wears it: ' + ath + '</em>' : '') + '<i class="en-tapr">' + (on ? 'HIDE' : 'SEE ALL ' + n + ' SIGNED') + ' ' + (on ? '▴' : '▾') + '</i></div><span class="en-rel r-' + esc(x.relWord.toLowerCase()) + '">' + esc(x.relWord) + (x.decl ? '<small>declined ×' + x.decl + '</small>' : '') + '</span>'
+          + (on ? rosterHtml(x) : '') + '</button>';
       }).join('');
       var hist = V.hist.length ? '<div class="en-hist">' + V.hist.map(function (h) {
         var nm = h.b ? EN().SHOES[h.b].full : (EN().coById(st, h.co) || {}).name || '';
@@ -513,6 +527,7 @@
         var z = bt.dataset.z;
         if (z === 'close') { root.classList.add('out'); setTimeout(function () { root.remove(); resolve(); }, 200); if (ctx.Snd && ctx.Snd.play) ctx.Snd.play('tap'); return; }
         if (z === 'co') { open[bt.dataset.id] = !open[bt.dataset.id]; render(); return; }
+        if (z === 'brand') { open['brand:' + bt.dataset.id] = !open['brand:' + bt.dataset.id]; render(); if (ctx.Snd && ctx.Snd.play) ctx.Snd.play('tap'); return; }
         if (z === 'neg') { ctx.act(bt.dataset.id, 'open'); await negotiate(ctx, bt.dataset.id); render(); if (ctx.onChange) ctx.onChange(); return; }
         if (z === 'promo') { var r = ctx.promo(bt.dataset.a) || {}; if (ctx.toast && r.text) ctx.toast(r.text, r.ok && bt.dataset.a === 'do' ? 'good' : ''); render(); if (ctx.onChange) ctx.onChange(); return; }
       });
