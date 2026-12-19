@@ -1,6 +1,6 @@
 // Hardwood Rise offline worker. The build fills in VERSION and FILES (every file the game uses).
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
-const VERSION = 'bf1d3238600b';
+const VERSION = '97e8eaeaeeb5';
 const FILES = [
 "./",
 "index.html",

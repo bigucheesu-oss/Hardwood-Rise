@@ -3368,6 +3368,8 @@ body.mode-game.mc-on { --stage-h: 100%; }
 }
 .gpanel.live.mc .dz { display: flex; height: 100%; min-height: 0; align-items: flex-end; justify-content: space-between; gap: 6px; }
 .gpanel.live.mc .dz-l { flex: 0 0 172px; height: 180px; pointer-events: auto; align-items: flex-end; padding-bottom: 6px; }
+/* v51.1 (Shine): the stick sits further in from the left edge so the thumb has room to push it left */
+.gpanel.live.mc .dz-l { justify-content: flex-end; margin-left: 10px; }
 .gpanel.live.mc .dcirc { height: 156px; max-height: 156px; opacity: .92; }
 .gpanel.live.mc .dcirc.stick { background: radial-gradient(circle at 50% 50%, rgba(190, 200, 220, .22) 0 26%, rgba(150, 160, 185, .16) 27% 100%); }
 .gpanel.live.mc .dcirc.stick .dc-a.u { display: none; }
