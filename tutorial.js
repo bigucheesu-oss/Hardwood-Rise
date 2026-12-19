@@ -64,8 +64,8 @@
   // oscillators on the game's own AudioContext.
   // v23 (Shine: "the cheering sounds more like static"): the roar is now made of voices. music/crowd_bed.mp3 is a 10 s
   // loop of a full gym (hundreds of synthetic voices, claps, the room) and music/crowd_cheer.mp3 the building going up.
-  // v46: both are now ElevenLabs Sound Effects takes (music-src/elevenlabs-v2/); the old synth ones were from music-src/crowd.py. Until they are decoded (or if they never are) the old noise roar plays.
-  var CROWD_SRC = { bed: 'music/crowd_bed.mp3?v=2', cheer: 'music/crowd_cheer.mp3?v=2' }, CROWD_BUF = {}, crowdLoad = null;
+  // Both are rendered offline by music-src/crowd.py (the v46 ElevenLabs crowd was reverted). Until they are decoded (or if they never are) the old noise roar plays.
+  var CROWD_SRC = { bed: 'music/crowd_bed.mp3?v=3', cheer: 'music/crowd_cheer.mp3?v=3' }, CROWD_BUF = {}, crowdLoad = null;
   function loadCrowd(ctx) {
     if (crowdLoad || !ctx || !window.fetch) return crowdLoad || Promise.resolve(false);
     crowdLoad = Promise.all(Object.keys(CROWD_SRC).map(function (k) {
