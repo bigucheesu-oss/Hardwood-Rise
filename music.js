@@ -1,6 +1,6 @@
-/* Hardwood Rise — music (v23, Shine; tracks redone v46). One track at a time, crossfaded as the screens change.
-   Tracks were made for the game with ElevenLabs Music v2.5 (original, instrumental). Files live in music/;
-   prompts and takes are in music-src/elevenlabs-v2/PROMPTS.md (the old synth versions are in music-src/synth-v23/).
+/* Hardwood Rise — music (v23, Shine). One track at a time, crossfaded as the screens change.
+   The tracks in music/ are the v23 ones, rendered by music-src/tracks.py and crowd.py (Shine had the v46 ElevenLabs
+   versions reverted; those are kept in music-src/elevenlabs-v2/ and music-src/synth-v23/ holds a copy of these).
    HR.Music = { init(audioCtx), want(name|null), sting(name), mute(bool), kick(), now() }.
      want   the track that should be playing (title, draft, menu, liga, chosen). null fades to silence.
             Calls in the same moment collapse into the last one, so a screen that passes through another mode
@@ -12,13 +12,13 @@
   'use strict';
   var HR = (window.HR = window.HR || {});
   var TRACKS = {
-    title:  { src: 'music/title.mp3?v=2',  vol: 0.5,  loop: true },
-    draft:  { src: 'music/draft.mp3?v=2',  vol: 0.3,  loop: true },
-    menu:   { src: 'music/menu.mp3?v=2',   vol: 0.3,  loop: true },
-    liga:   { src: 'music/liga.mp3?v=2',   vol: 0.42, loop: true },
-    chosen: { src: 'music/chosen.mp3?v=2', vol: 0.4,  loop: true },
-    tipoff: { src: 'music/tipoff.mp3?v=2', vol: 0.62, loop: false },
-    crowd:  { src: 'music/crowd_bed.mp3?v=2', vol: 0.55, loop: true }   // v48 the park: the crowd round the 1v1
+    title:  { src: 'music/title.mp3?v=3',  vol: 0.5,  loop: true },
+    draft:  { src: 'music/draft.mp3?v=3',  vol: 0.3,  loop: true },
+    menu:   { src: 'music/menu.mp3?v=3',   vol: 0.3,  loop: true },
+    liga:   { src: 'music/liga.mp3?v=3',   vol: 0.42, loop: true },
+    chosen: { src: 'music/chosen.mp3?v=3', vol: 0.4,  loop: true },
+    tipoff: { src: 'music/tipoff.mp3?v=3', vol: 0.62, loop: false },
+    crowd:  { src: 'music/crowd_bed.mp3?v=3', vol: 0.55, loop: true }   // v48 the park: the crowd round the 1v1
   };
   var MASTER = 0.85, DUCK = 0.38, FADE_IN = 1.1, FADE_OUT = 0.7;
   var ctx = null, bus = null, P = {}, cur = null, target = null, pend = 0, muted = false, duck = 1, hidden = false;
