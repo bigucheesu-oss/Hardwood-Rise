@@ -968,6 +968,7 @@ window.HR = window.HR || {};
   function setMode(m) {
     document.body.classList.remove('mode-title', 'mode-hub', 'mode-game', 'mode-office', 'creating', 'building');
     document.body.classList.add('mode-' + m);
+    if (m !== 'game') document.body.classList.remove('mc-on');   // v50: the full-court MyCareer view is only for a live game
     if (m !== 'hub') { const Ar = window.HR && window.HR.Arrival; if (Ar && Ar.homeIdleHide) Ar.homeIdleHide(); }
     // v23: the music follows the screen. Draft night (and the flashback inside it) picks its own songs.
     if (!tutMus && !document.body.classList.contains('draftnight')) music(m === 'title' ? 'title' : m === 'game' ? null : 'menu');
@@ -2914,13 +2915,15 @@ window.HR = window.HR || {};
     const s = g.s;
     let M = null;
     try {
-      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: qlenMin() * 60, street: g.street ? { to: g.street.to } : undefined, onEvent: (t, o) => liveEvent(g, t, o) });
+      g.mc = !g.exh && !g.tut && !g.street && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked
+      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: qlenMin() * 60, street: g.street ? { to: g.street.to } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o) });
     } catch (e) { console.warn('HR.Match', e); return false; }
     if (g.tut && g.tut.prep) g.tut.prep(M);   // v18: the tutorial flashback puts the game where the memory starts
     if (!scene('startMatch', M)) return false;
     g.live = true; g.M = M; g.dbgAuto = false;
     g.spd = 1; g.slow = 0; g.lastT = performance.now(); g.dp = { down: false, id: null, x: 0, y: 0, trail: [] }; g.sh = { down: false, id: null, b: null };
     if (!g.exh) g.speed = 1;   // v13: career games run at real time when you're in the play and at SIM speed when you aren't
+    document.body.classList.toggle('mc-on', !!g.mc);
     scene('setMatchSpeed', g.exh ? g.speed : 1); scene('setSimView', 0);
     renderLive(g);
     const loop = () => { if (G !== g || g.ended) return; liveTick(g); g.raf = requestAnimationFrame(loop); };
@@ -2930,6 +2933,7 @@ window.HR = window.HR || {};
   const mmss = t => { t = Math.max(0, t); if (t < 60) return (Math.ceil(t * 10) / 10).toFixed(1); const c = Math.ceil(t); return Math.floor(c / 60) + ':' + String(c % 60).padStart(2, '0'); };
   function renderLive(g) {
     if (g.street) { renderStreet(g); return; }
+    if (g.mc) { renderMC(g); return; }
     const s = g.s, my = s.my, op = s.opp, p = (state && state.player) || {}, lu = s.lineups || {};
     const ab = t => `<span class="sb-abbr" style="background:${t.primary};color:${onColor(t.primary)}">${esc(t.abbr)}</span>`;
     show(`<div class="sb live"><div class="sb-side">${ab(my)}<b class="sb-score" id="sc-us">0</b><i class="poss" id="po-us"></i></div>
@@ -2966,6 +2970,227 @@ window.HR = window.HR || {};
     setTimeout(() => { const l = $('#lineups', ui); if (l) l.classList.add('out'); }, dbgFast ? 0 : 3000);
   }
 
+  // ------------------------------------------------------------------ v50 (Shine): MY CAREER PLAY
+  // "revamp the offence, keep the dribbling mechanic with the animations and make the court bigger ... completely change the
+  // defence ... more fun and something players can play without simming, like 2K MyCareer". The court fills the screen and
+  // the controls sit on it. The grey circle is the dribble circle when the ball is yours (exactly as before) and a stick
+  // when it isn't: run to get open, guard your man. Buttons on the right change with the play (SHOOT / PASS / SCREEN with
+  // the ball, CALL / SCREEN / CUT off it, BLOCK / STEAL on defence). Teammates get a bubble over their heads you tap to
+  // pass. The teammate grade and the ON FIRE meter sit under the score; the game never fast-forwards.
+  function renderMC(g) {
+    const s = g.s, my = s.my, op = s.opp, lu = s.lineups || {};
+    const ab = t => `<span class="sb-abbr" style="background:${t.primary};color:${onColor(t.primary)}">${esc(t.abbr)}</span>`;
+    show(`<div class="sb live mc"><div class="sb-side">${ab(my)}<b class="sb-score" id="sc-us">0</b><i class="poss" id="po-us"></i></div>
+        <div class="sb-mid"><b id="sb-q">Q1</b><span id="sb-clock">${mmss(g.M.clock)}</span></div>
+        <div class="sb-side r"><i class="poss" id="po-them"></i><b class="sb-score" id="sc-them">0</b>${ab(op)}</div>
+        <div class="shotclk" id="shotclk">24</div></div>
+      <button class="mc-pz" data-act="pause" aria-label="Pause"><i></i><i></i></button>
+      <div class="mc-tg" id="mc-tg" style="--gc:${gradeColor('C+')}"><small>TEAMMATE GRADE</small><b id="tg-l">C+</b><span class="mc-fb" id="mc-fb"><i id="mc-ff"></i><em>ON FIRE</em></span></div>
+      <div class="mc-pops" id="mc-pops"></div>
+      <div class="mc-line" id="ml"></div>
+      ${lu.us && lu.them ? `<div class="lineups" id="lineups"><div class="lu-h">STARTING FIVES</div>${starters(lu.us, my)}${starters(lu.them, op)}</div>` : ''}
+      <div class="bhc" id="bhc"></div>
+      <div class="pflash" id="pflash"></div>
+      <div class="cue" id="cue"></div>
+      <div class="smeter" id="smeter"></div>
+      <div class="mc-feed" id="feed"></div>
+      <div class="mc-bub" id="mc-bub"></div>
+      <div class="gpanel live mc handling" id="gpl">
+        <div class="dz" id="dz">
+          <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
+            <div class="dcirc stick" id="dcirc"><canvas id="dz-tr" width="200" height="200"></canvas><i class="dc-mid"></i><i class="dc-knob" id="dc-knob"></i>
+              <b class="dc-a u">DRIVE</b><b class="dc-a l"></b><b class="dc-a r"></b><b class="dc-a d"></b></div>
+            <div class="dz-tip" id="dz-tip"></div></div>
+          <div class="dz-r mc-r" id="dz-r"></div></div>
+      </div>
+      <div class="sheet" id="sheet"></div>`, 'game mcg');
+    g.dzMode = 'stick'; g.dzKey = null; g.tgL = 'C+';
+    setLine(g.M.me ? g.M.me.line : s.myLine);
+    setTimeout(() => { const l = $('#lineups', ui); if (l) l.classList.add('out'); }, dbgFast ? 0 : 3000);
+  }
+  // the buttons on the right, for what's happening now
+  function mcSide(g, st) {
+    const M = g.M, me = M.me;
+    if (st === 'ball' || st === 'drive') return st;
+    if (st === 'off' || st === 'def') return st;
+    if (M.ball.holder === me) return 'ball';
+    return M.off && me && M.off.team !== me.team ? 'def' : 'off';
+  }
+  function mcBtns(g, side) {
+    const b = (arg, label, cls, small) => `<button class="mcb ${cls}" data-mc="${arg}"><b>${label}</b>${small ? `<small>${small}</small>` : ''}</button>`;
+    if (side === 'ball' || side === 'drive') return `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>${side === 'drive' ? 'FINISH' : 'SHOOT'}</b><small>HOLD · LET GO</small></button>
+      ${b('pass', side === 'drive' ? 'KICK' : 'PASS', 'sec teal', 'OPEN MAN')}${b('callscreen', 'SCREEN', 'sm', 'CALL ONE')}`;
+    if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'REACH')}`;
+    return `${b('call', 'CALL', 'main teal', "I'M OPEN")}${b('screen', 'SCREEN', 'sec', 'SET ONE')}${b('cut', 'CUT', 'sm', 'TO THE RIM')}`;
+  }
+  // the circle: a dribble circle when the ball is yours, a stick when it isn't
+  function mcSend(g, kind) {
+    const M = g.M, dp = g.dp, B = scene('camBasis') || null;
+    if (g.dzMode === 'pad') { if (kind === 'up') M.pad('up'); else M.pad(kind, dp.x, dp.y, B); return; }
+    if (kind === 'up') { M.stick('up'); return; }
+    M.stick(kind, dp.x, dp.y, B);
+  }
+  function mcTick(g, st, hasB) {
+    const M = g.M, me = M.me, dp = g.dp, V = M.mcView ? M.mcView() : null;
+    // the circle hands the finger over when the ball arrives or leaves
+    const mode = hasB || (st === 'shot' && !!(g.sh && g.sh.down)) || M._ctl(me) ? 'pad' : 'stick';
+    if (g.dzMode !== mode) {
+      const was = g.dzMode; g.dzMode = mode;
+      const c = $('#dcirc', ui); if (c) c.classList.toggle('stick', mode === 'stick');
+      if (dp.down) {
+        if (was === 'stick') M.stick('up'); else M.pad('up');
+        if (mode === 'pad') {   // caught it on the move: inside the circle it's your handle, outside it you're already going
+          const r = Math.hypot(dp.x, dp.y), B = scene('camBasis') || null;
+          if (r > 0.98) { M.pad('down', dp.x * 0.9 / r, dp.y * 0.9 / r, B); M.pad('move', dp.x, dp.y, B); }
+          else M.pad('down', dp.x, dp.y, B);
+        } else M.stick('down', dp.x, dp.y, scene('camBasis') || null);
+      }
+    }
+    if (dp.down) mcSend(g, 'move');   // keeps the camera basis fresh
+    // the buttons
+    const busy = st === 'shot' || st === 'ft' || !!(g.sh && g.sh.down);
+    const side = busy && g.dzKey ? g.dzKey : mcSide(g, st);
+    if (g.dzKey !== side) { g.dzKey = side; const r = $('#dz-r', ui); if (r) r.innerHTML = mcBtns(g, side); }
+    const live = M.phase === 'live' && st !== 'sim' && st !== 'none';
+    const pl = $('#gpl', ui); if (pl && pl.classList.contains('idle') === live) pl.classList.toggle('idle', !live);
+    const sb = $('[data-mc="steal"]', ui); if (sb) sb.classList.toggle('hot', !!(V && V.exposed > 0.7));
+    // the circle on screen
+    if (mode === 'pad') dzDraw(g, st);
+    else {
+      const c = $('#dcirc', ui), kn = $('#dc-knob', ui);
+      if (c && kn) {
+        const R = c.clientWidth / 2 || 70; let x = dp.down ? dp.x : 0, y = dp.down ? dp.y : 0; const r = Math.hypot(x, y);
+        if (r > 1) { x /= r; y /= r; }
+        kn.style.transform = `translate(${(x * R).toFixed(1)}px, ${(-y * R).toFixed(1)}px)`;
+        c.classList.toggle('on', dp.down); c.classList.toggle('out', false); c.classList.toggle('edge', dp.down && r > 0.88); c.classList.toggle('lh', false);
+        const cv = $('#dz-tr', ui), k = cv && cv.getContext('2d'); if (k && g.trailOn) { k.clearRect(0, 0, cv.width, cv.height); g.trailOn = false; }
+        const mv = $('#dz-mv', ui), lab = dp.down && r > 0.88 ? 'SPRINT' : '';
+        if (mv && mv.dataset.k !== lab) { mv.dataset.k = lab; mv.textContent = lab; mv.className = 'dz-mv' + (lab ? ' on drv' : ''); }
+        const tip = $('#dz-tip', ui), n = +store.get('hr_mctip') || 0;
+        const t = n < 8 ? (st === 'def' ? 'GUARD YOUR MAN · LET GO = AUTO-GUARD' : st === 'off' ? 'MOVE TO GET OPEN · EDGE = SPRINT' : '') : '';
+        if (tip && tip.textContent !== t) tip.textContent = t;
+      }
+    }
+    if (mode === 'pad') g.trailOn = true;
+    // grade and fire
+    if (V) {
+      const ff = $('#mc-ff', ui), fb = $('#mc-fb', ui);
+      if (ff) { const w = (V.on ? 100 * V.left / 40 : 100 * V.fire).toFixed(1) + '%'; if (ff.style.width !== w) ff.style.width = w; }
+      if (fb && fb.classList.contains('on') !== V.on) { fb.classList.toggle('on', V.on); const t = $('#mc-tg', ui); if (t) t.classList.toggle('fire', V.on); }
+      if (V.letter !== g.tgL) mcGrade(g, V.letter);
+    }
+    mcBubbles(g, (st === 'ball' || st === 'drive') && M.ball.holder === me);
+  }
+  function mcGrade(g, L) {
+    const up = TGO.indexOf(L) > TGO.indexOf(g.tgL); g.tgL = L;
+    const t = $('#mc-tg', ui), b = $('#tg-l', ui); if (!t || !b) return;
+    b.textContent = L; t.style.setProperty('--gc', gradeColor(L)); retrigger(t, up ? 'up' : 'dn');
+    if (up) Snd.play('coin');
+  }
+  const TGO = ['D', 'C', 'C+', 'B', 'B+', 'A', 'A+'];
+  // a bubble over each teammate's head while the ball is yours: tap it to pass to him
+  function mcBubbles(g, on) {
+    const box = $('#mc-bub', ui); if (!box) return;
+    if (!on) { if (box.childElementCount) box.innerHTML = ''; return; }
+    const M = g.M, me = M.me, T = M.teams[me.team], tgs = M.passTargets(), best = M.bestPass();
+    if (!box.childElementCount) box.innerHTML = tgs.map(t => `<button class="mcbub" data-bub="${t.i}"><b>${esc(t.pos || '')}</b><small>${esc(String(t.name || '').slice(0, 9))}</small></button>`).join('');
+    const cv = $('#scene'), ar = app.getBoundingClientRect(), cr = cv && cv.getBoundingClientRect(); if (!cr || !cr.width) return;
+    tgs.forEach(t => {
+      const p = T.p[t.i], el = $(`[data-bub="${t.i}"]`, box); if (!p || !el) return;
+      const q = scene('project', p.x, p.h + 0.5 + (p.y || 0), p.z);
+      if (!q || q.x < -0.05 || q.x > 1.05 || q.y < -0.05 || q.y > 1.05) { el.style.visibility = 'hidden'; return; }
+      el.style.visibility = '';
+      const x = clamp(cr.left - ar.left + q.x * cr.width, 24, ar.width - 24), y = clamp(cr.top - ar.top + q.y * cr.height, 96, ar.height - 40);
+      el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      const cls = 'mcbub ' + (t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'lane') + (t.i === best ? ' best' : '');
+      if (el.className !== cls) el.className = cls;
+    });
+  }
+  // the right-hand buttons and the bubbles go on pointerdown, so a thumb on the circle never blocks them (iPhone multitouch)
+  function mcDown(e) {
+    const g = G; if (!g || !g.mc || !g.live || g.ended || g.paused) return;
+    const bub = e.target.closest && e.target.closest('[data-bub]');
+    const btn = !bub && e.target.closest && e.target.closest('[data-mc]');
+    if (!bub && !btn) return;
+    e.preventDefault();
+    const M = g.M;
+    if (bub) { if (M.command('pass', +bub.dataset.bub)) { Snd.play('tap'); retrigger(bub, 'hit'); } return; }
+    const a = btn.dataset.mc;
+    let ok = false;
+    if (a === 'pass') { const i = M.bestPass(); ok = i >= 0 && M.command('pass', i); }
+    else ok = M.command(a);
+    retrigger(btn, ok ? 'hit' : 'no');
+    if (ok) { Snd.play('tap'); if (a === 'call') mcCue(g, 'CALLING FOR IT', false); else if (a === 'cut') mcCue(g, 'CUTTING', false); }
+    if (!g.mcUsed) { g.mcUsed = true; store.set('hr_mctip', String((+store.get('hr_mctip') || 0) + 1)); }
+  }
+  function mcCue(g, text, def) {
+    const el = $('#cue', ui); if (!el) return;
+    el.textContent = text; el.className = 'cue on' + (def ? ' def' : ''); retrigger(el, 'pop');
+    clearTimeout(g.cueT); g.cueT = setTimeout(() => { if (el.isConnected) el.classList.remove('on'); }, 1500);
+  }
+  // what the engine tells the MyCareer HUD
+  function mcEvent(g, t, o) {
+    if (t === 'tg') {
+      const box = $('#mc-pops', ui);
+      if (box) {
+        const d = document.createElement('div'); d.className = 'tgp ' + (o.d > 0 ? 'up' : 'dn');
+        d.textContent = (o.d > 0 ? '+ ' : '- ') + String(o.why || '').toUpperCase();
+        box.insertBefore(d, box.firstChild);
+        $$('.tgp', box).forEach((n, i) => { if (i > 2) n.remove(); });
+        setTimeout(() => d.remove(), 2400);
+      }
+      return true;
+    }
+    if (t === 'fire') {
+      if (o.on) { bigText('ON FIRE!', 'coral result fire', 1600); Snd.play('cheer'); flash('#ff7a1a'); scene('crowd', { burst: 1 }); }
+      else mcCue(g, 'COOLED OFF', true);
+      return true;
+    }
+    if (t === 'covered') { mcCue(g, o.lane ? "HE'S COVERED · GET OPEN" : 'NO LANE · GET OPEN', true); return true; }
+    if (t === 'screencall') { mcCue(g, o.user ? 'SETTING THE SCREEN' : 'SCREEN COMING', false); return true; }
+    if (t === 'focus') { if (o.on && o.fresh && /^(play|pass|kick|help|screen|roll|post)$/.test(o.why)) cue(g, o.why, false); return true; }
+    if (t === 'call4ball') return true;
+    return false;
+  }
+  // PAUSE: everything the old bottom bar had, out of the way of the court
+  function mcPause(g) {
+    if (g.paused) return;
+    g.paused = true; scene('pauseMatch', true); shUp(null); closeLiveMeter(g); if (g.dp && g.dp.down) dzUp(null);
+    const M = g.M, V = M.mcView ? M.mcView() : null, l = (M.me && M.me.line) || {};
+    const resume = () => { g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false); };
+    const open = () => modal({ title: 'PAUSED', cls: 'mc-pause', cancel: false,
+      html: `<div class="m-body mc-pm"><div class="mc-pm-g" style="--gc:${gradeColor(V ? V.letter : '')}"><b>${esc(V ? V.letter : '-')}</b><small>TEAMMATE GRADE</small></div>
+        <div class="mc-pm-l">${l.pts || 0} PTS · ${l.reb || 0} REB · ${l.ast || 0} AST · ${l.stl || 0} STL · ${l.blk || 0} BLK · ${l.fgm || 0}/${l.fga || 0} FG</div></div>`,
+      buttons: [{ label: 'RESUME', value: 'r', cls: 'teal' }, { label: 'CAMERA: ' + (camMode() === 'behind' ? 'BEHIND' : 'SIDELINE'), value: 'cam' },
+        { label: qlenMin() + '-MIN QUARTERS', value: 'q' }, { label: 'SOUND: ' + (Snd.muted ? 'OFF' : 'ON'), value: 'snd' },
+        { label: store.get('hr_mc') === '0' ? 'NEXT GAME: CLASSIC SIM' : 'NEXT GAME: MYCAREER', value: 'style' },
+        { label: 'SIM TO END', value: 'sim', cls: 'coral' }, { label: 'QUIT GAME', value: 'quit', cls: 'danger' }] })
+      .then(v => {
+        if (G !== g || g.ended) return;
+        if (v === 'cam') { ACT.cam(); open(); return; }
+        if (v === 'q') { ACT.qlen(); open(); return; }
+        if (v === 'snd') { ACT.mute(); open(); return; }
+        if (v === 'style') { const c = store.get('hr_mc') === '0'; store.set('hr_mc', c ? '1' : '0'); toast(c ? 'MyCareer play from your next game' : 'The classic sim view from your next game', 'good'); open(); return; }
+        if (v === 'sim') { resume(); simLiveEnd(g); return; }
+        if (v === 'quit') {
+          g.ended = true; cancelAnimationFrame(g.raf); scene('stopMatch'); G = null;
+          $$('.catch, .qbanner, .bigtxt', app).forEach(e => e.remove());
+          goHub('today'); return;
+        }
+        resume();
+      });
+    open();
+  }
+  // the final screen: what moved your teammate grade
+  function tgCard(tg) {
+    if (!tg || !tg.letter) return '';
+    const sum = {}; (tg.log || []).forEach(e => { sum[e[1]] = (sum[e[1]] || 0) + e[0]; });
+    const rows = Object.keys(sum).map(k => [k, sum[k]]).sort((a, b) => b[1] - a[1]);
+    const good = rows.filter(r => r[1] > 0).slice(0, 3), bad = rows.filter(r => r[1] < 0).slice(-2).reverse();
+    const li = (r, up) => `<li class="${up ? 'up' : 'dn'}">${up ? '+' : '-'} ${esc(String(r[0]).toUpperCase())}</li>`;
+    return `<div class="card pg-tg"><small class="pg-def-h">TEAMMATE GRADE <b style="color:${gradeColor(tg.letter)}">${esc(tg.letter)}</b>${tg.fire ? ' · ON FIRE x' + tg.fire : ''}</small>
+      <ul>${good.map(r => li(r, true)).join('')}${bad.map(r => li(r, false)).join('')}</ul></div>`;
+  }
   // v48 the 1v1's own top bar and buttons (the same ids, so liveTick drives it like any live game)
   function renderStreet(g) {
     const s = g.s, nm = (t, side) => `<span class="sb-abbr" style="background:${t.primary};color:${onColor(t.primary)}">${esc(t.abbr)}</span>`;
@@ -3037,6 +3262,7 @@ window.HR = window.HR || {};
   }
   function dzSend(g, kind) {
     const dp = g.dp, M = g.M; if (!M || !M.pad) return;
+    if (g.mc) { mcSend(g, kind); return; }
     if (kind === 'up') { M.pad('up'); return; }
     let x = dp.x, y = dp.y;
     if (g.tut && g.tut.pad) { const q = g.tut.pad(kind, x, y); if (!q) return; x = q[0]; y = q[1]; }   // v18: a lesson can keep the finger from leaving the circle
@@ -3134,7 +3360,7 @@ window.HR = window.HR || {};
     // v13 (Shine): the game plays itself until it needs you. Fast while you're only watching; the moment the play comes
     // to you it drops (through a beat of slow motion) to real time and the controls come up
     const now = performance.now(), rdt = Math.min(0.1, (now - (g.lastT || now)) / 1000); g.lastT = now;
-    if (!g.exh && !g.tut && !g.street) {
+    if (!g.exh && !g.tut && !g.street && !g.mc) {
       const simming = st === 'sim' && (v.phase === 'live' || v.phase === 'inbound' || v.phase === 'ft' || v.phase === 'break');
       if (g.slow > 0) g.slow -= rdt;
       const want = simming ? simX() : g.slow > 0 ? 0.55 : 1;
@@ -3144,12 +3370,13 @@ window.HR = window.HR || {};
       if (g.simming !== simming) { g.simming = simming; const pl = $('#gpl', ui); if (pl) pl.classList.toggle('simming', simming); }
     }
     // the dribble circle stays in the page for the whole game (a finger on it is never cut off by a redraw)
-    const dzOn = (hasB || st === 'passing' || (st === 'shot' && !!g.dzOn) || !!(g.sh && g.sh.down)) && (!g.tut || !!g.tut.circle);   // the button under a holding thumb never goes away
+    const dzOn = g.mc ? true : (hasB || st === 'passing' || (st === 'shot' && !!g.dzOn) || !!(g.sh && g.sh.down)) && (!g.tut || !!g.tut.circle);   // the button under a holding thumb never goes away
     if (g.dzOn !== dzOn) {
       g.dzOn = dzOn; const pl = $('#gpl', ui); if (pl) pl.classList.toggle('handling', dzOn);
       if (!dzOn && g.dp && g.dp.down) dzUp(null);
     }
-    if (dzOn) {
+    if (g.mc) mcTick(g, st, hasB);
+    else if (dzOn) {
       const bk = st === 'shot' || (g.sh && g.sh.down) ? (g.dzKey || 'ball') : st === 'passing' ? 'passing' + Math.floor(M.time * 4) : st === 'drive' ? 'drive' : 'ball';
       if (g.dzKey !== bk) { g.dzKey = bk; const r = $('#dz-r', ui); if (r) r.innerHTML = dzButtons(g, st); }
       if (g.dp.down) dzSend(g, 'move');   // keeps the camera basis fresh, and picks the finger up if the ball arrives under it
@@ -3298,6 +3525,7 @@ window.HR = window.HR || {};
         return;
       }
     }
+    if (g.mc && mcEvent(g, t, o || {})) return;
     try { flashFor(g, t, o || {}); } catch (e) { /* the call is cosmetic */ }
     const side = o.team === 0 ? 'us' : o.team === 1 ? 'them' : 'q';
     if (t === 'feed') { feed(o.text, side); return; }
@@ -3803,7 +4031,7 @@ window.HR = window.HR || {};
           <div class="pg-box">${cell('PTS', l.pts || 0)}${cell('REB', l.reb || 0)}${cell('AST', l.ast || 0)}${cell('STL', l.stl || 0)}${cell('BLK', l.blk || 0)}${cell('FG', `${l.fgm || 0}/${l.fga || 0}`)}${cell('3PT', `${l.tpm || 0}/${l.tpa || 0}`)}${l.fta != null ? cell('FT', `${l.ftm || 0}/${l.fta || 0}`) : cell('FG%', l.fga ? Math.round(100 * l.fgm / l.fga) : 0)}</div>
         </div>
         ${r.mvp ? `<div class="mvp">${ico('star')} PLAYER OF THE GAME ${ico('star')}</div>` : ''}
-        ${defLine(l)}
+        ${defLine(l)}${tgCard(s.tg)}
         ${r.text ? `<p class="pg-text">${esc(r.text)}</p>` : ''}
         <div class="card rewards">
           <div>${ico('xp')}<b data-count="${r.xp || 0}" data-fmt="plus">+${r.xp || 0}</b><small>XP</small></div>
@@ -4280,6 +4508,7 @@ window.HR = window.HR || {};
           .then(quit => { if (G !== g || g.ended) return; if (!quit) { g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false); return; } finishStreet(g, true); });
         return;
       }
+      if (g.mc) { mcPause(g); return; }
       // v14.1 (Shine: "im in a game and i dont want to anymore"): PAUSE opens a menu with a way out. Quitting throws the
       // game away: nothing is written to the save, the game stays on the schedule.
       if (g.paused) return;
@@ -4349,6 +4578,7 @@ window.HR = window.HR || {};
     window.addEventListener('pointermove', dzMove, { passive: true });
     ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, dzUp));
     document.addEventListener('pointerdown', shDown, { passive: false });
+    document.addEventListener('pointerdown', mcDown, { passive: false });   // v50 the MyCareer buttons and pass bubbles
     ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, shUp));
     window.addEventListener('blur', () => shUp(null));
     ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, holdEnd));
