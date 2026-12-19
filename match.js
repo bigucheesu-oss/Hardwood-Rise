@@ -2703,7 +2703,7 @@
   };
   // the grade: one call per play you made
   MP._tg = function (d, why) {
-    var m = this, mc = m.mc; if (!m._mcOn() || !d) return;
+    var m = this, mc = m.mc; if (!m._mcOn() || !d || m.street) return;   // v54: no teammate grade in a 1v1 (no teammates)
     var dv = d * mc.tk, v0 = mc.tg;
     mc.tg = clamp(mc.tg + dv, 0, 100);
     mc.log.push({ t: m.time, d: d, why: why });
@@ -2859,6 +2859,51 @@
     }
     if (m.mc && m.mc.fire.on && m.mc.fire.base && m.me) { m.me.a = m.mc.fire.base; m.mc.fire.on = false; }
     return mcApply0.call(m, s);
+  };
+
+  // ------------------------------------------------------------------ v54 (Shine): WHERE YOU GO IN THE PLAY
+  // "when your team draws up a play put arrows and circle for where your supposed to go". When your team calls a play
+  // (the hand signal, a new set, a quick screen) and you're off the ball, the engine already knows where it would take
+  // you: your spot, the screen you're setting, the cut, the post. playGuide() hands the UI that spot (an arrow from you
+  // to it and a circle on it) until you get there, the play is done, or the possession ends. It is guidance: steer
+  // there with the stick, or let go and your player goes there on his own.
+  MP._mcWant = function (p) {   // called before the stick takes over: what the play wanted from you this tick
+    var m = this, mc = m.mc, off = m.off;
+    if (!off || off.team !== p.team || m.ball.holder === p || m.phase !== 'live') { mc.want = null; return; }
+    mc.want = { x: p.tx, z: p.tz, t: m.time };
+  };
+  var pgSteer0 = MP._mcSteer;
+  MP._mcSteer = function (p, dt) { if (this.mc) this._mcWant(p); return pgSteer0.call(this, p, dt); };
+  var pgEv0 = MP._ev;
+  MP._ev = function (type, o) {
+    var m = this;
+    if (type === 'call' && m.mc && m.me && o && o.team === m.me.team && m.ball.holder !== m.me) { m.mc.play = { at: m.time, poss: m.possN, name: o.name || '', done: false, act: -1 }; }
+    return pgEv0.call(this, type, o);
+  };
+  var pgStart0 = MP._startPlay;
+  MP._startPlay = function (T) {
+    var m = this, r = pgStart0.call(this, T), P = m.mc && m.mc.play;
+    if (P && P.poss === m.possN && !P.done) P.act = m.time;
+    else if (m.mc && m.me && T.t === m.me.team && m.ball.holder !== m.me && !m.street) m.mc.play = { at: m.time, poss: m.possN, name: m.off.callName || '', done: false, act: m.time };
+    return r;
+  };
+  MP.playGuide = function () {
+    var m = this, mc = m.mc, me = m.me, off = m.off, b = m.ball;
+    if (!mc || !me || m.autoMe || m.street) return null;
+    var P = mc.play;
+    if (!P || P.done || P.poss !== m.possN || m.phase !== 'live' || !off || off.team !== me.team) return null;
+    if (b.holder === me || b.st === 'shot' || b.st === 'loose' || me.act) return null;
+    if (m.time - P.at > 14 || (P.act >= 0 && m.time - P.act > 6)) { P.done = true; return null; }
+    var W = mc.want; if (!W || m.time - W.t > 0.25) return null;
+    var S = off.screen, job;
+    if (S && S.by === me) { if (S.set) { P.done = true; return null; } job = 'screen'; }
+    else if (me.cutT > 0) job = 'cut';
+    else if (me.post) job = 'post';
+    else if (off.target === me) job = 'target';
+    else job = 'spot';
+    var d = hyp(W.x - me.x, W.z - me.z);
+    if (d < 0.6) { if (job !== 'screen' && P.act >= 0) P.done = true; return null; }   // you're there
+    return { x: W.x, z: W.z, d: d, job: job, name: P.name, fresh: m.time - P.at < 1.5 };
   };
 
   Match.NF = NF; Match.HX = HX;
