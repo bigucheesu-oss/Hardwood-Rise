@@ -1,0 +1,4601 @@
+// Hardwood Rise — HR.UI v2: DOM screens, game flow, touch controls, boot.
+window.HR = window.HR || {};
+(function () {
+  'use strict';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rint = n => Math.floor(Math.random() * n);
+  const pick = a => a[rint(a.length)];
+  const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+  };
+
+  let app, ui, state = null, tab = 'today', leagueSub = 'standings', G = null, draft = null, offCache = null, dbgFast = false;
+
+  // ------------------------------------------------------------------ module guards
+  const Sim = () => window.HR.Sim;
+  function sim(fn, ...a) {
+    const S = Sim();
+    if (!S || typeof S[fn] !== 'function') { console.warn('HR.Sim.' + fn + ' missing'); return undefined; }
+    return S[fn](...a);
+  }
+  // optional sim calls: never warn, never throw
+  function simQ(fn, ...a) {
+    try { const S = Sim(); if (S && typeof S[fn] === 'function') return S[fn](...a); } catch (e) { console.warn('HR.Sim.' + fn, e); }
+    return undefined;
+  }
+  function scene(fn, ...a) {
+    try { const S = window.HR.Scene; if (S && typeof S[fn] === 'function') return S[fn](...a); } catch (e) { console.warn('HR.Scene.' + fn, e); }
+    return undefined;
+  }
+  function sprite(fn, ...a) {
+    try { const S = window.HR.Sprites; if (S && typeof S[fn] === 'function') return S[fn](...a) || null; } catch (e) { console.warn('HR.Sprites.' + fn, e); }
+    return null;
+  }
+  function spr(key, fb) { const S = window.HR.Sprites; return (S && Array.isArray(S[key]) && S[key].length) ? S[key] : fb; }
+  function save() { try { sim('save', state); } catch (e) { console.warn('save failed', e); } }
+
+  // ------------------------------------------------------------------ attributes (contract v2, with fallbacks)
+  const DEF_KEYS = ['layup', 'dunk', 'inside', 'mid', 'three', 'ft', 'dribble', 'pass', 'reb', 'perD', 'intD', 'steal', 'block'];
+  const DEF_LABELS = { layup: 'Layup', dunk: 'Dunk', inside: 'Inside Finishing', mid: 'Mid Range', three: 'Three Pointer', ft: 'Free Throw', dribble: 'Dribbling', pass: 'Pass Accuracy', reb: 'Rebound', perD: 'Perimeter Defence', intD: 'Interior Defence', steal: 'Steal', block: 'Block' };
+  const DEF_GROUPS = { Finishing: ['layup', 'dunk', 'inside'], Shooting: ['mid', 'three', 'ft'], Playmaking: ['dribble', 'pass'], Defence: ['perD', 'intD', 'steal', 'block'], Rebounding: ['reb'] };
+  const MIDL = { perD: 'Perimeter D', intD: 'Interior D', inside: 'Inside Finish' };
+  const SHORT = { layup: 'LAYUP', dunk: 'DUNK', inside: 'INSIDE', mid: 'MID', three: '3PT', ft: 'FT', dribble: 'HANDLE', pass: 'PASS', reb: 'REB', perD: 'PER D', intD: 'INT D', steal: 'STEAL', block: 'BLOCK' };
+  const GICON = { Finishing: 'dunk', Shooting: 'three', Playmaking: 'pass', Defence: 'perD', Rebounding: 'reb' };
+  const GCOL = { Finishing: '#ff5a4e', Shooting: '#ffd23f', Playmaking: '#2ec4b6', Defence: '#b48cff', Rebounding: '#d9893b' };
+  const AK = () => { const S = Sim() || {}; return Array.isArray(S.ATTR_KEYS) && S.ATTR_KEYS.length ? S.ATTR_KEYS : DEF_KEYS; };
+  const ALAB = k => ((Sim() || {}).ATTR_LABELS || DEF_LABELS)[k] || DEF_LABELS[k] || k;
+  const AGROUPS = () => { const g = (Sim() || {}).ATTR_GROUPS; return g && typeof g === 'object' && Object.keys(g).length ? g : DEF_GROUPS; };
+  const attrsOf = p => (p && (p.attrs || p.stats)) || {};
+  const av = (p, k) => Math.round(+attrsOf(p)[k] || 0);
+  function capOf(p, k) { const c = simQ('attrCap', p, k); return c == null || isNaN(+c) ? 99 : clamp(Math.round(+c), 25, 99); }
+  // ------------------------------------------------------------------ archetypes (contract v3: family + tier + modifier, potential)
+  // Every reader is guarded: a v2 archetype ({id,name,desc}) or a bare string still renders (no tier tag, no potential).
+  const archT = k => { const T = (Sim() || {}).ARCH_TIERS, v = T && +T[k]; return v > 0 && v < 100 ? Math.round(v) : (k === 'full' ? 72 : 88); };
+  const TIER_LAB = { 1: 'DEVELOPING', 2: 'ESTABLISHED', 3: 'ELITE' };
+  function normArch(a) {
+    if (!a) return null;
+    if (typeof a === 'string') return { name: a, desc: '', tier: 0 };
+    if (typeof a !== 'object' || !a.name) return null;
+    const t = Math.round(+a.tier || 0);
+    return Object.assign({}, a, { tier: t >= 1 && t <= 3 ? t : 0, fam: a.family || a.id || null });
+  }
+  function archOf(p) {
+    if (!p) return { name: '—', desc: '', tier: 0 };
+    const own = normArch(p.archetype);
+    if (own) return own;
+    return normArch(simQ('archetypeOf', attrsOf(p), p.look || {}, p.pos || p.position)) || { name: 'Prospect', desc: '', tier: 0 };
+  }
+  function potOf(p) {
+    if (!p) return null;
+    return normArch(p.potential) || normArch(simQ('potentialOf', attrsOf(p), p.look || {}, p.pos || p.position));
+  }
+  // family table: v3 {id, names:[basic, full], desc, keys, body?}; v2 {id, name, desc, keys?} also accepted
+  function fams() {
+    const A = (Sim() || {}).ARCHETYPES;
+    return (Array.isArray(A) ? A : []).filter(f => f && (f.names || f.name)).map(f => {
+      const n = Array.isArray(f.names) && f.names.length ? f.names : [f.name, f.name];
+      return { id: f.id, basic: n[0] || n[1], full: n[1] || n[0], desc: f.desc || '', keys: Array.isArray(f.keys) ? f.keys.filter(k => DEF_LABELS[k] || AK().includes(k)) : [], body: f.body || '' };
+    });
+  }
+  const famOf = id => (id == null ? null : fams().find(f => f.id === id) || null);
+  const tierTag = (a, cls) => a && a.tier ? `<span class="tier t${a.tier} ${cls || ''}">${a.tier === 3 ? glyph('star', '#14122b') : ''}${TIER_LAB[a.tier]}</span>` : '';
+  const nameLen = n => { const l = String(n || '').length; return l > 22 ? 'xl' : l > 14 ? 'l' : ''; };
+  const tierMark = a => a && a.tier ? `<i class="tmk t${a.tier}" title="${TIER_LAB[a.tier]}"><i></i><i></i><i></i></i>` : '';
+  const archSnap = p => { const a = archOf(p), q = potOf(p); return { id: a.fam || null, tier: a.tier, modifier: a.modifier || null, name: a.name, pot: q ? q.name : null }; };
+  // ------------------------------------------------------------------ v4: attribute total + archetype facts
+  // An archetype comes only from rating values: show WHICH ratings define it and the next step, never an average/OVR gate.
+  const S4 = () => Sim() || {};
+  // v16: a career made in the new builder has a build instead of the 1,040 total (the build is its own budget)
+  const built = p => !!(p && p.build && typeof p.build === 'object');
+  const totalMax = () => { if (state && built(state.player)) return 0; const t = +S4().TOTAL_MAX; return t > 0 && isFinite(t) ? Math.round(t) : 0; };
+  function totalOf(a) { a = a || {}; const t = simQ('totalAttrs', a); return t != null && isFinite(+t) ? Math.round(+t) : AK().reduce((s, k) => s + (Math.round(+a[k]) || 0), 0); }
+  const lab4 = k => MIDL[k] || ALAB(k);
+  function defList(p, a) {
+    if (a && Array.isArray(a.definedBy) && a.definedBy.length) return a.definedBy.filter(d => d && d.key).map(d => ({ key: d.key, value: Math.round(+d.value || 0) }));
+    const f = a && famOf(a.fam);
+    if (!f || !f.keys.length || !p) return [];
+    return f.keys.map(k => ({ key: k, value: av(p, k) })).sort((x, y) => y.value - x.value);
+  }
+  function nextOf(p, a) {
+    if (!a || !a.tier) return null;
+    const n = a.next;
+    if (n === null) return a.tier < 3 && a.definedBy ? { none: true } : null;   // v4 sim: null below elite = out of this body's reach
+    const cv = k => p && attrsOf(p)[k] != null ? av(p, k) : null;
+    if (n && typeof n === 'object' && n.key) {
+      const v = Math.round(+n.value || 0);
+      const needs = (Array.isArray(n.needs) ? n.needs : []).filter(x => x && x.key).map(x => ({ key: x.key, value: Math.round(+x.value || 0) }));
+      return v ? { tier: clamp(Math.round(+n.tier || a.tier + 1), 2, 3), key: n.key, value: v, cur: cv(n.key), needs: needs.length > 1 ? needs : null, capped: !!n.capped } : null;
+    }
+    if (a.tier >= 3) return null;
+    const d = defList(p, a); if (!d.length) return null;
+    const w = d.slice().sort((x, y) => x.value - y.value)[0];
+    return { tier: a.tier + 1, key: w.key, value: a.tier === 1 ? archT('full') : archT('elite'), cur: w.value };
+  }
+  // "Defined by: Layup 75" + "Next: Elite at Layup 88"
+  function archFacts(p, a, opt) {
+    opt = opt || {};
+    if (!a || !a.name) return '';
+    const d = defList(p, a), n = nextOf(p, a);
+    if (!d.length && !n) return '';
+    const f = famOf(a.fam), full = (f && f.full) || a.base || 'Full name';
+    const chip = x => `<span class="afx-k">${ico(x.key, 'sm')}<span>${esc(opt.short ? (SHORT[x.key] || lab4(x.key)) : lab4(x.key))}</span><b style="color:${statColor(x.value)}">${x.value}</b></span>`;
+    let next = '';
+    if (n && n.none) next = `<div class="afx-next top"><small>NEXT</small><span class="afx-nt">The next tier is beyond this body's caps.</span></div>`;
+    else if (n) {
+      const pct = n.cur != null ? clamp(n.cur / n.value, 0, 1) * 100 : 0;
+      const same = n.needs && n.needs.every(x => x.value === n.needs[0].value);
+      const what = !n.needs ? `${esc(lab4(n.key))} <b class="v">${n.value}</b>`
+        : n.needs.length > 3 && same ? `<b class="v">${n.needs[0].value}</b> in ${n.needs.length} skills`
+        : n.needs.slice(0, 4).map(x => `${esc(lab4(x.key))} <b class="v">${x.value}</b>`).join(', ') + (n.needs.length > 4 ? ` +${n.needs.length - 4} more` : '');
+      next = `<div class="afx-next"><small>NEXT</small><span class="afx-nt">${n.tier >= 3 ? `<b class="el">${glyph('star', '#ffd23f')}ELITE</b>` : `<b>${esc(full)}</b>`} at ${what}${n.capped ? ` <i class="afx-cap">(${built(p) ? 'not in your build' : `past ${opt.hint || opt.mine ? 'your' : 'their'} body's cap`})</i>` : ''}</span>
+        ${n.cur != null ? `<span class="afx-pr"><span class="bar"><i style="width:${pct}%"></i></span><em>${n.cur}<small>/${n.value}</small></em></span>` : ''}</div>`;
+    } else if (a.tier >= 3) next = `<div class="afx-next top"><small>NEXT</small><span class="afx-nt">${a.modifier || !opt.hint ? 'Top tier reached.' : 'Top tier. Spike one more skill to 85+ for a hybrid word.'}</span></div>`;
+    return `<div class="afx ${opt.cls || ''}">${d.length ? `<div class="afx-def"><small>DEFINED BY</small><span class="afx-ks">${d.slice(0, opt.max || 4).map(chip).join('')}</span></div>` : ''}${next}</div>`;
+  }
+  function potLine(p, cur, opt) {
+    const pot = potOf(p); if (!pot) return '';
+    opt = opt || {};
+    return `<div class="pot ${opt.cls || ''}">
+      <div class="pot-h"><small>${esc(opt.label || 'POTENTIAL')}</small>${glyph('arrowR', '#ffd23f', 'pot-ar')}<b>${esc(pot.name)}</b>${opt.tag && pot.tier ? tierTag(pot, 'sm') : ''}</div>
+    </div>`;
+  }
+  // "Archetype guide" modal: how it works + every family + the hybrid words
+  function openGuide() {
+    const F = fams(), P = state && state.player, cur = P ? archOf(P) : null, pot = P ? potOf(P) : null, T_FULL = archT('full'), T_ELITE = archT('elite');
+    const M = (Array.isArray((Sim() || {}).ARCH_MODIFIERS) ? Sim().ARCH_MODIFIERS : []).filter(m => m && m.adj);
+    const keyIcons = ks => ks.length ? ks.slice(0, 4).map(k => ico(k, 'sm')).join('') : ico('star', 'sm');
+    const keyNames = ks => ks.map(k => SHORT[k] || ALAB(k)).join(' · ');
+    const ex = F.find(f => f.id === 'bucket') || F.find(f => f.basic !== f.full) || { basic: 'Scorer', full: 'Bucket Getter' };
+    const exMod = (M.find(m => m.key === 'three') || M[0] || { adj: 'Sharpshooting' }).adj, TM = totalMax();
+    const exS = F.find(f => f.id === 'slasher') || { basic: 'Driver', full: 'Rim Slasher' };
+    const famRow = f => {
+      const isCur = cur && cur.fam === f.id, isPot = pot && pot.fam === f.id;
+      return `<div class="gd-fam ${isCur ? 'cur' : ''} ${isPot && !isCur ? 'goal' : ''}"><span class="gd-ic n${Math.min(4, f.keys.length || 1)}">${keyIcons(f.keys)}</span>
+        <div class="gd-fm"><div class="gd-nm">${f.basic !== f.full ? `<span class="b1">${esc(f.basic)}</span>${glyph('arrowR', '#9d97c9', 'gd-ar')}` : ''}<b>${esc(f.full)}</b>${isCur ? '<span class="tag teal you">YOU</span>' : ''}${isPot && !isCur ? '<span class="tag gold you">GOAL</span>' : ''}</div>
+        <small class="gd-keys">${esc(keyNames(f.keys))}</small>${f.body ? `<span class="gd-body">BODY: ${esc(f.body)}</span>` : ''}</div></div>`;
+    };
+    // hybrid words, grouped by adjective (one word can come from a skill and from a family)
+    const isAttr = k => AK().includes(k) || !!DEF_LABELS[k];
+    const MG = [];
+    M.forEach(m => { let g = MG.find(x => x.adj === m.adj); if (!g) MG.push(g = { adj: m.adj, keys: [] }); if (!g.keys.includes(m.key)) g.keys.push(m.key); });
+    M.forEach(m => { if (m.noun) MG.push({ adj: '… ' + m.noun, keys: [m.key] }); });   // titles that go after the name
+    const modChip = g => {
+      const k0 = g.keys[0], f0 = isAttr(k0) ? null : famOf(k0), ic = isAttr(k0) ? k0 : (f0 && f0.keys[0]) || 'star';
+      const src = g.keys.map(k => isAttr(k) ? (SHORT[k] || ALAB(k)) : ((famOf(k) || {}).full || k)).join(' · ');
+      return `<span class="gd-mod">${ico(ic, 'sm')}<b>${esc(g.adj)}</b><small>${esc(src)}</small></span>`;
+    };
+    modal({ title: 'ARCHETYPE GUIDE', cls: 'guide', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
+      html: `<p class="gd-lead">Your archetype is your play style. It comes <b>only from your ratings</b>, so it changes as you grow. OVR doesn't matter.</p>
+        <ol class="gd-steps">
+          <li><i>1</i><div><h4>FAMILY</h4><p>Your <b>best skills</b> pick your family. 95 Dribbling with 40s everywhere else? You are a handler. Combo families need <b>all</b> of their skills up there.</p></div></li>
+          <li><i>2</i><div><h4>TIER</h4><p>The <b>value</b> of those skills picks the tier: below <b>${T_FULL}</b> you go by the basic name, at ${T_FULL} you earn the full name, at <b>${T_ELITE}</b> the ELITE tag. Your other ratings and your OVR never hold you back.</p>
+            <div class="gd-chain"><span class="gd-ex t1">${esc(ex.basic)}<span class="tier t1">${TIER_LAB[1]}</span></span>${glyph('arrowR', '#9d97c9', 'gd-ar')}
+              <span class="gd-ex t2">${esc(ex.full)}<span class="tier t2">${TIER_LAB[2]}</span></span>${glyph('arrowR', '#9d97c9', 'gd-ar')}
+              <span class="gd-ex t3">${esc(ex.full)}<span class="tier t3">${glyph('star', '#14122b')}${TIER_LAB[3]}</span></span></div>
+            <p class="gd-eg">${ico('layup', 'sm')} Layup 60 = <b>${esc(exS.basic)}</b> · Layup ${T_FULL} = <b>${esc(exS.full)}</b> · Layup ${T_ELITE} = <b>ELITE</b></p></div></li>
+          <li><i>3</i><div><h4>HYBRID</h4><p>Standout extra skills (about 85+), a second play style, or elite play on both ends (Two-Way) add up to two words in front, like <b class="gd-hy">${esc(exMod)} ${esc(ex.full)}</b> or <b class="gd-hy">Two-Way Shot-Creating Corner Sentinel</b>. Big-man skills can come as a title after the name instead: <b class="gd-hy">Corner Sentinel Rim Protector</b>.</p></div></li>
+          <li><i>4</i><div><h4>POTENTIAL</h4><p>${built(P) ? 'The archetype of the player you designed in the builder: what you are when every rating has reached its MAX.' : 'Where your current path leads, given your body. Keep feeding the same skills to get there, or change course and your potential follows.'}</p></div></li>
+        </ol>
+        ${TM ? `<div class="gd-limit">${ico('star', 'sm')}<p><b>ATTRIBUTE LIMIT ${TM}.</b> Your 13 ratings can add up to ${TM} at most, for everyone in the league. To be elite somewhere, you give up something elsewhere.</p></div>` : ''}
+        ${F.length ? `<div class="sec">FAMILIES · ${F.length}<span class="r">BASIC ${glyph('arrowR', '#9d97c9')} FULL</span></div><div class="gd-fams">${F.map(famRow).join('')}</div>` : ''}
+        ${MG.length ? `<div class="sec">HYBRID WORDS · ${MG.length}</div><p class="gd-sub">Added in front of your name when that skill (or a second family) stands out.</p><div class="gd-mods">${MG.map(modChip).join('')}</div>` : ''}` });
+  }
+  function ovrOf(p) { if (!p) return 0; if (p.ovr != null && !p.isMe) return Math.round(p.ovr); const o = simQ('ovr', p); return o != null ? Math.round(o) : Math.round(p.ovr || 0); }
+  const ht = i => { i = Math.round(+i || 0); return i ? `${Math.floor(i / 12)}'${i % 12}"` : '-'; };
+  const build = w => w >= 276 ? 'HEAVY' : w >= 246 ? 'BIG' : w >= 216 ? 'SOLID' : w >= 186 ? 'ATHLETIC' : 'SLIM';
+  // v11.11 (Shine): body type + Speed and Strength, worked out from height, weight and build (HR.Sim.physicals)
+  const BODY_TYPES = ['lean', 'athletic', 'stocky', 'heavy'];
+  const BODY_LAB = { lean: 'LEAN', athletic: 'ATHLETIC', stocky: 'STOCKY', heavy: 'HEAVY' };
+  const physOf = (look, attrs, pos) => simQ('physicals', look || {}, attrs || {}, pos) || { build: 'athletic', speed: 70, strength: 60 };
+  const physRow = (ph, cls) => `<div class="phys ${cls || ''}"><span class="tag build">${BODY_LAB[ph.build] || 'ATHLETIC'}</span>${[['SPEED', ph.speed, '#5ee08a'], ['STRENGTH', ph.strength, '#ff8a4e']].map(([l, v, c]) => `<span class="ph-st" style="--c:${c}"><small>${l}</small><span class="bar"><i style="width:${v}%;--c:${statColor(v)}"></i></span><b style="color:${statColor(v)}">${v}</b></span>`).join('')}</div>`;
+  const H_MIN = 68, H_MAX = 88, W_MIN = 160, W_MAX = 300;
+  // contract v5: wingspan. look.wingspanIn may be missing anywhere (old saves, stubs) -> heightIn + 4. Never throws.
+  const WS_LO = -2, WS_HI = 10, WS_MIN = 66, WS_MAX = 98, WS_DEF = 4;
+  const wsRange = h => { h = Math.round(+h || 78); return [Math.max(WS_MIN, h + WS_LO), Math.min(WS_MAX, h + WS_HI)]; };
+  function wsOf(look) {
+    look = look || {}; const h = Math.round(+look.heightIn || 0), w = Math.round(+look.wingspanIn);
+    return isFinite(w) && w > 0 ? w : h ? h + WS_DEF : 0;
+  }
+  const apeOf = look => { const h = Math.round(+(look && look.heightIn) || 0), w = wsOf(look); return h && w ? w - h : WS_DEF; };
+  const apeTxt = a => (a < 0 ? '-' : '+') + Math.abs(Math.round(a));
+  const apeWord = a => a >= 9 ? 'PTERODACTYL' : a >= 6 ? 'LONG' : a >= 2 ? 'AVERAGE' : 'SHORT';
+
+  // ------------------------------------------------------------------ pixel images
+  const urlCache = new Map();
+  function mkCanvas(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); return c; }
+  function toImg(key, make, fallback) {
+    if (urlCache.has(key)) return urlCache.get(key);
+    let r = { u: '', w: 16, h: 16 };
+    const take = c => ({ u: c.toDataURL(), w: c.width, h: c.height });
+    try { r = take(make() || fallback()); } catch (e) { try { r = take(fallback()); } catch (e2) { /* leave blank */ } }
+    if (urlCache.size > 600) urlCache.clear();
+    urlCache.set(key, r);
+    return r;
+  }
+  const toURL = (key, make, fallback) => toImg(key, make, fallback).u;
+  const ICON_COL = { coin: '#ffd23f', energy: '#2ec4b6', star: '#ffd23f', xp: '#b48cff', trophy: '#ffd23f', play: '#ff5a4e', lock: '#9d97c9', check: '#2ec4b6', up: '#2ec4b6' };
+  const fbIcon = name => mkCanvas(16, 16, g => { g.fillStyle = '#0a0918'; g.fillRect(3, 3, 10, 10); g.fillStyle = ICON_COL[name] || '#ff5a4e'; g.fillRect(4, 4, 8, 8); g.fillStyle = '#fff'; g.fillRect(5, 5, 2, 2); });
+  const iconURL = name => toURL('i:' + name, () => sprite('icon', name), () => fbIcon(name));
+  const ico = (name, cls) => `<img class="ico ${cls || ''}" src="${iconURL(name)}" alt="">`;
+  function logoURL(t) {
+    if (!t) return '';
+    return toURL('l:' + t.id + t.abbr + t.primary, () => sprite('logo', t), () => mkCanvas(32, 32, g => {
+      g.fillStyle = '#0a0918'; g.fillRect(3, 2, 26, 28); g.fillStyle = t.primary || '#ff5a4e'; g.fillRect(5, 4, 22, 22);
+      g.fillStyle = t.secondary || '#fff'; g.fillRect(5, 12, 22, 5); g.fillStyle = t.primary || '#ff5a4e'; g.fillRect(9, 26, 14, 2);
+    }));
+  }
+  const logo = (t, cls) => `<img class="logo ${cls || ''}" src="${logoURL(t)}" alt="">`;
+  const SKIN_FB = ['#f6d2b4', '#e8b48f', '#c98d63', '#a46a43', '#7a4a2c', '#4f2f1c'];
+  function portraitURL(look, kit) {
+    look = look || {}; kit = kit || kitOf(null, 0);
+    return toURL('p:' + JSON.stringify([look, kit]), () => sprite('portrait', look, kit), () => mkCanvas(40, 40, g => {
+      const skins = spr('SKINS', SKIN_FB);
+      g.fillStyle = kit.primary; g.fillRect(5, 28, 30, 12); g.fillStyle = '#111'; g.fillRect(11, 6, 18, 22); g.fillStyle = skins[look.skin] || skins[0]; g.fillRect(12, 7, 16, 20);
+      g.fillStyle = look.hairColor || '#1a1a1a'; if (look.hair !== 'bald') g.fillRect(11, 4, 18, 6);
+      g.fillStyle = '#0a0918'; g.fillRect(16, 15, 2, 2); g.fillRect(22, 15, 2, 2);
+    }));
+  }
+  const pfImg = (look, kit, cls) => `<img class="pf ${cls || ''}" src="${portraitURL(look, kit)}" alt="">`;
+  // full-body sprite at a fixed pixel scale, so taller players render taller
+  function bodyImg(look, kit, scale, kind) {
+    const r = toImg('b:' + (kind || 'p') + JSON.stringify([look, kit]), () => kind ? sprite('figure', kind, look) : sprite('player', look, kit, 'idle', 0), () => {
+      const h = clamp(((look && look.heightIn) || 78) - 14, 54, 74);
+      return mkCanvas(36, h, g => { g.fillStyle = '#111'; g.fillRect(11, 0, 14, h); g.fillStyle = kind ? '#2a2a3a' : kit.primary; g.fillRect(12, 16, 12, h - 30); g.fillStyle = spr('SKINS', SKIN_FB)[(look && look.skin) || 0]; g.fillRect(12, 1, 12, 14); });
+    });
+    return `<img class="body" src="${r.u}" style="width:${r.w * scale}px;height:${r.h * scale}px" alt="">`;
+  }
+  // tiny bitmaps for UI glyphs the sprite set does not cover
+  const BMP = {
+    sound: ['.....#......', '....##...#..', '...###....#.', '######..#..#', '######...#.#', '######...#.#', '######..#..#', '...###....#.', '....##...#..', '.....#......'],
+    mute: ['.....#......', '....##......', '...###......', '######.#...#', '######..#.#.', '######...#..', '######..#.#.', '...###.#...#', '....##......', '.....#......'],
+    skip: ['#...#...#.', '##..##..#.', '###.###.#.', '########.#', '########.#', '###.###.#.', '##..##..#.', '#...#...#.'],
+    dice: ['.########.', '#........#', '#.##..##.#', '#.##..##.#', '#........#', '#........#', '#.##..##.#', '#.##..##.#', '#........#', '.########.'],
+    arrowL: ['....##', '...###', '..###.', '.###..', '###...', '###...', '.###..', '..###.', '...###', '....##'],
+    arrowR: ['##....', '###...', '.###..', '..###.', '...###', '...###', '..###.', '.###..', '###...', '##....'],
+    star: ['...#...', '..###..', '#######', '.#####.', '..###..', '.##.##.', '.#...#.'],
+    crown: ['#...#...#', '##.###.##', '#########', '#########', '.#######.', '.........', '.#######.'],
+    whistle: ['..#######', '.#.......', '#..####..', '#.#....#.', '#.#....#.', '#..####..', '.#.......', '..##.....'],
+  };
+  function bmp(name, color) {
+    return toURL('g:' + name + color, () => {
+      const rows = BMP[name], h = rows.length, w = rows[0].length;
+      return mkCanvas(w, h, g => { g.fillStyle = color; rows.forEach((r, y) => { for (let x = 0; x < w; x++) if (r[x] === '#') g.fillRect(x, y, 1, 1); }); });
+    }, () => fbIcon(''));
+  }
+  const ballURL = () => toURL('ball', () => sprite('ball'), () => mkCanvas(10, 10, g => { g.fillStyle = '#111'; g.fillRect(1, 1, 8, 8); g.fillStyle = '#d9893b'; g.fillRect(2, 2, 6, 6); }));
+  const glyph = (name, color, cls) => `<img class="ico glyph ${cls || ''}" src="${bmp(name, color || '#f4f1ff')}" alt="">`;
+  const starB = () => `<img class="bdg star" src="${bmp('star', '#ffd23f')}" alt="star" title="Team star">`;
+  const crownB = () => `<img class="bdg crown" src="${bmp('crown', '#ffd23f')}" alt="superstar" title="Superstar">`;
+
+  // ------------------------------------------------------------------ helpers: colours, formatting
+  function onColor(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#f4f1ff';
+    const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#14122b' : '#f4f1ff';
+  }
+  const teamName = t => t ? `${t.city} ${t.name}` : '';
+  const kitOf = (t, number) => ({ primary: (t && t.primary) || '#ff5a4e', secondary: (t && t.secondary) || '#f4f1ff', number: number == null ? 0 : number });
+  const myTeam = () => sim('myTeam', state);
+  const myKit = () => kitOf(myTeam(), state.player.number);
+  // v40 (Shine): in the offseason (the office) you're in your street clothes from Maison Élan, with your jewelry
+  const offLook = () => state.phase === 'offseason' && window.HR.Designer ? window.HR.Designer.street(state.player.look) : state.player.look;
+  const sceneOpts = () => ({ look: offLook(), kit: myKit(), team: myTeam() });
+  const money = n => '$' + Math.round(+n || 0).toLocaleString('en-US'); // v35: dollars
+  // v35 (Shine): dollars, payday, the bank and the agency (money.js). What you know about your own contract comes from
+  // Mn().know*: a range with no agent, the agent's safe bet and ceiling, or the exact number with a 10/10 Contracts agent.
+  const Mn = () => window.HR && window.HR.Money;
+  const usd = n => Mn() ? Mn().usd(n) : money(n);
+  const usdS = n => Mn() ? Mn().usdShort(n) : money(n);
+  const myCash = () => { const M = Mn(); if (M && state) M.ensure(state); return (state && state.player && state.player.cash) || 0; };
+  const kMine = () => { const M = Mn(); return M && state ? M.knowMine(state) : null; };
+  const kOffer = o => { const M = Mn(); return M ? M.know(state, o.amt, M.offerKey(state, o)) : { exact: true, amt: (o.amt || 0) * 1000 }; };
+  const kExt = e => { const M = Mn(); return M ? M.know(state, e.amt, 'ext:' + ((e.team && e.team.id) || '') + ':' + state.season + ':' + e.yrs) : { exact: true, amt: (e.amt || 0) * 1000 }; };
+  const kShort = k => { const M = Mn(); return M && k ? M.short(k) : ''; };
+  // the big per-season number of a contract you are looking at, as HTML
+  const kBig = k => !k ? '' : k.exact ? esc(usdS(k.amt)) : k.lo != null ? `${esc(usdS(k.lo))}–${esc(usdS(k.hi))}` : `~${esc(usdS(k.est))}<i class="k-cap">≤ ${esc(usdS(k.ceil))}</i>`;
+  const kTot = (k, n) => { const M = Mn(); return M && k ? M.short(M.times(k, n)) : ''; };
+  const kTake = (o, mv) => { const M = Mn(); return M ? M.take(state, o.amt, mv, M.offerKey(state, o)) : null; };
+  const agentNow = () => { const M = Mn(); return M && state ? M.agentOf(state) : null; };
+  const statColor = v => v >= 85 ? '#ffd23f' : v >= 70 ? '#2ec4b6' : v >= 50 ? '#d9893b' : '#ff5a4e';
+  const gradeColor = g => /^A/.test(g) ? '#ffd23f' : /^B/.test(g) ? '#2ec4b6' : /^C/.test(g) ? '#d9893b' : '#ff5a4e';
+  function records() {
+    const map = {};
+    try { (sim('standings', state) || []).forEach((r, i) => { if (r && r.team) map[r.team.id] = { w: r.w, l: r.l, rank: i + 1 }; }); } catch (e) { /* ignore */ }
+    return map;
+  }
+  const rec = (map, t) => { const r = t && map[t.id]; return r ? `${r.w}-${r.l}` : '0-0'; };
+  const teamById = id => {
+    if (id && typeof id === 'object') return id;
+    return simQ('team', state, id) || ((state && state.league && state.league.teams) || []).find(t => String(t.id) === String(id));
+  };
+
+  // ------------------------------------------------------------------ people (roster players, you, coaches)
+  // registry for tappable players (data-arg = key)
+  let REG = new Map(), regN = 0;
+  function reg(entry) { const k = 'p' + (++regN); REG.set(k, entry); if (REG.size > 800) { const first = REG.keys().next().value; REG.delete(first); } return k; }
+  // fills gaps so every person row has the same shape
+  function person(p, team) {
+    p = p || {};
+    const me = !!p.isMe, P = state && state.player;
+    const base = me && P ? Object.assign({ name: P.name, pos: P.position, number: P.number, look: P.look, attrs: P.attrs || P.stats, age: P.age, position: P.position }, p) : p;
+    if (me && P) { base.attrs = base.attrs || P.attrs || P.stats; base.look = base.look || P.look; base.archetype = P.archetype || base.archetype; base.potential = P.potential || base.potential; }
+    const look = base.look || {}, nick = base.nickname || '';
+    return { raw: base, team, isMe: me, name: base.name || [base.first, base.last].filter(Boolean).join(' ') || 'Player', first: base.first, last: base.last, nick,
+      pos: base.pos || base.position || '', number: base.number != null ? base.number : '', age: base.age, look, attrs: attrsOf(base),
+      ovr: ovrOf(base), arch: archOf(base), star: !!base.star, superstar: !!base.superstar,
+      nickWhy: base.nickWhy || (nick ? simQ('nickWhy', base, me) : '') || '', legend: !!base.legendOf,
+      as: +(me ? base.asAll : base.as) || 0, rings: +(me ? base.ringsAll : base.rings) || 0, yrs: +base.yrs || 0 };
+  }
+  // contract v7: honours strip (All-Star picks, titles, seasons with the team)
+  function honorsHTML(x, team) {
+    const bits = [];
+    if (x.as) bits.push(`<span class="hn as">${glyph('star', '#ffd23f')}<b>${x.as}×</b> ALL-STAR</span>`);
+    if (x.rings) bits.push(`<span class="hn rg">${ico('trophy', 'sm')}<b>${x.rings}×</b> CHAMP</span>`);
+    if (x.yrs) bits.push(`<span class="hn yr"><b>${x.yrs}</b> ${x.yrs === 1 ? 'SEASON' : 'SEASONS'}${team ? ' W/ ' + esc(team.abbr) : ''}</span>`);
+    return bits.length ? `<div class="honors">${bits.join('')}</div>` : '';
+  }
+  const legendTag = () => `<span class="tag legend">${glyph('crown', '#14122b')}FRANCHISE LEGEND</span>`;
+  function rosterOf(teamId) {
+    let list = simQ('teamRoster', state, teamId);
+    if (!Array.isArray(list)) { const t = teamById(teamId); list = (t && Array.isArray(t.roster)) ? t.roster.slice() : []; }
+    return list;
+  }
+  function badges(x) { return (x.superstar ? crownB() : x.star ? starB() : '') + (x.legend ? '<span class="tag lg-mini">LEGEND</span>' : '') + (x.isMe ? '<span class="tag you">YOU</span>' : ''); }
+  const ovrBox = (o, cls) => `<div class="ovrb ${cls || ''}" style="--oc:${statColor(o)}"><b>${o}</b><small>OVR</small></div>`;
+  // one tappable row for a roster/leaders list
+  function personRow(p, team, lead, role) {
+    const x = person(p, team), key = reg({ p, team }), kit = kitOf(team, x.number);
+    const sub = [x.pos, ht(x.look.heightIn), x.look.weightLb ? x.look.weightLb + ' lb' : '', x.look.heightIn && lead == null ? 'ws ' + ht(wsOf(x.look)) : ''].filter(Boolean).join(' · ');
+    return `<button class="prow ${x.superstar ? 'sup' : ''} ${x.star ? 'st' : ''} ${x.isMe ? 'me' : ''}" data-act="pcard" data-arg="${key}">
+      ${lead != null ? `<span class="pr-rank">${lead}</span>` : `<span class="pr-num" style="background:${kit.primary};color:${onColor(kit.primary)}">${esc(x.number)}</span>`}
+      ${pfImg(x.look, kit, 'sm')}
+      <span class="pr-mid"><span class="pr-name"><b>${esc(x.name)}</b>${badges(x)}</span>
+        ${x.nick ? `<span class="pr-nick ${x.legend ? 'lg' : ''}">“${esc(x.nick)}”</span>` : ''}
+        <span class="pr-sub">${lead != null && team ? `<img class="logo xs" src="${logoURL(team)}" alt="">${esc(team.abbr)} · ` : ''}${esc(sub)}</span>
+        <span class="pr-arch t${x.arch.tier || 0}">${tierMark(x.arch)}<span>${esc(x.arch.name)}</span></span>
+        ${role ? `<span class="pr-role r-${esc(role.role)}">${esc(role.label)}</span>` : ''}</span>
+      ${ovrBox(x.ovr)}</button>`;
+  }
+  function attrBars(x, compact) {
+    const G = AGROUPS();
+    return Object.keys(G).map(g => `<div class="ab-grp" style="--gc:${GCOL[g] || '#9d97c9'}"><div class="ab-gh">${ico(GICON[g] || G[g][0], 'sm')}<span>${esc(g.toUpperCase())}</span></div>
+      ${G[g].map(k => { const v = Math.round(+x.attrs[k] || 0); return `<div class="ab-row"><span class="ab-l">${esc(compact ? SHORT[k] || ALAB(k) : MIDL[k] || ALAB(k))}</span><span class="bar"><i style="width:${v}%;--c:${statColor(v)}"></i></span><b style="color:${statColor(v)}">${v}</b></div>`; }).join('')}</div>`).join('')
+      + (x.look ? (() => { const ph = physOf(x.look, x.attrs, x.pos); return `<div class="ab-grp" style="--gc:#5ee08a"><div class="ab-gh">${ico('dunk', 'sm')}<span>PHYSICAL · ${BODY_LAB[ph.build]}</span></div>
+      ${[['Speed', ph.speed], ['Strength', ph.strength]].map(([l, v]) => `<div class="ab-row"><span class="ab-l">${l}</span><span class="bar"><i style="width:${v}%;--c:${statColor(v)}"></i></span><b style="color:${statColor(v)}">${v}</b></div>`).join('')}</div>`; })() : '');
+  }
+  // ---------------------------------------------------------------- v26 tendencies (Shine): what a player likes to do
+  const TND = () => (window.HR && window.HR.Tend) || null;
+  const tnCol = v => v >= 75 ? '#ffd23f' : v >= 50 ? '#2ec4b6' : v >= 25 ? '#8f88c9' : '#5d578f';
+  function tendOf(raw) { const T = TND(); try { return T ? T.of(raw) : null; } catch (e) { return null; } }
+  function tendRow(K, v, set) {
+    const mark = set ? '<i class="tn-set" title="Set by you"></i>' : '';
+    if (K.kind === 'slider') return `<div class="tn-row sl"><span class="tn-l">${esc(K.label)}${mark}</span><span class="tn-sl"><em class="${v < 42 ? 'on' : ''}">${esc(K.lo)}</em>
+      <span class="tn-track"><u></u><i style="left:${clamp(v, 2, 98)}%"></i></span><em class="${v > 58 ? 'on' : ''}">${esc(K.hi)}</em></span></div>`;
+    return `<div class="tn-row"><span class="tn-l">${esc(K.label)}${mark}</span><span class="bar"><i style="width:${Math.max(2, v)}%;--c:${tnCol(v)}"></i></span><b style="color:${tnCol(v)}">${v}</b></div>`;
+  }
+  function tendGroups(t, ov) {
+    const T = TND();
+    return T.GROUPS.map(([g, lab]) => `<div class="tn-grp"><div class="tn-gh">${esc(lab)}</div>${T.KEYS.filter(K => K.g === g).map(K => tendRow(K, t[K.id], ov && ov[K.id] != null)).join('')}</div>`).join('');
+  }
+  function tendSays(t) { const T = TND(), w = T ? T.describe(t) : []; return w.length ? `<div class="tn-says">${w.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''; }
+  // the card's TENDENCIES drop-down (open = start opened)
+  function tendHTML(raw, mine, open) {
+    const T = TND(), t = tendOf(raw); if (!T || !t) return '';
+    const ov = mine && state && state.player ? state.player.tendOv : null;
+    return `<details class="st-drop tnd" ${open ? 'open' : ''}><summary><span>TENDENCIES</span><small>${mine && ov ? 'CUSTOM' : 'WHAT HE LIKES TO DO'}</small><i class="chev"></i></summary>
+      <div class="tn-body">${tendSays(t)}${tendGroups(t, ov)}
+      <p class="st-hint">Tendencies lean his choices, they never make them: the defence still decides what is there.</p>
+      ${mine ? `<button class="btn wide teal tn-edit" data-act="tndEdit">SET MY TENDENCIES</button>` : ''}</div></details>`;
+  }
+  // your PLAYER tab: the same read-out, plus the editor
+  function myTendCard() {
+    const T = TND(); if (!T || !state || !state.player) return '';
+    const me = rosterOf(state.player.teamId).find(x => x && x.isMe); if (!me) return '';
+    const t = tendOf(person(me).raw), ov = state.player.tendOv || null; if (!t) return '';
+    return `<div class="card tn-card"><div class="ar-top"><small>YOUR TENDENCIES</small>${ov ? '<span class="tag teal">CUSTOM</span>' : '<span class="tag">FROM YOUR GAME</span>'}</div>
+      <p class="dim sm">How the game plays you when your thumb isn't on it: off the ball, on defense, and when you sim. They follow your ratings unless you set them.</p>
+      ${tendSays(t)}
+      <details class="st-drop tnd"><summary><span>ALL ${T.KEYS.length}</span><small>${ov ? Object.keys(ov).length + ' SET BY YOU' : ''}</small><i class="chev"></i></summary><div class="tn-body">${tendGroups(t, ov)}</div></details>
+      <button class="btn wide teal tn-edit" data-act="tndEdit">SET MY TENDENCIES</button></div>`;
+  }
+  function tendEdit() {
+    const T = TND(); if (!T || !state || !state.player) return;
+    const me = rosterOf(state.player.teamId).find(x => x && x.isMe); if (!me) return;
+    const raw = person(me).raw, nat = T.natural(raw), cur = tendOf(raw), ov = state.player.tendOv || {};
+    const row = K => `<div class="tne-row ${ov[K.id] != null ? 'set' : ''}" data-k="${K.id}"><div class="tne-top"><span>${esc(K.label)}</span><b class="tne-v">${cur[K.id]}</b></div>
+      <input type="range" min="0" max="100" step="1" value="${cur[K.id]}" data-nat="${nat[K.id]}" aria-label="${esc(K.label)}">
+      <div class="tne-ends">${K.kind === 'slider' ? `<em>${esc(K.lo)}</em><em>${esc(K.hi)}</em>` : '<em>NEVER</em><em>ALWAYS</em>'}</div>
+      <small class="tne-d">${esc(K.desc)} <i class="tne-n">Your game: ${nat[K.id]}</i></small></div>`;
+    modal({ title: 'MY TENDENCIES', cls: 'tne', buttons: [{ label: 'CANCEL', value: null }, { label: 'MY GAME', value: 'reset' }, { label: 'SAVE', value: 'save', cls: 'gold' }],
+      html: `<div class="tne-ed"><p class="dim sm">Leans, not rules. When the game plays you, the defence still decides what's there: a slasher still crosses back if his man over-commits.</p>
+        ${T.GROUPS.map(([g, lab]) => `<div class="tn-gh">${esc(lab)}</div>${T.KEYS.filter(K => K.g === g).map(row).join('')}`).join('')}</div>` })
+      .then(v => {
+        if (v === 'reset') { simQ('setMyTend', state, null); Snd.play('tick'); toast('Tendencies follow your game again', 'good'); refreshHub(); return; }
+        if (v !== 'save') return;
+        const out = {};
+        $$('.tne-ed .tne-row', app).forEach(r => { const i = $('input', r), val = +i.value, n0 = +i.dataset.nat; if (Math.abs(val - n0) >= 1) out[r.dataset.k] = val; });
+        simQ('setMyTend', state, Object.keys(out).length ? out : null); Snd.play('coin'); toast(Object.keys(out).length ? 'Tendencies saved' : 'Tendencies follow your game', 'good'); refreshHub();
+      });
+  }
+  document.addEventListener('input', e => {
+    const r = e.target && e.target.closest ? e.target.closest('.tne-row') : null; if (!r) return;
+    const b = $('.tne-v', r); if (b) b.textContent = e.target.value;
+    r.classList.toggle('set', Math.abs(+e.target.value - +e.target.dataset.nat) >= 1);
+  });
+  function openPlayerCard(entry) {
+    if (!entry) return;
+    const x = person(entry.p, entry.team), t = entry.team || (x.isMe ? myTeam() : null), kit = kitOf(t, x.number);
+    const w = x.look.weightLb, amHTML = (x.arch.desc ? `<p>${esc(x.arch.desc)}</p>` : '') + archFacts(x.raw, x.arch, { cls: 'sm', short: true, hint: x.isMe }) + potLine(x.raw, x.arch, { cls: 'sm' });
+    modal({ title: '', cls: 'pcm' + (x.superstar ? ' sup' : ''), buttons: [{ label: 'CLOSE', value: true }],
+      html: `<div class="pc-head">${pfImg(x.look, kit, 'big')}
+          <div class="pc-id"><div class="pc-name">${esc(x.name)}</div>
+            ${x.nick ? `<div class="pc-nick ${x.legend ? 'lg' : ''}">“${esc(x.nick)}”</div>${x.nickWhy ? `<div class="pc-why">${esc(x.nickWhy)}</div>` : ''}` : ''}
+            <div class="pc-bdg">${x.legend ? legendTag() : ''}${x.superstar ? `<span class="tag gold">${glyph('crown', '#14122b')}SUPERSTAR</span>` : ''}${x.star && !x.superstar ? `<span class="tag gold">${glyph('star', '#14122b')}TEAM STAR</span>` : ''}${x.isMe ? '<span class="tag teal">YOU</span>' : ''}</div>
+            <div class="pc-team">${t ? `<img class="logo xs" src="${logoURL(t)}" alt="">` : ''}<span>${t ? esc(t.abbr) + ' · ' : ''}#${esc(x.number)} · ${esc(x.pos)}${x.age ? ' · AGE ' + x.age : ''}</span></div></div>
+          ${ovrBox(x.ovr, 'lg')}</div>
+        ${statsHTML(x.isMe ? 'me' : x.raw.id, x.isMe)}
+        <div class="pc-body">
+          <div class="pc-fig">${bodyImg(x.look, kit, 2)}<i class="floor"></i></div>
+          <div class="pc-info">
+            <div class="pc-meas"><div><b>${ht(x.look.heightIn)}</b><small>HEIGHT</small></div><div><b>${w || '-'}</b><small>LB</small></div>
+              <div class="ws"><b>${ht(wsOf(x.look))}</b><small>WINGSPAN</small></div><div class="ape aw-${apeWord(apeOf(x.look)).toLowerCase()}"><b>${apeTxt(apeOf(x.look))}</b><small>${({ PTERODACTYL: 'PTERO', AVERAGE: 'AVG' }[apeWord(apeOf(x.look))] || apeWord(apeOf(x.look))) + ' ARMS'}</small></div></div>
+            ${physRow(physOf(x.look, x.attrs, x.pos), 'pc')}
+            <div class="am-id t${x.arch.tier || 0}"><div class="am-top"><small>ARCHETYPE</small>${tierTag(x.arch)}</div><b class="am-name">${esc(x.arch.name)}</b></div>
+          </div>
+        </div>
+        ${honorsHTML(x, t)}
+        ${pcFront(x)}
+        <div class="pc-orig">${originChip(x.raw.origin)}${traitsHTML(x.raw, x.isMe)}</div>
+        ${amHTML ? `<div class="arch-mini t${x.arch.tier || 0}">${amHTML}</div>` : ''}
+        <div class="pc-attrs">${attrBars(x)}</div>
+        ${tendHTML(x.raw, x.isMe)}` });
+  }
+  // ---------------------------------------------------------------- contract v9: stats, career table, game log, box scores
+  const f1 = v => v == null ? '–' : (+v).toFixed(1);
+  const fpct = v => v == null ? '–' : (+v).toFixed(1);
+  const fint = v => v == null ? '–' : String(Math.round(+v));
+  const ma = (m, a, d) => m == null || a == null ? '–' : d ? `${(+m).toFixed(1)}-${(+a).toFixed(1)}` : `${m}-${a}`;
+  function statsOf(id) { return state ? simQ('playerStats', state, id) : null; }
+  function teamAbbr(id) { const t = teamById(id); return t ? t.abbr : '—'; }
+  // [header, value(avg), class]
+  const CAR_COLS = [
+    ['GP', (a, r) => fint(r ? r.g : a.g), 'n'], ['GS', (a, r) => fint(a.gs), ''], ['MIN', a => f1(a.min), ''],
+    ['PTS', a => f1(a.pts), 'k'], ['REB', a => f1(a.reb), 'k'], ['AST', a => f1(a.ast), 'k'], ['STL', a => f1(a.stl), ''], ['BLK', a => f1(a.blk), ''],
+    ['FG%', a => fpct(a.fgp), ''], ['3P%', a => fpct(a.tpp), ''], ['FT%', a => fpct(a.ftp), ''],
+    ['FGM-A', a => ma(a.fgm, a.fga, 1), 'w'], ['3PM-A', a => ma(a.tpm, a.tpa, 1), 'w'], ['FTM-A', a => ma(a.ftm, a.fta, 1), 'w'],
+    ['OREB', a => f1(a.oreb), ''], ['DREB', a => f1(a.dreb), ''], ['TOV', a => f1(a.tov), '']];
+  function careerTable(rows, career, opt) {
+    opt = opt || {};
+    if (!rows.length) return `<div class="st-empty">${esc(opt.empty || 'No games yet.')}</div>`;
+    const tr = (r, a, cls, lead) => `<tr class="${cls || ''}">${lead}${CAR_COLS.map(c => `<td class="${c[2]}">${c[1](a)}</td>`).join('')}</tr>`;
+    const body = rows.map(r => tr(r, r.avg, (r.cur ? 'cur' : '') + (r.gen ? ' gen' : ''),
+      `<th class="yr"><b>${r.year}</b><span>${esc(r.abbr)}</span></th>`)).join('');
+    const car = career && rows.length ? tr(null, career, 'car', `<th class="yr"><b>CAREER</b><span></span></th>`) : '';
+    return `<div class="st-scroll"><table class="st-tbl"><thead><tr><th class="yr">SEASON</th>${CAR_COLS.map(c => `<th class="${c[2]}">${c[0]}</th>`).join('')}</tr></thead>
+      <tbody>${body}${car}</tbody></table></div>`;
+  }
+  // game rows: [OPP, RESULT, MIN, PTS, REB, AST, STL, BLK, FG, 3P, FT, TOV]
+  function gameTable(games, mine, opt) {
+    if (!games.length) return `<div class="st-empty">${mine ? (opt && opt.played ? 'Box scores start with your next game.' : 'No games played yet this season.') : 'No games yet.'}</div>`;
+    const rows = games.map(g => {
+      const L = g.line, res = `<span class="${g.win ? 'rw' : 'rl'}">${g.win ? 'W' : 'L'}</span> ${g.us}-${g.them}`;
+      const opp = `${g.po ? '<i class="po">PO</i>' : ''}${g.home ? 'vs' : '@'} <b>${esc(g.opp)}</b>`;
+      const cells = !L ? `<td colspan="10" class="dnp">${g.sat ? 'RESTED' : 'DNP'}</td>` :
+        [L.min, L.pts, L.reb, L.ast, L.stl, L.blk].map((v, i) => `<td class="${i === 1 ? 'k' : ''}">${fint(v)}</td>`).join('') +
+        `<td class="w">${ma(L.fgm, L.fga)}</td><td class="w">${ma(L.tpm, L.tpa)}</td><td class="w">${ma(L.ftm, L.fta)}</td><td>${fint(L.tov)}</td>`;
+      return `<tr ${mine && g.idx != null ? `data-act="box" data-arg="${g.idx}" class="tap"` : ''}><th class="yr opp">${opp}</th><td class="gres">${res}</td>${cells}</tr>`;
+    }).join('');
+    return `<div class="st-scroll"><table class="st-tbl games"><thead><tr><th class="yr">GAME</th><th>RESULT</th><th>MIN</th><th class="k">PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th class="w">FG</th><th class="w">3P</th><th class="w">FT</th><th>TOV</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+  function seasonStrip(S, cls) {
+    const a = S && S.cur && S.cur.reg, cell = (k, v) => `<div><b>${v}</b><small>${k}</small></div>`;
+    const tAb = S && S.cur && S.cur.teamId ? teamAbbr(S.cur.teamId) : '';
+    return `<div class="st-strip ${cls || ''}"><div class="st-sh"><span>${S ? S.year : ''} SEASON${tAb ? ' · ' + esc(tAb) : ''}</span><small>${a ? a.g + ' GP' : 'NO GAMES YET'}</small></div>
+      <div class="st-cells">${cell('PPG', a ? f1(a.pts) : '–')}${cell('RPG', a ? f1(a.reb) : '–')}${cell('APG', a ? f1(a.ast) : '–')}${cell('FG%', a ? fpct(a.fgp) : '–')}${cell('3P%', a ? fpct(a.tpp) : '–')}${cell('MPG', a ? f1(a.min) : '–')}</div>
+      ${S && S.cur && S.cur.po ? `<div class="st-po">PLAYOFFS: <b>${f1(S.cur.po.pts)}</b> PPG · <b>${f1(S.cur.po.reb)}</b> RPG · <b>${f1(S.cur.po.ast)}</b> APG · ${S.cur.po.g} GP</div>` : ''}</div>`;
+  }
+  function careerBlock(S, open) {
+    if (!S) return '';
+    const hasPo = S.poSeasons.length > 0;
+    const note = S.generated ? `<p class="st-note">Seasons before ${S.year - S.season + 1} were played before your rookie year.</p>` : '';
+    return `<details class="st-drop st-car" data-v="reg" ${open ? 'open' : ''}><summary><span>CAREER STATS</span><small>${S.seasons.length} SEASON${S.seasons.length === 1 ? '' : 'S'}</small><i class="chev"></i></summary>
+      <div class="st-tabs"><button class="btn sm on" data-act="stv" data-arg="reg">REGULAR SEASON</button><button class="btn sm ${hasPo ? '' : 'off'}" data-act="stv" data-arg="po">PLAYOFFS</button></div>
+      <div class="st-v v-reg">${careerTable(S.seasons, S.career, { empty: 'No games yet.' })}${note}</div>
+      <div class="st-v v-po">${careerTable(S.poSeasons, S.poCareer, { empty: 'No playoff games yet.' })}</div>
+      <p class="st-hint">Per-game averages. Swipe the table sideways for shooting, boards and turnovers.</p></details>`;
+  }
+  function gamesBlock(S, mine, open) {
+    if (!S) return '';
+    const n = S.games.length;
+    return `<details class="st-drop st-gl" ${open ? 'open' : ''}><summary><span>${mine ? 'GAME LOG' : 'LAST ' + (n || 5) + ' GAMES'}</span><small>${mine ? n + ' GAME' + (n === 1 ? '' : 'S') : ''}</small><i class="chev"></i></summary>
+      ${gameTable(S.games, mine, { played: !!(S.cur && S.cur.reg) })}${mine && n ? '<p class="st-hint">Tap a game for the full box score.</p>' : ''}</details>`;
+  }
+  function statsHTML(id, mine) {
+    const S = statsOf(id);
+    if (!S) return '';
+    return `<div class="pst">${seasonStrip(S)}${careerBlock(S, false)}${gamesBlock(S, mine, false)}</div>`;
+  }
+  // full box score of one of your games
+  function openBox(idx) {
+    const B = simQ('boxScore', state, idx == null || idx === '' ? null : +idx);
+    if (!B) { toast('No box score for that game', 'bad'); return; }
+    const tU = teamById(B.us.teamId), tT = teamById(B.them.teamId), win = B.us.pts > B.them.pts;
+    const side = (S, t, key) => {
+      const rows = S.rows.map(r => {
+        const L = r.line, nm = String(r.name || '').split(' '), short = nm.length > 1 ? nm[0][0] + '. ' + nm.slice(1).join(' ') : r.name;
+        const lead = `<th class="yr pl" ${r.id ? `data-act="pcid" data-arg="${esc(r.id)}"` : ''}><b>${esc(short)}${r.isMe ? ' <span class="tag you">YOU</span>' : ''}</b><span>${esc(r.pos)}${L.gs ? ' · S' : ''}</span></th>`;
+        if (!L.g) return `<tr class="dnp-row">${lead}<td colspan="12" class="dnp">${r.isMe ? 'RESTED' : 'DNP'}</td></tr>`;
+        return `<tr class="${r.isMe ? 'me' : ''}">${lead}${[L.min, L.pts, L.reb, L.ast, L.stl, L.blk, L.tov].map((v, i) => `<td class="${i === 1 ? 'k' : ''}">${fint(v)}</td>`).join('')}
+          <td class="w">${ma(L.fgm, L.fga)}</td><td class="w">${ma(L.tpm, L.tpa)}</td><td class="w">${ma(L.ftm, L.fta)}</td><td>${fint(L.oreb)}</td><td>${fint(L.dreb)}</td></tr>`;
+      }).join('');
+      const tot = S.rows.reduce((o, r) => { ['pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'oreb', 'dreb'].forEach(k => o[k] += +r.line[k] || 0); return o; },
+        { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, oreb: 0, dreb: 0 });
+      const pc = (m, a) => a ? Math.round(m / a * 1000) / 10 : 0;
+      return `<div class="st-v v-${key}"><div class="st-scroll"><table class="st-tbl box"><thead><tr><th class="yr">${t ? logo(t, 'xs') : ''}${esc(S.abbr)}</th><th>MIN</th><th class="k">PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TOV</th><th class="w">FG</th><th class="w">3P</th><th class="w">FT</th><th>OREB</th><th>DREB</th></tr></thead>
+        <tbody>${rows}<tr class="car"><th class="yr"><b>TEAM</b><span></span></th><td></td><td class="k">${tot.pts}</td><td>${tot.reb}</td><td>${tot.ast}</td><td>${tot.stl}</td><td>${tot.blk}</td><td>${tot.tov}</td><td class="w">${tot.fgm}-${tot.fga}</td><td class="w">${tot.tpm}-${tot.tpa}</td><td class="w">${tot.ftm}-${tot.fta}</td><td>${tot.oreb}</td><td>${tot.dreb}</td></tr>
+        <tr class="pct"><th class="yr"><b></b><span></span></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="w">${pc(tot.fgm, tot.fga)}%</td><td class="w">${pc(tot.tpm, tot.tpa)}%</td><td class="w">${pc(tot.ftm, tot.fta)}%</td><td></td><td></td></tr></tbody></table></div></div>`;
+    };
+    modal({ title: '', cls: 'boxm', buttons: [{ label: 'CLOSE', value: true }],
+      html: `<div class="bx-head"><div class="bx-lab">${B.po ? '<span class="tag gold">PLAYOFFS</span>' : ''}<span class="tag">${esc(B.label || '')}</span><span class="tag">${B.year}</span></div>
+        <div class="bx-score"><div class="bx-t ${win ? 'win' : ''}">${tU ? logo(tU, 'lg') : ''}<b>${esc(B.us.abbr)}</b><span>${B.us.pts}</span></div><div class="bx-at">${B.home ? 'VS' : 'AT'}</div>
+          <div class="bx-t ${win ? '' : 'win'}">${tT ? logo(tT, 'lg') : ''}<b>${esc(B.them.abbr)}</b><span>${B.them.pts}</span></div></div></div>
+        <div class="st-drop st-box" data-v="us"><div class="st-tabs"><button class="btn sm on" data-act="stv" data-arg="us">${esc(B.us.abbr)}</button><button class="btn sm" data-act="stv" data-arg="them">${esc(B.them.abbr)}</button></div>
+        ${side(B.us, tU, 'us')}${side(B.them, tT, 'them')}</div>
+        <p class="st-hint">S = starter. Tap a player for their card.</p>` });
+  }
+  // open a player card from an id (box scores, leaders)
+  function openCardById(id) {
+    if (!id || !state) return;
+    if (id === 'me') { const me = rosterOf(state.player.teamId).find(x => x && x.isMe); if (me) openPlayerCard({ p: me, team: myTeam() }); return; }
+    for (const t of (state.league && state.league.teams) || []) {
+      if (t.roster.some(p => p.id === id)) { const p = rosterOf(t.id).find(x => x && x.id === id); if (p) openPlayerCard({ p, team: t }); return; }
+    }
+    toast('That player has left the league', 'bad');
+  }
+  function stView(a, b) {
+    if (!b || b.classList.contains('off')) return;
+    const box = b.closest('.st-drop'); if (!box) return;
+    box.dataset.v = a;
+    $$('.st-tabs .btn', box).forEach(x => x.classList.toggle('on', x.dataset.arg === a));
+  }
+  // League tab: real per-game leaders
+  function leadersCard() {
+    const cats = [['pts', 'POINTS'], ['reb', 'REBOUNDS'], ['ast', 'ASSISTS'], ['stl', 'STEALS'], ['blk', 'BLOCKS']];
+    const blocks = cats.map(([k, lab]) => {
+      const L = simQ('statLeaders', state, k, 3) || [];
+      if (!L.length) return '';
+      return `<div class="ld-cat"><small>${lab}</small>${L.map((x, i) => `<button class="ld-row ${x.isMe ? 'me' : ''}" data-act="pcid" data-arg="${esc(x.id)}"><i>${i + 1}</i><span>${esc(x.name)}</span><em>${esc(x.abbr)}</em><b>${f1(x.val)}</b></button>`).join('')}</div>`;
+    }).join('');
+    return blocks ? `<div class="sec">STAT LEADERS · PER GAME</div><div class="card leaders">${blocks}</div>` : '';
+  }
+  // ---------------------------------------------------------------- contract v8: origins + intangibles
+  const ORI = () => window.HR.Origins || null;
+  const TRAIT_DEF = [['composure', 'Composure', 'COMPOSURE'], ['hustle', 'Hustle', 'HUSTLE'], ['compassion', 'Compassion', 'COMPASSION']];
+  function oView(id) { return simQ('originView', id || 'normal') || { id: 'normal', name: 'Normal', rarity: 'common', rarityLabel: 'Common', color: '#b8b3dd', desc: '', effects: [], chance: 0.43 }; }
+  const traitsOf = x => (x && x.traits) || { composure: 50, hustle: 50, compassion: 50 };
+  const tGrade = v => simQ('traitGrade', v) || (v >= 70 ? 'B+' : v >= 55 ? 'C+' : 'C');
+  const pctTxt = c => { const v = c * 100; return (v >= 1 ? +v.toFixed(1) : +v.toFixed(2)) + '%'; };
+  // one effect chip: "+8 COMPOSURE" (green) / "-3 FT CEILING" (red)
+  function effChips(v, cls) {
+    const extra = { c_liga: ['DRAFTED AT 20', 'LOW FAME'], c_chosen: ['70 OVR START', 'HUGE FAME', 'THE SPOTLIGHT'] }[v.id] || [];
+    const ex = extra.map(t => `<span class="o-eff up k-note">${esc(t)}</span>`).join('');
+    if (!v.effects.length && !ex) return `<div class="o-effs ${cls || ''}"><span class="o-eff none">NO BONUSES · NO DRAWBACKS</span></div>`;
+    return `<div class="o-effs ${cls || ''}">${ex}${v.effects.map(e => {
+      const lab = e.kind === 'trait' ? e.label.toUpperCase() : e.kind === 'fame' ? 'FAME' : e.key === 'all' ? 'ALL CEILINGS' : (SHORT[e.key] || e.key) + ' CEILING';
+      return `<span class="o-eff ${e.v > 0 ? 'up' : 'dn'} k-${e.kind}">${e.v > 0 ? '+' : '−'}${Math.abs(e.v)} ${esc(lab)}</span>`; }).join('')}</div>`;
+  }
+  // tappable origin chip (opens the origin's story)
+  function originChip(id, cls) {
+    const v = oView(id);
+    return `<button class="ochip ${cls || ''}" style="--rc:${v.color}" data-act="origin" data-arg="${esc(v.id)}"><small>ORIGIN</small><b>${esc(v.name)}</b><i>${esc(v.rarityLabel.toUpperCase())}</i></button>`;
+  }
+  function openOrigin(id) {
+    const v = oView(id);
+    modal({ title: '', cls: 'om', buttons: [{ label: 'CLOSE', value: true }],
+      html: `<div class="om-card" style="--rc:${v.color}"><div class="om-rar">${esc(v.rarityLabel.toUpperCase())}${v.neg ? ' · BAD LUCK' : ''}</div>
+        <div class="om-name">${esc(v.name)}</div><p class="om-desc">“${esc(v.desc)}”</p>${effChips(v)}
+        <div class="om-odds">About ${pctTxt(v.chance)} of players come from here.</div></div>` });
+  }
+  function openTraitInfo() {
+    const T = (ORI() && ORI().TRAITS) || [];
+    modal({ title: 'INTANGIBLES', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
+      html: `<div class="ti-list">${T.map(t => `<div class="ti"><b>${esc(t.label.toUpperCase())}</b><p>${esc(t.desc)}</p></div>`).join('')}
+        <p class="dim sm">Scale 25-99, league average 50. Your origin sets where you start. Composure grows with experience (and clutch plays); hustle and compassion fade late in a career. They are separate from your 13 ratings.</p>
+        <p class="dim sm">Other players' intangibles show as scouting grades (A+ to F).</p></div>` });
+  }
+  // the three intangibles: exact numbers for you, scouting grades for everyone else
+  function traitsHTML(x, mine) {
+    const t = traitsOf(x);
+    return `<div class="trts ${mine ? 'mine' : ''}">${TRAIT_DEF.map(([k, , L]) => {
+      const v = Math.round(+t[k] || 50), g = tGrade(v);
+      return mine ? `<div class="trt"><span class="trt-l">${L}</span><span class="bar"><i style="width:${v}%;--c:${statColor(v)}"></i></span><b style="color:${statColor(v)}">${v}</b></div>`
+        : `<div class="trt g"><span class="trt-l">${L}</span><b class="trt-g" style="color:${gradeColor(g)}">${g}</b></div>`;
+    }).join('')}</div>`;
+  }
+  // ---- origin picker (creation, and one free choice for careers that started before origins)
+  let OP = null;   // { od, mode }
+  function opDraft(mode) {
+    if (mode === 'old') { const P = state.player; P.originDraft = P.originDraft || { origin: P.origin || 'normal', rolls: (ORI() && ORI().ROLLS) || 3, rolled: false }; return P.originDraft; }
+    draft.od = draft.od || { origin: 'normal', rolls: (ORI() && ORI().ROLLS) || 3, rolled: false };
+    return draft.od;
+  }
+  function pickerHTML() {
+    const O = ORI(); if (!O || !OP) return '';
+    const od = OP.od, cur = oView(od.origin);
+    const rows = O.RARITIES.map(r => {
+      const list = O.BY_RARITY[r.id] || [], free = r.id === 'common' || r.id === 'uncommon';
+      return `<div class="op-tier" style="--rc:${r.color}"><div class="op-th"><b>${esc(r.label.toUpperCase())}</b><small>${pctTxt(r.p)} PER ROLL${free ? ' · PICK FREELY' : ' · ROLL ONLY'}</small></div>
+        ${list.map(o => { const on = o.id === od.origin, lock = !free || od.rolled; return `<div class="op-row ${on ? 'on' : ''} ${lock ? 'lock' : ''}">
+          <button class="op-info" data-act="origin" data-arg="${o.id}"><b>${esc(o.name)}</b><small class="op-pc">${pctTxt(O.chanceOf(o.id))}</small>${o.neg ? '<i class="neg">BAD LUCK</i>' : ''}${effChips(oView(o.id), 'sm')}</button>
+          ${on ? `<span class="op-cur">${ico('check', 'sm')}</span>` : lock ? `<span class="op-lk">${ico('lock', 'sm')}</span>` : `<button class="btn sm op-pick" data-act="oPick" data-arg="${o.id}">PICK</button>`}</div>`; }).join('')}</div>`;
+    }).join('');
+    return `<div class="op-cur-card" style="--rc:${cur.color}"><small>YOUR ORIGIN</small><div class="op-cn"><b>${esc(cur.name)}</b><i>${esc(cur.rarityLabel.toUpperCase())}</i></div>
+        <p>“${esc(cur.desc)}”</p>${effChips(cur)}</div>
+      <div class="op-roll"><button class="btn ${od.rolls > 0 ? 'gold' : 'off'} op-rb" data-act="oRoll">${glyph('dice', od.rolls > 0 ? '#14122b' : '#9d97c9')}<span>ROLL</span><small>${od.rolls} LEFT</small></button>
+        <p>${od.rolled ? 'You rolled, so your origin is locked to the dice. Keep it or roll again.' : `Pick any Common or Uncommon origin, or roll for a shot at Rare, Epic or Legendary. Once you roll you keep what you get, bad luck included (${od.rolls} rolls).`}</p></div>
+      ${rows}`;
+  }
+  function renderPicker(flashIt) {
+    const m = $('.modal.opk .m-scroll', app); if (!m) return;
+    const top = m.scrollTop; m.innerHTML = pickerHTML(); m.scrollTop = flashIt ? 0 : top;
+    if (flashIt) { const c = $('.op-cur-card', m); retrigger(c, 'pop'); }
+  }
+  function openOriginPicker(mode) {
+    if (!ORI()) { toast('Origins failed to load', 'bad'); return; }
+    if (mode === 'old' && !(state && state.player && state.player.originPick)) return;
+    OP = { mode, od: opDraft(mode) };
+    const p = modal({ title: 'CHOOSE YOUR ORIGIN', cls: 'opk', cancel: false, html: pickerHTML(),
+      buttons: mode === 'old' ? [{ label: 'LATER', value: false }, { label: 'CONFIRM', value: true, cls: 'gold' }] : [{ label: 'DONE', value: true, cls: 'gold' }] });
+    p.then(ok => {
+      const cur = OP; OP = null;
+      if (!cur) return;
+      if (cur.mode === 'old') {
+        save();
+        if (!ok) return;
+        const r = sim('setMyOrigin', state, cur.od.origin);
+        if (r && r.ok) { delete state.player.originDraft; save(); Snd.play('perfect'); toast('Origin set: ' + oView(cur.od.origin).name, 'good'); renderTab(true); }
+        else toast((r && r.reason) || 'Could not set origin', 'bad');
+      } else if (draft) refreshCreate();
+    });
+  }
+  function originPick(id) {
+    if (!OP) return; const od = OP.od;
+    if (od.rolled) { Snd.play('bad'); toast('You rolled: your origin is locked to the dice', 'bad'); return; }
+    if (!ORI().pickable(id)) { Snd.play('bad'); toast('Rare and better origins only come from a roll', 'bad'); return; }
+    od.origin = id; renderPicker(true); if (OP.mode === 'old') save();
+  }
+  function originRoll() {
+    if (!OP) return; const od = OP.od, O = ORI();
+    if (od.rolls <= 0) { Snd.play('bad'); toast('No rolls left', 'bad'); return; }
+    od.rolls--; od.rolled = true; od.origin = O.roll(Math.random);
+    if (OP.mode === 'old') save();
+    const v = oView(od.origin), r = v.rarity;
+    renderPicker(true);
+    if (r === 'legendary' || r === 'epic') { Snd.play('perfect'); flash(v.color); bigText(v.rarityLabel.toUpperCase() + '!', 'gold', 1200); }
+    else if (v.neg) { Snd.play('bad'); shake(); }
+    else Snd.play(r === 'rare' ? 'coin' : 'tick');
+    toast(`${v.rarityLabel}: ${v.name}`, v.neg ? 'bad' : r === 'common' ? '' : 'good');
+  }
+  // creation card + Player tab card
+  function originCreateHTML() {
+    const od = opDraft('create'), v = oView(od.origin);
+    return `<div class="ar-top"><small>ORIGIN</small><span class="tag" style="background:${v.color};color:#14122b">${esc(v.rarityLabel.toUpperCase())}</span></div>
+      <button class="oc-name" data-act="origin" data-arg="${esc(v.id)}"><b>${esc(v.name)}</b><span>${glyph('arrowR', '#9d97c9')}</span></button>
+      ${effChips(v, 'sm')}
+      <button class="btn sm ${od.rolled ? '' : 'teal'} oc-btn" data-act="oPicker" data-arg="create">${glyph('dice', od.rolled ? '#f4f1ff' : '#14122b')}<span>${od.rolled ? `ROLLED · ${od.rolls} LEFT` : 'PICK OR ROLL'}</span></button>`;
+  }
+  // v12: composure under pressure + fans after a game, and the Chosen One's spotlight
+  const fansTxt = n => { n = Math.round(+n || 0); return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n); };
+  function mindHTML(M) {
+    if (!M) return '';
+    const bits = [];
+    if (M.delta) bits.push(`<div class="pm-c ${M.delta < 0 ? 'dn' : 'up'}"><b>${M.delta > 0 ? '+' : ''}${M.delta} COMPOSURE</b><small>${esc((M.why || []).join(' · '))}${M.mult > 1 ? ' · <i>SPOTLIGHT x' + M.mult + '</i>' : ''}</small></div>`);
+    if (M.freed) bits.push(`<div class="pm-c up"><b>THE SPOTLIGHT IS YOURS</b><small>Composure A: the pressure penalty is gone for good</small></div>`);
+    bits.push(`<div class="pm-f"><small>FANS</small><b>${fansTxt(M.fans)}</b><i class="${M.fansDelta < 0 ? 'dn' : 'up'}">${M.fansDelta >= 0 ? '+' : '−'}${fansTxt(Math.abs(M.fansDelta || 0))}</i>${M.merch ? `<span>${ico('cash', 'sm')}+${esc(usdS(M.merch))} merch</span>` : ''}</div>`);
+    if (M.hatersDelta) bits.push(`<div class="pm-c ${M.hatersDelta > 0 ? 'dn' : 'up'}"><b>${M.hatersDelta > 0 ? '+' + M.hatersDelta + ' HATERS' : '−' + Math.abs(M.hatersDelta) + ' HATERS'}</b><small>${M.hatersDelta > 0 ? esc((M.hatersWhy || []).join(' · ')) + ' · hurts your public image' : 'A big win quieted some of them'}</small></div>`);   // v31.2
+    return `<div class="card pg-mind">${bits.join('')}</div>`;
+  }
+  function spotlightHTML(p) {
+    if (!p || !p.spotlight) return '';
+    const c = Math.round(+(p.traits && p.traits.composure) || 50);
+    return p.spotlight === 'won' ? `<div class="spot won"><b>THE SPOTLIGHT</b><small>Beaten. Pressure hits you like anyone else now.</small></div>`
+      : `<div class="spot"><b>THE SPOTLIGHT</b><small>Pressure costs 3x Composure until you reach A (77). You're at ${c}.</small><span class="bar"><i style="width:${clamp(c / 77 * 100, 0, 100)}%;--c:var(--gold)"></i></span></div>`;
+  }
+  // v20: a second origin picked up along the way (The Miss, from the Chosen One's flashback). It sits under the first one.
+  const o2Desc = (p, v) => p.draft && p.draft.from === 'hs' ? String(v.desc).replace('in college', 'in high school') : v.desc;
+  function origin2HTML(p) {
+    const v = oView(p.origin2);
+    return `<div class="oc-two" style="--rc:${v.color}"><small>SECOND ORIGIN</small>${originChip(p.origin2, 'wide')}<p class="oc-desc">“${esc(o2Desc(p, v))}”</p>${effChips(v, 'sm')}</div>`;
+  }
+  function originCardHTML(p) {
+    const v = oView(p.origin);
+    return `<div class="card orig-card" style="--rc:${v.color}">
+      <div class="ar-top"><small>ORIGIN &amp; INTANGIBLES</small><button class="btn qbtn" data-act="trInfo" aria-label="What are intangibles?">?</button></div>
+      ${originChip(p.origin, 'wide')}
+      <p class="oc-desc">“${esc(v.desc)}”</p>${effChips(v, 'sm')}
+      ${p.origin2 ? origin2HTML(p) : ''}
+      ${p.originPick ? `<button class="btn gold wide oc-pick" data-act="oPicker" data-arg="old">${glyph('dice', '#14122b')}<span>CHOOSE YOUR ORIGIN</span></button><p class="dim sm">Your career started before origins existed, so you get one free choice.</p>` : ''}
+      ${spotlightHTML(p)}
+      ${traitsHTML(p, true)}</div>`;
+  }
+  function coachCard(t, cls) {
+    const c = (t && t.coach) || null;
+    if (!c) return '';
+    return `<div class="card coach ${cls || ''}" style="--tc:${t.primary}">
+      <div class="co-fig">${bodyImg(c.look || {}, kitOf(t, 0), cls === 'mini' ? 1.5 : 2, 'coach')}<i class="floor"></i></div>
+      <div class="co-mid"><small class="co-lab">${glyph('whistle', '#9d97c9')} HEAD COACH</small>
+        <div class="co-name">${esc(c.name || 'Coach')}</div>
+        ${c.style ? `<span class="tag gold co-style">${esc(c.style)}</span>` : ''}
+        ${c.desc ? `<p class="co-desc">“${esc(c.desc)}”</p>` : ''}
+        ${c.rating != null ? `<div class="co-rt"><small>RATING</small><span class="bar"><i style="width:${clamp(+c.rating, 0, 100)}%;--c:${statColor(+c.rating)}"></i></span><b>${Math.round(c.rating)}</b></div>` : ''}
+      </div></div>`;
+  }
+  // the coaching brain's read of a team (scheme, stars, plays, roles); null if the sim has no coach module
+  function identityOf(t) { const v = t ? simQ('teamIdentity', state, t.id) : null; return v && v.scheme ? v : null; }
+  function roleMap(idn) { const m = {}; (idn && idn.roles || []).forEach(r => { m[r.id] = r; }); return m; }
+  function identityCard(t, idn, mini) {
+    if (!idn) return '';
+    const me = (idn.roles || []).find(r => r.isMe);
+    const fitC = idn.fit.score >= 85 ? 'teal' : idn.fit.score >= 74 ? 'gold' : idn.fit.score >= 62 ? '' : 'coral';
+    return `<div class="card offid ${mini ? 'mini' : ''}" style="--tc:${t.primary}">
+      <small class="co-lab">${glyph('whistle', '#9d97c9')} OFFENSE · HOW THEY PLAY</small>
+      <div class="oi-name">${esc(idn.scheme)}</div>
+      <p class="oi-desc">${esc(idn.desc)}</p>
+      ${idn.builtAround.length ? `<div class="oi-stars"><small>BUILT AROUND</small>${idn.builtAround.map(b => `<span class="oi-star ${b.isMe ? 'me' : ''}">${glyph('star', '#ffd23f')}<b>${esc(b.isMe ? 'YOU' : b.name)}</b><i>${esc(b.typeLabel)}</i></span>`).join('')}</div>` : ''}
+      ${me ? `<div class="oi-me"><small>YOUR ROLE</small><b>${esc(me.label)}</b><span>${esc(me.note.charAt(0).toUpperCase() + me.note.slice(1))}.</span></div>` : ''}
+      <div class="oi-plays"><small>GO-TO PLAYS</small>${idn.plays.map(pl => `<div class="oi-pl"><span>${esc(pl.name)}</span><span class="bar"><i style="width:${clamp(pl.pct * 2.5, 4, 100)}%;--c:var(--gold)"></i></span><b>${pl.pct}%</b></div>`).join('')}</div>
+      <div class="oi-fit"><span class="tag ${fitC}">${esc(idn.fit.label.toUpperCase())} · ${idn.fit.score}</span>${idn.fit.notes.length ? `<span class="oi-notes">${idn.fit.notes.map(esc).join(' · ')}</span>` : ''}</div>
+      ${idn.coachTwist ? `<p class="oi-twist">${esc(idn.coachTwist.text)}</p>` : ''}
+    </div>`;
+  }
+  function rosterHTML(t, idn) {
+    const list = rosterOf(t.id);
+    if (!list.length) return '<div class="card dim center">No roster yet.</div>';
+    const rm = roleMap(idn === undefined ? identityOf(t) : idn), row = p => personRow(p, t, undefined, rm[p.id] || (Object.keys(rm).length ? { role: 'bench', label: 'Deep bench' } : null));
+    return `<div class="sec">STARTING FIVE</div><div class="plist">${list.slice(0, 5).map(row).join('')}</div>
+      ${list.length > 5 ? `<div class="sec">BENCH · ${list.length - 5}</div><div class="plist">${list.slice(5).map(row).join('')}</div>` : ''}`;
+  }
+  // contract v7: titles + the one franchise legend (or who is closest to becoming it)
+  function historyCard(t) {
+    const h = t ? simQ('teamHistory', state, t.id) : null;
+    if (!h) return '';
+    const R = h.rule || { years: 20, asWithRing: 12, asOnly: 14, rings: 2 }, L = h.legend, W = h.watch;
+    const titles = h.titles || [];
+    let leg;
+    if (L) {
+      const kit = kitOf(t, L.number);
+      leg = `<div class="fh-leg">${pfImg(L.look || {}, kit, 'sm')}<div class="fh-lid"><small>FRANCHISE LEGEND · SINCE S${L.season}</small>
+        <b class="fh-nick">“${esc(L.nick)}”</b><span class="fh-name">${esc(L.name)}${L.isMe ? ' <span class="tag you">YOU</span>' : ''}${L.retired ? ' <i>retired S' + L.retired + '</i>' : ''}</span>
+        <span class="fh-res">${L.yrs} seasons · ${L.as}× All-Star · ${L.rings} title${L.rings === 1 ? '' : 's'}</span></div></div>`;
+    } else {
+      leg = `<div class="fh-empty"><small>FRANCHISE LEGEND</small><b>“${esc(h.legendTitle)}” is still unclaimed</b>
+        <p>Only one player in team history can earn it: ${R.years} seasons here, plus ${R.asWithRing} All-Star picks and a title, or ${R.asOnly} All-Star picks, or ${R.rings} titles.</p>
+        ${W ? `<div class="fh-watch"><small>LEGEND WATCH</small><span><b>${esc(W.isMe ? 'YOU' : W.name)}</b> · ${W.yrs}/${R.years} seasons · ${W.as}× All-Star · ${W.rings} title${W.rings === 1 ? '' : 's'}</span></div>` : ''}</div>`;
+    }
+    return `<div class="card fhist" style="--tc:${t.primary}"><small class="co-lab">${ico('trophy', 'sm')} FRANCHISE HISTORY</small>
+      <div class="fh-titles"><b>${titles.length}</b><span>${titles.length === 1 ? 'TITLE' : 'TITLES'}</span>${titles.length ? `<div class="fh-yrs">${titles.slice(-12).map(s => `<i>S${s}</i>`).join('')}${titles.length > 12 ? '<i>…</i>' : ''}</div>` : '<em>No banners yet</em>'}</div>
+      ${leg}</div>`;
+  }
+  function openTeam(id) {
+    const t = teamById(id); if (!t) return;
+    const R = records(), r = R[t.id];
+    modal({ title: '', cls: 'tmm', buttons: [{ label: 'CLOSE', value: true }],
+      html: `<div class="tm-head" style="--tc:${t.primary}">${logo(t, 'lg')}<div><div class="tm-city">${esc(t.city)}</div><div class="tm-name">${esc(t.name)}${stratTag(t)}</div>
+        <div class="tm-rec">${r ? `${r.w}-${r.l} · #${r.rank} IN LEAGUE` : ''}</div></div></div>
+        ${historyCard(t)}${coachCard(t, 'mini')}${gmCard(t, 'mini')}${marketCard(t)}${financeCard(t, false)}${identityCard(t, identityOf(t), true)}${rosterHTML(t)}` });
+  }
+
+  // ------------------------------------------------------------------ v24 FRONT OFFICE: contracts, the cap, GMs, relationships
+  const FOc = () => { const S = Sim(); return (S && S.FO && state && state.fo) ? S.FO : null; };
+  const $M = k => { k = +k || 0; const m = k / 1000; return '$' + (m >= 100 ? Math.round(m) : m >= 10 ? Math.round(m * 10) / 10 : Math.round(m * 100) / 100) + 'M'; };
+  const yr = s => simQ('yearOf', s) || s;
+  const relCls = v => v >= 30 ? 'teal' : v >= 10 ? 'gold' : v > -10 ? 'flat' : 'coral';
+  const relWordOf = v => { const F = FOc(); return F ? F.relWord(v) : ''; };
+  const TIER_CLS = ['teal', 'gold', 'coral', 'coral'];
+  function relMeter(label, v, word, who) {
+    const pct = clamp((v + 100) / 2, 0, 100);
+    return `<div class="rel-row"><small>${esc(label)}</small><span class="rel-bar"><i style="left:${pct}%"></i></span><b class="rc-${relCls(v)}">${esc(word || relWordOf(v))}</b>${who ? `<em>${esc(who)}</em>` : ''}</div>`;
+  }
+  function gmBars(g) {
+    const row = (l, v, lo, hi) => `<div class="gm-bar"><small>${l}</small><span class="bar"><i style="width:${clamp(v, 3, 100)}%;--c:${v >= 67 ? 'var(--coral)' : v <= 33 ? 'var(--teal)' : 'var(--gold)'}"></i></span><b>${v}</b><em>${v >= 67 ? hi : v <= 33 ? lo : ''}</em></div>`;
+    return `<div class="gm-bars">${row('RISK', g.risk, 'cautious', 'gambler')}${row('EGO', g.ego, 'patient', 'proud')}${row('BUSINESS', g.biz, 'loyal', 'cold')}</div>`;
+  }
+  function gmCard(t, cls) {
+    const g = t ? simQ('gmView', state, t.id) : null;
+    if (!g) return '';
+    const mine = t.id === state.player.teamId;
+    return `<div class="card coach fo-gm ${cls || ''}" style="--tc:${t.primary}">
+      <div class="co-fig">${bodyImg(g.look || {}, kitOf(t, 0), cls === 'mini' ? 1.5 : 2, 'coach')}<i class="floor"></i></div>
+      <div class="co-mid"><small class="co-lab">${ico('contract', 'sm')} GENERAL MANAGER · ${g.seasons <= 1 ? 'FIRST SEASON' : g.seasons + ' SEASONS'}</small>
+        <div class="co-name">${esc(g.name)}</div>
+        <span class="tag gold co-style">${esc(g.type)}</span>
+        <p class="co-desc">“${esc(g.typeDesc)}”</p>
+        ${gmBars(g)}
+        <div class="gm-rep"><small>REPUTATION</small><b>${esc(g.repWord)}</b>${g.tags.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>
+        ${mine && g.rel != null ? relMeter('YOU', g.rel, g.relWord) : ''}
+      </div></div>`;
+  }
+  function payBar(f) {
+    const top = Math.max(240000, f.payroll + 10000), at = v => clamp(v / top * 100, 0, 100);
+    return `<div class="pay-bar t${f.tier}"><i style="width:${at(f.payroll)}%"></i>
+      <u class="m cap" style="left:${at(f.cap)}%"><span>CAP</span></u><u class="m a1" style="left:${at(f.apron1)}%"></u><u class="m a2" style="left:${at(f.apron2)}%"><span>2ND</span></u></div>`;
+  }
+  // v24.2 (Shine): where a team stands, as a box next to its name: Contending, Developing or Rebuilding
+  const STRAT_LAB = { contend: ['CONTENDING', 'gold'], middle: ['DEVELOPING', 'teal'], rebuild: ['REBUILDING', 'coral'] };
+  function stratTag(t) {
+    const f = t && FOc() ? simQ('financeView', state, t.id) : null, s = f && STRAT_LAB[f.strat];
+    return s ? `<span class="tag tm-strat ${s[1]}">${s[0]}</span>` : '';
+  }
+  // v24.2 (Shine): the team's market gets its own section
+  const MKT = [['small', 'SMALL'], ['mid', 'MID-SIZE'], ['big', 'BIG']];
+  function marketCard(t) {
+    const f = t ? simQ('financeView', state, t.id) : null;
+    if (!f) return '';
+    const m = MKT.find(x => x[0] === f.market) || MKT[1], adj = f.spend - f.budget;
+    return `<div class="card fo-mktsz" style="--tc:${t.primary}"><small class="co-lab">${ico('coin', 'sm')} MARKET SIZE</small>
+      <div class="ms-head"><b>${m[1]} MARKET</b></div>
+      <div class="ms-steps">${MKT.map(x => `<i class="${x[0] === f.market ? 'on' : ''}">${x[1]}</i>`).join('')}</div>
+      <div class="fp-facts"><div><b>${$M(f.budget)}</b><small>OWNER'S USUAL PAYROLL</small></div><div><b>${$M(f.spend)}</b><small>WILL SPEND THIS YEAR</small></div></div>
+      <p class="fp-note">${m[0] === 'big' ? 'A big market: the owner spends freely.' : m[0] === 'small' ? 'A small market: the owner watches every dollar.' : 'A mid-size market: the owner spends close to the cap.'}${adj > 0 ? ` Contending, so he will go ${$M(adj)} higher.` : adj < 0 ? ` Rebuilding, so he wants ${$M(-adj)} less.` : ''}</p></div>`;
+  }
+  function financeCard(t, full) {
+    const f = t ? simQ('financeView', state, t.id) : null;
+    if (!f) return '';
+    const mine = t.id === state.player.teamId && !(kMine() || {}).exact, $T = k => mine ? '~$' + Math.round(k / 1000) + 'M' : $M(k);   // v35
+    const S = f.season, row = c => `<tr class="${c.isMe ? 'me' : ''} ${c.end === S ? 'exp' : ''}"><td class="l">${esc(c.isMe ? 'You' : c.name)}${c.rookie ? ' <span class="tag mini">ROOKIE</span>' : ''}${c.opt ? ` <span class="tag mini">${c.opt === 'P' ? 'PLAYER OPT' : 'TEAM OPT'}</span>` : ''}</td><td class="n">${c.ovr}</td><td class="n g">${c.isMe ? esc(kShort(kMine())) : $M(c.amt)}</td><td class="n">${c.yrs}</td></tr>`;
+    const list = full ? f.contracts : f.contracts.slice(0, 5);
+    return `<div class="card fo-pay" style="--tc:${t.primary}"><small class="co-lab">${ico('coin', 'sm')} PAYROLL · SEASON ${S} (${yr(S)})</small>
+      <div class="fp-head"><b>${$T(f.payroll)}</b><span class="tag ${TIER_CLS[f.tier]}">${esc(f.tierInfo.short)}</span></div>
+      ${payBar(f)}
+      <div class="fp-facts"><div><b>${f.space >= 0 ? $T(f.space) : '−' + $T(-f.space)}</b><small>${f.space >= 0 ? 'CAP SPACE' : 'OVER THE CAP'}</small></div>
+        <div><b>${$T(f.nextPayroll)}</b><small>NEXT SEASON</small></div><div><b>${f.roster}/${f.rosterMax}</b><small>ROSTER</small></div></div>
+      ${f.tier ? `<ul class="fp-rules">${f.tierInfo.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+      ${f.champ >= 0.02 ? `<p class="fp-note">Title odds about ${Math.round(f.champ * 100)}%</p>` : ''}
+      <table class="tbl ct-tbl"><thead><tr><th class="l">CONTRACT</th><th>OVR</th><th>PER YR</th><th>YRS</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>
+      ${!full && f.contracts.length > 5 ? `<p class="dim sm">+${f.contracts.length - 5} more contracts</p>` : ''}
+      ${f.expiring.length ? `<p class="fp-note"><b>Expiring after this season:</b> ${f.expiring.map(c => esc(c.isMe ? 'you' : c.name)).join(', ')}</p>` : ''}
+      ${f.dead.length ? `<p class="fp-note"><b>Dead money ${$M(f.deadTotal)}:</b> ${f.dead.map(d => esc(d.name) + ' ' + $M(d.amt) + ' through ' + yr(d.end)).join(', ')}</p>` : ''}
+      <p class="fp-note"><b>First-round picks:</b> ${f.picks.length ? f.picks.map(p => yr(p.s) + (p.own ? '' : ' (from ' + esc((teamById(p.orig) || {}).abbr || '?') + ')')).join(', ') : 'none'}${f.picksOut.length ? ' · traded away: ' + f.picksOut.map(p => yr(p.s) + ' to ' + esc((teamById(p.to) || {}).abbr || '?')).join(', ') : ''}</p>
+    </div>`;
+  }
+  // you and the two people who run your career: the coach (minutes, trust) and the GM (contracts, trades)
+  function relCard() {
+    const r = simQ('relView', state);
+    if (!r) return '';
+    const shot = r.clutch >= 1 ? 'Draws up the last shot for you' : r.clutch >= 0.85 ? 'Usually calls your number late' : 'Often goes elsewhere for the last shot';
+    return `<div class="card fo-rel"><small class="co-lab">${glyph('star', '#9d97c9')} YOUR RELATIONSHIPS</small>
+      ${relMeter('COACH', r.coach.v, r.coach.word, r.coach.name)}
+      <p class="rel-fx">Role: <b>${esc(r.role)}</b> · ${r.minutes > 0 ? '+' + r.minutes + ' min a night' : r.minutes < 0 ? r.minutes + ' min a night' : 'normal minutes'} · ${esc(shot)}</p>
+      ${relMeter('GM', r.gm.v, r.gm.word, r.gm.name)}
+      <p class="rel-fx">The GM decides your contract offers, how patient he is in talks, and whether you get traded.</p>
+      ${r.log.length ? `<div class="rel-log">${r.log.map(e => `<div><i class="${e.d > 0 ? 'up' : 'dn'}">${e.d > 0 ? '+' : '−'}${Math.abs(e.d)}</i><span>${e.w === 'gm' ? 'GM' : 'Coach'}: ${esc(e.why)}</span><small>S${e.s}</small></div>`).join('')}</div>` : '<p class="dim sm">Relationships move with what you do: games, practice, contract talks, trade requests.</p>'}
+      ${r.tradeReq && r.tradeReq.s === state.season ? `<p class="rel-fx coral">You asked for a trade. ${esc(r.tradeReq.line)}</p>` : ''}
+    </div>`;
+  }
+  function contractCard() {
+    const c = simQ('myContract', state);
+    const kn = kMine();
+    if (!c) { const ct = state.player.contract || {}; return `<div class="card contract">${ico('contract', 'lg')}<div><div class="it-name">${esc(teamName(myTeam()))}</div><div class="dim">${kShort(kn)} / season · ${ct.years || 0} yr${ct.years === 1 ? '' : 's'} left</div></div></div>`; }
+    const ag = agentNow();
+    const req = state.player.tradeReq && state.player.tradeReq.s === state.season;
+    return `<div class="card contract fo-ct">${ico('contract', 'lg')}<div class="fc-mid"><div class="it-name">${esc(teamName(c.team || myTeam()))}${c.rookie ? ' <span class="tag mini">ROOKIE DEAL</span>' : ''}${c.opt ? ` <span class="tag mini">${c.opt === 'P' ? 'PLAYER OPTION' : 'TEAM OPTION'}</span>` : ''}</div>
+      <div class="fc-amt"><b>${kBig(kn)}</b><span>a season · ${c.yrs} yr${c.yrs === 1 ? '' : 's'} left · through ${yr(c.end)}</span></div>
+      <div class="k-note">${kn && kn.exact ? `${ico('check', 'sm')} ${ag ? esc(ag.name) + ' knows your deal to the dollar.' : 'Exact.'}` : kn && kn.lo != null ? `You don't really remember. <button class="lnk" data-act="cityGo" data-arg="agency">An agent could tell you.</button>` : kn ? `${esc(ag ? ag.name.split(' ')[0] + '\'s' : 'Your agent\'s')} safe bet. Definitely can't go over ${esc(usd(kn.ceil))}.` : ''}</div>
+      <div class="dim sm">${ico('cash', 'sm')} paid at the end of the season · market value ${$M(c.market)} · coach's role: ${esc(c.role)}</div>
+      <div class="dim sm">${c.exp} season${c.exp === 1 ? '' : 's'} in the league: your max is ${$M(c.max)} (${esc(c.maxLabel)})${c.next6 > 0 ? `, ${$M(50000)} after ${c.next6} more` : c.next10 > 0 ? `, ${$M(60000)} after ${c.next10} more` : ''}</div>
+      ${state.phase !== 'offseason' ? `<button class="btn sm ${req || c.tradeLock ? 'off' : 'danger'} fc-req" data-act="tradeReq">${req ? 'TRADE REQUESTED' : c.tradeLock ? 'REQUEST A TRADE · AFTER 1 SEASON' : 'REQUEST A TRADE'}</button>` : ''}</div></div>`;
+  }
+  function extCard() {
+    const e = simQ('extView', state);
+    if (!e) return '';
+    if (e.none) return `<div class="card fo-ext none"><small class="co-lab">${ico('contract', 'sm')} CONTRACT</small><p>No extension offer from the ${esc(e.team.name)}. ${esc(e.why)} You'll talk this summer.</p></div>`;
+    return `<div class="card fo-ext"><small class="co-lab">${ico('contract', 'sm')} EXTENSION OFFER · ${esc(e.gm.name)}</small>
+      <p>Your deal ends after this season. The ${esc(e.team.name)} want to lock you up now.</p>
+      <div class="of-deal"><div><b>${kBig(kExt(e))}</b><small>PER SEASON</small></div><div><b>${e.yrs}</b><small>SEASONS</small></div><div><b>${esc(kTot(kExt(e), e.yrs))}</b><small>TOTAL</small></div></div>
+      ${e.mood ? `<p class="fo-line">${esc(e.mood === 'annoyed' || e.mood === 'angry' ? 'He did not love that counter.' : e.mood === 'open' ? 'He moved a little.' : '')}</p>` : ''}
+      <div class="row3"><button class="btn sm" data-act="extNo">DECLINE</button><button class="btn sm teal" data-act="extCtr">${agentNow() ? 'AGENT: NEGOTIATE' : 'COUNTER'}</button><button class="btn sm gold" data-act="extOk">SIGN IT</button></div></div>`;
+  }
+  // a player card's business side: contract and both relationships (every player in the league has them)
+  function pcFront(x) {
+    if (!FOc()) return '';
+    let ct = null, rc = null, rg = null;
+    if (x.isMe) { const c = simQ('myContract', state), r = simQ('relView', state); if (c) ct = { amt: c.amt, yrs: c.yrs, rookie: c.rookie, k: kMine() }; if (r) { rc = r.coach.v; rg = r.gm.v; } }
+    else { ct = simQ('playerContract', state, x.raw.id); rc = x.raw.cr; rg = x.raw.gr; }
+    if (!ct && rc == null) return '';
+    return `<div class="pc-front">${ct ? `<div class="pcf-ct"><small>CONTRACT</small><b>${ct.k ? esc(kShort(ct.k)) : $M(ct.amt)}</b><span>${ct.yrs ? ct.yrs + ' yr' + (ct.yrs === 1 ? '' : 's') + ' left' : 'expiring'}${ct.rookie ? ' · rookie deal' : ''}</span></div>` : ''}
+      ${rc != null ? relMeter('COACH', Math.round(rc)) : ''}${rg != null ? relMeter('GM', Math.round(rg)) : ''}</div>`;
+  }
+  function movesList(list, n) {
+    const K = { trade: 'TRADE', sign: 'SIGN', resign: 'RE-SIGN', waive: 'WAIVE', draft: 'DRAFT', ext: 'EXTEND', talks: 'TALKS', fire: 'GM', opt: 'OPTION', req: 'REQUEST' };
+    return (list || []).slice(0, n || 40).map(e => `<div class="mv k-${esc(e.k)}"><span class="tag mini">${K[e.k] || esc(e.k).toUpperCase()}</span><span class="mv-t">${(e.t || []).map(id => { const t = teamById(id); return t ? `<img class="logo xs" src="${logoURL(t)}" alt="">` : ''; }).join('')}${esc(e.txt.replace(/^TRADE: /, ''))}</span><small>${e.ph === 'off' ? 'S' + e.s + ' summer' : 'S' + e.s}</small></div>`).join('');
+  }
+
+  // ------------------------------------------------------------------ audio (WebAudio blips, created after first tap)
+  const Snd = {
+    ctx: null, muted: store.get('hr_mute') === '1',
+    init() {
+      const M = window.HR && window.HR.Music;
+      if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); if (M) M.kick(); return; }
+      try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); } catch (e) { this.ctx = null; }
+      if (M && this.ctx) { M.mute(this.muted); M.init(this.ctx); M.kick(); }   // v23: the music starts with the first tap
+    },
+    tone(f, dur, type, vol, slide, delay) {
+      const c = this.ctx; if (!c || this.muted) return;
+      const t = c.currentTime + (delay || 0), o = c.createOscillator(), g = c.createGain();
+      o.type = type || 'square'; o.frequency.setValueAtTime(f, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), t + dur);
+      g.gain.setValueAtTime(vol || 0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+    },
+    noise(dur, vol, freq) {
+      const c = this.ctx; if (!c || this.muted) return;
+      const b = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      f.type = 'bandpass'; f.frequency.value = freq || 2000; g.gain.value = vol || 0.08;
+      s.buffer = b; s.connect(f); f.connect(g); g.connect(c.destination); s.start();
+    },
+    // the commissioner's voice: one short low blip per letter, a touch higher on the words he leans on
+    voice(bold, base, jit) { try { jit = jit == null ? 0.1 : jit; const f = (base || 208) * (bold ? 1.26 : 1) * (1 - jit / 2 + Math.random() * jit); const k = this.vk == null ? 1 : this.vk; if (k > 0.03) this.tone(f, 0.055, 'square', (bold ? 0.034 : 0.027) * k, -f * 0.2); } catch (e) { /* audio is optional */ } },
+    play(n) {
+      try {
+        if (n === 'tap') this.tone(740, 0.035, 'square', 0.03);
+        else if (n === 'tick') this.tone(520, 0.02, 'square', 0.02);
+        else if (n === 'swish') { this.noise(0.3, 0.12, 3000); this.tone(1175, 0.09, 'triangle', 0.04, 0, 0.12); }
+        else if (n === 'buzzer') this.tone(160, 0.6, 'sawtooth', 0.05);
+        else if (n === 'coin') { this.tone(988, 0.06, 'square', 0.04); this.tone(1319, 0.14, 'square', 0.04, 0, 0.06); }
+        else if (n === 'perfect') [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.09, 'square', 0.04, 0, i * 0.05));
+        else if (n === 'bad') this.tone(220, 0.2, 'square', 0.04, -100);
+        else if (n === 'whistle') { this.tone(2300, 0.3, 'sine', 0.04); this.tone(2450, 0.3, 'sine', 0.025); }
+        else if (n === 'alert') { this.tone(660, 0.06, 'square', 0.035); this.tone(880, 0.08, 'square', 0.035, 0, 0.07); }
+        else if (n === 'cheer') this.noise(0.7, 0.07, 900);
+        else if (n === 'whoosh') this.noise(0.3, 0.07, 1100);
+        else if (n === 'thud') { this.tone(96, 0.2, 'sine', 0.14, -40); this.noise(0.09, 0.07, 260); }
+        else if (n === 'shimmer') [1319, 1568, 2093, 2637, 3136].forEach((f, i) => this.tone(f, 0.3, 'sine', 0.028, 0, i * 0.07));
+        else if (n === 'whiteout') { this.tone(196, 3.2, 'sine', 0.035, 700); this.tone(392, 3.2, 'triangle', 0.02, 1300, 0.4); this.tone(784, 2.6, 'sine', 0.014, 1500, 1.0); this.noise(3.2, 0.03, 2400); }
+        else if (n === 'sting') { this.tone(98, 2.6, 'sawtooth', 0.022, 30); this.tone(196, 2.4, 'triangle', 0.035); this.tone(294, 2.0, 'triangle', 0.03, 0, 0.5); this.tone(392, 1.8, 'triangle', 0.03, 0, 1.0); this.tone(587, 1.6, 'triangle', 0.026, 0, 1.5); this.noise(1.6, 0.03, 700); }
+      } catch (e) { /* audio is optional */ }
+    },
+  };
+
+  // ------------------------------------------------------------------ fx
+  function setMode(m) {
+    document.body.classList.remove('mode-title', 'mode-hub', 'mode-game', 'mode-office', 'creating', 'building');
+    document.body.classList.add('mode-' + m);
+    if (m !== 'hub') { const Ar = window.HR && window.HR.Arrival; if (Ar && Ar.homeIdleHide) Ar.homeIdleHide(); }
+    // v23: the music follows the screen. Draft night (and the flashback inside it) picks its own songs.
+    if (!tutMus && !document.body.classList.contains('draftnight')) music(m === 'title' ? 'title' : m === 'game' ? null : 'menu');
+  }
+  // v23 (Shine): music. title, draft, menu (also the normal origin), liga, chosen; the Dynamite tip-off opener is a sting
+  const Mus = () => (window.HR && window.HR.Music) || null;
+  let tutMus = false;   // the origin flashback keeps the origin's song while it borrows the live game
+  function music(name) { const M = Mus(); if (!M) return; M.mute(Snd.muted); M.want(name); }
+  const ORIGIN_SONG = { normal: 'menu', c_liga: 'liga', c_chosen: 'chosen' };
+  function retrigger(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  function shake(big) { if (!reduced) retrigger(app, big ? 'shake-big' : 'shake'); }
+  function flash(color) {
+    const f = document.createElement('div'); f.className = 'flash'; f.style.background = color || '#fff';
+    app.appendChild(f); setTimeout(() => f.remove(), 400);
+  }
+  function toast(text, kind) {
+    $$('.toast', app).forEach(t => t.remove());
+    const t = document.createElement('div'); t.className = 'toast ' + (kind || '');
+    t.textContent = text; app.appendChild(t); setTimeout(() => t.remove(), 2600);
+  }
+  function bigText(text, cls, ms) {
+    const b = document.createElement('div'); b.className = 'bigtxt ' + (cls || ''); b.textContent = text;
+    app.appendChild(b); setTimeout(() => b.remove(), ms || 1300);
+  }
+  // two-line pop-up: small label over a big (possibly long) name
+  function bigText2(label, text, cls, ms) {
+    const b = document.createElement('div'); b.className = 'bigtxt arch-pop ' + (cls || '');
+    const s1 = document.createElement('small'), s2 = document.createElement('span');
+    s1.textContent = label; s2.textContent = text; b.append(s1, s2);
+    app.appendChild(b); setTimeout(() => b.remove(), ms || 1800);
+  }
+  function countUp(el, to, ms, from, fmt) {
+    if (!el) return; fmt = fmt || (v => String(v)); from = from || 0;
+    if (reduced || dbgFast) { el.textContent = fmt(to); return; }
+    const t0 = performance.now();
+    const step = now => {
+      const k = Math.min(1, (now - t0) / (ms || 800)), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(Math.round(from + (to - from) * e));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  function runCounts(root) {
+    $$('[data-count]', root).forEach((el, i) => {
+      const fmt = el.dataset.fmt === 'money' ? money : el.dataset.fmt === 'usdplus' ? (v => '+' + usdS(v)) : el.dataset.fmt === 'plus' ? (v => '+' + v) : el.dataset.fmt === 'dec' ? (v => (v / 10).toFixed(1)) : null;
+      countUp(el, +el.dataset.count, 700 + i * 120, +(el.dataset.from || 0), fmt);
+    });
+  }
+  // in-page modal: resolves with the pressed button's value (null on backdrop tap when cancellable)
+  function modal(opts) {
+    return new Promise(res => {
+      const bg = document.createElement('div'); bg.className = 'modal-bg';
+      bg.innerHTML = `<div class="modal ${opts.cls || ''}">${opts.title ? `<div class="m-title">${esc(opts.title)}</div>` : ''}
+        <div class="m-scroll">${opts.html || `<div class="m-body">${esc(opts.body || '')}</div>`}</div>
+        <div class="m-btns">${(opts.buttons || [{ label: 'OK', value: true, cls: 'gold' }]).map((b, i) =>
+          `<button class="btn ${b.cls || ''}" data-mi="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
+      const close = v => { bg.classList.add('out'); setTimeout(() => bg.remove(), 150); res(v); };
+      bg.addEventListener('click', e => {
+        const b = e.target.closest('[data-mi]');
+        if (b) { Snd.play('tap'); close((opts.buttons || [{ value: true }])[+b.dataset.mi].value); return; }
+        const p = e.target.closest('[data-pick]');
+        if (p) { Snd.play('tap'); close(p.dataset.pick); return; }
+        if (e.target === bg && opts.cancel !== false) close(null);
+      });
+      app.appendChild(bg);
+    });
+  }
+  function show(html, cls) { ui.innerHTML = `<div class="scr ${cls}">${html}</div>`; const r = ui.firstChild; runCounts(r); return r; }
+
+  // ------------------------------------------------------------------ TITLE + CREATE
+  const HEADBANDS = [null, '#ff5a4e', '#ffd23f', '#2ec4b6', '#f4f1ff', '#14122b'];
+  const SHOES = ['#f4f1ff', '#14122b', '#ff5a4e', '#ffd23f', '#2ec4b6', '#d9893b'];
+  const PREVIEW_TEAM = { primary: '#ff5a4e', secondary: '#f4f1ff' };
+  const NAMES = ['Dre', 'Kofi', 'Mateo', 'Jalen', 'Ren', 'Theo', 'Malik', 'Nico', 'Zion', 'Ezra', 'Kai', 'Omar'];
+  const POS_BODY = { PG: [74, 185], SG: [77, 200], SF: [79, 215], PF: [81, 235], C: [84, 255] };
+  function bodyFor(pos) { const b = POS_BODY[pos] || [78, 210], h = clamp(b[0] + rint(3) - 1, H_MIN, H_MAX); return { heightIn: h, weightLb: clamp(b[1] + (rint(5) - 2) * 5, W_MIN, W_MAX), wingspanIn: h + WS_DEF }; }
+  // one body change; a new height keeps the ape index (wingspan − height), clamped to the wingspan range
+  function setBody(L, key, v) {
+    if (key === 'heightIn') { const a = apeOf(L); L.heightIn = clamp(Math.round(+v || 78), H_MIN, H_MAX); const r = wsRange(L.heightIn); L.wingspanIn = clamp(L.heightIn + a, r[0], r[1]); }
+    else if (key === 'weightLb') L.weightLb = clamp(Math.round(+v || 210), W_MIN, W_MAX);
+    else if (key === 'wingspanIn') { const r = wsRange(L.heightIn); L.wingspanIn = clamp(Math.round(+v || 0) || (L.heightIn || 78) + WS_DEF, r[0], r[1]); }
+  }
+  // ---- v5: what the body does to each rating. HR.Sim.bodyEffects(look, pos) when present, else capFor(look) minus
+  // capFor of a neutral 6'6" 210 lb +4 body at the same position (so only the body shows, not the position).
+  const NEUTRAL_BODY = { heightIn: 78, weightLb: 210, wingspanIn: 82 };
+  function bodyFx(look, pos) {
+    const keys = AK(), L = Object.assign({}, look, { wingspanIn: wsOf(look) }), out = {};
+    const e = simQ('bodyEffects', L, pos);
+    if (e && typeof e === 'object' && keys.some(k => e[k] != null && isFinite(+e[k]))) { keys.forEach(k => { out[k] = e[k] != null && isFinite(+e[k]) ? Math.round(+e[k]) : 0; }); return out; }
+    const N = Object.assign({}, L, NEUTRAL_BODY);
+    let any = false;
+    keys.forEach(k => {
+      const a = simQ('capFor', L, k, pos), b = simQ('capFor', N, k, pos);
+      if (a != null && b != null && isFinite(+a) && isFinite(+b)) { out[k] = Math.round(+a - +b); any = true; } else out[k] = 0;
+    });
+    return any ? out : null;
+  }
+  const fxChip = n => n >= 2 ? `<i class="bfx up ${n >= 6 ? 'big' : ''}">+${n}</i>` : n <= -2 ? `<i class="bfx dn ${n <= -6 ? 'big' : ''}">-${-n}</i>` : '';
+  // the body's most distinctive trait, in one short line (wingspan vs +4, height vs the position's norm, weight vs the height's norm)
+  const typW = h => 213 + (h - 78) * 7;   // typical weight for a height (matches the sim's norm: 6'6" 213)
+  function bodyHint(look, pos) {
+    look = look || {};
+    const h = Math.round(+look.heightIn || 78), w = +look.weightLb || typW(h), a = apeOf(look), P = pos || 'player';
+    const c = [['ape', (a - WS_DEF) / 2.5], ['ht', (h - (POS_BODY[pos] || [78])[0]) / 2.5], ['wt', (w - typW(h)) / 15]]
+      .sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]))[0];
+    if (Math.abs(c[1]) < 0.8) return { k: 'even', head: `Balanced ${P} frame`, text: 'no big body edges either way' };
+    const up = c[1] > 0, T = {
+      ape: up ? (a >= 9 ? ['Huge wingspan', 'elite D and blocks, shakier jumper'] : ['Long arms', 'better defence & blocks, worse jumper']) : ['Short arms', 'purer jumper, weaker D and blocks'],
+      ht: up ? [`Tall for a ${P}`, 'boards and paint, slower handle'] : [`Small for a ${P}`, 'quicker hands, weaker inside'],
+      wt: up ? ['Heavy build', 'power inside, less quickness'] : ['Light frame', 'quick feet and hands, weaker inside'],
+    }[c[0]];
+    return { k: c[0] + (up ? 'p' : 'm'), head: T[0], text: T[1] };
+  }
+  const hintHTML = (look, pos) => { const b = bodyHint(look, pos); return `<b>${esc(b.head)}:</b> <span>${esc(b.text)}</span>`; };
+  function newDraft() {
+    const S = spr('SKINS', SKIN_FB), H = spr('HAIRS', ['buzz']), C = spr('HAIR_COLORS', ['#1a1a1a']), pos = pick(['PG', 'SG', 'SF', 'PF', 'C']);
+    return { name: '', number: rint(100), position: pos,
+      look: Object.assign({ skin: rint(S.length), hair: pick(H), hairColor: pick(C), headband: Math.random() < 0.4 ? pick(HEADBANDS.slice(1)) : null, shoes: pick(SHOES), beard: false }, bodyFor(pos)) };
+  }
+  const draftKit = () => kitOf(PREVIEW_TEAM, draft.number);
+
+  function goTitle() {
+    G = null; setMode('title'); draft = draft || newDraft();
+    scene('setScene', 'title', { look: draft.look, kit: draftKit() });
+    scene('setPose', 'dribble');
+    show(`<div class="title-logo"><div class="tl-1">HARDWOOD</div><div class="tl-2">RISE</div><div class="tl-sub">A BASKETBALL CAREER</div></div>
+      <button class="tap-start" data-act="openDraft"><span>TAP TO START</span></button>
+      <button class="btn teal exh-title" data-act="exh">EXHIBITION</button>
+      <button class="btn sm mv-in" data-act="moveIn">LOAD CAREER</button>
+      <div class="title-foot">v0.2 · ORIGINAL PROTOTYPE</div>`, 'title');
+  }
+  function swatches(group, list, cur, isNull) {
+    return list.map((c, i) => `<button class="sw ${c === cur ? 'on' : ''} ${c == null ? 'none' : ''}" data-act="${group}" data-arg="${i}" style="--sw:${c || 'transparent'}" aria-label="${group} ${i}">${c == null && isNull ? '<s></s>' : ''}</button>`).join('');
+  }
+  function bodyRow(id, label, min, max, step) {
+    return `<div class="bodyrow"><div class="br-lab"><label class="lab">${label}</label><b id="cr-${id}v"></b><small id="cr-${id}s"></small></div>
+      <button class="btn sq" data-act="${id}" data-arg="-${step}" aria-label="${label} down">−</button>
+      <input type="range" class="rng" id="cr-${id}" min="${min}" max="${max}" step="${step}" aria-label="${label}">
+      <button class="btn sq" data-act="${id}" data-arg="${step}" aria-label="${label} up">+</button></div>`;
+  }
+  // v12: the creator's markup, shared by the old create screen and draft night (which shows one group at a time)
+  function createMarkup() {
+    const S = spr('SKINS', SKIN_FB), C = spr('HAIR_COLORS', ['#1a1a1a']);
+    return `<div class="create" id="create">
+        <div class="cr-steps" role="tablist">
+          <button class="btn cr-st" data-act="crStep" data-arg="look" id="cs-look" role="tab"><i>1</i><span>BODY &amp; LOOK</span></button>
+          <button class="btn cr-st" data-act="crStep" data-arg="build" id="cs-build" role="tab"><i>2</i><span>BUILD</span><em id="cs-pts"></em></button>
+        </div>
+        <div class="cr-page cr-look">
+        <div class="cg-name">
+        <div class="cr-head">
+          <img class="pf big" id="cr-pf" src="" alt="">
+          <div class="cr-name"><label class="lab">NAME</label><input id="cr-name" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Your name" value="${esc(draft.name)}"></div>
+          <button class="btn ibtn" data-act="dice" aria-label="Randomize">${glyph('dice', '#ffd23f')}</button>
+        </div>
+        </div>
+        <div class="cg-body">
+        <label class="lab">POSITION</label>
+        <div class="seg" data-group="pos">${['PG', 'SG', 'SF', 'PF', 'C'].map(p => `<button class="btn seg-b" data-act="pos" data-arg="${p}">${p}</button>`).join('')}</div>
+        <div class="cr-body">${bodyRow('ht', 'HEIGHT', H_MIN, H_MAX, 1)}${bodyRow('wt', 'WEIGHT', W_MIN, W_MAX, 5)}${bodyRow('ws', 'WINGSPAN', H_MIN + WS_LO, H_MIN + WS_HI, 1)}</div>
+        <label class="lab">BODY TYPE</label>
+        <div class="seg btype" data-group="btype">${BODY_TYPES.map(b => `<button class="btn seg-b" data-act="btype" data-arg="${b}">${BODY_LAB[b]}</button>`).join('')}</div>
+        <div class="cr-phys" id="cr-phys"></div>
+        <p class="cr-bodynote" id="cr-bodynote"></p>
+        </div>
+        <div class="card cr-arch" id="cr-arch"></div>
+        <div class="card cr-orig" id="cr-orig"></div>
+        <div class="cg-look">
+        <div class="cr-row2">
+          <div><label class="lab">NUMBER</label><div class="stepper"><button class="btn sq" data-act="num" data-arg="-1">−</button><b id="cr-num">${draft.number}</b><button class="btn sq" data-act="num" data-arg="1">+</button></div></div>
+          <div class="grow"><label class="lab">HAIR</label><div class="stepper wide"><button class="btn sq" data-act="hair" data-arg="-1">${glyph('arrowL')}</button><b id="cr-hair"></b><button class="btn sq" data-act="hair" data-arg="1">${glyph('arrowR')}</button></div></div>
+        </div>
+        <label class="lab">SKIN</label><div class="sws" data-group="skin">${swatches('skin', S, null)}</div>
+        <label class="lab">HAIR COLOUR</label><div class="sws" data-group="hc">${swatches('hc', C, null)}</div>
+        <label class="lab">HEADBAND</label><div class="sws" data-group="hb">${swatches('hb', HEADBANDS, null, true)}</div>
+        <label class="lab">SHOES</label><div class="sws" data-group="shoe">${swatches('shoe', SHOES, null)}</div>
+        </div>
+        </div>
+        <div class="cr-page cr-build" id="cr-build"></div>
+        <div class="cr-go" id="cr-go"></div>
+      </div>`;
+  }
+  function bindCreate(root) {
+    const inp = $('#cr-name', root);
+    inp.addEventListener('input', () => { draft.name = inp.value; if (draft.warn === 'name' && inp.value.trim()) { draft.warn = null; renderGo(); } if (draft.dn) dnNameChanged(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
+    [['ht', 'heightIn'], ['wt', 'weightLb'], ['ws', 'wingspanIn']].forEach(([id, key]) => {
+      const r = $('#cr-' + id, root);
+      r.addEventListener('input', () => { const v = +r.value, cur = key === 'wingspanIn' ? wsOf(draft.look) : draft.look[key]; if (v !== cur) { setBody(draft.look, key, v); draft.bodySet = true; Snd.play('tick'); refreshCreate(); } });
+    });
+    draft.prevArch = null; draft.warn = null;
+    renderBuild();
+  }
+  function openCreate() {
+    draft = draft || newDraft();
+    draft.step = draft.step || 'look';
+    const root = show(`<div class="title-logo compact"><div class="tl-1">HARDWOOD</div><div class="tl-2">RISE</div></div>
+      <div class="cr-tag" id="cr-tag"></div>${createMarkup()}`, 'title creating');
+    document.body.classList.add('creating');
+    bindCreate(root);
+    setStep(draft.step, true);
+  }
+  // ================================================================== v12 DRAFT NIGHT (Shine) — v12.2 modern broadcast rework
+  // A new career starts at the draft: a modern televised stage (draft.js, 3D), a camera that flies in and settles with
+  // the commissioner on the left, and his card read line by line. The game stops at each blank for you to fill it in:
+  // origin (an animated card reveal), measurements, archetype, then the real draft order, then your name.
+  // Only the dialogue is 8-bit (typed text + voice blips); everything around it is broadcast design.
+  const DN_ORG = {
+    normal: { name: 'NORMAL', pre: 'ORIGIN 01', sub: 'The college route', from: 'college',
+      desc: 'The traditional road. Four years of 6 a.m. lifts, packed student sections and conference tournaments. Scouts have seen every game you ever played, coaches trust you, and nobody is surprised you are here tonight. No bonuses and no baggage: whatever you become, you earned it.',
+      fx: ['No bonus, no penalty', 'Drafted at 19', 'Enters the league at 60 OVR', 'Drafted where a team needs you'] },
+    c_liga: { name: 'LA LIGA', pre: 'ORIGIN 02', sub: 'Made in Europe', from: 'liga',
+      desc: 'You left home at 16 to fight grown men for minutes in Europe. Bus rides through the mountains, gyms so loud the floor shakes, a coach who yells in three languages. You are polished and nothing rattles you. Over here, though, nobody knows your name.',
+      fx: ['+5 Composure', 'Much less fame, far fewer fans', 'Drafted at 20, usually later', 'Enters the league at 60 OVR'] },
+    c_chosen: { name: 'CHOSEN ONE', pre: 'THE', sub: 'Straight from high school', from: 'hs', rare: 'LEGENDARY',
+      desc: 'On magazine covers at 15. Your high school games sold out arenas and aired on national TV. The whole world has already decided you are the next face of the league. You go first overall. Every miss will be a headline.',
+      fx: ['Enters the league at 70 OVR', 'Huge fame and fan base', 'Drafted 1st overall, at 18', 'THE SPOTLIGHT: pressure hits 3x harder until Composure is A'] }
+  };
+  const ORG_FULL = { normal: 'NORMAL', c_liga: 'LA LIGA', c_chosen: 'THE CHOSEN ONE' };
+  const COLLEGES = ['Kessler State University', 'Northgate University', 'Briar Ridge University', 'Calloway State University', 'St. Ambrose University', 'Westmoor University', 'Halvorsen Tech', 'Del Mar State University', 'Ashby College', 'Redwater University'];
+  const DNA = () => (window.HR && window.HR.Draft) || null;
+  const DN = { res: null, typing: null, skip: false, intro: false };
+  const dsleep = ms => new Promise(r => setTimeout(r, DN.skip ? Math.min(ms, 60) : ms));
+  const SHIELD = `<svg viewBox="-50 -52 100 112" aria-hidden="true"><path d="M-39-50H39V12Q35 42 0 56Q-35 42-39 12Z" fill="#fff" stroke="#0b46d8" stroke-width="5"/><g fill="none" stroke="#0b46d8" stroke-width="4.2"><circle cx="0" cy="-5" r="28"/><path d="M0-33V23M-28-5H28M-24-20Q-12-5-24 10M24-20Q12-5 24 10"/></g></svg>`;
+  // ---- one line of the commissioner, typed out like a classic game with his voice blipping along.
+  // segs: 'text' · {b: 'bold words'} · {g: 'gold glowing text'} · {p: ms} a pause · {a: 'stage direction'} · {fx: fn}.
+  // The whole line is laid out first (hidden), so words never jump to the next row while they type. The voice only
+  // sounds on a letter: in a pause it is silent and the text trembles until he carries on.
+  // o.hold: resolve as soon as it is typed and leave it hanging (a prompt follows); o.keep: add to what is there.
+  function dnLine(segs, o) {
+    o = o || {};
+    return new Promise(res => {
+      const el = $('#dn-txt', ui), nx = $('#dn-next', ui), box = $('#dn-say', ui); if (!el) { res(); return; }
+      dnWho(o.who || DN_COMM);
+      if (box) box.classList.add('on');
+      if (!o.keep) el.innerHTML = '';
+      el.classList.remove('wait');
+      if (nx) nx.classList.remove('on');
+      const ops = []; let word = null, sp = null, wd = null;
+      const chars = (s, cls) => {
+        for (const ch of String(s)) {
+          if (ch === ' ') { el.appendChild(document.createTextNode(' ')); word = null; continue; }
+          if (!word) { word = document.createElement('span'); word.className = 'w'; el.appendChild(word); wd = sp ? { k: sp.n++, n: 0 } : null; }
+          const c = document.createElement('span'); c.className = 'c' + (cls ? ' ' + cls : ''); c.textContent = ch; word.appendChild(c);
+          ops.push(wd ? { c, bold: !!cls, wd, ci: wd.n++ } : { c, bold: !!cls });
+        }
+      };
+      (Array.isArray(segs) ? segs : [segs]).forEach(sg => {
+        if (typeof sg === 'string') chars(sg);
+        else if (sg.b) chars(sg.b, 'dn-b');
+        else if (sg.g) chars(sg.g, 'dn-gold');
+        else if (sg.p) ops.push({ p: sg.p });
+        else if (sg.a) { const em = document.createElement('em'); em.className = 'dn-act'; em.textContent = sg.a; el.appendChild(document.createTextNode(' ')); el.appendChild(em); el.appendChild(document.createTextNode(' ')); word = null; ops.push({ show: em }); }
+        else if (sg.fx) ops.push({ fx: sg.fx });
+        else if (sg.v) { sp = { n: 0 }; word = null; ops.push({ v: sg.v, lead: sg.lead || 0, now: !!sg.now, quiet: !!sg.quiet, ms: sg.ms, stop: sg.stop }); }
+        else if (sg.ve) { sp = null; word = null; ops.push({ ve: 1 }); }
+      });
+      // a recorded voice (v17): {v: id} opens a stretch that is spoken by HR.Voice instead of blipped, {ve: 1} closes
+      // it (or the line ends). The letters of each word come up while that word is being said. `lead`: that many
+      // words are typed first, in silence (the recording starts after them); `now`: the recording starts at once.
+      // Words past the end of the recording carry on at the speaker's own pace. No recording = the old blips.
+      // `quiet`: nothing is played, the stretch is only typed without blips (a number he has no recording for).
+      // `ms` / `stop` (v30): the pace of the silent letters and of a stop in them (the reporter's pause for your name).
+      let i = 0, n = 0, fast = false, t = 0, vs = null;
+      const VO = (window.HR && window.HR.Voice) || null;
+      const vStart = () => { vs.h = VO.play(vs.id); if (!vs.h) vs = null; else VO.level(Snd.vk == null ? 1 : Snd.vk); return !!vs; };
+      const vDue = op => {   // when this letter is due, in seconds since the recording started
+        const T = vs.h.clip.t, k = op.wd.k - vs.lead, nW = T.length / 2;
+        if (k < nW) return T[k * 2] + (T[k * 2 + 1] - T[k * 2]) * (op.ci / Math.max(1, op.wd.n));
+        if (vs.x0 == null) { vs.x0 = Math.max(T[T.length - 1], vs.h.time()); vs.xn = 0; }
+        return vs.x0 + (vs.xn++) * (W.ms || 32) / 1000;
+      };
+      const D = DNA(), W = o.who || DN_COMM, talk = on => { if (D) D.talk(on, W.talker || 'c'); };
+      if (VO && !o.keep) VO.stop(60);   // nobody talks over the next line
+      const end = () => {
+        DN.typing = null; DN.stopLine = null; talk(false);
+        if (o.hold) { el.classList.add('wait'); res(); return; }
+        if (nx) nx.classList.add('on');
+        DN.res = () => { DN.res = null; if (nx) nx.classList.remove('on'); if (VO) VO.stop(80); Snd.play('tap'); res(); };
+        if (o.auto) setTimeout(() => { if (DN.res) DN.res(); }, o.auto);
+      };
+      const step = () => {
+        el.classList.remove('wait');
+        while (i < ops.length) {
+          const op = ops[i++];
+          if (op.v) { vs = null; if (!fast && !DN.skip && !Snd.muted && VO && VO.has(op.v)) { vs = { id: op.v, lead: op.quiet ? 1e9 : op.lead, h: null, ms: op.ms, stop: op.stop }; if (op.now && !op.quiet) vStart(); } continue; }
+          if (op.ve) {   // the stretch closes once its last recorded word has been said
+            if (vs && vs.h && !fast && !DN.skip) { const T = vs.h.clip.t, left = T[T.length - 1] - vs.h.time(); if (left > 0.012 && !vs.h.done()) { i--; talk(true); t = setTimeout(step, Math.min(left * 1000, 250)); return; } }
+            vs = null; talk(false); continue;
+          }
+          if (op.p) { if (fast || DN.skip || (vs && vs.h)) continue; talk(false); el.classList.add('wait'); t = setTimeout(step, op.p); return; }
+          if (op.fx) { try { op.fx(); } catch (e) { console.warn(e); } continue; }
+          if (op.show) { op.show.classList.add('in'); continue; }
+          if (vs && (fast || DN.skip)) vs = null;
+          if (vs && op.wd && op.wd.k >= vs.lead && (vs.h || vStart())) {
+            if (op.due == null) op.due = vDue(op);
+            const wait = op.due - vs.h.time();
+            if (wait > 0.012) { i--; const gap = wait > 0.16; talk(!gap); if (wait > 0.3) el.classList.add('wait'); t = setTimeout(step, Math.min(wait * 1000, 250)); return; }
+            op.c.classList.add('in'); talk(true); continue;
+          }
+          op.c.classList.add('in');
+          if (vs && op.wd && !fast && !DN.skip) {   // the silent words before the recording comes in
+            const stop = /[.,!?…—:;]/.test(op.c.textContent);
+            talk(false); t = setTimeout(step, stop ? (vs.stop || W.stop || 190) : (vs.ms || W.ms || 32)); return;
+          }
+          if (!fast && !DN.skip) {
+            const stop = /[.,!?…—:;]/.test(op.c.textContent);
+            talk(!stop);
+            if (!stop && (n++ & 1) === 0) Snd.voice(op.bold, W.pitch, W.jit);
+            t = setTimeout(step, stop ? (W.stop || 190) : (W.ms || 32)); return;
+          }
+        }
+        end();
+      };
+      DN.typing = () => { fast = true; clearTimeout(t); step(); };
+      DN.stopLine = () => { DN.stopLine = null; clearTimeout(t); DN.typing = null; talk(false); if (VO) VO.stop(0); res(); };
+      step();
+    });
+  }
+  // who the lower third belongs to: name, a line under it, an accent colour, whose mouth moves, and how they sound
+  const DN_COMM = { name: 'THE COMMISSIONER', sub: 'HARDWOOD LEAGUE', color: '', talker: 'c', pitch: 208 };
+  function dnWho(w) {
+    const box = $('#dn-say', ui), tab = $('.dn-who', ui); if (!box || !tab || DN.who === w) return;
+    DN.who = w;
+    tab.innerHTML = `<b>${esc(w.name)}</b><span>${esc(w.sub || '')}</span>`;
+    box.style.setProperty('--spk', w.color || '#2f7bff'); box.classList.toggle('spk', !!w.color);
+    retrigger(tab, 'swap');
+  }
+  function dnTap(e) {
+    if (e.target.closest('.dn-panel') || e.target.closest('.dn-q') || e.target.closest('.dn-skip') || e.target.closest('.og')) return;
+    if (DN.intro) { const D = DNA(); if (D) D.skipIntro(); return; }
+    if (DN.locked) return;
+    if (DN.typing) { DN.typing(); return; }
+    if (DN.res) DN.res();
+  }
+  // a prompt panel under the stage: resolves when dnAct('go') accepts it. `float`: the stage stays full screen.
+  function dnPanel(html, cls, float) {
+    const pn = $('#dn-panel', ui), d = $('#dn', ui);
+    pn.className = 'dn-panel on ' + (cls || '') + (float ? ' float' : ''); pn.innerHTML = html; pn.scrollTop = 0;
+    d.classList.toggle('dn-open', !float); d.dataset.p = cls || '';
+    return new Promise(res => { DN.done = v => { DN.done = null; res(v); }; });
+  }
+  function dnClose() { const pn = $('#dn-panel', ui); if (pn) { pn.className = 'dn-panel'; pn.innerHTML = ''; } const d = $('#dn', ui); if (d) { d.classList.remove('dn-open'); d.dataset.p = ''; } }
+  const ft = i => `${Math.floor(i / 12)}'${i % 12}"`;
+  // what the big screen says about the prospect right now
+  function dnWall() {
+    const d = draft.dn, L = draft.look;
+    const o = { mode: 'prospect', sil: !d.reveal, tag: d.tag || 'THE PROSPECT', from: d.fromLab || '', arch: d.arch ? String(d.arch).toUpperCase() : '', kit: d.reveal && d.kit ? { primary: d.kit.primary, secondary: d.kit.secondary, number: draft.number } : null };
+    if (d.stats) o.stats = { ht: ft(L.heightIn), wt: L.weightLb, ws: ft(wsOf(L)), pos: String(draft.position || '') };
+    return o;
+  }
+  function dnStageLook() {
+    const D = DNA(); if (!D || !draft || !draft.dn) return;
+    D.setLook(Object.assign({}, draft.look));
+    if (draft.dn.wall) D.screen(dnWall());
+  }
+  function dnNameChanged() { const b = $('#dn-go-b', ui); if (b && draft.dn && draft.dn.step === 'name') b.classList.toggle('off', !(draft.name || '').trim()); }
+
+  // ---- the origin reveal: three trading cards, each with its own colour, entrance and living illustration
+  const OGC = {
+    normal: { a: '#ff3246', b: '#4d040f', ghost: 'COLLEGE' },
+    c_liga: { a: '#2f7dff', b: '#04114a', ghost: 'EUROPA' },
+    c_chosen: { a: '#1ee673', b: '#01180d', ghost: 'CHOSEN' }
+  };
+  // original characters in the game's own style: college greats, European greats, and one glowing silhouette
+  const LEGENDS = {
+    normal: [[{ heightIn: 80, weightLb: 225, skin: 4, hair: 'afro', hairColor: '#1a1a1a', headband: null, shoes: '#f4f1ff' }, { primary: '#f4f1ff', secondary: '#b3202a', number: 33 }, 'dunk', 2],
+      [{ heightIn: 75, weightLb: 185, skin: 2, hair: 'flat', hairColor: '#3a2a1a', headband: '#f4f1ff', shoes: '#f4f1ff' }, { primary: '#1f3c88', secondary: '#ffd23f', number: 12 }, 'celebrate', 1],
+      [{ heightIn: 85, weightLb: 255, skin: 5, hair: 'bald', hairColor: '#1a1a1a', headband: null, shoes: '#14122b' }, { primary: '#1f6b3a', secondary: '#f4f1ff', number: 50 }, 'idle', 0]],
+    c_liga: [[{ heightIn: 82, weightLb: 230, skin: 0, hair: 'long', hairColor: '#c9a15a', headband: '#1d4fa8', shoes: '#f4f1ff' }, { primary: '#f4f1ff', secondary: '#1d4fa8', number: 7 }, 'shoot', 2],
+      [{ heightIn: 76, weightLb: 190, skin: 1, hair: 'buzz', hairColor: '#2a1a10', headband: null, shoes: '#14122b' }, { primary: '#7a1f2b', secondary: '#ffd23f', number: 5 }, 'sizeup', 2],
+      [{ heightIn: 84, weightLb: 245, skin: 2, hair: 'flat', hairColor: '#1a1a1a', headband: null, shoes: '#f4f1ff' }, { primary: '#ffd23f', secondary: '#1d4fa8', number: 13 }, 'idle', 0]],
+    c_chosen: [[{ heightIn: 80, weightLb: 245, skin: 3, hair: 'buzz', hairColor: '#1a1a1a', headband: '#f4f1ff', shoes: '#f4f1ff' }, { primary: '#ffd23f', secondary: '#14122b', number: 1 }, 'celebrate', 1]]
+  };
+  const ogSil = new WeakMap();
+  function silOf(cv, col) {
+    let m = ogSil.get(cv); if (!m) ogSil.set(cv, m = {});
+    if (m[col]) return m[col];
+    const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d');
+    g.drawImage(cv, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height);
+    return (m[col] = c);
+  }
+  function ogFig(g, cv, cx, base, k, o) {
+    o = o || {}; const w = cv.width * k, h = cv.height * k, x = -w / 2, y = -h;
+    g.save(); g.translate(cx, base); if (o.rot) g.rotate(o.rot); g.globalAlpha = o.alpha == null ? 1 : o.alpha; g.imageSmoothingEnabled = false;
+    if (o.glow) { g.shadowColor = o.glow; g.shadowBlur = o.blur || 14; }
+    if (o.outline) { const s = silOf(cv, o.outline), d = o.ow || 2; for (let a = 0; a < 8; a++) g.drawImage(s, x + Math.cos(a * Math.PI / 4) * d, y + Math.sin(a * Math.PI / 4) * d, w, h); }
+    g.shadowBlur = 0;
+    g.drawImage(o.sil ? silOf(cv, o.sil) : cv, x, y, w, h);
+    g.restore();
+  }
+  const easeOut = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const easeBack = x => { x = clamp(x, 0, 1); const c = 1.70158; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+  function ogType(g, s, x, y, px, fill, o) {
+    o = o || {}; g.save(); g.translate(x, y); if (o.rot) g.rotate(o.rot);
+    g.font = `italic 800 ${px}px "Barlow Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif`; g.textAlign = o.align || 'center'; g.textBaseline = 'middle';
+    if (o.stroke) { g.lineWidth = o.lw || 1; g.strokeStyle = o.stroke; g.strokeText(s, 0, 0); }
+    if (fill) { g.fillStyle = fill; g.fillText(s, 0, 0); }
+    g.restore();
+  }
+  // one frame of a card's illustration. W x H are CSS pixels; t = seconds since the card landed (below 0: not yet)
+  function ogDraw(g, id, W, H, t, now) {
+    const SP = window.HR && window.HR.Sprites, C = OGC[id], list = LEGENDS[id] || [];
+    const P = i => { const d = list[i]; try { return SP && d ? SP.player(d[0], d[1], d[2], d[3]) : null; } catch (e) { return null; } };
+    const base = H * 0.76, cx = W / 2, e = easeBack(t / 0.55), e2 = easeOut((t - 0.12) / 0.6);
+    let gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, C.a); gr.addColorStop(0.62, C.b); gr.addColorStop(1, '#02030a');
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip();
+    if (id === 'c_chosen') {
+      // a dark emerald room, rays turning behind the figure, light rising off the floor
+      const rg = g.createRadialGradient(cx, H * 0.46, 4, cx, H * 0.46, H * 0.62);
+      rg.addColorStop(0, 'rgba(120,255,190,0.95)'); rg.addColorStop(0.28, 'rgba(30,230,115,0.5)'); rg.addColorStop(1, 'rgba(1,24,13,0)');
+      g.fillStyle = '#010d07'; g.fillRect(0, 0, W, H); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+      g.save(); g.translate(cx, H * 0.46); g.rotate(now * 0.22); g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 14; i++) { g.rotate(Math.PI * 2 / 14); g.fillStyle = `rgba(90,255,170,${i % 2 ? 0.1 : 0.2})`; g.beginPath(); g.moveTo(0, 0); g.lineTo(-H * 0.06, -H); g.lineTo(H * 0.06, -H); g.closePath(); g.fill(); }
+      g.restore();
+      ogType(g, C.ghost, W * 0.5, H * 0.16, W * 0.34, null, { stroke: 'rgba(160,255,205,0.22)', lw: 1 });
+    } else {
+      // speed lines sliding across, a giant outline word running up the side, a halftone floor
+      g.save(); g.globalCompositeOperation = 'lighter';
+      const dir = id === 'normal' ? 1 : -1;
+      for (let i = 0; i < 7; i++) {
+        const w = 8 + (i * 13) % 22, x = ((now * (22 + i * 9) + i * 61) % (W + 160)) - 80, xx = dir > 0 ? x : W - x;
+        g.fillStyle = `rgba(255,255,255,${0.05 + 0.035 * (i % 3)})`;
+        g.beginPath(); g.moveTo(xx, H); g.lineTo(xx + w, H); g.lineTo(xx + w + dir * 70, 0); g.lineTo(xx + dir * 70, 0); g.closePath(); g.fill();
+      }
+      g.restore();
+      const gy = ((now * 16) % (H * 1.1));
+      [0, 1].forEach(k => ogType(g, C.ghost, W * (id === 'normal' ? 0.84 : 0.16), H * 0.55 - gy + k * H * 1.1, W * 0.36, null, { stroke: 'rgba(255,255,255,0.26)', lw: 1, rot: -Math.PI / 2 }));
+      if (id === 'c_liga') {   // a slow ring of stars
+        g.save(); g.translate(cx, H * 0.4); g.rotate(now * 0.25); g.fillStyle = 'rgba(255,255,255,0.85)';
+        for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.save(); g.translate(0, -W * 0.36 * e2); g.rotate(-now * 0.25 - i * Math.PI / 6);
+          g.beginPath(); for (let s = 0; s < 10; s++) { const r = s % 2 ? 1.3 : 3.2, a = s * Math.PI / 5 - Math.PI / 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.restore(); }
+        g.restore();
+      } else {   // a sunburst behind the dunk
+        g.save(); g.translate(cx, H * 0.42); g.rotate(-now * 0.15); g.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 10; i++) { g.rotate(Math.PI / 5); g.fillStyle = 'rgba(255,190,190,0.13)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-9, -H * 0.5 * e2); g.lineTo(9, -H * 0.5 * e2); g.closePath(); g.fill(); }
+        g.restore();
+      }
+      for (let y = 0; y < 9; y++) for (let x = 0; x < 16; x++) { const r = (y / 9) * 1.5; g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.arc(x * (W / 15) + (y % 2) * 4, H * 0.66 + y * 6, r, 0, Math.PI * 2); g.fill(); }
+    }
+    // the floor glow
+    const fg = g.createRadialGradient(cx, base, 2, cx, base, W * 0.5); fg.addColorStop(0, 'rgba(255,255,255,0.5)'); fg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.save(); g.translate(0, base * 0.72); g.scale(1, 0.28); g.fillStyle = fg; g.fillRect(0, 0, W, H * 2); g.restore();
+    if (t >= 0) {
+      const K = W / 122;
+      if (id === 'c_chosen') {
+        const c = P(0); if (c) {
+          const pulse = 0.5 + 0.5 * Math.sin(now * 2.6), y = base + (1 - e) * 60;
+          ogFig(g, c, cx, y, 2.05 * K, { sil: '#00140a', outline: '#c9ffe0', ow: 2.2, glow: `rgba(60,255,150,${0.7 + 0.3 * pulse})`, blur: 14 + 10 * pulse, alpha: clamp(t / 0.3, 0, 1) });
+          // the glimmer that runs across him
+          g.save(); g.globalCompositeOperation = 'lighter'; const sx = ((now * 0.42) % 1.6 - 0.3) * W * 1.4;
+          const sg = g.createLinearGradient(sx - 26, 0, sx + 26, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(210,255,230,0.42)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+          g.transform(1, 0, -0.35, 1, 0, 0); g.fillStyle = sg; g.fillRect(sx - 26 + H * 0.2, 0, 52, H); g.restore();
+          // a crown over his head
+          const cy = y - c.height * 2.05 * K - 4 + Math.sin(now * 2) * 2, cw = 13 * K;
+          g.save(); g.translate(cx, cy); g.shadowColor = 'rgba(120,255,180,1)'; g.shadowBlur = 12; g.fillStyle = '#eafff2'; g.globalAlpha = e2;
+          g.beginPath(); g.moveTo(-cw, 6); g.lineTo(-cw, -5); g.lineTo(-cw / 2, 1); g.lineTo(0, -9); g.lineTo(cw / 2, 1); g.lineTo(cw, -5); g.lineTo(cw, 6); g.closePath(); g.fill(); g.restore();
+        }
+        // sparks drifting up
+        g.save(); g.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 22; i++) {
+          const sp = 0.07 + (i * 37 % 10) / 90, ph = (i * 0.618) % 1, yy = H - ((now * sp + ph) % 1) * H * 1.05, xx = ((i * 73) % 100) / 100 * W + Math.sin(now * 1.3 + i) * 5;
+          const tw = 0.4 + 0.6 * Math.abs(Math.sin(now * 3.1 + i * 1.7)), r = (1 + (i % 3)) * tw;
+          g.fillStyle = `rgba(200,255,225,${0.85 * tw})`; g.beginPath(); g.moveTo(xx, yy - r * 2.2); g.lineTo(xx + r * 0.6, yy); g.lineTo(xx, yy + r * 2.2); g.lineTo(xx - r * 0.6, yy); g.closePath(); g.fill();
+          g.beginPath(); g.moveTo(xx - r * 2.2, yy); g.lineTo(xx, yy + r * 0.6); g.lineTo(xx + r * 2.2, yy); g.lineTo(xx, yy - r * 0.6); g.closePath(); g.fill();
+        }
+        g.restore();
+      } else {
+        const back = id === 'normal' ? '#8f0c1d' : '#103aa8', tint = id === 'normal' ? 'rgba(255,170,178,0.95)' : 'rgba(170,205,255,0.95)';
+        const l = P(1), r = P(2), m = P(0), eb = easeOut((t - 0.18) / 0.5);
+        if (r) ogFig(g, r, cx + W * 0.27 + (1 - eb) * 50, base - 6, 1.5 * K, { sil: back, outline: tint, ow: 1, alpha: eb });
+        if (l) ogFig(g, l, cx - W * 0.27 - (1 - eb) * 50, base - 4, 1.5 * K, { sil: back, outline: tint, ow: 1, alpha: eb });
+        if (m) {
+          const fl = Math.sin(now * 1.7) * 2, up = id === 'normal' ? 9 : 5;
+          g.save(); g.globalAlpha = 0.35 * e2; g.fillStyle = '#000'; g.beginPath(); g.ellipse(cx, base + 2, 26 * K, 5, 0, 0, Math.PI * 2); g.fill(); g.restore();
+          ogFig(g, m, cx + (id === 'normal' ? -1 : 1) * (1 - e) * 70, base - up * e2 + fl + (1 - e) * 30, 1.85 * K, { outline: '#ffffff', ow: 2, rot: (id === 'normal' ? -0.09 : 0.07) * e, glow: 'rgba(0,0,0,0.55)', blur: 10, alpha: clamp(t / 0.2, 0, 1) });
+        }
+      }
+    }
+    // the fade the name sits on, and a flash as the card lands
+    gr = g.createLinearGradient(0, H * 0.6, 0, H); gr.addColorStop(0, 'rgba(2,4,12,0)'); gr.addColorStop(0.55, 'rgba(2,4,12,0.86)'); gr.addColorStop(1, 'rgba(2,4,12,0.98)');
+    g.fillStyle = gr; g.fillRect(0, H * 0.6, W, H * 0.4);
+    if (t >= 0 && t < 0.4) { g.fillStyle = `rgba(255,255,255,${0.75 * (1 - t / 0.4)})`; g.fillRect(0, 0, W, H); }
+    g.restore();
+  }
+  const OG_AT = { normal: 0.45, c_liga: 1.0, c_chosen: 1.85 };   // when each card arrives, in seconds
+  function ogOpen(year) {
+    const host = $('#dn', ui); if (!host) return Promise.resolve('normal');
+    const og = document.createElement('div'); og.className = 'og'; og.id = 'og';
+    og.innerHTML = `<div class="og-bg"><i></i><i></i><i></i></div>
+      <div class="og-head"><small>HARDWOOD DRAFT ${year} <em>ROUND ONE</em></small><b>PICK YOUR ORIGIN</b><span>Every legend starts somewhere. Where did yours?</span>
+        <button class="dn-q" data-act="dnInfo" aria-label="Origin details">?</button></div>
+      <div class="og-cards">${['normal', 'c_liga', 'c_chosen'].map(id => { const o = DN_ORG[id]; return `<button class="og-card dn-org o-${id}" data-act="dnOrigin" data-arg="${id}" style="--c:${OGC[id].a};--c2:${OGC[id].b}">
+        <canvas class="og-art" data-art="${id}"></canvas><span class="og-glint"></span>${o.rare ? `<span class="og-rare">${o.rare}</span>` : ''}
+        <span class="og-txt"><i>${o.pre}</i><b>${o.name}</b><small>${esc(o.sub)}</small></span></button>`; }).join('')}</div>
+      <div class="og-detail" id="og-detail"><p class="og-hint">Tap a card to read its story</p></div>
+      <div class="dn-go og-gow"><button class="og-go off" id="dn-go-b" data-act="dnGo">PICK ONE</button></div>`;
+    host.appendChild(og);
+    const t0 = performance.now(), dpr = Math.min(window.devicePixelRatio || 1, 2), cvs = $$('.og-art', og);
+    const loop = now => {
+      if (!og.isConnected) return;
+      requestAnimationFrame(loop);
+      const sec = (now - t0) / 1000;
+      cvs.forEach(cv => {
+        const w = cv.clientWidth, h = cv.clientHeight; if (w < 4 || h < 4) return;
+        if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+        const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        try { ogDraw(g, cv.dataset.art, w, h, DN.skip ? Math.max(1, sec) : sec - OG_AT[cv.dataset.art] - 0.25, sec); } catch (e) { /* art is optional */ }
+      });
+    };
+    requestAnimationFrame(loop);
+    requestAnimationFrame(() => og.classList.add('on'));
+    const later = (ms, fn) => setTimeout(() => { if (og.isConnected && !DN.skip) fn(); }, ms);
+    later(OG_AT.normal * 1000, () => Snd.play('whoosh')); later(OG_AT.normal * 1000 + 330, () => Snd.play('thud'));
+    later(OG_AT.c_liga * 1000, () => Snd.play('whoosh')); later(OG_AT.c_liga * 1000 + 360, () => Snd.play('coin'));
+    later(OG_AT.c_chosen * 1000 + 150, () => Snd.play('shimmer'));
+    DN.pick = null;
+    return new Promise(res => { DN.done = v => {
+      DN.done = null; og.classList.add('out'); Snd.play('perfect');
+      setTimeout(() => { og.remove(); res(v); }, DN.skip ? 80 : 820);
+    }; });
+  }
+  function dnInfo() {
+    const row = id => { const o = DN_ORG[id]; return `<div class="dn-inf o-${id}"><b>${ORG_FULL[id]}</b><small>${esc(o.sub)}</small><ul>${o.fx.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>`; };
+    modal({ title: 'CAREER ORIGINS', cls: 'dn-infm', buttons: [{ label: 'GOT IT', value: true }],
+      html: `${row('normal')}${row('c_liga')}${row('c_chosen')}
+        <div class="dn-inf spot"><b>THE SPOTLIGHT (CHOSEN ONE)</b><p>Everyone loses some Composure for a bad first game, missing a game-winner, missing easy shots (layups, dunks, free throws) in clutch time, or playing badly in big games and the playoffs. Under the spotlight every one of those costs <b>3 times</b> as much. Get your Composure to an <b>A</b> (77) and the spotlight is yours for good: the extra penalty is gone forever. Be the Chosen One, or fall under the lights.</p></div>
+        <p class="dim sm">Fame changes how defences treat you and what contracts you get. Fans bring in merch money after every game and grow when you play well. These origins are only for your player; the league's players have their own.</p>` });
+  }
+  async function openDraft() {
+    G = null; setMode('title');
+    draft = newDraft(); draft.name = ''; draft.want = {}; draft.step = 'look';
+    draft.od = { origin: 'normal', rolls: 0, rolled: true }; draft.dn = { step: 'intro', wall: false };
+    const D = DNA();
+    let year = 2027; try { const pre = simQ('draftNight', { position: draft.position }); if (pre && pre.year) year = pre.year; } catch (e) {}
+    draft.dn.year = year;
+    document.body.classList.add('draftnight');
+    music('draft');
+    scene('setScene', 'title', { look: draft.look, kit: draftKit() });
+    scene('sleep', true);
+    const root = show(`<div class="dn" id="dn">
+        <div class="dn-stage" id="dn-stage"><div class="dn-vig"></div>
+          <div class="dn-bug"><em>LIVE</em><b>HARDWOOD DRAFT</b><span>${year}</span></div>
+          <button class="dn-skip" data-act="dnSkip">FAST <i>»</i></button></div>
+        <div class="dn-title" id="dn-title"><div class="dt-mark">${SHIELD}</div><small>THE HARDWOOD LEAGUE PRESENTS</small><b>DRAFT <span>${year}</span></b><i>LIVE · ROUND ONE</i></div>
+        <div class="dn-say" id="dn-say"><div class="dn-who"><b>THE COMMISSIONER</b><span>HARDWOOD LEAGUE</span></div><p id="dn-txt"></p><i id="dn-next"></i></div>
+        <div class="dn-panel" id="dn-panel"></div>
+        <div class="dn-black"></div></div>`, 'title dnight');
+    root.addEventListener('click', dnTap);
+    if (D) D.mount($('#dn-stage', ui), { year });
+    const live = !!(D && D.mounted());
+    if (live) D.screen({ mode: 'open' });
+    if (!live) $('#dn', ui).classList.add('flat');
+    DN.skip = false; DN.who = null; DN.locked = false; DN.intro = false; Snd.vk = 1;
+    // recorded voices (v17): the commissioner's set lines and your interview answer. vo(id) is the segment that
+    // starts a recording; the lines that hold the year are only recorded for 2027 (every draft night so far).
+    const VO = (window.HR && window.HR.Voice) || null, vo = (id, x) => Object.assign({ v: id }, x || {}), y27 = year === 2027;
+    if (VO) { Snd.init(); VO.level(1); VO.load(Snd.ctx); }
+    const say = (segs, o) => dnLine(segs, o);
+    const flashes = r => D && D.flashes(r);
+    const shot = (n, r) => D && D.shot(n, r);
+    // ---- the open: the camera drops in from high on the left and settles on the podium. The commissioner does not
+    // wait for it: he starts speaking half a second in, over the move (Shine, v12.4).
+    if (live) {
+      const tt = $('#dn-title', ui), early = () => draft && draft.dn && draft.dn.step === 'intro' && D.mounted();
+      Snd.play('sting'); flashes(0.9);
+      setTimeout(() => tt && tt.classList.add('on'), 500);
+      setTimeout(() => { if (tt) tt.classList.add('out'); if (early()) D.screen({ mode: 'title' }); }, 6200);
+      D.intro(11.5).then(() => { if (tt) tt.classList.add('out'); if (early()) D.screen({ mode: 'title' }); });
+    }
+    if (!draft || !draft.dn || !$('#dn', ui)) return;
+    // count the half second from the first picture, not from the tap (the stage takes a moment to build)
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await Promise.all([new Promise(r => setTimeout(r, 500)), VO && !Snd.muted ? VO.wait('c_open', 1600) : null]);
+    if (!draft || !draft.dn || !$('#dn', ui)) return;
+    await say([y27 ? vo('c_open') : '', 'Good evening,', { p: 260 }, ' and welcome to the ', { b: `${year} Hardwood Draft!` }, { fx: () => { flashes(2.5); D && D.burst(10); Snd.play('cheer'); } }]);
+    flashes(0.8); shot('push', 1.1);
+    await say([y27 ? vo('c_next') : '', 'With the ', { b: 'next pick' }, ' in the ', String(year), ' draft…', { p: 650 }, ' from—'], { hold: true });
+    // ---- 1. origin
+    draft.dn.step = 'origin';
+    if (D) D.screen({ mode: 'origin' });
+    await dsleep(450);
+    const origin = await ogOpen(year);
+    draft.od.origin = origin; draft.dn.origin = origin;
+    if (origin === 'normal') draft.dn.school = pick(COLLEGES);
+    if (VO) VO.load(null, dnRepIds(origin, draft.dn.school));   // v30: the sideline reporter's questions for this origin
+    draft.dn.fromLab = origin === 'normal' ? draft.dn.school : origin === 'c_liga' ? 'La Liga' : 'Straight from high school';
+    draft.dn.wall = true; draft.dn.tag = 'THE PROSPECT';
+    dnStageLook();
+    if (origin === 'normal') await say(['…from— ', { p: 350 }, { b: draft.dn.school + '.' }]);
+    else if (origin === 'c_liga') await say([vo('c_liga', { lead: 1 }), '…from— ', { p: 400 }, { b: 'La Liga.' }, { fx: () => D && D.burst(4) }]);
+    else await say([vo('c_hs', { lead: 1 }), '…from— ', { p: 500 }, { a: 'he looks up from the card' }, { p: 700 }, { b: 'straight from high school!' }, { fx: () => { flashes(4); D && D.burst(16); shake(false); Snd.play('cheer'); } }]);
+    flashes(0.8);
+    // ---- 2. measurements
+    draft.dn.step = 'body';
+    await say([vo('n6'), "6'—"], { hold: true });
+    draft.dn.stats = true; shot('podium', 2.4);
+    const bodyP = dnPanel(`<div class="dn-ph"><b>YOUR MEASUREMENTS</b><small>Position, height, weight and wingspan</small></div>${createMarkup()}
+      <div class="dn-go"><button class="btn big gold" id="dn-go-b" data-act="dnGo">THAT'S ME</button></div>`, 'p-body');
+    bindCreate($('#dn-panel', ui)); refreshCreate();
+    await bodyP;
+    dnClose(); shot('push', 1.6);
+    const L = draft.look, h = L.heightIn, w = L.weightLb, wsT = ft(wsOf(L));
+    // the height is read out from recorded numbers (v17.3): "six", then the inches; nothing is said for 0 inches
+    const inch = h % 12, vin = inch ? vo('n' + inch) : vo('n6', { quiet: 1 }), ve = { ve: 1 };
+    if (h >= 84) {
+      await say([vo('n6'), "6'— ", ve, { fx: () => { D && D.pose('c', 'cough'); shake(true); Snd.play('thud'); } }, vo('c_sorry', { now: 1 }), { a: 'coughs' }, { p: 900 }, ' Sorry.', { p: 450 }, ' Wow.', { ve: 1 }, { p: 600 },
+        { fx: () => D && D.pose('c', 'read') }, ' ', vo('n7'), { b: "7'" }, ve, vin, { b: `${inch}",` }, ve, ` ${w}, `, { b: `${wsT} wingspan.` }, { fx: () => { flashes(3); D && D.burst(10); } }]);
+    } else if (h < 72) {
+      await say([vo('n6'), "6'…", ve, { p: 800 }, { a: 'a long pause as he reads the card again' }, { p: 1000 }, { fx: () => D && D.pose('c', 'laugh') }, vo('c_pfft'), 'pffft', { p: 500 }, { a: 'holding in a laugh' },
+        { p: 700 }, ' Sorry. ', ve, { fx: () => D && D.pose('c', 'read') }, { p: 350 }, vo('n5'), { b: '5 feet…' }, ve, { p: 1200 }, ' ', vin, { b: `${inch} inches.` }, ve, ` ${w}, ${wsT} wingspan.`]);
+    } else {
+      await say([vo('n6'), "6'—", ve, { p: 350 }, '…', { p: 300 }, vin, { b: `${inch}".` }, ve, ` ${w}, ${wsT} wingspan.`]);
+    }
+    flashes(0.8);
+    // ---- 3. archetype
+    draft.dn.step = 'build';
+    await say([vo('c_known'), '…known as a…'], { hold: true });
+    shot('podium', 2.4);
+    const rules = simQ('createRules', origin) || { ovrCap: 60 };
+    const buildP = dnPanel(`<div class="dn-ph"><b>BUILD YOUR PLAYER</b><small>Who you are at 99 OVR · drafted at <b class="gold">${rules.startOvr || rules.ovrCap} OVR</b></small></div>${createMarkup()}
+      <div class="dn-go"><button class="btn big gold" id="dn-go-b" data-act="dnGo">LOCK IT IN</button></div>`, 'p-build');
+    bindCreate($('#dn-panel', ui)); setStep('build', true);
+    if (!Object.keys(draft.want || {}).length) buildAct('auto');
+    await buildP;
+    const bi = buildInfo(), arch = archOf(buildFake(bi));
+    dnClose(); shot('push', 1.6);
+    draft.dn.arch = arch.name; dnStageLook();
+    await say(['…', { g: String(arch.name).toUpperCase() }, '!', { fx: () => { flashes(3.5); D && D.burst(14); if (D) D.white(0.5); Snd.play('perfect'); } }]);
+    flashes(0.8);
+    // ---- 4. the draft order
+    draft.dn.step = 'board'; draft.dn.wall = false;
+    let dn = null; try { dn = sim('draftNight', { origin, position: draft.position, attrs: bi.attrs }); } catch (e) { console.error(e); }
+    if (!dn) dn = { year, before: [], pick: 1, team: myTeamFallback(), why: '' };
+    draft.dn.result = dn;
+    shot('podium', 2.4);
+    const boardP = dnPanel(`<div class="dn-ph"><b>THE DRAFT BOARD</b><small>Worst team picks first. Will they take you?</small></div>
+      <div class="dn-board" id="dn-board"></div><div class="dn-go"><button class="btn big gold off" id="dn-go-b" data-act="dnGo">…</button></div>`, 'p-board');
+    const brd = $('#dn-board', ui);
+    const teamRow = (r, mine) => `<div class="dn-pk ${mine ? 'me' : ''}" style="--tc:${r.team.primary || '#2f7bff'}"><b class="dn-n">${r.pick}</b><img class="logo xs" src="${logoURL(r.team)}" alt=""><span class="dn-t"><b>${esc(r.team.city)} ${esc(r.team.name)}</b><small>${mine ? esc(dn.why || '') : 'Takes a ' + esc(r.took) + ' · ' + esc(r.why)}</small></span>${mine ? `<i class="dn-otc">ON THE CLOCK</i>` : ''}</div>`;
+    for (const r of dn.before) {
+      if (D) D.screen({ mode: 'clock', team: r.team, pick: r.pick });
+      brd.insertAdjacentHTML('beforeend', teamRow(r, false)); brd.scrollTop = brd.scrollHeight; Snd.play('tick');
+      await dsleep(dn.before.length > 12 ? 260 : 460);
+    }
+    if (D) { D.screen({ mode: 'clock', team: dn.team, pick: dn.pick }); D.tint(dn.team.primary, dn.team.secondary); D.white(0.6); }
+    brd.insertAdjacentHTML('beforeend', teamRow({ pick: dn.pick, team: dn.team }, true)); brd.scrollTop = brd.scrollHeight;
+    Snd.play('coin'); flashes(2);
+    const gb = $('#dn-go-b', ui); if (gb) { gb.classList.remove('off'); gb.textContent = 'CONTINUE'; }
+    await boardP;
+    dnClose(); shot('push', 1.6);
+    if (D) D.screen({ mode: 'pick', team: dn.team, pick: dn.pick });
+    await say(['With the ', { b: (simQ('ordinal', dn.pick) || String(dn.pick)) + ' pick' }, ' in the ', String(year), ' Hardwood Draft,', { p: 450 }, ' the ', { b: `${dn.team.city} ${dn.team.name}` }, ' select…'], { hold: true });
+    // ---- 5. name + look (the screen shows you in your new team's colours while you choose)
+    draft.dn.step = 'name'; draft.dn.kit = { primary: dn.team.primary, secondary: dn.team.secondary };
+    draft.dn.wall = true; draft.dn.reveal = true; draft.dn.tag = `PICK ${dn.pick} · ${dn.team.abbr || ''}`; draft.dn.fromLab = `${dn.team.city} ${dn.team.name}`;
+    shot('podium', 2.4); dnStageLook();
+    const nameP = dnPanel(`<div class="dn-ph"><b>NAME YOUR LEGEND</b><small>Name, number and look</small></div>${createMarkup()}
+      <div class="dn-go"><button class="btn big gold off" id="dn-go-b" data-act="dnGo">THAT'S MY NAME</button></div>`, 'p-name');
+    bindCreate($('#dn-panel', ui)); refreshCreate(); dnNameChanged();
+    await nameP;
+    dnClose();
+    draft.dn.wall = false;
+    const nm = (draft.name || '').trim() || 'Rookie';
+    // ---- 6. the walk-out: he steps round the podium, you come in from the open side of the stage
+    shot('push', 1.6);
+    if (D) D.screen({ mode: 'name', team: dn.team, pick: dn.pick, name: nm, arch: String(draft.dn.arch || '').toUpperCase() });
+    await say([{ g: nm.toUpperCase() }, '!', { fx: () => { flashes(6); D && D.burst(24); if (D) D.white(0.9); Snd.play('perfect'); Snd.play('cheer'); } }], { hold: true });
+    if (live) {
+      D.setLook(Object.assign({}, draft.look)); D.setKit({ primary: dn.team.primary, secondary: dn.team.secondary, cap: 1 });
+      D.place('y', 5.6, 0.95); D.show('y', true); D.pose('c', 'idle');
+      await dsleep(600);
+      const box = $('#dn-say', ui); if (box) box.classList.remove('on');
+      shot('walk', 1.3);
+      await dsleep(500);
+      await Promise.all([D.walk('y', 0.52, DN.skip ? 9 : 1.7, 'idle'), dsleep(900).then(() => D.walk('c', -0.42, DN.skip ? 9 : 0.9, 'idle', 0.95))]);
+      shot('shake', 1.8);
+      D.pose('y', 'shake', 'l'); D.pose('c', 'shake', 'r'); flashes(8); D.burst(22); Snd.play('coin'); Snd.play('cheer');
+      D.confetti([dn.team.primary, dn.team.secondary, '#ffffff', '#bfe0ff']);
+      await dsleep(2200);
+      D.pose('y', 'wave', 'r'); D.pose('c', 'idle'); shot('hero', 1.2);
+      await dsleep(700);
+    }
+    flashes(1.5);
+    await say(['Welcome to the ', { b: `${dn.team.city} ${dn.team.name}` }, ', ', { p: 250 }, { b: nm + '.' }]);
+    // ---- 7. down the steps to the media, the interview, and the white-out it ends on
+    const white = await dnInterview({ D, live, nm, dn, origin, year });
+    // ---- 8. TUTORIAL INTEGRATION POINT -------------------------------------------------------------------------
+    // The interview always ends right here, mid-sentence, with the whole screen white (the #dn-white overlay is up
+    // and fully opaque, the draft stage is still mounted underneath). Nothing else has happened yet: the career has
+    // not been created. To connect the tutorial later, define
+    //     window.HR.Tutorial = { start(ctx) { ...; return aPromise; } }
+    // and it will be awaited here before the career begins. ctx = { origin, name, pick, team, position, look, year,
+    // white } where `white` is the overlay element (fade it yourself, or leave it and it is faded for you after).
+    // Until a tutorial exists the game goes straight on into the new career.
+    const TUT = window.HR && window.HR.Tutorial;
+    // v20: a flashback may leave something behind in tctx.result ({ flash: { traits, origin2, ending } }): what you did in
+    // the memory goes into the career that is about to be created (the Chosen One's two free throws).
+    const tctx = { origin, name: nm, pick: dn.pick, team: dn.team, position: draft.position, look: Object.assign({}, draft.look), year, white, school: draft.dn.school || '', number: draft.number, fast: !!DN.skip, result: null };
+    music(ORIGIN_SONG[origin] || 'menu');   // v23: each flashback plays its origin's theme
+    if (TUT && typeof TUT.start === 'function') {
+      try { await TUT.start(tctx); } catch (e) { console.warn('HR.Tutorial.start', e); }
+    }
+    // -------------------------------------------------------------------------------------------------------------
+    // ---- 9. v28 THE ROOKIE CONTRACT (signing.js): the white lifts onto black, the deal is slid across the table (the
+    // real rookie scale for this pick), you sign the X line with your finger, the club stamps it and the white comes
+    // back, so dnFinish lifts it off the career exactly as before.
+    const SIGN = window.HR && window.HR.Signing;
+    if (SIGN && typeof SIGN.run === 'function' && white && white.isConnected) {
+      music(null);
+      try { await SIGN.run({ white, app, Snd, team: dn.team, name: nm, pick: dn.pick, year, number: draft.number, position: draft.position, origin, fast: !!DN.skip, logo: logoURL(dn.team) }); } catch (e) { console.warn('HR.Signing', e); }
+    }
+    dnFinish(white, tctx.result);
+  }
+  // ---- the post-draft interview (v12.3). One script per origin; each has its own voice, pace and body language.
+  // q: what the reporter asks, one box per entry. a: your answer. He never gets to the end of it: from `cut` on, the
+  // picture fades to white while he is still telling the story (the words past `cut` are only there to be faded out).
+  const IV_REP = { name: 'SIDELINE REPORTER', sub: 'HARDWOOD TV', color: '', talker: 'r', pitch: 330, jit: 0.08, ms: 30 };
+  // v30: the reporter's questions are recorded (voice.js r_*). Your typed name cannot be: the recording stops before it,
+  // the name types in silence ({ v, quiet }) and the rest of the line comes in after it. The school line has one take per
+  // college (r_n2_0 … r_n2_9, in COLLEGES order); a school that is not in the list keeps the blips.
+  const REP_IDS = { c_liga: ['r_l1a', 'r_l1b', 'r_l2', 'r_l3'], c_chosen: ['r_c1a', 'r_c1b', 'r_c2', 'r_c3'], normal: ['r_n1a', 'r_n1b', 'r_n3', 'r_n4'] };
+  function dnRepIds(origin, school) {
+    const ids = (REP_IDS[origin] || REP_IDS.normal).slice(), ci = COLLEGES.indexOf(school);
+    if ((origin || 'normal') === 'normal' && ci >= 0) ids.push('r_n2_' + ci);
+    return ids;
+  }
+  function dnScript(origin, nm, school) {
+    const rv = (id, x) => Object.assign({ v: id }, x || {}), ci = COLLEGES.indexOf(school);
+    // a recorded line that stops for your name: [before] + name in silence + [after]
+    const named = (a, pre, b, name, post) => [rv(a), pre, { ve: 1 }, rv(b, { quiet: 1, ms: 18, stop: 110 }), { b: name }, { ve: 1 }, rv(b, { now: 1 }), post];
+    if (origin === 'c_liga') return { color: '#2f7dff', listen: 'cool', talk: 'talk_cool', pitch: 150, jit: 0.03, ms: 58, stop: 300,
+      q: [named('r_l1a', 'Hey, ', 'r_l1b', nm + ',', ' congratulations on getting drafted!'),
+        [rv('r_l2'), 'You played basketball overseas in a league many people argue is ', { b: 'even tougher' }, ' than this one.'],
+        [rv('r_l3'), 'How do you think that experience ', { b: 'prepared you' }, ' for this moment?']],
+      a: [{ v: 'o_liga' }, 'Oh, yeah, uh…', { p: 700 }, " it's cool.", { p: 800 }, { a: 'shrugs' }, { p: 400 }, " Sorry if my English isn't that good, but ", { b: 'La Liga' }, ' was the best thing for me.', { p: 450 },
+        ' Over there nobody cares how old you are.', { cut: 1 }, { p: 350 }, ' First practice, a guy twice my age puts an elbow in my ribs and says welcome. Second practice I gave it back. After that they passed me the ball, and by the end of the season the whole…'] };
+    if (origin === 'c_chosen') return { color: '#1ee673', listen: 'proud', talk: 'talk_proud', pitch: 176, jit: 0.04, ms: 34, stop: 240,
+      q: [named('r_c1a', "We're here with ", 'r_c1b', nm + ',', ' the').concat([' ', { b: 'number one overall pick' }, " in this year's draft, also known as ", { b: 'The Chosen One.' }]),
+        [rv('r_c2'), "You've been in the spotlight since you were ", { b: '15,' }, " and now you've been drafted ", { b: 'straight out of high school.' }],
+        [rv('r_c3'), 'Does all that ', { b: 'pressure' }, ' ever get to you?']],
+      a: [{ v: 'o_chosen' }, { b: 'Not at all.' }, { p: 550 }, ' I was ', { b: 'made' }, ' for this.', { p: 600 }, ' In high school, the only thing that ever got to me was the bus ride home after a loss.', { cut: 1 }, { p: 300 },
+        ' Cameras, crowds, magazine covers, all of that is just noise. Since I was fifteen I have known exactly where I was going, and every single night I stepped on that floor I made sure everybody in the building knew it too, because…'] };
+    return { color: '#ff3246', listen: 'emo', talk: 'talk_emo', pitch: 196, jit: 0.3, ms: 50, stop: 330,
+      q: [named('r_n1a', 'Hello, ', 'r_n1b', nm + '.', ' Congratulations on getting drafted!'),
+        [ci >= 0 ? rv('r_n2_' + ci) : '', 'You were a standout player at ', { b: school + ',' }, " proving that you're ready for the professional league."],
+        [rv('r_n3'), 'People are saying your ', { b: 'defining moment' }, ' came in the ', { b: 'final three minutes' }, ' of the championship game.'],
+        [rv('r_n4'), 'Take us through that experience.']],
+      a: [{ pose: 'sniff' }, { a: 'sniffle' }, { p: 900 }, { pose: 'emo' }, { v: 'o_normal' }, ' Yeah, man…', { p: 800 }, ' that was an ', { b: 'incredible' }, ' experience.', { p: 700 }, ' I remember it like it was yesterday.', { cut: 1 }, { p: 400 },
+        ' We were down six with three minutes left and my legs were gone. The whole building was shaking. Coach grabbed my jersey, looked me dead in the eye and said, this is the moment you…'] };
+  }
+  // the fade that ends it: light blooms out of the picture and slowly takes the whole screen to white while he is
+  // still talking; his voice thins out with it
+  const WHITE_MS = 5000, VOX = () => (window.HR && window.HR.Voice) || null;
+  function dnWhite() {
+    const el = document.createElement('div'); el.className = 'dn-white'; el.id = 'dn-white'; el.innerHTML = '<i></i><b></b>';
+    app.appendChild(el);
+    let done; const p = new Promise(r => { done = r; });
+    return { el, done: p, go() {
+      if (el.classList.contains('go')) return;
+      const ms = DN.skip ? 900 : WHITE_MS, t0 = performance.now();
+      el.style.setProperty('--wd', ms + 'ms'); el.classList.add('go'); Snd.play('whiteout');
+      const cv = $('.dn-cv', ui); if (cv) { cv.style.setProperty('--wd', ms + 'ms'); cv.classList.add('bloom'); }
+      const D = DNA(); if (D) { D.flashes(14); D.burst(12); }
+      const fade = () => { const k = (performance.now() - t0) / ms; Snd.vk = Math.max(0, 1 - k * 1.05); if (VOX()) VOX().level(Snd.vk); if (k < 1 && el.isConnected) requestAnimationFrame(fade); };
+      fade();
+      setTimeout(() => { el.classList.add('full'); Snd.vk = 1; if (VOX()) { VOX().stop(0); VOX().level(1); } done(el); }, ms);
+    } };
+  }
+  async function dnInterview(c) {
+    const { D, live, nm, dn, origin } = c, S = dnScript(origin, nm, draft.dn.school || 'college'), box = $('#dn-say', ui);
+    const me = { name: nm.toUpperCase(), sub: `PICK ${dn.pick} · ${String(dn.team.city + ' ' + dn.team.name).toUpperCase()}`, color: S.color, talker: 'y', pitch: S.pitch, jit: S.jit, ms: S.ms, stop: S.stop };
+    const say = (segs, o) => dnLine(segs, o), fast = () => DN.skip;
+    if (live) {
+      const sp = D.spot();
+      if (box) box.classList.remove('on');
+      D.flashes(1.2); D.pose('c', 'wave', 'l');
+      // he turns from the handshake and heads for the steps, the camera travelling with him
+      D.follow({ who: 'y', off: [1.4, 1.5, 7.6], toff: [0.7, 1.2, 0], w: 5.6 }, 1.3);
+      await D.path('y', [[sp.stepX, 1.9], [sp.stepX, sp.stepZ - 0.15]], fast() ? 9 : 1.55, 'walk');
+      D.pose('c', 'idle');
+      // down the steps: the camera backs away in front of him and sinks as he comes down
+      D.follow({ who: 'y', off: [0.8, 1.3, 4.4], toff: [0, 1.15, 0], w: 3.6 }, 1.5);
+      await D.path('y', [[sp.stepX, sp.stepEnd + 0.25]], fast() ? 9 : 0.95, 'walk');
+      // the reporter and crew are waiting by the tables
+      D.shot('media', 1.25); D.pose('r', 'hold', 'r', 'ask');
+      await D.path('y', [[sp.x, sp.z]], fast() ? 9 : 1.2, S.listen);
+      D.pose('y', S.listen, 'r', S.talk);
+      await dsleep(500);
+    }
+    const VOR = VOX(), rids = dnRepIds(origin, draft.dn.school);
+    if (VOR && !Snd.muted && !fast()) { VOR.load(null, rids); await VOR.wait(rids[0], 1200); }
+    const tag = $('.dn-bug', ui); if (tag) { tag.querySelector('b').textContent = 'POST-DRAFT INTERVIEW'; tag.querySelector('span').textContent = String(dn.team.abbr || ''); retrigger(tag, 'swap'); }
+    if (D) { D.pose('r', 'ask', 'r', 'ask'); D.flashes(1); }
+    await say(S.q[0], { who: IV_REP });
+    // the broadcast camera goes tight: you fill the frame, the room melts into soft light, the mic comes in low
+    if (live) {
+      D.pose('r', 'mic', 'r', 'mic');
+      D.follow({ who: 'y', off: [0.3, 'head-0.55', 3.4], toff: [-0.17, 'head-0.78', 0], w: 1.36, creep: 0.012, minW: 1.2 }, 1.5);
+      D.dof(1); D.mic('ask');
+      setTimeout(() => { if (D.mounted()) D.show('r', false); }, DN.skip ? 0 : 750);   // the reporter is out of the tight frame: only the hand and mic stay
+      await dsleep(900);
+    }
+    for (let i = 1; i < S.q.length; i++) await say(S.q[i], { who: IV_REP });
+    if (D) D.mic('answer');
+    await dsleep(650);
+    // the answer types by itself and never finishes: the flash takes the screen while the words are still coming
+    const white = dnWhite(), segs = [];
+    S.a.forEach(sg => {
+      if (sg && sg.cut) segs.push({ fx: () => white.go() });
+      else if (sg && sg.pose) segs.push({ fx: () => D && D.pose('y', sg.pose, 'r', S.talk) });
+      else segs.push(sg);
+    });
+    DN.locked = true;
+    say(segs, { who: me, hold: true }).then(() => white.go());   // (if he ever ran out of words, fade anyway)
+    const el = await white.done;
+    if (DN.stopLine) DN.stopLine();   // he is still mid-sentence: the words just stop under the white
+    DN.locked = false;
+    await dsleep(700);
+    return el;
+  }
+  function myTeamFallback() { return { id: 'dun', abbr: 'DUN', city: 'Dunmore', name: 'Lanterns', primary: '#ff5a4e', secondary: '#f4f1ff', emblem: 0 }; }
+  function dnFinish(white, tres) {
+    const dn = draft.dn.result || {}, bi = buildInfo(), name = (draft.name || '').trim() || 'Rookie';
+    const o = { name, number: draft.number, position: draft.position, look: Object.assign({}, draft.look), origin: draft.dn.origin || 'normal',
+      attrs: bi.has ? Object.assign({}, bi.attrs) : undefined, draft: { teamId: dn.team && dn.team.id, pick: dn.pick, school: draft.dn.school || null } };
+    if (tres && tres.flash && typeof tres.flash === 'object') o.flash = tres.flash;   // v20: what the flashback left you with
+    let st = null;
+    try { st = sim('newCareer', o); } catch (e) { console.error(e); }
+    if (!st) { toast('Could not start a career', 'bad'); return; }
+    const D = DNA(); if (D) D.unmount();
+    if (window.HR && window.HR.Voice) { window.HR.Voice.stop(0); window.HR.Voice.level(1); }
+    scene('sleep', false);
+    document.body.classList.remove('draftnight'); tutMus = false;
+    state = st; state.arrival = { tid: null, how: 'draft' }; save(); draft = null; tab = 'today';
+    holdStop(); document.body.classList.remove('building');
+    DN.locked = false;
+    if (white && white.isConnected) {   // the white screen lifts off the first day of the career
+      goHub('today');
+      requestAnimationFrame(() => { white.classList.add('fade'); setTimeout(() => white.remove(), 1500); });
+      setTimeout(() => { Snd.play('perfect'); toast(`Welcome to the ${teamName(myTeam())}!`, 'good'); }, 900);
+      return;
+    }
+    Snd.play('perfect'); flash('#ffd23f');
+    goHub('today');
+    setTimeout(() => toast(`Welcome to the ${teamName(myTeam())}!`, 'good'), 350);
+  }
+  function dnAct(kind, arg) {
+    if (kind === 'origin') {
+      const og = $('#og', ui); if (!og || og.classList.contains('out') || !DN_ORG[arg]) return;
+      $$('.og-card', ui).forEach(b => { b.classList.toggle('on', b.dataset.arg === arg); b.classList.toggle('dim', b.dataset.arg !== arg); });
+      DN.pick = arg; Snd.play(arg === 'c_chosen' ? 'shimmer' : 'tap');
+      const o = DN_ORG[arg], dt = $('#og-detail', ui);
+      if (dt) { dt.style.setProperty('--c', OGC[arg].a); dt.className = 'og-detail o-' + arg;
+        dt.innerHTML = `<div class="og-dh"><b>${ORG_FULL[arg]}</b><small>${esc(o.sub)}</small></div><p>${esc(o.desc)}</p><ul>${o.fx.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`; retrigger(dt, 'show'); }
+      const b = $('#dn-go-b', ui); if (b) { b.classList.remove('off'); b.style.setProperty('--c', OGC[arg].a); b.innerHTML = `GO WITH ${esc(ORG_FULL[arg])}`; }
+      return;
+    }
+    if (kind === 'go') {
+      if (!DN.done || !draft || !draft.dn) return;
+      const step = draft.dn.step;
+      if (step === 'origin') { if (!DN.pick) { Snd.play('bad'); toast('Pick an origin first', 'bad'); return; } const v = DN.pick; DN.pick = null; DN.done(v); return; }
+      if (step === 'build') {
+        const bi = buildInfo(), o = buildOvr(bi);
+        if (bi.left > 0 && (o == null || o < bi.ovrCap) && draft.warn !== 'pts') { draft.warn = 'pts'; Snd.play('bad'); toast(`You still have ${bi.left} points. Tap again and they go into the ratings you already raised.`, 'bad'); return; }
+        draft.warn = null;
+      }
+      if (step === 'name' && !(draft.name || '').trim()) { Snd.play('bad'); toast('Enter your name first', 'bad'); const inp = $('#cr-name', ui); if (inp) { retrigger(inp, 'err'); inp.focus(); } return; }
+      if ($('#dn-go-b', ui) && $('#dn-go-b', ui).classList.contains('off') && step === 'board') return;
+      Snd.play('tap'); DN.done(true);
+    }
+  }
+  let sceneQ = 0;
+  function queueSceneUpdate() {
+    if (sceneQ) return;
+    sceneQ = requestAnimationFrame(() => { sceneQ = 0; if (draft) scene('update', { look: Object.assign({}, draft.look), kit: draftKit() }); });
+  }
+  // ---------------------------------------------------------------- BUILD (v16, Shine): the 2K-style builder
+  // The build is your player at 99 OVR. Every rating starts at the floor (25); the body (height, weight, wingspan)
+  // only decides how high each one may go, it never gives a rating. draft.want = the rating points the user put on
+  // top of the floor. The budget (HR.Sim.BUILD.budget attribute points) is the other limit: a point costs more the
+  // higher the rating it buys. bi.attrs = the build, bi.start = the rookie it is drafted as (60 OVR, Chosen One 70).
+  const BLD = () => S4().BUILD || { budget: 850, min: 25 };
+  const ptCost = x => { const c = simQ('pointCost', x); return c != null && isFinite(+c) && +c > 0 ? +c : 1; };
+  const costTo = v => { const T = BLD().costTo; if (Array.isArray(T) && T[v] != null) return T[v]; let s = 0; for (let x = (BLD().min || 25) + 1; x <= v; x++) s += ptCost(x); return s; };
+  function buildInfo() {
+    const pos = draft.position, L = Object.assign({}, draft.look), keys = AK(), B = BLD(), min = B.min || 25;
+    const org = (draft.od && draft.od.origin) || 'normal', rules = simQ('createRules', org) || {};
+    const pool = Math.max(1, Math.round(+rules.pool || +B.budget || 850)), startOvr = Math.round(+rules.startOvr || 60);
+    const b = {}, cap = {}, v = {}, sp = {}, want = draft.want || (draft.want = {});
+    let used = 0;
+    keys.forEach(k => {
+      b[k] = min;
+      let c = simQ('createCap', pos, L, k, org);
+      c = c == null || !isFinite(+c) ? 99 : clamp(Math.round(+c), min, 99);
+      cap[k] = c;
+      sp[k] = clamp(Math.round(+want[k] || 0), 0, c - min); v[k] = min + sp[k]; used += costTo(v[k]);
+    });
+    for (let g = 0; g < 2000 && used > pool; g++) {   // over the budget (an older draft): trim the highest ratings
+      let big = null; keys.forEach(k => { if (v[k] > min && (!big || v[k] > v[big])) big = k; });
+      if (!big) break; used -= ptCost(v[big]); v[big]--; sp[big]--;
+    }
+    const left = pool - used, full = !keys.some(k => v[k] < cap[k] && ptCost(v[k] + 1) <= left);
+    const start = simQ('buildStart', v, startOvr) || v;
+    // the rookie preview only means something once most of the build exists
+    return { pos, look: L, org, base: b, cap, car: cap, attrs: v, spend: sp, start, prev: full || used >= pool * 0.85, pool, used, left, full, has: true, ovrCap: 99, startOvr,
+      pot: full ? 99 : clamp(Math.round(25 + 74 * used / pool), 25, 98) };
+  }
+  // the builder's OVR meter: 25 with nothing spent, 99 once the build is finished
+  function buildOvr(bi) { return bi && bi.pot != null ? bi.pot : null; }
+  // the finished build as a player (what the commissioner calls you, what the stage tag shows)
+  function buildFake(bi) {
+    const a = simQ('buildArch', bi.attrs, bi.look, bi.pos, bi.org) || undefined;
+    return { name: draft.name, position: bi.pos, pos: bi.pos, look: bi.look, attrs: bi.attrs, age: 19, archetype: a, potential: a };
+  }
+  const aAn = w => /^[AEIOU8]/i.test(String(w || '')) ? 'an' : 'a';
+  const rookieFake = bi => ({ name: draft.name, position: bi.pos, pos: bi.pos, look: bi.look, attrs: bi.start, age: 19 });
+  // build rows: short labels (the group header gives the context) so the cap + body chip always fit at 360px
+  const BLAB = { inside: 'Inside', three: 'Three', pass: 'Passing', perD: 'Perimeter', intD: 'Interior', reb: 'Rebound' };
+  const bpct = v => clamp((v - 25) / 74, 0, 1) * 100;   // the bar runs from 25 to 99
+  function buildFx(look, org) {
+    const e = simQ('buildEffects', Object.assign({}, look, { wingspanIn: wsOf(look) }), org);
+    return e && typeof e === 'object' ? e : null;
+  }
+  function renderBuild() {
+    const el = $('#cr-build', ui); if (!el) return;
+    const G = AGROUPS(), bC = BLD().costs || { established: 4, elite: 6, establishedAt: 72, eliteAt: 88 };
+    el.classList.add('bd16');
+    el.innerHTML = `<div class="bd-head" id="bd-head">
+        <div class="bd-pts"><small>POINTS LEFT</small><b id="bd-left">0</b><span class="bd-pbar"><i id="bd-pbar"></i></span></div>
+        <div class="bd-arch" id="bd-arch"></div>
+        <div class="ovrb bd-ovr" id="bd-ovr"><b>-</b><small>OF 99</small></div>
+      </div>
+      <div class="bd-how" id="bd-how"></div>
+      <div class="bd-body" id="bd-body"></div>
+      <div class="bd-tools">
+        <button class="btn sm teal" data-act="bdFill">${ico('star', 'sm')}<span>SPREAD THE REST EVENLY</span></button>
+        <button class="btn sm" data-act="bdReset">${glyph('arrowL')}<span>RESET</span></button>
+      </div>
+      <div class="bd-legend"><span><i class="lg-now"></i>ON DRAFT NIGHT</span><span><i class="lg-pot"></i>EARNED LATER</span><span><s></s>BODY LIMIT</span></div>
+      ${Object.keys(G).map(g => `<div class="bd-grp" style="--gc:${GCOL[g] || '#9d97c9'}"><div class="bd-gh">${ico(GICON[g] || G[g][0], 'sm')}<span>${esc(g.toUpperCase())}</span><b id="bdg-${esc(g)}"></b></div>
+        ${G[g].map(k => `<div class="bd-row" id="bd-${k}">
+          <span class="bd-ic">${ico(k)}</span>
+          <div class="bd-mid"><div class="bd-lab"><span>${esc(BLAB[k] || lab4(k))}</span><small id="bdc-${k}"></small></div>
+            <div class="bd-bar" data-drag="${k}" role="slider" aria-label="${esc(ALAB(k))}" aria-valuemin="25"><i class="bb"></i><i class="bs"></i><s></s><u></u></div></div>
+          <b class="bd-v" id="bdv-${k}"></b>
+          <button class="btn sq bd-b mn" data-hold="-1" data-k="${k}" aria-label="${esc(ALAB(k))} down">−</button>
+          <button class="btn sq bd-b pl" data-hold="1" data-k="${k}" aria-label="${esc(ALAB(k))} up">+<small id="bdp-${k}"></small></button>
+        </div>`).join('')}</div>`).join('')}
+      <div class="bd-facts" id="bd-facts"></div>
+      <p class="dim sm center bd-foot">Drag a bar or hold − / +. Every rating starts at 25: your height, weight and wingspan only set how high each one can go. A point costs 1 while a rating is Developing, ${bC.established} once it is Established (${bC.establishedAt}+) and ${bC.elite} once it is Elite (${bC.eliteAt}+), so every 99 is paid for somewhere else. You are drafted as the young version of this player and grow into the rest.</p>`;
+  }
+  function updateBuild(bi, changedKey) {
+    bi = bi || buildInfo();
+    const el = $('#cr-build', ui); if (!el) return bi;
+    const keys = AK(), fake = buildFake(bi), arch = archOf(fake), rk = archOf(rookieFake(bi)), G = AGROUPS();
+    const lf = $('#bd-left', ui); lf.textContent = bi.left;
+    $('#bd-head', ui).classList.toggle('done', bi.full);
+    $('.bd-pts small', ui).textContent = bi.full ? (bi.left ? 'BUILD DONE' : 'ALL SPENT') : 'POINTS LEFT';
+    $('#bd-pbar', ui).style.width = (bi.left / bi.pool * 100) + '%';
+    const ob = $('#bd-ovr', ui);
+    if (ob) { ob.style.setProperty('--oc', statColor(bi.pot)); $('b', ob).textContent = bi.pot; $('small', ob).textContent = bi.full ? 'OVR' : 'OF 99'; ob.classList.toggle('capd', bi.full); }
+    const changed = draft.prevArch && draft.prevArch !== arch.name;
+    $('#bd-arch', ui).innerHTML = `<div class="bd-at"><small>AT 99 OVR</small>${tierTag(arch)}</div>
+      <div class="bd-an ${nameLen(arch.name)} ${changed ? 'pop' : ''}">${esc(arch.name)}</div>
+      <div class="bd-pot"><small>DRAFTED AT</small>${glyph('arrowR', '#ffd23f')}<b>${bi.startOvr} OVR</b></div>`;
+    $('#bd-arch', ui).className = `bd-arch t${arch.tier || 0}`;
+    const hw = $('#bd-how', ui);
+    if (hw) hw.innerHTML = bi.full ? `<b>Build complete.</b> You are drafted as the <b>${bi.startOvr} OVR</b> version of this player (${esc(aAn(rk.name))} <b>${esc(rk.name)}</b>) and earn the rest.`
+      : `Build the player you will be at <b>99 OVR</b>. You are drafted as the <b>${bi.startOvr} OVR</b> version of him and earn the rest.`;
+    $('#bd-facts', ui).innerHTML = archFacts(fake, arch, { cls: 'bd', short: true, max: 3, mine: true });
+    const fx = buildFx(bi.look, bi.org), L = bi.look, bb = $('#bd-body', ui);
+    if (bb) {   // what this body does to the caps, against a neutral 6'6" frame: the three biggest gains and losses
+      const e = fx || {}, srt = keys.slice().sort((x, y) => (e[y] || 0) - (e[x] || 0));
+      const up = srt.filter(k => (e[k] || 0) >= 3).slice(0, 3), dn = srt.slice().reverse().filter(k => (e[k] || 0) <= -3).slice(0, 3);
+      const chip = (k, c) => `<span class="${c}">${e[k] > 0 ? '+' : '−'}${Math.abs(e[k])} ${esc(SHORT[k] || lab4(k))}</span>`;
+      bb.className = 'bd-body ' + (up.length || dn.length ? 'h-fx' : 'h-even');
+      bb.innerHTML = up.length || dn.length ? `<p><b>${ht(L.heightIn)}, ${L.weightLb} lb, ${ht(wsOf(L))} wingspan sets your caps:</b> ${up.map(k => chip(k, 'up')).concat(dn.map(k => chip(k, 'dn'))).join(' ')}</p>`
+        : `<p><b>Neutral frame:</b> <span>no rating is capped much higher or lower than average.</span></p>`;
+    }
+    keys.forEach(k => {
+      const row = $('#bd-' + k, ui); if (!row) return;
+      const v = bi.attrs[k], c = bi.cap[k], s0 = bi.prev ? Math.min(v, bi.start[k] != null ? bi.start[k] : v) : v, nc = v < c ? ptCost(v + 1) : 0;
+      const bar = $('.bd-bar', row), bars = bar.children;
+      bar.style.setProperty('--c', statColor(v)); bar.setAttribute('aria-valuenow', v); bar.setAttribute('aria-valuemax', c);
+      bars[0].style.width = bpct(s0) + '%';
+      bars[1].style.left = bpct(s0) + '%'; bars[1].style.width = Math.max(0, bpct(v) - bpct(s0)) + '%';
+      bars[2].style.left = bpct(c) + '%'; bars[2].style.width = (100 - bpct(c)) + '%';
+      bars[3].style.left = bpct(c) + '%';
+      const vb = $('#bdv-' + k, ui); vb.textContent = v; vb.style.color = v > 25 ? statColor(v) : '';
+      $('#bdc-' + k, ui).innerHTML = `${bi.prev && v > 25 ? `<em>DRAFT ${s0} · </em>` : ''}MAX ${c}${fx ? fxChip(fx[k] || 0) : ''}`;
+      row.classList.toggle('sp', v > 25); row.classList.toggle('capped', v >= c);
+      $('.mn', row).classList.toggle('off', v <= 25);
+      $('.pl', row).classList.toggle('off', v >= c || nc > bi.left);
+      const pc = $('#bdp-' + k, ui); if (pc) pc.textContent = nc > 1 ? nc : '';
+    });
+    Object.keys(G).forEach(g => { const e = $('#bdg-' + g, ui); if (e) { const n = G[g].reduce((s, k) => s + costTo(bi.attrs[k]), 0); e.textContent = n ? n + ' PTS' : ''; } });
+    if (changed) { Snd.play('coin'); }
+    draft.prevArch = arch.name;
+    const cp = $('#cs-pts', ui); if (cp) { cp.textContent = bi.full ? '' : bi.left; cp.classList.toggle('zero', bi.full); }
+    if (changedKey) { const r = $('#bd-' + changedKey, ui); if (r) retrigger(r, 'tick'); }
+    return bi;
+  }
+  // set one rating of the build (a drag, a tap on the bar, − / +). Going up stops at the body's cap or when the points
+  // run out. Returns { v, why } where why says what stopped it short ('cap' | 'pts' | null).
+  function buildSet(k, target, bi) {
+    bi = bi || buildInfo();
+    const cur = bi.attrs[k], want = clamp(Math.round(target), 25, 99);
+    let v = cur, why = null;
+    if (want > cur) {
+      let left = bi.left;
+      while (v < want) {
+        if (v >= bi.cap[k]) { why = 'cap'; break; }
+        const c = ptCost(v + 1); if (c > left) { why = 'pts'; break; }
+        left -= c; v++;
+      }
+    } else v = want;
+    if (v !== cur) { draft.want = Object.assign({}, bi.spend); draft.want[k] = v - 25; }
+    return { v, cur, why, cap: bi.cap[k] };
+  }
+  function buildAfter(k, bi0) {
+    if (draft.warn) { draft.warn = null; renderGo(); }
+    const nb = updateBuild(null, k); updateStageTag(nb);
+    if (nb.full !== bi0.full) { if (nb.full) retrigger($('#bd-head', ui), 'bump'); renderGo(); }
+    return nb;
+  }
+  // one press of − / +: returns false when nothing more can happen (stops a held repeat)
+  function buildStep(k, d, first) {
+    const bi = buildInfo(), r = buildSet(k, bi.attrs[k] + d, bi);
+    if (r.v === r.cur) {
+      if (first && d > 0) {
+        Snd.play('bad');
+        if (r.why === 'cap') { toast(`${ALAB(k)} tops out at ${r.cap} for this body`, 'bad'); retrigger($('#bd-' + k, ui), 'err'); }
+        else { toast(bi.left > 0 ? `That point costs ${ptCost(r.cur + 1)} and you have ${bi.left}. Take some from another rating.` : 'No points left. Take some from another rating first.', 'bad'); retrigger($('#bd-head', ui), 'err'); }
+      } else if (first) retrigger($('#bd-' + k, ui), 'err');
+      return false;
+    }
+    Snd.play('tick');
+    buildAfter(k, bi);
+    return true;
+  }
+  // dragging a bar: the finger sets the rating. A touch only starts changing it once it has moved sideways (so a
+  // scroll that starts on a bar never changes a rating); a tap sets it where it landed.
+  const bdrag = { k: null, el: null, id: null, x0: 0, y0: 0, live: false, last: 0, why: null };
+  function bdValue(e) { const r = bdrag.el.getBoundingClientRect(); return 25 + Math.round(clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1) * 74); }
+  function bdApply(e) {
+    const bi = buildInfo(), r = buildSet(bdrag.k, bdValue(e), bi);
+    bdrag.why = r.why;
+    if (r.v === r.cur) return;
+    const now = performance.now(); if (now - bdrag.last > 45) { Snd.play('tick'); bdrag.last = now; }
+    buildAfter(bdrag.k, bi);
+  }
+  function bdDown(e) {
+    const el = e.target && e.target.closest && e.target.closest('[data-drag]');
+    if (!el || !ui || !ui.contains(el) || !draft || (e.button != null && e.button > 0)) return;
+    bdrag.k = el.dataset.drag; bdrag.el = el; bdrag.id = e.pointerId; bdrag.x0 = e.clientX; bdrag.y0 = e.clientY; bdrag.why = null;
+    bdrag.live = e.pointerType !== 'touch';
+    el.classList.add('drag');
+    if (bdrag.live) { try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } bdApply(e); }
+  }
+  function bdMove(e) {
+    if (!bdrag.k || e.pointerId !== bdrag.id) return;
+    if (!bdrag.live) {
+      const dx = Math.abs(e.clientX - bdrag.x0), dy = Math.abs(e.clientY - bdrag.y0);
+      if (dx < 6 || dx < dy) return;
+      bdrag.live = true; try { bdrag.el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    }
+    bdApply(e);
+  }
+  function bdUp(e) {
+    if (!bdrag.k || (e && e.pointerId !== bdrag.id)) return;
+    const k = bdrag.k, el = bdrag.el;
+    if (e && e.type === 'pointerup' && !bdrag.live && Math.abs(e.clientX - bdrag.x0) < 8 && Math.abs(e.clientY - bdrag.y0) < 8) bdApply(e);   // a tap
+    if (el) el.classList.remove('drag');
+    if (e && e.type === 'pointerup' && bdrag.why === 'pts') { const bi = buildInfo(); if (!bi.full || bi.attrs[k] < bi.cap[k]) { toast('Out of points. Lower another rating to go higher.', ''); retrigger($('#bd-head', ui), 'err'); } }
+    bdrag.k = null; bdrag.el = null; bdrag.id = null; bdrag.live = false;
+  }
+  // press-and-hold repeat for the build buttons. A tap steps once on release (so a scroll that starts on a button
+  // never changes a rating); holding past 320ms starts repeating, faster the longer you hold. Keyboard clicks step once.
+  const hold = { t: 0, b: null, n: 0 };
+  function holdStop() { clearTimeout(hold.t); hold.t = 0; if (hold.b) hold.b.classList.remove('held'); hold.b = null; hold.n = 0; }
+  function holdStart(e) {
+    const b = e.target && e.target.closest && e.target.closest('[data-hold]');
+    if (!b || !ui || !ui.contains(b) || (e.button != null && e.button > 0)) return;
+    holdStop();
+    const k = b.dataset.k, d = +b.dataset.hold;
+    hold.b = b; b.classList.add('held');
+    const step = () => {
+      if (hold.b !== b) return;
+      const ok = buildStep(k, d, hold.n === 0); hold.n++;
+      if (!ok) { holdStop(); return; }
+      hold.t = setTimeout(step, Math.max(35, 110 - hold.n * 7));
+    };
+    hold.t = setTimeout(step, 320);
+  }
+  function holdEnd(e) {
+    const b = hold.b; if (!b) return;
+    if (e.type === 'pointerup' && hold.n === 0) { const k = b.dataset.k, d = +b.dataset.hold; holdStop(); buildStep(k, d, true); return; }
+    holdStop();
+  }
+  function updateStageTag(bi) {
+    if (!draft || !$('#cr-tag', ui)) return;
+    bi = bi || buildInfo();
+    const L = draft.look, arch = archOf(rookieFake(bi)), pot = archOf(buildFake(bi));
+    $('#cr-tag', ui).innerHTML = `<span class="tag ct-arch">${esc(arch.name)}${pot && pot.name !== arch.name ? `${glyph('arrowR', '#ffd23f')}<em>${esc(pot.name)}</em>` : ''}</span><span class="tag gold">${ht(L.heightIn)} · ${L.weightLb} LB · WS ${ht(wsOf(L))}</span>`;
+  }
+  function setStep(step, quiet) {
+    if (!draft) return;
+    draft.step = step === 'build' ? 'build' : 'look';
+    const c = $('#create', ui); if (!c) return;
+    c.classList.toggle('st-build', draft.step === 'build');
+    document.body.classList.toggle('building', draft.step === 'build');
+    $('#cs-look', ui).classList.toggle('on', draft.step === 'look');
+    $('#cs-build', ui).classList.toggle('on', draft.step === 'build');
+    draft.warn = null;
+    refreshCreate();
+    c.scrollTop = 0;
+    if (!quiet && draft.step === 'build') { const h = $('#bd-head', ui); retrigger(h, 'bump'); }
+  }
+  function renderGo() {
+    const el = $('#cr-go', ui); if (!el || !draft) return;
+    const bi = draft.step === 'build' ? buildInfo() : null;
+    if (draft.step !== 'build') {
+      el.className = 'cr-go';
+      el.innerHTML = `<button class="btn big gold" data-act="crStep" data-arg="build">${glyph('star', '#14122b')}<span>NEXT: BUILD</span>${glyph('arrowR', '#14122b')}</button>`;
+      return;
+    }
+    if (draft.warn === 'pts' && !bi.full) {
+      el.className = 'cr-go warn';
+      el.innerHTML = `<p class="cr-warn">${ico('star', 'sm')}<span>You still have <b>${bi.left}</b> point${bi.left === 1 ? '' : 's'}. Start anyway? They go into the ratings you already raised.</span></p>
+        <div class="cr-gorow"><button class="btn teal" data-act="crSpend">SPEND THEM</button><button class="btn gold" data-act="startCareer" data-arg="force">START ANYWAY</button></div>`;
+      return;
+    }
+    el.className = 'cr-go two';
+    el.innerHTML = `<button class="btn sq cr-back" data-act="crStep" data-arg="look" aria-label="Back to body and look">${glyph('arrowL')}</button>
+      <button class="btn big gold ${bi.full ? 'ready' : ''}" data-act="startCareer">${glyph('star', '#14122b')}<span>START CAREER</span></button>
+      <button class="btn big teal exh-cr" data-act="exh"><span>EXHIBITION</span><small>WATCH ANY TWO TEAMS</small></button>`;
+  }
+  function refreshCreate() {
+    if (!draft || !$('#cr-pf', ui)) return;
+    const L = draft.look, C = spr('HAIR_COLORS', []);
+    const ph = physOf(L, (buildInfo() || {}).attrs, draft.position);
+    const sel = { btype: ph.build, pos: draft.position, skin: String(L.skin), hc: String(C.indexOf(L.hairColor)), hb: String(HEADBANDS.indexOf(L.headband)), shoe: String(SHOES.indexOf(L.shoes)) };
+    $$('[data-group]', ui).forEach(gr => $$('[data-arg]', gr).forEach(b => b.classList.toggle('on', b.dataset.arg === sel[gr.dataset.group])));
+    $('#cr-num', ui).textContent = draft.number;
+    $('#cr-hair', ui).textContent = String(L.hair).toUpperCase();
+    $('#cr-pf', ui).src = portraitURL(L, draftKit());
+    // body
+    const hr = $('#cr-ht', ui), wr = $('#cr-wt', ui);
+    if (+hr.value !== L.heightIn) hr.value = L.heightIn;
+    if (+wr.value !== L.weightLb) wr.value = L.weightLb;
+    hr.style.setProperty('--p', ((L.heightIn - H_MIN) / (H_MAX - H_MIN) * 100) + '%');
+    wr.style.setProperty('--p', ((L.weightLb - W_MIN) / (W_MAX - W_MIN) * 100) + '%');
+    $('#cr-htv', ui).textContent = ht(L.heightIn);
+    $('#cr-wtv', ui).textContent = L.weightLb + ' LB';
+    $('#cr-hts', ui).textContent = L.heightIn >= 83 ? 'TOWER' : L.heightIn >= 80 ? 'TALL' : L.heightIn >= 76 ? 'AVERAGE' : 'SMALL';
+    $('#cr-wts', ui).textContent = BODY_LAB[ph.build];
+    const cp = $('#cr-phys', ui); if (cp) cp.innerHTML = physRow(ph, 'cr') + `<p class="ph-note">Lighter and leaner = faster. Heavier and thicker = stronger (screens, post-ups, boxing out, finishing through contact).</p>`;
+    const sr = $('#cr-ws', ui);
+    if (sr) {
+      const [lo, hi] = wsRange(L.heightIn), wv = clamp(wsOf(L), lo, hi), a = wv - L.heightIn;
+      L.wingspanIn = wv;
+      sr.min = lo; sr.max = hi; if (+sr.value !== wv) sr.value = wv;
+      sr.style.setProperty('--p', ((wv - lo) / (hi - lo) * 100) + '%');
+      sr.style.setProperty('--avg', ((L.heightIn + WS_DEF - lo) / (hi - lo) * 100) + '%');
+      $('#cr-wsv', ui).innerHTML = `${ht(wv)}<i class="ape aw-${apeWord(a).toLowerCase()}">${apeTxt(a)}</i>`;
+      const ws = $('#cr-wss', ui); ws.textContent = apeWord(a); ws.className = 'aw-' + apeWord(a).toLowerCase();
+    }
+    const bn = $('#cr-bodynote', ui); if (bn) bn.innerHTML = hintHTML(L, draft.position);
+    // the live build (re-based on the current body/position)
+    const bi = buildInfo(), fake = buildFake(bi), arch = archOf(rookieFake(bi));
+    const card = $('#cr-arch', ui);
+    card.className = `card cr-arch t${arch.tier || 0}`;
+    card.innerHTML = `<div class="ar-top"><small>DRAFTED AS</small>${tierTag(arch)}<span class="tag ovr-t">OVR ${bi.startOvr}</span></div>
+      <div class="ar-name ${nameLen(arch.name)}">${esc(arch.name)}</div>
+      ${potLine(fake, arch, { cls: 'cr', label: 'AT 99 OVR' })}
+      <button class="btn cr-tobuild ${bi.full ? 'teal' : 'gold'}" data-act="crStep" data-arg="build">${bi.full ? `${ico('check', 'sm')}<span>BUILD DONE · EDIT</span>` : `<b>${bi.left}</b><span>POINTS TO SPEND</span>`}${glyph('arrowR', bi.full ? '#f4f1ff' : '#14122b')}</button>`;
+    const oc = $('#cr-orig', ui);
+    if (oc) { const v = oView(opDraft('create').origin); oc.style.setProperty('--rc', v.color); oc.innerHTML = originCreateHTML(); }
+    updateBuild(bi);
+    updateStageTag(bi);
+    renderGo();
+    queueSceneUpdate();
+    if (draft.dn) dnStageLook();
+  }
+  function createAct(kind, arg) {
+    const L = draft.look;
+    if (kind === 'num') draft.number = (draft.number + +arg + 100) % 100;
+    if (kind === 'hair') { const H = spr('HAIRS', ['buzz']); L.hair = H[(H.indexOf(L.hair) + +arg + H.length) % H.length]; }
+    if (kind === 'pos') { draft.position = arg; if (!draft.bodySet) Object.assign(L, bodyFor(arg)); }
+    if (kind === 'ht' || kind === 'wt' || kind === 'ws' || kind === 'btype') draft.bodySet = true;
+    if (kind === 'btype') { const nw = simQ('weightForBuild', L.heightIn || 78, arg); if (nw) setBody(L, 'weightLb', nw); }
+    if (kind === 'skin') L.skin = +arg;
+    if (kind === 'hc') L.hairColor = spr('HAIR_COLORS', ['#1a1a1a'])[+arg];
+    if (kind === 'hb') L.headband = HEADBANDS[+arg];
+    if (kind === 'shoe') L.shoes = SHOES[+arg];
+    if (kind === 'ht') setBody(L, 'heightIn', (L.heightIn || 78) + +arg);
+    if (kind === 'wt') setBody(L, 'weightLb', (L.weightLb || 210) + +arg);
+    if (kind === 'ws') setBody(L, 'wingspanIn', wsOf(L) + +arg);
+    if (kind === 'dice' && draft.dn) {   // v12 draft night: re-roll only the look; body, position, build and the story stay
+      const fresh = newDraft(), keep = { heightIn: L.heightIn, weightLb: L.weightLb, wingspanIn: L.wingspanIn };
+      draft.look = Object.assign({}, fresh.look, keep); draft.number = fresh.number;
+      if (!(draft.name || '').trim()) draft.name = pick(NAMES);
+      $('#cr-name', ui).value = draft.name; dnNameChanged();
+    } else if (kind === 'dice') {
+      const n = draft.name, want = draft.want, od = draft.od; draft = Object.assign(newDraft(), { step: 'look', want, od }); draft.name = n || pick(NAMES); $('#cr-name', ui).value = draft.name;
+      setBody(draft.look, 'wingspanIn', draft.look.heightIn + WS_DEF + rint(7) - 3);
+      scene('setPose', 'celebrate'); setTimeout(() => scene('setPose', 'dribble'), 1200);
+    }
+    refreshCreate();
+  }
+  // 'fill': spread the points that are left evenly (lowest ratings first). 'reset': back to the floor.
+  // 'auto' (called when the build step first opens): nothing is suggested, the builder starts empty.
+  function buildAct(kind) {
+    const bi = buildInfo(); if (!bi.has) return;
+    if (kind === 'fill') {
+      if (bi.full) { Snd.play('bad'); toast('Every point is already spent', ''); return; }
+      const a = Object.assign({}, bi.attrs), n = simQ('completeBuild', a, bi.cap);
+      if (n == null) { toast('Could not spread the points', 'bad'); return; }
+      draft.want = {}; AK().forEach(k => { draft.want[k] = Math.max(0, Math.round(+a[k] || 25) - 25); });
+      Snd.play('perfect'); toast('The rest is spread evenly. Now shape it.', 'good');
+    } else if (kind === 'reset') { draft.want = {}; Snd.play('tap'); }
+    else return;
+    draft.warn = null;
+    const nb = updateBuild(); updateStageTag(nb); renderGo();
+    $$('.bd-row', ui).forEach((r, i) => setTimeout(() => retrigger(r, 'tick'), i * 18));
+  }
+  function startCareer(arg) {
+    const name = (draft.name || '').trim();
+    if (!name) {
+      toast('Enter your name first', 'bad');
+      if (draft.step !== 'look') setStep('look', true);
+      const inp = $('#cr-name', ui); retrigger(inp, 'err'); inp.focus(); const c = $('.create', ui); if (c) c.scrollTop = 0; return;
+    }
+    const bi = buildInfo();
+    if (bi.has && !bi.full && arg !== 'force') {
+      if (draft.step !== 'build') setStep('build', true);
+      draft.warn = 'pts'; renderGo(); Snd.play('bad'); retrigger($('#cr-go', ui), 'bump'); return;
+    }
+    let st = null;
+    const look = Object.assign({}, draft.look), o = { name, number: draft.number, position: draft.position, look, origin: (draft.od && draft.od.origin) || 'normal' };
+    if (bi.has) o.attrs = Object.assign({}, bi.attrs);
+    try { st = sim('newCareer', o); } catch (e) { console.error(e); }
+    if (!st) { toast('Could not start a career', 'bad'); return; }
+    state = st; state.arrival = { tid: null, how: 'start' }; save(); draft = null; tab = 'today';
+    holdStop(); document.body.classList.remove('building');
+    Snd.play('perfect'); flash('#ffd23f');
+    goHub('today');
+    setTimeout(() => toast(`Welcome to the ${teamName(myTeam())}!`, 'good'), 350);
+  }
+
+  // ------------------------------------------------------------------ HUB
+  const TABS = [['today', 'home', 'TODAY'], ['player', 'player', 'PLAYER'], ['team', 'team', 'TEAM'], ['office', 'contract', 'OFFICE'], ['league', 'trophy', 'LEAGUE'], ['city', 'city', 'CITY']];
+  function lockerOpts() {
+    const o = sceneOpts();
+    try {
+      const mates = rosterOf(state.player.teamId).filter(p => p && !p.isMe).slice(0, 4).map(p => ({ look: p.look, number: p.number }));
+      if (mates.length) o.teammates = mates;
+      const t = myTeam(); if (t && t.coach && t.coach.look) o.coach = { look: t.coach.look };
+    } catch (e) { console.warn('locker opts', e); }
+    return o;
+  }
+  function goHub(t) {
+    G = null; if (t) tab = t;
+    if (sim('seasonOver', state)) { goOffseason(); return; }
+    setMode('hub');
+    dynPrep();
+    twSync();
+    scene('setScene', 'locker', lockerOpts()); scene('setPose', 'idle');
+    houseSync();
+    show(`<div class="topbar" id="topbar"></div><div class="hub-body" id="hub-body"></div>
+      <nav class="tabbar">${TABS.map(([id, ic, lab]) => `<button class="tab" data-act="tab" data-arg="${id}" id="tab-${id}">${ico(ic)}<span>${lab}</span><i class="dot"></i></button>`).join('')}</nav>`, 'hub');
+    renderTop(); renderTab();
+    if (!arrivalCheck() && offOn()) { try { HR.OffDay.agentAuto(); } catch (e) { console.warn('offday', e); } }
+  }
+  // v46 (Shine): off days. HR.Days runs the calendar (a game every other day), HR.OffDay draws the day, HR.Love is Findr.
+  // On an off day the hub's stage is your house (HR.Arrival.homeIdle) instead of the locker room.
+  const ODm = () => (window.HR && window.HR.OffDay) || null;
+  function offOn() { try { const D = window.HR.Days; return !!(state && state.player && D && ODm() && D.isOff(state)); } catch (e) { return false; } }
+  function houseSync() {
+    const Ar = window.HR && window.HR.Arrival, hub = document.body.classList.contains('mode-hub');
+    if (hub && offOn() && Ar && Ar.homeIdle) {
+      let ok = false;
+      try { const Lo = window.HR.Love, h = Lo && Lo.house ? Lo.house(state) : null; ok = Ar.homeIdle(state, { host: $('#stage'), her: h ? { look: h.look } : null, kids: h ? h.kids : 0 }); } catch (e) { console.warn('house', e); ok = false; }
+      if (ok) { scene('sleep', true); houseZ = true; return; }
+    }
+    if (Ar && Ar.homeIdleHide) Ar.homeIdleHide();
+    if (houseZ) { scene('sleep', false); houseZ = false; }
+  }
+  let houseZ = false;
+
+  // ------------------------------------------------------------------ v48 (Shine): 1v1 AT THE PARK
+  // "1v1ing your teammate will make it a actual 1v1 on a concrete court with a crowd around you guys". A real live game
+  // (HR.Match street mode: one a side, check ball up top, 1s and 2s, make it take it, first to 11) on the street court
+  // (HR.Scene's street dressing), played with the live game's own controls: the dribble circle, hold-and-release shooting,
+  // contest / steal / press on defence. startStreet({ pid, to, done }) -> false when it can't run; done(res) gets
+  // { won, us, them, line, quit, first } when it's over and the off day carries on from there.
+  function streetCSS() {
+    if (document.getElementById('st-css')) return;
+    const c = document.createElement('style'); c.id = 'st-css';
+    c.textContent = [
+      '.sb.street{grid-template-columns:1fr auto 1fr}',
+      '.sb.street .sb-side b.sb-nm{font:9px/1.2 var(--hd);color:#fff;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.sb.street .sb-mid{display:flex;flex-direction:column;align-items:center;gap:2px}.sb.street .sb-mid b{font:8px var(--hd);color:#ffd23f}.sb.street .sb-mid span{font:7px var(--hd);color:#c8c4e8;letter-spacing:.5px}',
+      '.st-in{position:absolute;left:12px;right:12px;bottom:calc(var(--sab,0px) + 18px);z-index:60;background:rgba(12,10,28,.9);border:3px solid #0a0818;box-shadow:inset 0 0 0 2px #ffd23f,0 8px 0 rgba(0,0,0,.35);padding:16px 14px;display:flex;flex-direction:column;gap:10px;align-items:stretch;text-align:center;animation:stIn .5s steps(6)}',
+      '.st-in small{font:8px var(--hd);color:#ffd23f;letter-spacing:1px}.st-in .vs{display:flex;align-items:center;justify-content:center;gap:12px}.st-in .vs div{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:96px}',
+      '.st-in .vs img{width:64px;height:64px;image-rendering:pixelated;background:#1a1630;border:2px solid #3a3460}.st-in .vs b{font:10px var(--hd);color:#fff}.st-in .vs i{font:8px var(--hd);color:#9d97c9;font-style:normal}.st-in .vs em{font:16px var(--hd);color:#ff5a4e;font-style:normal}',
+      '.st-in p{margin:0;font:600 15px/1.35 var(--bd);color:#e8e4ff}.st-in .rules{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.st-in .rules span{font:7px var(--hd);color:#14122b;background:#7af0a8;padding:4px 6px}',
+      '.st-final{position:absolute;left:12px;right:12px;bottom:calc(var(--sab,0px) + 18px);z-index:60;background:rgba(12,10,28,.92);border:3px solid #0a0818;box-shadow:inset 0 0 0 2px #7af0a8;padding:18px 14px;display:flex;flex-direction:column;gap:10px;text-align:center;animation:stIn .5s steps(6)}',
+      '.st-final.l{box-shadow:inset 0 0 0 2px #ff5a4e}.st-final small{font:8px var(--hd);color:#9d97c9}.st-final b{font:20px/1.2 var(--hd);color:#7af0a8}.st-final.l b{color:#ff7a6a}.st-final span{font:26px var(--hd);color:#fff}',
+      '.st-final .ln{display:flex;justify-content:center;gap:12px}.st-final .ln div{display:flex;flex-direction:column;gap:3px}.st-final .ln b{font:13px var(--hd);color:#fff}.st-final .ln small{font:7px var(--hd)}',
+      'body.st-intro #gpl,body.st-intro .bhc,body.st-intro .sb{opacity:0;pointer-events:none}',
+      '@keyframes stIn{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}'
+    ].join('\n');
+    document.head.appendChild(c);
+  }
+  function startStreet(o) {
+    o = o || {};
+    const S_ = window.HR.Scene, M_ = window.HR.Match, P = state && state.player, mt = myTeam();
+    const mate = mt && (mt.roster || []).find(x => x.id === o.pid);
+    if (!S_ || !S_.startMatch || !M_ || !P || !mate) return false;
+    streetCSS();
+    const street = l => (window.HR.Designer && window.HR.Designer.street) ? window.HR.Designer.street(l) : Object.assign({}, l, { casual: true });
+    const meLook = street(P.look), hisLook = street(mate.look);
+    const first = String(mate.name || 'him').split(' ')[0], last = mate.last || String(mate.name || '').split(' ').slice(-1)[0];
+    const meE = { id: 'me', isMe: true, name: P.name, pos: P.position, attrs: P.attrs, look: P.look, number: P.number, traits: P.traits, tendOv: P.tendOv };
+    const my = { abbr: 'YOU', city: '', name: P.name, primary: '#ffd23f', secondary: '#14122b' };
+    const opp = { abbr: String(first).toUpperCase().slice(0, 6), city: '', name: mate.name, primary: '#2ec4b6', secondary: '#14122b' };
+    const pub = (x, isMe, look) => ({ id: x.id, name: x.name, number: x.number, pos: x.pos, look, isMe: !!isMe });
+    const s = { street: true, my, opp, home: true, lu: { us: [meE], them: [mate] }, lineups: { us: [pub(meE, true, meLook)], them: [pub(mate, false, hisLook)] }, myLine: {} };
+    const to = o.to || 11, seed = ((state.days && state.days.day) || 1) * 7 + String(o.pid).length * 13 + 5;
+    const g = G = { s, street: { to, pid: o.pid, first, last, done: o.done, ovr: Math.round(mate.ovr || 0) }, speed: 1, ended: false, paused: false, feed: [] };
+    G.skipP = new Promise(r => { G.skipR = r; });
+    setMode('game'); houseSync();
+    scene('setCamMode', 'behind');
+    scene('onCue', (type, c) => onCourtCue(G, type, c));
+    scene('setScene', 'arena', { look: meLook, kit: { primary: '#f4f1ff', secondary: '#14122b', number: P.number }, oppKit: { primary: '#14122b', secondary: '#f4f1ff', number: mate.number }, team: my, opp, lineups: s.lineups, street: { seed } });
+    if (!startLive(g)) { G = null; goHub('today'); return false; }
+    // the walk-in: the court, the crowd, the two of you squared up at the top of the key, waiting on you
+    g.paused = true; scene('pauseMatch', true);
+    document.body.classList.add('st-intro');
+    let yaw = 2.5, spin = 0;
+    scene('cine', { x: 6.5, y: 1.3, z: 0, d: 15, h: 5.2, yaw, k: 6, snap: true });
+    const orbit = setInterval(() => { if (G !== g || g.started) { clearInterval(orbit); return; } spin++; yaw -= 0.05; scene('cine', { yaw, d: Math.max(7.5, 15 - spin * 0.16), h: Math.max(2.2, 5.2 - spin * 0.06), k: 1.6 }); }, 100);
+    const ov = document.createElement('div'); ov.className = 'st-in';
+    const mOvr = Math.round(sim('ovr', P) || 0);
+    ov.innerHTML = `<small>1V1 AT THE PARK</small>
+      <div class="vs"><div><img src="${portraitURL(P.look, myKit())}" alt=""><b>YOU</b><i>${mOvr} OVR</i></div><em>VS</em><div><img src="${portraitURL(mate.look, kitOf(mt, mate.number))}" alt=""><b>${esc(String(first).toUpperCase())}</b><i>${g.street.ovr ? g.street.ovr + ' OVR' : esc(mate.pos || '')}</i></div></div>
+      <div class="rules"><span>FIRST TO ${to}</span><span>1s AND 2s</span><span>MAKE IT, TAKE IT</span><span>CHECK UP TOP</span></div>
+      <p>${esc(first)} talked a lot of trash on the way over. Half the neighbourhood followed you here to see if he can back it up.</p>
+      <button class="btn big gold" data-st="go">CHECK IT UP</button>`;
+    app.appendChild(ov);
+    Snd.play('cheer'); music('crowd');
+    const go = () => {
+      if (G !== g || g.started) return; g.started = true; clearInterval(orbit);
+      ov.remove(); document.body.classList.remove('st-intro');
+      scene('cine', null); g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false);
+      Snd.play('whistle');
+    };
+    ov.querySelector('[data-st="go"]').addEventListener('click', () => { Snd.play('tap'); go(); });
+    return true;
+  }
+  function finishStreet(g, quit) {
+    if (!g || g.ended) return;
+    g.ended = true; cancelAnimationFrame(g.raf); closeLiveMeter(g); try { shUp(null); } catch (e) { /* no thumb down */ }
+    document.body.classList.remove('st-intro');
+    const M = g.M, L = (M && M.me && M.me.line) || {}, won = !quit && M.score[0] > M.score[1];
+    const res = { won, us: M.score[0], them: M.score[1], line: Object.assign({}, L), quit: !!quit, first: g.street.first, to: g.street.to };
+    const out = () => {
+      // the last frame (you or him celebrating, the crowd up) goes back with the result, for the card afterwards
+      try { const c = window.HR.Scene.grab && window.HR.Scene.grab(); if (c) res.pic = c.toDataURL('image/jpeg', 0.85); } catch (e) { /* no picture */ }
+      $$('.catch, .qbanner, .bigtxt, .st-final, .st-in', app).forEach(e => e.remove());
+      scene('stopMatch'); scene('cine', null); if (G === g) G = null;
+      goHub('today');
+      try { if (g.street.done) g.street.done(res); } catch (e) { console.warn('street done', e); }
+    };
+    if (quit) { out(); return; }
+    const pct = (m, a) => a ? Math.round(100 * m / a) + '%' : '-';
+    const ov = document.createElement('div'); ov.className = 'st-final ' + (won ? 'w' : 'l');
+    ov.innerHTML = `<small>FINAL · FIRST TO ${g.street.to}</small><b>${won ? 'YOU WIN' : esc(String(g.street.first).toUpperCase()) + ' WINS'}</b><span>${M.score[0]} - ${M.score[1]}</span>
+      <div class="ln"><div><b>${L.pts || 0}</b><small>PTS</small></div><div><b>${(L.fgm || 0)}/${(L.fga || 0)}</b><small>FG ${pct(L.fgm || 0, L.fga || 0)}</small></div><div><b>${L.stl || 0}</b><small>STL</small></div><div><b>${L.blk || 0}</b><small>BLK</small></div><div><b>${L.reb || 0}</b><small>REB</small></div></div>
+      <button class="btn big gold">CONTINUE</button>`;
+    app.appendChild(ov);
+    ov.querySelector('button').addEventListener('click', () => { Snd.play('tap'); out(); });
+  }
+  function startAttend(idx, withHer) {
+    const D = window.HR.Days, sl = state.slate && state.slate.games && state.slate.games[idx];
+    if (!sl || sl[3]) { toast('That game is over.', 'bad'); return; }
+    if (!D.useSlot(state, 'night')) { toast('Your evening is already booked.', 'bad'); return; }
+    const homeId = sl[2] ? sl[0] : sl[1], awayId = sl[2] ? sl[1] : sl[0];
+    let her = null;
+    if (withHer && window.HR.Love) { try { window.HR.Love.courtsideDate(state); const h = window.HR.Love.rel(state); if (h) her = { look: window.HR.LoveGfx.bodyLook(h.c.lk, h.c.h), name: h.first }; } catch (e) { console.warn('love', e); } }
+    save();
+    let s = null;
+    try { s = sim('exhibition', state, homeId, awayId); } catch (e) { console.warn(e); }
+    const home = teamById(homeId), away = teamById(awayId);
+    if (!s) { D.attendDone(state, idx, 0, 0, true); save(); toast('You watched ' + (away ? away.abbr : '') + ' at ' + (home ? home.abbr : '') + ' from courtside.', 'good'); refreshHub(); return; }
+    G = { s, exh: true, attend: { idx, her: !!her }, speed: 1, ended: false, paused: false, feed: [] };
+    G.skipP = new Promise(r => { G.skipR = r; });
+    setMode('game'); houseSync();
+    const look = (window.HR.Designer && window.HR.Designer.street) ? window.HR.Designer.street(state.player.look) : Object.assign({}, state.player.look, { casual: true });
+    scene('setCamMode', camMode());
+    scene('onCue', (type, c) => onCourtCue(G, type, c));
+    scene('setScene', 'arena', { look, kit: kitOf(s.my, 0), oppKit: kitOf(s.opp, 0), team: s.my, opp: s.opp, lineups: s.lineups });
+    const spot = scene('courtside', { look, her });
+    const g = G, tip = (D.gamesToday(state).filter(x => x.idx === idx)[0] || {}).tip || '';
+    const go = () => {
+      if (G !== g || g.started) return; g.started = true;
+      $$('.cs-in,.cs-skip', app).forEach(x => x.remove());
+      scene('cine', null);
+      if (!startLive(g)) { G = null; D.attendDone(state, idx, 0, 0, true); save(); goHub('today'); return; }
+      Snd.play('whistle');
+    };
+    if (spot) {
+      show('', 'game cs-scr');
+      scene('cine', { x: spot.x, y: spot.y, z: spot.z, d: 8.5, h: 0.7, yaw: -0.62, k: 6, snap: true });   // v47 wide first: the benches, the rows, then you
+      setTimeout(() => { if (G === g && !g.started) scene('cine', { d: 2.9, yaw: 0.18, h: 0.14, k: 0.75 }); }, 900);
+      const ov = document.createElement('div'); ov.className = 'cs-in';
+      ov.innerHTML = `<small>COURTSIDE${her ? ' · WITH ' + esc(her.name.toUpperCase()) : ''}</small><b>${esc(away ? away.abbr : '')} @ ${esc(home ? home.abbr : '')}</b><span>${esc(away ? away.city + ' ' + away.name : '')} at ${esc(home ? home.city + ' ' + home.name : '')}${tip ? ' · ' + esc(tip) : ''}</span>`;
+      app.appendChild(ov);
+      const sk = document.createElement('button'); sk.className = 'btn sm cs-skip'; sk.textContent = 'TIP OFF ›'; sk.addEventListener('click', () => { Snd.play('tap'); go(); }); app.appendChild(sk);
+      Snd.play('cheer'); music(null);
+      setTimeout(go, dbgFast ? 0 : 5200);
+    } else go();
+  }
+  function attendFinish(g, early) {
+    const D = window.HR.Days; if (!g || !g.attend || g.attend.done) return null;
+    g.attend.done = 1;
+    let r = null;
+    try { r = early ? D.attendDone(state, g.attend.idx, 0, 0, true) : D.attendDone(state, g.attend.idx, g.M.score[0], g.M.score[1]); } catch (e) { console.warn('attend', e); }
+    save(); twSync();
+    return r;
+  }
+  // v33 (Shine): "WELCOME TO [CITY]!", the cinematic of the team you just joined (arrival.js). state.arrival.tid is the
+  // team you were last welcomed to; when your team is a different one (a signing, a trade, a new career), it plays once.
+  // Saves from before v33 count as already welcomed to the team they are on, so loading a save never plays it.
+  let arrBusy = false;
+  function arrivalDue() {
+    if (!state || !state.player || !state.player.teamId) return false;
+    if (!state.arrival) { state.arrival = { tid: state.player.teamId }; save(); return false; }
+    return state.arrival.tid !== state.player.teamId;
+  }
+  // how you got here: a trade (the front office's notice, or this season's trade log), the draft, or a signing
+  function arrivalHow(tid, prev) {
+    const F = state.fo || {}, notes = [].concat((offCache && offCache.notes) || [], F.notice || []);
+    const n = notes.filter(x => x && x.kind === 'traded' && x.to === tid).pop();
+    if (n) return { how: 'traded', from: n.from };
+    const t = (F.trades || []).filter(x => x && x.s === state.season && ((x.a === tid && (x.aGot || []).includes('me')) || (x.b === tid && (x.aGave || []).includes('me')))).pop();
+    if (t) return { how: 'traded', from: t.a === tid ? t.b : t.a };
+    if (prev == null) return { how: state.arrival.how || 'start', from: null };
+    return { how: 'signed', from: prev };
+  }
+  function arrivalCheck() {
+    const A = window.HR && window.HR.Arrival;
+    if (arrBusy || !A || !arrivalDue()) return false;
+    const tid = state.player.teamId, prev = state.arrival.tid, h = arrivalHow(tid, prev);
+    state.arrival = { tid, season: state.season }; save();   // marked before it plays: a reload never replays it
+    let v = null;
+    try { v = A.view(state, { tid, from: h.from, how: h.how }); } catch (e) { console.warn('arrival view', e); }
+    if (!v) return false;
+    arrBusy = true;
+    let r = null;
+    try { r = A.run(v, { app, Snd, music }); } catch (e) { console.warn('arrival', e); arrBusy = false; return false; }
+    r.promise.then(() => { arrBusy = false; if (!document.body.classList.contains('mode-game')) music('menu'); });
+    return true;
+  }
+  function energyBar(e) {
+    const n = Math.round(clamp(e, 0, 100) / 5), cls = e > 50 ? 'hi' : e >= 25 ? 'mid' : 'lo';
+    return `<div class="ebar ${cls}">${Array.from({ length: 20 }, (_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join('')}</div>`;
+  }
+  function renderTop(oldCoins) {
+    const p = state.player, lv = sim('level', state) || { level: 1 }, el = $('#topbar', ui); if (!el) return;
+    el.innerHTML = `<div class="tb-row">
+        <img class="pf" src="${portraitURL(p.look, myKit())}" alt="">
+        <div class="tb-id"><div class="tb-name">${esc(p.name)}</div><div class="tb-sub">${esc(p.position)} · #${p.number} · ${ht(p.look && p.look.heightIn)} · <b>LV ${lv.level}</b></div></div>
+        <button class="chip coin cash" data-act="tab" data-arg="city" aria-label="Money">${ico('cash')}<b id="tb-coins">${esc(usdS(myCash()))}</b></button>
+        ${twBtn('')}
+        <button class="btn ibtn" data-act="mute" aria-label="Sound">${glyph(Snd.muted ? 'mute' : 'sound')}</button>
+      </div>
+      <div class="tb-row2">${ico('energy')}${energyBar(p.energy)}<b class="en-num">${Math.round(p.energy)}</b></div>`;
+    if (oldCoins != null && oldCoins !== myCash()) countUp($('#tb-coins', el), myCash(), 600, oldCoins, usdS);
+    const dot = $('#tab-player .dot', ui); if (dot) dot.classList.toggle('on', p.skillPoints > 0);
+  }
+  function renderTab(keepScroll) {
+    if (tab === 'career') tab = 'player';   // v24.1: the CAREER tab moved into PLAYER
+    if (tab === 'shop') tab = 'city';       // v35: the STORE became the CITY
+    $$('.tab', ui).forEach(b => b.classList.toggle('on', b.dataset.arg === tab));
+    const body = $('#hub-body', ui); if (!body) return;
+    const f = { today: tabToday, player: tabPlayer, team: tabTeam, office: tabOffice, league: tabLeague, city: tabCity }[tab] || tabToday;
+    let html = '';
+    const sc = body.scrollTop;
+    try { html = f(); } catch (e) { console.error(e); html = `<div class="card">Something went wrong here.</div>`; }
+    body.innerHTML = `<div class="tabpage ${keepScroll ? 'still' : ''}">${html}</div>`; body.scrollTop = keepScroll ? sc : 0;
+    runCounts(body);
+  }
+  function refreshHub(oldCoins) { renderTop(oldCoins); renderTab(); houseSync(); arrivalCheck(); }
+
+  function tabToday() {
+    const p = state.player, ng = sim('nextGame', state), my = myTeam(), R = records();
+    let card, matchup = '';
+    if (!ng) {
+      card = `<div class="card center"><div class="h">SEASON COMPLETE</div><p class="dim">No games left on the schedule.</p>
+        <button class="btn big gold" data-act="offseason">${ico('contract')} GO TO OFFSEASON</button></div>`;
+    } else {
+      const opp = teamById(ng.opp) || {}, tired = p.energy < 25;
+      const side = (t, me) => `<div class="gc-team ${me ? 'me' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><small>${rec(R, t)}</small></div>`;
+      card = `<div class="card gamecard">
+          <div class="gc-head"><span class="tag gold">${esc(ng.label)}</span><span class="tag ${ng.home ? 'teal' : 'coral'}">${ng.home ? 'HOME' : 'AWAY'}</span></div>
+          <div class="gc-teams">${side(my, true)}<div class="gc-vs">${ng.home ? 'VS' : 'AT'}</div>${side(opp)}</div>
+          <div class="gc-names"><span>${esc(teamName(my))}</span><span>${esc(teamName(opp))}</span></div>
+        </div>
+        <button class="btn big coral play ${tired ? 'off' : ''}" data-act="play">${ico('play')}<span>PLAY GAME</span><small>${tired ? 'TOO TIRED' : '-25'}${tired ? '' : ico('energy', 'sm')}</small></button>
+        <button class="btn big teal exh-hub" data-act="exh"><span>EXHIBITION</span><small>WATCH ANY TWO TEAMS</small></button>`;
+      const oid = identityOf(opp), mid = identityOf(my), meR = mid && (mid.roles || []).find(r => r.isMe);
+      let top = rosterOf(opp.id)[0];
+      if (oid && oid.builtAround.length) top = rosterOf(opp.id).find(x => x.id === oid.builtAround[0].id) || top;
+      const scout = oid ? `<div class="sec">SCOUTING REPORT</div><div class="card scout" style="--tc:${opp.primary}">
+          <p><b>${esc(opp.name.toUpperCase())}</b> run <b class="g">${esc(oid.scheme)}</b>${oid.builtAround.length ? ` through ${esc(oid.builtAround.map(b => b.name + ' (' + b.typeLabel + ')').join(' & '))}` : ''}. Expect ${esc(oid.plays.slice(0, 2).map(x => x.name).join(' and '))}.</p>
+          ${meR ? `<p class="dim">Your job: <b>${esc(meR.label)}</b>. ${esc(meR.note.charAt(0).toUpperCase() + meR.note.slice(1))}.</p>` : ''}</div>` : '';
+      if (top) matchup = `${scout}<div class="sec">PLAYER TO WATCH</div><div class="plist">${personRow(top, opp)}</div>`;
+    }
+    const played = (state.schedule || []).filter(g => g.played && g.result).slice(-3).reverse();
+    const glog = state.gameLog || [], boxIdx = (g, r) => { for (let i = glog.length - 1; i >= 0; i--) { const x = glog[i]; if (x.s === state.season && !x.po && x.opp === g.opp && x.us === r.us && x.them === r.them) return i; } return -1; };
+    const results = played.length ? `<div class="sec">LAST RESULTS<small class="r dim">TAP FOR BOX SCORE</small></div><div class="results">${played.map(g => {
+      const t = teamById(g.opp), r = g.result, bi = boxIdx(g, r);
+      return `<${bi >= 0 ? `button data-act="box" data-arg="${bi}"` : 'div'} class="res ${r.win ? 'w' : 'l'}"><b>${r.win ? 'W' : 'L'}</b><span>${r.us}-${r.them}</span><small>${g.home ? 'vs' : '@'} ${esc(t ? t.abbr : '?')}${r.sat ? ' · rested' : ''}</small></${bi >= 0 ? 'button' : 'div'}>`;
+    }).join('')}</div>` : '';
+    const news = (state.news || []).slice(0, 8).map(n => esc(n.text)).join('<i>★</i>') || 'Welcome to the league!';
+    if (ng && offOn()) {   // v46: an off day
+      let od = '';
+      try { od = ODm().todayHTML(); } catch (e) { console.error('offday', e); od = ''; }
+      if (od) return `${od}${extCard()}${dynCard()}${twCard()}${enCard('today')}
+      <div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${news}</span><span>${news}</span></div></div></div>
+      ${matchup}${results}`;
+    }
+    return `${card}
+      ${ng ? extCard() : ''}
+      ${ng ? dynCard() : ''}
+      ${twCard()}
+      ${enCard('today')}
+      <div class="row2"><button class="btn teal" data-act="train">${ico('up')}<span>TRAIN</span><small>-20</small></button>
+        <button class="btn" data-act="rest">${ico('calendar')}<span>REST DAY</span><small>+60</small></button></div>
+      <div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${news}</span><span>${news}</span></div></div></div>
+      ${matchup}${results}`;
+  }
+  function tabPlayer() {
+    const p = state.player, lv = sim('level', state) || { level: 1, xp: 0, next: 1 }, o = Math.round(sim('ovr', p) || 0);
+    const pct = clamp(lv.next ? lv.xp / lv.next : 0, 0, 1) * 100, L = p.look || {}, arch = archOf(p), G = AGROUPS();
+    const me = (rosterOf(p.teamId).find(x => x && x.isMe)) || {};
+    const TM = totalMax(), tot = totalOf(attrsOf(p)), full = !!TM && tot >= TM;
+    // v16: how far along the build is (rating points earned of the ones the build still holds)
+    const B = built(p) ? p.build : null, bk = B ? AK() : [];
+    const bGot = bk.reduce((s, k) => s + Math.max(0, av(p, k) - 25), 0), bAll = bk.reduce((s, k) => s + Math.max(0, Math.round(+B[k] || 25) - 25), 0), bDone = !!B && bk.every(k => av(p, k) >= Math.round(+B[k] || 25));
+    return `<div class="card pcard">
+        <div class="ovr"><small>OVR</small><b data-count="${o}">${o}</b></div>
+        <div class="pinfo"><div class="pname">${esc(p.name)}${me.star ? starB() : ''}</div>${p.nickname ? `<div class="p-nick ${p.legendOf ? 'lg' : ''}">“${esc(p.nickname)}”${p.legendOf ? ' ' + legendTag() : ''}</div>` : ''}<div class="dim">${esc(p.position)} · #${p.number} · AGE ${p.age}</div>
+          <div class="pbody"><b>${ht(L.heightIn)}</b><b>${L.weightLb || '-'} LB</b><b class="pb-ws">WS ${ht(wsOf(L))}<small class="aw-${apeWord(apeOf(L)).toLowerCase()}">${apeTxt(apeOf(L))}</small></b></div>
+          ${physRow(physOf(L, attrsOf(p), p.position), 'me')}
+          <div class="lvl"><span class="tag gold">LV ${lv.level}</span><div class="xpbar"><i style="width:${pct}%"></i></div></div>
+          <div class="dim sm">${lv.xp} / ${lv.next} XP</div></div>
+      </div>
+      <div class="card arch t${arch.tier || 0}" id="arch-card">
+        <div class="ar-top"><small>ARCHETYPE</small>${tierTag(arch)}<button class="btn qbtn" data-act="guide" aria-label="Archetype guide">?</button></div>
+        <div class="ar-name ${nameLen(arch.name)}">${esc(arch.name)}</div>${arch.desc ? `<p>${esc(arch.desc)}</p>` : ''}
+        ${archFacts(p, arch, { hint: !full, mine: true })}${potLine(p, arch)}</div>
+      <div class="sp-row ${p.skillPoints > 0 && !full ? 'has' : ''}">${ico('star')}<span>SKILL POINTS</span><b>${p.skillPoints}</b></div>
+      ${B ? `<div class="tot-row bld ${bDone ? 'full' : ''}" id="tot-row"><div class="tot-h"><small>YOUR BUILD</small><b>${o}<small> / 99 OVR</small></b></div>
+        <span class="bar tot-bar"><i style="width:${clamp(bAll ? bGot / bAll : 1, 0, 1) * 100}%"></i></span>
+        <small class="tot-note">${bDone ? 'Build complete. This is the player you designed.' : `${bAll - bGot} rating points to go. Each rating grows up to the number you gave it in your build, shown as MAX.`}</small></div>` : ''}
+      ${TM ? `<div class="tot-row ${full ? 'full' : tot >= TM - 20 ? 'near' : ''}" id="tot-row"><div class="tot-h"><small>ATTRIBUTE TOTAL</small><b>${tot}<small> / ${TM}</small></b></div>
+        <span class="bar tot-bar"><i style="width:${clamp(tot / TM, 0, 1) * 100}%"></i></span>
+        <small class="tot-note">${full ? 'Limit reached. Your build is set: nobody can be great at everything.' : `${TM - tot} rating points left before the limit. Be elite somewhere, give up elsewhere.`}</small></div>` : ''}
+      ${Object.keys(G).map(g => {
+        const ks = G[g], avg = Math.round(ks.reduce((s, k) => s + av(p, k), 0) / Math.max(1, ks.length));
+        return `<div class="grp" style="--gc:${GCOL[g] || '#9d97c9'}"><div class="grp-h">${ico(GICON[g] || ks[0])}<span>${esc(g.toUpperCase())}</span><b>${avg}</b></div>
+        <div class="stats">${ks.map(k => {
+          const v = av(p, k), cap = capOf(p, k), c = sim('upgradeCost', p, k) || 1, maxed = v >= cap || v >= 99, can = p.skillPoints >= c && !maxed && !full;
+          return `<div class="stat" id="st-${k}">${ico(k)}<div class="st-mid"><div class="st-lab">${esc(ALAB(k))}<small>MAX ${cap}</small></div>
+            <div class="bar cap"><i style="width:${v}%;--c:${statColor(v)}"></i><u style="left:${cap}%"></u></div></div><b class="st-val">${v}</b>
+            <button class="btn plus ${maxed ? 'off max' : full ? 'off lim' : can ? 'teal' : 'off'}" data-act="up" data-arg="${k}" aria-disabled="${can ? 'false' : 'true'}">${maxed ? '<small>MAX</small>' : full ? '<small>LIMIT</small>' : `<b>+</b><small>${c} SP</small>`}</button></div>`;
+        }).join('')}</div></div>`;
+      }).join('')}
+      <p class="dim sm center">Level up by playing and training to earn skill points. ${B ? 'Your build sets each rating\'s ceiling: reach all of them and you are a 99.' : 'Your body sets each rating\'s ceiling.'}</p>
+      ${originCardHTML(p)}
+      ${myTendCard()}
+      ${careerHTML()}`;
+  }
+  function tabTeam() {
+    const t = myTeam(); if (!t) return '<div class="card dim center">No team.</div>';
+    const R = records(), r = R[t.id];
+    return `<div class="card tm-head" style="--tc:${t.primary}">${logo(t, 'lg')}<div><div class="tm-city">${esc(t.city)}</div><div class="tm-name">${esc(t.name)}</div>
+        <div class="tm-rec">${r ? `${r.w}-${r.l} · #${r.rank} OF ${Object.keys(R).length}` : ''}</div></div></div>
+      ${historyCard(t)}
+      ${coachCard(t)}
+      ${relCard()}
+      ${identityCard(t, identityOf(t))}
+      ${rosterHTML(t)}
+      <p class="dim sm center legend">${crownB()} superstar &nbsp; ${starB()} team star &nbsp; Tap a player for their card</p>`;
+  }
+  function tabLeague() {
+    const ph = { regular: 'REGULAR SEASON', playoffs: 'PLAYOFFS', offseason: 'OFFSEASON' }[state.phase] || '';
+    const sub = `<div class="subtabs ${FOc() ? 'four' : 'three'}"><button class="btn sm ${leagueSub === 'standings' ? 'on' : ''}" data-act="lsub" data-arg="standings">STANDINGS</button><button class="btn sm ${leagueSub === 'stars' ? 'on' : ''}" data-act="lsub" data-arg="stars">${glyph('crown', leagueSub === 'stars' ? '#14122b' : '#ffd23f')} STARS</button>${FOc() ? `<button class="btn sm ${leagueSub === 'moves' ? 'on' : ''}" data-act="lsub" data-arg="moves">MOVES</button>` : ''}<button class="btn sm ${leagueSub === 'history' ? 'on' : ''}" data-act="lsub" data-arg="history">HISTORY</button></div>`;
+    if (leagueSub === 'moves' && FOc()) {
+      const L = simQ('leagueFinance', state) || [], mv = simQ('foMoves', state, 80) || [], F = FOc();
+      return `${sub}<div class="sec">PAYROLLS · CAP ${$M(F.CAP)} · APRONS ${$M(F.APRON1)} / ${$M(F.APRON2)}</div>
+        <div class="card flush"><table class="tbl stand fo-lg"><thead><tr><th class="l">TEAM</th><th>PAYROLL</th><th class="l">STATUS</th></tr></thead><tbody>
+        ${L.map(r => `<tr class="${r.team.id === state.player.teamId ? 'me' : ''}" data-act="teamm" data-arg="${esc(r.team.id)}"><td class="l tm">${logo(r.team, 'sm')}<b>${esc(r.team.abbr)}</b><small>${esc(r.gm)}</small></td><td class="n g">${$M(r.payroll)}</td><td class="l"><span class="tag mini ${TIER_CLS[r.tier]}">${esc(F.TIERS[r.tier].short)}</span></td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="sec">TRANSACTIONS</div><div class="card mv-list">${movesList(mv, 80) || '<p class="dim center">No moves yet. The trade deadline is about 60% of the way through the season; free agency opens after the playoffs.</p>'}</div>`;
+    }
+    if (leagueSub === 'history') {
+      const H = simQ('leagueHistory', state) || { champions: [], legends: [] };
+      const legs = (H.legends || []).map(e => { const L = e.legend, t = e.team; return `<button class="card fh-row" data-act="teamm" data-arg="${esc(t.id)}" style="--tc:${t.primary}">${pfImg(L.look || {}, kitOf(t, L.number), 'sm')}
+        <span class="fh-lid"><b class="fh-nick">“${esc(L.nick)}”</b><span class="fh-name">${esc(L.name)}${L.isMe ? ' <span class="tag you">YOU</span>' : ''}</span>
+        <span class="fh-res">${logo(t, 'xs')}${esc(t.abbr)} · S${L.season} · ${L.yrs} yrs · ${L.as}× AS · ${L.rings} title${L.rings === 1 ? '' : 's'}</span></span></button>`; }).join('');
+      const ch = (H.champions || []).map(c => `<tr data-act="teamm" data-arg="${esc(c.team.id)}" class="${c.team.id === state.player.teamId ? 'me' : ''}"><td class="n">${c.season}</td><td class="l tm">${logo(c.team, 'sm')}<b>${esc(c.team.abbr)}</b><span>${esc(c.team.name)}</span></td><td class="n">${(c.team.titles || []).filter(s => s <= c.season).length}</td></tr>`).join('');
+      return `${sub}${hallHTML()}<div class="sec">FRANCHISE LEGENDS · ${(H.legends || []).length} OF 30</div>
+        ${legs || '<div class="card dim center">No franchise legends yet. It takes 20 seasons with one team, plus 12 All-Star picks and a title, 14 All-Star picks, or 2 titles.</div>'}
+        <div class="sec">CHAMPIONS</div>
+        ${ch ? `<div class="card flush"><table class="tbl stand"><thead><tr><th>S</th><th class="l">TEAM</th><th>#</th></tr></thead><tbody>${ch}</tbody></table></div>` : '<div class="card dim center">The first champion is crowned at the end of this season.</div>'}`;
+    }
+    if (leagueSub === 'stars') {
+      let L = simQ('leagueLeaders', state);
+      if (!Array.isArray(L)) L = [];
+      L = L.filter(e => e && e.player);
+      const top = L.filter((e, i) => (e.rank || i + 1) <= 25), rest = L.filter((e, i) => (e.rank || i + 1) > 25);
+      const row = (e, i) => personRow(e.player, e.team || teamById(e.player.teamId), e.rank || i + 1);
+      return `${sub}${leadersCard()}<div class="sec">TOP ${top.length} PLAYERS · SEASON ${state.season}</div>
+        <div class="plist">${top.map(row).join('') || '<div class="card dim center">No data yet.</div>'}</div>
+        ${rest.length ? `<div class="sec">YOUR RANK</div><div class="plist">${rest.map(row).join('')}</div>` : ''}`;
+    }
+    const rows = sim('standings', state) || [], me = state.player.teamId;
+    return `${sub}<div class="sec">SEASON ${state.season} · ${ph}</div>
+      <div class="card flush"><table class="tbl stand"><thead><tr><th>#</th><th class="l">TEAM</th><th>W</th><th>L</th><th>PCT</th></tr></thead><tbody>
+      ${rows.map((r, i) => `<tr class="${r.team.id === me ? 'me' : ''} ${i < 8 ? 'po' : ''}" data-act="teamm" data-arg="${esc(r.team.id)}"><td class="n">${i + 1}</td><td class="l tm">${logo(r.team, 'sm')}<b>${esc(r.team.abbr)}</b><span>${esc(r.team.name)}</span></td>
+        <td class="n">${r.w}</td><td class="n">${r.l}</td><td class="n">${(r.pct || 0).toFixed(3).replace(/^0/, '')}</td></tr>${i === 7 && rows.length > 8 ? '<tr class="cut"><td colspan="5"><span>PLAYOFF LINE</span></td></tr>' : ''}`).join('')}
+      </tbody></table></div>
+      <p class="dim sm center">Top 8 make the playoffs. Tap a team to see its coach and roster.</p>`;
+  }
+  // v37 (Shine): the Hall of Fame. All-Star 1 · All-League 3.5 · MVP 10 · title 5; 15 points gets a player in when he
+  // retires. Your own case, the inductees (tap one for his Tweeter, which stays up after he retires), and the active locks.
+  function hallHTML() {
+    const V = simQ('hallView', state); if (!V) return '';
+    const P = V.pts, me = V.me, pct = clamp(me.pts / V.bar * 100, 0, 100);
+    const row = (x, tag) => { const t = x.team, kit = kitOf(t, x.number), TW = window.HR && window.HR.Tweeter, tw = TW && x.pid !== 'me' ? TW.acct(state, 'p:' + x.pid) : null;
+      return `<button class="card fh-row hof-row ${tag === 'in' ? 'in' : ''}" ${tw ? `data-act="hofTw" data-arg="p:${esc(x.pid)}"` : t ? `data-act="teamm" data-arg="${esc(t.id)}"` : ''} style="--tc:${t ? t.primary : '#9d97c9'}">${pfImg(x.look || {}, kit, 'sm')}
+        <span class="fh-lid">${x.nick ? `<b class="fh-nick">“${esc(x.nick)}”</b>` : ''}<span class="fh-name">${esc(x.name)}${x.isMe ? ' <span class="tag you">YOU</span>' : ''}</span>
+        <span class="fh-res">${t ? logo(t, 'xs') + esc(t.abbr) + ' · ' : ''}${tag === 'in' ? 'CLASS OF S' + x.cls : 'ACTIVE · AGE ' + x.age}</span>
+        <span class="hof-res">${esc(x.res)}</span>${tw ? `<span class="hof-tw">@${esc(tw.handle)} ›</span>` : ''}</span><span class="hof-pts"><b>${x.pts}</b><small>PTS</small></span></button>`; };
+    return `<div class="sec">${glyph('crown', '#ffd23f')} HALL OF FAME · ${V.hof.length} INDUCTED</div>
+      <div class="card hof-case ${me.locked ? 'lock' : ''}"><small class="co-lab">YOUR HALL OF FAME CASE</small>
+        <div class="hof-meter"><b>${me.pts}</b><span>/ ${V.bar} PTS</span></div>
+        <div class="bar"><i style="width:${pct}%;--c:var(--gold)"></i></div>
+        <p>${me.locked ? 'You are a lock. You go in the day you retire.' : me.pts ? `${me.need} more point${me.need === 1 ? '' : 's'} and you are a lock.` : 'No honors yet. Every one of them counts.'} <span class="dim">${esc(me.res)}</span></p>
+        <div class="hof-key"><span>ALL-STAR <b>${P.as}</b></span><span>ALL-LEAGUE <b>${P.alg}</b></span><span>MVP <b>${P.mvp}</b></span><span>TITLE <b>${P.ring}</b></span></div></div>
+      ${V.hof.map(x => row(x, 'in')).join('') || `<div class="card dim center">Nobody has been inducted yet. A player with ${V.bar}+ points gets in when he retires.</div>`}
+      ${V.locks.length ? `<div class="sec">FUTURE HALL OF FAMERS · ${V.locks.length}</div>${V.locks.map(x => row(x, 'lock')).join('')}` : ''}
+      ${V.watch.length ? `<div class="sec">ON THE BUBBLE</div>${V.watch.map(x => row(x, 'watch')).join('')}` : ''}`;
+  }
+  // v35 (Shine): the STORE became the CITY: the hub of your professional life. Two places for now: the bank and the agency.
+  const City = () => window.HR && window.HR.City;
+  function tabCity() {
+    const M = Mn(); if (!M) return '<div class="card dim center">The city is closed.</div>';
+    const t = myTeam() || {}, lv = M.loanView(state), h = M.held(state), A = M.agentOf(state), C = City();
+    const thumb = k => { try { return C && C.thumb ? C.thumb(k, t) : ''; } catch (e) { return ''; } };
+    const kn = kMine();
+    return `<div class="cy-hero" style="--tc:${esc(t.primary || '#3a6df0')}">${thumb('skyline') ? `<img class="cy-sky" src="${thumb('skyline')}" alt="">` : ''}
+        <div class="cy-h"><small>YOUR CITY</small><b>${esc((t.city || 'THE CITY').toUpperCase())}</b></div>
+        <div class="cy-money">
+          <div><small>IN THE BANK</small><b class="${myCash() > 0 ? 'g' : ''}">${esc(usd(myCash()))}</b></div>
+          <div><small>YOU OWE</small><b class="${lv.debt ? 'r' : ''}">${esc(usd(lv.debt))}</b></div>
+          <div><small>PAYDAY</small><b>${state.phase === 'offseason' ? 'NEXT SEASON' : `${Math.max(0, h.of - h.games)} GAME${h.of - h.games === 1 ? '' : 'S'}`}</b></div>
+        </div>
+        <p class="cy-note">Your salary${h.extra ? ` and ${esc(usd(h.extra))} in bonuses, merch and endorsements` : ' and bonuses'} ${state.phase === 'offseason' ? 'start building up again next season' : 'are paid out when the season ends'}.</p>
+      </div>
+      <div class="sec">WHERE TO?</div>
+      <button class="cy-dest bank" data-act="cityGo" data-arg="bank">
+        ${thumb('bank') ? `<img src="${thumb('bank')}" alt="">` : ''}
+        <div class="cy-dt"><small>FIRST HARDWOOD TRUST</small><b>THE BANK</b><span>Loans · what's left on your contract</span>
+          <em>${lv.debt ? `You owe ${esc(usd(lv.debt))}` : lv.can ? `Can lend you up to ${esc(usdS(lv.limit))}` : 'No credit available right now'}</em></div><i>›</i></button>
+      <button class="cy-dest agency" data-act="cityGo" data-arg="agency">
+        ${thumb('agency') ? `<img src="${thumb('agency')}" alt="">` : ''}
+        <div class="cy-dt"><small>SPORTS MANAGEMENT</small><b>THE AGENCY</b><span>Hire an agent · know your worth</span>
+          <em>${A ? `Your agent: ${esc(A.name)} (${A.c}/10 · ${A.n}/10)` : 'No agent. Your contract: ' + esc(kShort(kn))}</em></div><i>›</i></button>
+      ${storesHTML(thumb)}`;
+  }
+  // v36 (Shine): the city's stores (stores.js): shoes, jewelry, designer clothes, houses
+  function storesHTML(thumb) {
+    const St = window.HR && window.HR.Stores, M = Mn(); if (!St) return '';
+    const TAG = { shoes: 'Sneakers · fresh drops', jewelry: 'Chains · necklaces · earrings · rings', designer: 'Tees · hoodies · jackets · shades', homes: 'Homes · mansions · estates' };
+    return `<div class="sec">SHOPPING</div>` + St.LIST.map(k => {
+      const D = St.STORES[k], n = M && M.owned ? M.owned(state, k).length : 0, stock = St.count ? St.count(k, state) : (St.CATALOG[k] || []).length;
+      return `<button class="cy-dest store s-${k}" data-act="cityGo" data-arg="${k}">${thumb(k) ? `<img src="${thumb(k)}" alt="">` : ''}
+        <div class="cy-dt"><small>${esc(D.label)}</small><b>${esc(D.name.toUpperCase())}</b><span>${esc(TAG[k] || '')}</span>
+        <em>${n ? `You own ${n} ${esc(D.unit)}${n === 1 ? '' : 's'} from here` : stock ? `${stock} for sale` : 'New stock coming soon'}</em></div><i>›</i></button>`;
+    }).join('');
+  }
+  async function cityGo(kind) {
+    const C = City(); if (!C || !state) { toast('The city is closed', 'bad'); return; }
+    const from = document.body.classList.contains('mode-office') ? 'office' : 'hub';
+    let r = null;
+    try { r = C.open(kind, { app, Snd, state, save, music, toast, from }); } catch (e) { console.error(e); toast('Could not open that', 'bad'); return; }
+    if (!r || !r.promise) return;
+    try { await r.promise; } catch (e) { console.warn('city', e); }
+    save();
+    if (from === 'office') { if (FOc()) renderOffice(); else renderOffers(); }
+    else { renderTop(); renderTab(true); }
+  }
+  // the season's pay, the day it lands (the summary shows it once)
+  function paydayCard() {
+    const M = Mn(); if (!M) return '';
+    const L = M.lastPayday(state); if (!L || L.s !== state.season) return '';
+    const fresh = !L.seen; M.seePayday(state); save();
+    const row = (lab, v, cls) => `<div class="pd-row ${cls || ''}"><span>${lab}</span><b>${v}</b></div>`;
+    return `<div class="card payday ${fresh ? 'fresh' : ''}"><small class="co-lab">${ico('cash', 'sm')} PAYDAY · SEASON ${L.s}</small>
+      ${row('Salary and bonuses', '+' + esc(usd(L.team)))}
+      ${L.merch ? row('Merch royalties', '+' + esc(usd(L.merch))) : ''}
+      ${L.end ? row('Endorsements', '+' + esc(usd(L.end))) : ''}
+      ${L.loan ? row('Loan repayment', '−' + esc(usd(L.loan)), 'out') : ''}
+      ${(L.seized || []).length ? row(`The bank took ${L.seized.length === 1 ? esc(L.seized[0].name) : L.seized.length + ' things you own'}`, esc(usd(L.seizedV)) + ' off the debt', 'out') : ''}
+      ${L.back ? row('Left over from the sale', '+' + esc(usd(L.back))) : ''}
+      ${L.late ? row('Unpaid loan grows 8%', '+' + esc(usd(L.late)) + ' owed', 'out') : ''}
+      ${L.ins ? row(`Jewelry insurance (${L.insN} piece${L.insN === 1 ? '' : 's'})`, '−' + esc(usd(L.ins)), 'out') : ''}
+      ${L.hfee ? row(`Property tax and upkeep (${L.hfeeN} home${L.hfeeN === 1 ? '' : 's'})`, '−' + esc(usd(L.hfee)), 'out') : ''}
+      ${L.fee ? row(`${esc(L.agent || 'Agent')}'s fee (next season)`, '−' + esc(usd(L.fee)), 'out') : ''}
+      <div class="pd-tot"><small>IN THE BANK</small><b data-count="${Math.round(L.cash)}" data-fmt="money">${esc(usd(L.cash))}</b></div>
+      ${(L.seized || []).length > 1 ? `<p class="pd-note r">Taken by the bank: ${L.seized.map(x => esc(x.name) + ' (' + esc(usd(x.price)) + ')').join(', ')}.</p>` : ''}
+      ${L.defaulted ? `<p class="pd-note r">You couldn't pay the bank back. Your public image took a ${L.hit} point hit${L.debt ? ', and the debt that\'s left will keep hurting it' : ''}. Sponsors notice.</p>` : ''}
+      ${L.insOwed ? `<p class="pd-note r">You couldn't cover ${esc(usd(L.insOwed))} of the jewelry insurance, so the bank paid it and added it to what you owe.</p>` : ''}
+      ${L.hfeeOwed ? `<p class="pd-note r">You couldn't cover ${esc(usd(L.hfeeOwed))} of your homes' property tax and upkeep, so the bank paid it and added it to what you owe.</p>` : ''}
+      ${L.debt ? `<p class="pd-note">You still owe the bank ${esc(usd(L.debt))}.</p>` : ''}
+      ${L.left ? `<p class="pd-note r">${esc(L.left.name)} couldn't be paid (${esc(usd(L.left.fee))}) and dropped you as a client.</p>` : ''}
+    </div>`;
+  }
+  const pgEarn = r => r && r.pay ? Math.round((r.pay.bon || 0) + (r.pay.merch || 0)) : 0;
+  // v24.1 (Shine): the front office gets its own tab: your GM and the team's money
+  function tabOffice() {
+    const t = myTeam(); if (!t) return '<div class="card dim center">No team.</div>';
+    if (!FOc()) return '<div class="card dim center">No front office data.</div>';
+    return `<div class="card tm-head" style="--tc:${t.primary}">${logo(t, 'lg')}<div><div class="tm-city">FRONT OFFICE</div><div class="tm-name">${esc(teamName(t))}${stratTag(t)}</div></div></div>
+      ${enCard('office')}
+      ${gmCard(t)}
+      ${marketCard(t)}
+      ${financeCard(t, true)}`;
+  }
+  // v24.1 (Shine): what the CAREER tab held now sits at the bottom of the PLAYER tab
+  function careerHTML() {
+    const p = state.player, seasons = (p.career && p.career.seasons) || [], sl = state.seasonLine || {};
+    const d = (a, b) => b ? (a / b).toFixed(1) : '0.0';
+    const past = seasons.filter(s => s.season !== state.season), curE = seasons.find(s => s.season === state.season);
+    const cur = (state.schedule || []).filter(g => g.played && g.result), cw = cur.filter(g => g.result.win).length;
+    const curRow = curE || { season: state.season, teamId: p.teamId, gp: sl.gp, pts: sl.pts, reb: sl.reb, ast: sl.ast, w: cw, l: cur.length - cw };
+    const tot = past.concat([curRow]).reduce((t, s) => { ['gp', 'pts', 'reb', 'ast'].forEach(k => t[k] += s[k] || 0); return t; }, { gp: 0, pts: 0, reb: 0, ast: 0 });
+    const ab = id => { const t = teamById(id); return t ? esc(t.abbr) : '?'; };
+    const yr = n => simQ('yearOf', n) || n, fin = r => !r || r === 'In progress' ? 'IN PROGRESS' : String(r).toUpperCase();
+    const row = (s, c) => `<tr class="${c || ''}"><td>${yr(s.season)}</td><td>${ab(s.teamId)}</td><td class="n">${s.w || 0}-${s.l || 0}</td><td class="l fin ${/champ/i.test(s.result || '') ? 'ch' : ''}">${esc(fin(s.result))}</td></tr>`;
+    const awards = [];
+    seasons.forEach(s => (s.awards || []).forEach(a => awards.push([s.season, a])));
+    const ct = p.contract || {};
+    return `<div class="sec">CAREER</div>
+      <div class="card totals">
+        <div><b data-count="${state.season}">${state.season}</b><small>SEASON</small></div>
+        <div><b data-count="${tot.pts}">${tot.pts}</b><small>POINTS</small></div>
+        <div><b>${d(tot.pts, tot.gp)}</b><small>PPG</small></div>
+        <div><b data-count="${p.fame || 0}">${p.fame || 0}</b><small>FAME</small></div>
+        ${p.fans != null ? `<div><b>${fansTxt(p.fans)}</b><small>FANS</small></div>` : ''}
+      </div>
+      ${contractCard()}
+      <div class="sec">MY STATS</div>
+      ${(() => { const S = statsOf('me'); return S ? `<div class="card pst mine">${seasonStrip(S)}${careerBlock(S, true)}${gamesBlock(S, true, true)}</div>` : ''; })()}
+      <div class="sec">TEAM RESULTS</div>
+      <div class="card flush"><table class="tbl career"><thead><tr><th>YEAR</th><th>TM</th><th>W-L</th><th class="l">FINISH</th></tr></thead><tbody>
+        ${past.map(s => row(s)).join('')}${row(curRow, 'cur')}
+      </tbody></table></div>
+      ${(() => { const h = simQ('myHonors', state) || {}, x = { as: h.asAll || 0, rings: h.ringsAll || 0, yrs: h.yrs || 0 }; const why = p.nickname ? (simQ('nickWhy', p, true) || '') : '';
+        return `<div class="sec">HONOURS</div><div class="card myhon">${p.nickname ? `<div class="mh-nick ${p.legendOf ? 'lg' : ''}">“${esc(p.nickname)}”<small>${esc(why)}</small></div>` : `<div class="mh-nick none">No nickname yet<small>Crack the league's top 15, or be the best in the league at one skill</small></div>`}${honorsHTML(x, myTeam()) || '<div class="dim sm">No All-Star picks or titles yet.</div>'}</div>`; })()}
+      <div class="sec">AWARDS</div>
+      ${awards.length ? `<div class="card awards">${awards.map(([s, a]) => `<div class="aw">${ico('trophy')}<span>${esc(a)}</span><small>S${s}</small></div>`).join('')}</div>`
+        : `<div class="card dim center">No awards yet. Go earn some.</div>`}
+      <button class="btn teal wide" data-act="moveOut">MOVE CAREER TO ANOTHER APP</button>
+      <button class="btn danger wide" data-act="reset">RESET CAREER</button>`;
+  }
+
+  // hub actions
+  function doTrain(after) {
+    const G = AGROUPS(), p = state.player;
+    if (p.energy < 20) { toast('Too tired to train. Rest first!', 'bad'); return; }
+    const gavg = g => Math.round(G[g].reduce((s, k) => s + av(p, k), 0) / Math.max(1, G[g].length));
+    modal({ title: 'TRAINING', cls: 'picker', buttons: [{ label: 'CANCEL', value: null }],
+      html: `<div class="m-body">Pick a drill. Costs 20 energy, earns XP, with a chance to raise a rating in that group.</div>
+        <div class="pick-grid">${Object.keys(G).map(g => `<button class="btn pick" data-pick="${esc(g)}" style="--gc:${GCOL[g] || '#9d97c9'}">${ico(GICON[g] || G[g][0])}<span>${esc(g)}<small>${G[g].map(k => SHORT[k] || k).join(' · ')}</small></span><b>${gavg(g)}</b></button>`).join('')}</div>` })
+      .then(g => {
+        if (!g) return;
+        const before = Object.assign({}, attrsOf(p)), a0 = archSnap(p), r = sim('train', state, g) || { ok: false, reason: 'Training unavailable' };
+        if (!r.ok) { toast(r.reason || 'Cannot train now', 'bad'); return; }
+        if (typeof after === 'function') { try { after(r); } catch (e) { console.warn(e); } }
+        save(); refreshHub();
+        const up = AK().some(k => av(p, k) > (before[k] || 0));
+        if (up) { Snd.play('perfect'); flash('#2ec4b6'); scene('setPose', 'celebrate'); setTimeout(() => scene('setPose', 'idle'), 1600); }
+        else Snd.play('coin');
+        toast((r.text || 'Good session') + (r.xp && !/XP/.test(r.text || '') ? `  +${r.xp} XP` : ''), up ? 'good' : '');
+        archCheck(a0); nickCheck(r);
+      });
+  }
+  // v47 the workout scene (actscene.js) runs the session itself: g = the group, q = how well it went (0..1)
+  function trainRun(g, q) {
+    const p = state.player, before = Object.assign({}, attrsOf(p)), a0 = archSnap(p), r = sim('train', state, g, q) || { ok: false, reason: 'Training unavailable' };
+    if (!r.ok) return r;
+    r.up = AK().some(k => av(p, k) > (before[k] || 0));
+    save();
+    setTimeout(() => { try { archCheck(a0); nickCheck(r); } catch (e) {} }, 400);
+    return r;
+  }
+  // contract v7: you just earned a nickname
+  function nickCheck(r) {
+    if (!r || !r.nickname) return;
+    setTimeout(() => { bigText2('THEY CALL YOU', '“' + String(r.nickname).toUpperCase() + '”', 'gold', 2200); Snd.play('perfect'); flash('#ffd23f'); }, 2200);
+  }
+  // pop-up when YOUR archetype moves: new family, tier-up ("Grown into"), new hybrid, or a new potential
+  function archCheck(b) {
+    if (!b || !state || !state.player) return;
+    const a = archOf(state.player), q = potOf(state.player);
+    if (!a.name) return;
+    const famChanged = a.fam && b.id ? a.fam !== b.id : a.name !== b.name;
+    let big = null, msg = null, kind = 'good', cls = 'teal';
+    if (famChanged) { big = a.name; msg = `New archetype: ${a.name}`; }
+    else if (a.tier && b.tier && a.tier > b.tier) {
+      if (a.tier === 3) { big = 'ELITE ' + a.name; msg = `Elite status: ${a.name}`; cls = 'gold'; }
+      else { big = a.name; msg = `Grown into: ${a.name}`; }
+    } else if (a.modifier && a.modifier !== b.modifier) { big = a.name; msg = `Hybrid unlocked: ${a.name}`; cls = 'gold'; }
+    else if (a.name !== b.name) { msg = `Archetype: ${a.name}`; kind = ''; }
+    else if (q && b.pot && q.name !== b.pot) { msg = `New potential: ${q.name}`; kind = ''; }
+    if (!msg) return;
+    setTimeout(() => {
+      if (big) {
+        const lab = famChanged ? 'NEW ARCHETYPE' : /^Grown/.test(msg) ? 'GROWN INTO' : /^Elite/.test(msg) ? 'TIER UP' : 'HYBRID UNLOCKED';
+        bigText2(lab, big.toUpperCase() + '!', cls, 2000); Snd.play('perfect'); flash(cls === 'gold' ? '#ffd23f' : '#2ec4b6');
+        scene('setPose', 'celebrate'); setTimeout(() => scene('setPose', 'idle'), 1800);
+      }
+      setTimeout(() => toast(msg, kind), big ? 1500 : 0);
+      retrigger($('#arch-card', ui), 'lvlup');
+    }, 450);
+  }
+  function doRest() {
+    modal({ title: 'REST DAY?', body: 'You sit out the next game (your team plays without you). Energy +60.',
+      buttons: [{ label: 'CANCEL', value: false }, { label: 'REST', value: true, cls: 'teal' }] })
+      .then(ok => {
+        if (!ok) return;
+        const r = sim('restDay', state) || {}; save();
+        Snd.play('coin');
+        modal({ title: 'RESTED UP', body: r.text || 'You feel fresh.', buttons: [{ label: 'NICE', value: true, cls: 'gold' }] })
+          .then(() => { if (sim('seasonOver', state)) goOffseason(); else refreshHub(); });
+      });
+  }
+  // why a + button can't be used right now (null = go ahead and ask the sim)
+  function upBlock(p, k) {
+    const v = av(p, k), cap = capOf(p, k), TM = totalMax(), tot = totalOf(attrsOf(p));
+    if (v >= cap || v >= 99) return built(p) ? `${ALAB(k)} is as high as your build goes (${cap})` : `${ALAB(k)} is at your body's max (${cap})`;
+    if (TM && tot >= TM) return `Attribute limit reached (${tot}/${TM})`;
+    const c = simQ('upgradeCost', p, k);
+    if (c != null && p.skillPoints < c) return `Need ${c} skill point${c === 1 ? '' : 's'} (you have ${p.skillPoints})`;
+    return null;
+  }
+  function doUpgrade(k) {
+    const p = state.player, why = upBlock(p, k);
+    if (why) { Snd.play('bad'); toast(why, 'bad'); retrigger($('#st-' + k, ui), 'err'); if (/limit/i.test(why)) retrigger($('#tot-row', ui), 'err'); return; }
+    const o0 = Math.round(sim('ovr', p) || 0), a0 = archSnap(p), r = sim('upgrade', state, k) || { ok: false };
+    if (!r.ok) { Snd.play('bad'); toast(r.reason || 'Not enough skill points', 'bad'); retrigger($('#st-' + k, ui), 'err'); if (/limit/i.test(r.reason || '')) retrigger($('#tot-row', ui), 'err'); return; }
+    save(); Snd.play('coin'); renderTop(); renderTab(true);
+    const row = $('#st-' + k, ui); retrigger(row, 'lvlup');
+    const ob = $('.ovr b', ui), o1 = Math.round(sim('ovr', p) || 0);
+    if (ob) { ob.textContent = o0; if (o1 > o0) { countUp(ob, o1, 500, o0); retrigger($('.ovr', ui), 'bump'); flash('#ffd23f'); } else ob.textContent = o1; }
+    archCheck(a0); nickCheck(r);
+  }
+  function doBuy(id) {
+    const c0 = myCash(), r = sim('buy', state, id) || { ok: false };
+    if (!r.ok) { Snd.play('bad'); toast(r.reason || 'Cannot buy that', 'bad'); return; }
+    save(); Snd.play('coin'); refreshHub(c0); toast(r.text || 'Purchased!', 'good');
+    scene('update', sceneOpts());
+  }
+  // v49 (Shine: open the game offline): the home screen app keeps its own storage, so a career moves over as a code.
+  // MOVE CAREER copies the whole save; LOAD CAREER on the other app's title screen pastes it in.
+  function moveOut() {
+    let raw = null;
+    try { raw = localStorage.getItem(Sim().SAVE_KEY || 'hardwood-rise-v3'); } catch (e) { raw = null; }
+    if (!raw) { toast('No saved career to move', 'bad'); return; }
+    const box = () => modal({ title: 'CAREER CODE', html: `<div class="m-body">Copy all of this, then open the other app and tap LOAD CAREER on its title screen.</div>
+      <textarea id="mv-out" readonly style="width:100%;height:160px;font:11px monospace">${esc(raw)}</textarea>`, buttons: [{ label: 'DONE', value: true, cls: 'gold' }] });
+    try {
+      navigator.clipboard.writeText(raw).then(() => modal({ title: 'CAREER COPIED', body: 'Open the Hardwood Rise app on your home screen, tap LOAD CAREER on the title screen, and paste.' }), box);
+    } catch (e) { box(); }
+  }
+  function moveIn() {
+    modal({ title: 'LOAD CAREER', html: `<div class="m-body">Paste the career code from MOVE CAREER (bottom of the PLAYER tab in the other app).</div>
+      <textarea id="mv-in" style="width:100%;height:140px;font:16px monospace" autocomplete="off" spellcheck="false"></textarea>`,
+      buttons: [{ label: 'CANCEL', value: false, cls: 'teal' }, { label: 'LOAD', value: true, cls: 'gold' }] })
+      .then(ok => {
+        const el = document.getElementById('mv-in'), txt = el ? el.value.trim() : '';
+        if (!ok || !txt) return;
+        let st = null; try { st = JSON.parse(txt); } catch (e) { st = null; }
+        if (!st || st.version !== 3 || !st.player || !st.league) { Snd.play('bad'); toast('That code is not a full career. Copy it again.', 'bad'); return; }
+        try { localStorage.setItem(Sim().SAVE_KEY || 'hardwood-rise-v3', txt); } catch (e) { toast('Could not save on this phone', 'bad'); return; }
+        try { state = Sim().load(); } catch (e) { state = null; }
+        if (!state) { toast('That career could not be opened', 'bad'); return; }
+        draft = null; Snd.play('coin'); toast('Career loaded!', 'good'); goHub('today');
+      });
+  }
+  function doReset() {
+    modal({ title: 'RESET CAREER?', cls: 'danger', body: 'This deletes your player and every season. It cannot be undone.',
+      buttons: [{ label: 'CANCEL', value: false, cls: 'teal' }, { label: 'DELETE', value: true, cls: 'danger' }] })
+      .then(ok => { if (!ok) return; try { sim('reset'); } catch (e) { /* ignore */ } state = null; offCache = null; draft = null; goTitle(); });
+  }
+
+  // ------------------------------------------------------------------ GAME
+  function startGame() {
+    let s = null;
+    try { s = sim('startGame', state); } catch (e) { console.warn(e); s = null; }
+    if (!s) { Snd.play('bad'); toast(state.player.energy < 25 ? 'Too tired! Rest up first.' : 'No game available', 'bad'); return; }
+    G = { s, speed: store.get('hr_speed') === '2' ? 2 : 1, skip: false, ended: false, paused: false, feed: [], lv0: (sim('level', state) || {}).level, sp0: state.player.skillPoints, a0: archSnap(state.player) };
+    G.skipP = new Promise(r => { G.skipR = r; });
+    setMode('game');
+    const o = { look: state.player.look, kit: myKit(), oppKit: kitOf(s.opp), team: s.my, opp: s.opp };
+    if (s.lineups && Array.isArray(s.lineups.us) && Array.isArray(s.lineups.them)) o.lineups = s.lineups;
+    scene('setCamMode', camMode());
+    scene('onCue', (type, c) => onCourtCue(G, type, c));
+    scene('setScene', 'arena', o);
+    if (canLive(s) && startLive(G)) { Snd.play('whistle'); return; }
+    renderGame(); Snd.play('whistle');
+    bigText('TIP OFF!', 'gold', 1200);
+    runGame(G);
+  }
+  // ------------------------------------------------------------------ v11 LIVE GAME (Shine: no sim, a real game)
+  // Jump ball, running game clock, 24-second shot clock, every possession played out on the floor. You control your
+  // player (shoot / drive / dribble moves / pass on the ball, call for it off the ball, steal / contest on defence);
+  // the coaching AI runs everybody else. The finished game is written back into the session (same save format).
+  const QLENS = [2, 3, 5, 8, 12];
+  const qlenMin = () => { const v = +store.get('hr_qlen'); return QLENS.indexOf(v) >= 0 ? v : 3; };
+  function canLive(s) {
+    const S = window.HR.Scene, M = window.HR.Match;
+    return !!(S && S.startMatch && M && s && !s.sat && s.lu && Array.isArray(s.lu.us) && s.lu.us.length >= 5 && Array.isArray(s.lu.them) && s.lu.them.length >= 5 && s.lu.us.some(p => p && p.isMe));
+  }
+  function startLive(g) {
+    const s = g.s;
+    let M = null;
+    try {
+      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: qlenMin() * 60, street: g.street ? { to: g.street.to } : undefined, onEvent: (t, o) => liveEvent(g, t, o) });
+    } catch (e) { console.warn('HR.Match', e); return false; }
+    if (g.tut && g.tut.prep) g.tut.prep(M);   // v18: the tutorial flashback puts the game where the memory starts
+    if (!scene('startMatch', M)) return false;
+    g.live = true; g.M = M; g.dbgAuto = false;
+    g.spd = 1; g.slow = 0; g.lastT = performance.now(); g.dp = { down: false, id: null, x: 0, y: 0, trail: [] }; g.sh = { down: false, id: null, b: null };
+    if (!g.exh) g.speed = 1;   // v13: career games run at real time when you're in the play and at SIM speed when you aren't
+    scene('setMatchSpeed', g.exh ? g.speed : 1); scene('setSimView', 0);
+    renderLive(g);
+    const loop = () => { if (G !== g || g.ended) return; liveTick(g); g.raf = requestAnimationFrame(loop); };
+    g.raf = requestAnimationFrame(loop);
+    return true;
+  }
+  const mmss = t => { t = Math.max(0, t); if (t < 60) return (Math.ceil(t * 10) / 10).toFixed(1); const c = Math.ceil(t); return Math.floor(c / 60) + ':' + String(c % 60).padStart(2, '0'); };
+  function renderLive(g) {
+    if (g.street) { renderStreet(g); return; }
+    const s = g.s, my = s.my, op = s.opp, p = (state && state.player) || {}, lu = s.lineups || {};
+    const ab = t => `<span class="sb-abbr" style="background:${t.primary};color:${onColor(t.primary)}">${esc(t.abbr)}</span>`;
+    show(`<div class="sb live"><div class="sb-side">${ab(my)}<b class="sb-score" id="sc-us">0</b><i class="poss" id="po-us"></i></div>
+        <div class="sb-mid"><b id="sb-q">Q1</b><span id="sb-clock">${mmss(g.M.clock)}</span></div>
+        <div class="sb-side r"><i class="poss" id="po-them"></i><b class="sb-score" id="sc-them">0</b>${ab(op)}</div>
+        <div class="shotclk" id="shotclk">24</div></div>
+      ${lu.us && lu.them && !g.tut ? `<div class="lineups" id="lineups"><div class="lu-h">STARTING FIVES</div>${starters(lu.us, my)}${starters(lu.them, op)}</div>` : ''}
+      <div class="bhc" id="bhc"></div>
+      <div class="pflash" id="pflash"></div>
+      <div class="cue" id="cue"></div>
+      <div class="smeter" id="smeter"></div>
+      <div class="gpanel live${g.tut ? ' tut' : ''}" id="gpl">
+        <div class="feed" id="feed"><div class="fl q">${esc(s.home ? `${my.abbr} host the ${op.city} ${op.name}` : `${my.abbr} visit the ${op.city} ${op.name}`)}</div></div>
+        <div class="pad" id="pad"></div>
+        ${g.exh ? '' : `<div class="dz" id="dz">
+          <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
+            <div class="dcirc" id="dcirc"><canvas id="dz-tr" width="200" height="200"></canvas><i class="dc-mid"></i><i class="dc-knob" id="dc-knob"></i>
+              <b class="dc-a u">DRIVE</b><b class="dc-a l"></b><b class="dc-a r"></b><b class="dc-a d"></b></div>
+            <div class="dz-tip" id="dz-tip"></div></div>
+          <div class="dz-r" id="dz-r"></div></div>`}
+        ${g.tut ? '' : g.exh ? `<div class="exh-tag">EXHIBITION · ${esc(my.abbr)} VS ${esc(op.abbr)}</div>` : `<div class="myline"><img class="pf" src="${portraitURL(p.look, myKit())}" alt=""><div class="ml-grid" id="ml"></div></div>`}
+        <div class="gctl">
+          ${g.exh ? '<button class="btn sm" data-act="exhDone">EXIT</button>' : ''}
+          <button class="btn sm ${g.exh ? (g.speed === 2 ? 'gold' : '') : ''}" data-act="speed" id="b-speed">${g.exh ? g.speed + 'X' : 'SIM ' + simX() + 'X'}</button>
+          <button class="btn sm ${camMode() === 'behind' ? 'teal' : ''}" data-act="cam" id="b-cam" aria-label="Camera">CAM</button>
+          <button class="btn sm" data-act="qlen" id="b-qlen" aria-label="Quarter length">${qlenMin()}M Q</button>
+          <button class="btn sm ibtn" data-act="mute" aria-label="Sound">${glyph(Snd.muted ? 'mute' : 'sound')}</button>
+          <button class="btn sm grow" data-act="pause" id="b-pause">PAUSE</button>
+          <button class="btn sm ibtn coral" data-act="skip" id="b-simend" aria-label="Sim to end" title="Sim to end">${glyph('skip')}</button>
+        </div>
+      </div>
+      <div class="sheet" id="sheet"></div>`, 'game');
+    if (!g.exh && !g.tut) setLine(g.M.me ? g.M.me.line : s.myLine);
+    setTimeout(() => { const l = $('#lineups', ui); if (l) l.classList.add('out'); }, dbgFast ? 0 : 3000);
+  }
+
+  // v48 the 1v1's own top bar and buttons (the same ids, so liveTick drives it like any live game)
+  function renderStreet(g) {
+    const s = g.s, nm = (t, side) => `<span class="sb-abbr" style="background:${t.primary};color:${onColor(t.primary)}">${esc(t.abbr)}</span>`;
+    show(`<div class="sb live street"><div class="sb-side">${nm(s.my)}<b class="sb-score" id="sc-us">0</b><i class="poss" id="po-us"></i></div>
+        <div class="sb-mid"><b>FIRST TO ${g.street.to}</b><span>1s &amp; 2s</span></div>
+        <div class="sb-side r"><i class="poss" id="po-them"></i><b class="sb-score" id="sc-them">0</b>${nm(s.opp)}</div>
+        <div class="shotclk" id="shotclk">14</div></div>
+      <div class="bhc" id="bhc"></div>
+      <div class="pflash" id="pflash"></div>
+      <div class="cue" id="cue"></div>
+      <div class="smeter" id="smeter"></div>
+      <div class="gpanel live" id="gpl">
+        <div class="feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it.')}</div></div>
+        <div class="pad" id="pad"></div>
+        <div class="dz" id="dz">
+          <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
+            <div class="dcirc" id="dcirc"><canvas id="dz-tr" width="200" height="200"></canvas><i class="dc-mid"></i><i class="dc-knob" id="dc-knob"></i>
+              <b class="dc-a u">DRIVE</b><b class="dc-a l"></b><b class="dc-a r"></b><b class="dc-a d"></b></div>
+            <div class="dz-tip" id="dz-tip"></div></div>
+          <div class="dz-r" id="dz-r"></div></div>
+        <div class="gctl">
+          <button class="btn sm ${camMode() === 'behind' ? 'teal' : ''}" data-act="cam" id="b-cam" aria-label="Camera">CAM</button>
+          <button class="btn sm ibtn" data-act="mute" aria-label="Sound">${glyph(Snd.muted ? 'mute' : 'sound')}</button>
+          <button class="btn sm grow" data-act="pause" id="b-pause">PAUSE</button>
+        </div>
+      </div>
+      <div class="sheet" id="sheet"></div>`, 'game');
+  }
+  // v13 (Shine): how fast the game plays itself while it doesn't need you
+  const SIMXS = [4, 8, 2];
+  const simX = () => { const v = +store.get('hr_simx'); return SIMXS.indexOf(v) >= 0 ? v : 4; };
+  const PAD = {
+    off: [['call', "I'M OPEN", 'teal main'], ['cut', 'CUT', 'coral']],
+    def: [['contest', 'CONTEST', 'teal main'], ['steal', 'STEAL', 'coral'], ['press', 'PRESS UP', '']]
+  };
+  const SIM_TXT = { inbound: 'INBOUND', ft: 'FREE THROWS', break: 'QUARTER BREAK', intro: 'JUMP BALL', jump: 'JUMP BALL', final: 'FINAL' };
+  function padHTML(g, st) {
+    if (g.exh) return `<div class="pad-wait">SPECTATING</div>`;
+    const M = g.M, L = PAD[st];
+    if (!L) {
+      if (st === 'sim') return `<div class="pad-wait sim"><b><i></i><i></i>${esc(SIM_TXT[M.phase] || 'SIMULATING')}</b><small>YOU GET THE CONTROLS WHEN THE PLAY COMES TO YOU</small></div>`;
+      if (st === 'ft') return `<div class="pad-wait sim"><b>YOUR FREE THROW</b><small>HOLD ANYWHERE, LET GO IN THE GOLD</small></div>`;
+      return `<div class="pad-wait">${esc(SIM_TXT[M.phase] || (st === 'busy' ? '' : ''))}</div>`;
+    }
+    return `<div class="pad-row n${L.length}">${L.map(b => `<button class="btn pbtn ${b[2]} ${b[0] === 'press' && M.user.tight ? 'gold' : ''}" data-act="lv" data-arg="${b[0]}">${esc(b[0] === 'press' && M.user.tight ? 'BACK OFF' : b[1])}</button>`).join('')}</div>`;
+  }
+  // the buttons beside the dribble circle
+  function dzButtons(g, st) {
+    const M = g.M;
+    if (st === 'passing') {
+      const T = M.passTargets();
+      return `<div class="dz-pass">${T.map(t => `<button class="btn pbtn ${t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'lane'}" data-act="lv" data-arg="pass:${t.i}"><b>${esc(t.name)}</b><small>${esc(t.pos || '')}${t.lane ? (t.open > 2.2 ? ' · OPEN' : '') : ' · LANE'}</small></button>`).join('')}</div>
+        <button class="btn pbtn back" data-act="lv" data-arg="back">BACK</button>`;
+    }
+    if (g.street) return `<button class="btn pbtn gold main" data-act="lv" data-arg="shoot">${st === 'drive' ? 'FINISH' : 'SHOOT'}</button>`;
+    return `<button class="btn pbtn gold main" data-act="lv" data-arg="shoot">${st === 'drive' ? 'FINISH' : 'SHOOT'}</button>
+      <button class="btn pbtn teal" data-act="lv" data-arg="passm">${st === 'drive' ? 'KICK OUT' : 'PASS'}</button>`;
+  }
+  // ------------------------------------------------------------------ v13 the dribble circle (Shine's spec)
+  // One finger in the grey circle. Inside it the finger IS the ball: where it sits is where your weight and the ball go,
+  // and changing direction is a dribble move. Dragging it out of the circle commits the drive that way. Lifting it inside
+  // the circle stops and holds a stationary dribble. The reading of the gesture is HR.Dribble (dribble.js); this only
+  // measures the finger against the circle, sends it on, and draws the knob and the trail.
+  function dzPoint(g, e) {
+    const c = $('#dcirc', ui); if (!c) return null;
+    const r = c.getBoundingClientRect(), R = r.width / 2;
+    if (R < 4) return null;
+    return { x: (e.clientX - (r.left + R)) / R, y: -(e.clientY - (r.top + R)) / R };
+  }
+  function dzSend(g, kind) {
+    const dp = g.dp, M = g.M; if (!M || !M.pad) return;
+    if (kind === 'up') { M.pad('up'); return; }
+    let x = dp.x, y = dp.y;
+    if (g.tut && g.tut.pad) { const q = g.tut.pad(kind, x, y); if (!q) return; x = q[0]; y = q[1]; }   // v18: a lesson can keep the finger from leaving the circle
+    M.pad(kind, x, y, scene('camBasis') || null);
+  }
+  function dzDown(e) {
+    const g = G; if (!g || !g.live || g.ended || g.exh || !g.dp) return;
+    const c = e.target.closest && e.target.closest('#dcirc'); if (!c || g.dp.down) return;
+    const pt = dzPoint(g, e); if (!pt || Math.hypot(pt.x, pt.y) > 1.02) return;
+    e.preventDefault();
+    const dp = g.dp; dp.down = true; dp.id = e.pointerId; dp.x = pt.x; dp.y = pt.y; dp.trail.length = 0;
+    try { c.setPointerCapture(e.pointerId); } catch (err) { /* older browsers: window listeners still get it */ }
+    dzSend(g, 'down');
+    if (!dp.used) { dp.used = true; store.set('hr_dztip', String((+store.get('hr_dztip') || 0) + 1)); }
+  }
+  function dzMove(e) {
+    const g = G; if (!g || !g.live || !g.dp || !g.dp.down || e.pointerId !== g.dp.id) return;
+    const pt = dzPoint(g, e); if (!pt) return;
+    // the browser batches fast finger moves: feed every sample so a quick crossover isn't lost between frames
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if (evs && evs.length > 1) for (let i = 0; i < evs.length - 1; i++) { const q = dzPoint(g, evs[i]); if (q) g.dp.trail.push([q.x, q.y, performance.now()]); }
+    g.dp.x = pt.x; g.dp.y = pt.y; g.dp.trail.push([pt.x, pt.y, performance.now()]);
+    dzSend(g, 'move');
+  }
+  function dzUp(e) {
+    const g = G; if (!g || !g.dp || !g.dp.down || (e && e.pointerId !== g.dp.id)) return;
+    g.dp.down = false; g.dp.id = null;
+    if (g.live && !g.ended) dzSend(g, 'up');
+  }
+  const DZ_TIPS = ['DRAG INSIDE THE CIRCLE TO DRIBBLE', 'CHANGE DIRECTION TO CROSS OVER', 'DRAG OUT OF THE CIRCLE TO DRIVE', 'LIFT YOUR FINGER TO HOLD', 'HOLD SHOOT, LET GO AT THE TOP'];
+  function dzDraw(g, st) {
+    const M = g.M, P = M.padState && M.padState(), c = $('#dcirc', ui), kn = $('#dc-knob', ui); if (!P || !c || !kn) return;
+    const dp = g.dp, R = c.clientWidth / 2 || 70, now = performance.now();
+    // the knob is the finger itself while it's down (no lag); with no finger it rides home with the ball
+    let x = dp.down ? dp.x : P.x, y = dp.down ? dp.y : P.y;
+    const r = Math.hypot(x, y), out = P.st === 'out' || st === 'drive';
+    if (r > 1.45) { x *= 1.45 / r; y *= 1.45 / r; }
+    kn.style.transform = `translate(${(x * R).toFixed(1)}px, ${(-y * R).toFixed(1)}px)`;
+    c.classList.toggle('on', dp.down && !out); c.classList.toggle('out', out); c.classList.toggle('edge', dp.down && !out && r > 0.78);
+    c.classList.toggle('lh', P.side < 0);
+    // the trail: where the finger has just been
+    const cv = $('#dz-tr', ui), k = cv && cv.getContext('2d');
+    if (k) {
+      const W = cv.width, s = W / 2 / 1.45; k.clearRect(0, 0, W, W);
+      while (dp.trail.length && now - dp.trail[0][2] > 260) dp.trail.shift();
+      for (let i = 1; i < dp.trail.length; i++) {
+        const a = dp.trail[i - 1], b = dp.trail[i], al = 1 - (now - b[2]) / 260;
+        k.strokeStyle = out ? `rgba(255,210,63,${(al * 0.8).toFixed(2)})` : `rgba(240,240,255,${(al * 0.55).toFixed(2)})`; k.lineWidth = 3 + al * 5; k.lineCap = 'round';
+        k.beginPath(); k.moveTo(W / 2 + a[0] * s, W / 2 - a[1] * s); k.lineTo(W / 2 + b[0] * s, W / 2 - b[1] * s); k.stroke();
+      }
+    }
+    // the move it just read
+    const mv = $('#dz-mv', ui);
+    if (mv) {
+      const lab = out ? (M.me && M.me.act && M.me.act.type === 'stepb' ? 'STEP-BACK' : 'DRIVE') : (P.label || '');
+      if (mv.dataset.k !== lab + '|' + (out ? 0 : P.mt)) { mv.dataset.k = lab + '|' + (out ? 0 : P.mt); mv.textContent = lab; mv.className = 'dz-mv' + (lab ? ' on' : '') + (out ? ' drv' : ''); if (lab) retrigger(mv, 'pop'); }
+    }
+    const tip = $('#dz-tip', ui);
+    if (tip) { const n = +store.get('hr_dztip') || 0, t = st === 'shot' ? 'LET GO AT THE TOP OF YOUR JUMP' : n < 6 ? (out ? 'SLIDE BACK INSIDE TO PULL UP' : DZ_TIPS[Math.floor(now / 2200) % DZ_TIPS.length]) : ''; if (tip.textContent !== t) tip.textContent = t; }
+  }
+  // what just pulled you into the play
+  const CUE = { ball: 'YOUR BALL', pass: 'COMING TO YOU', play: 'PLAY FOR YOU', cut: 'CUT TO THE RIM', screen: "YOU'RE THE SCREENER", roll: 'ROLL TO THE RIM', post: 'POST UP',
+    call: 'CALLING FOR IT', kick: 'KICK-OUT IS YOURS', open: "YOU'RE OPEN", board: 'GET THE BOARD', man: 'YOUR MAN HAS IT', manplay: 'PLAY FOR YOUR MAN', help: 'HELP! DRIVE COMING', lane: 'PASSING LANE' };
+  function cue(g, why, fresh) {
+    const el = $('#cue', ui); if (!el) return;
+    let t = CUE[why] || '';
+    if (why === 'play' && g.M.off && g.M.off.callName) t = 'PLAY FOR YOU · ' + String(g.M.off.callName).toUpperCase();
+    if (!t) { el.classList.remove('on'); return; }
+    const def = why === 'man' || why === 'manplay' || why === 'help' || why === 'lane';
+    el.textContent = t; el.className = 'cue on' + (def ? ' def' : ''); retrigger(el, 'pop');
+    clearTimeout(g.cueT); g.cueT = setTimeout(() => { if (el.isConnected) el.classList.remove('on'); }, 1900);
+    if (fresh) Snd.play('tap');
+  }
+  function liveTick(g) {
+    const M = g.M, v = M.view();
+    // scoreboard
+    [['#sc-us', v.score[0]], ['#sc-them', v.score[1]]].forEach(([id, val]) => { const el = $(id, ui); if (el && el.textContent !== String(val)) { el.textContent = val; retrigger(el, 'bump'); } });
+    const qe = $('#sb-q', ui), ce = $('#sb-clock', ui), sc = $('#shotclk', ui);
+    if (qe) { const q = g.tut && g.tut.period ? g.tut.period : v.quarter > 4 ? 'OT' + (v.ot > 1 ? v.ot : '') : 'Q' + v.quarter; if (qe.textContent !== q) qe.textContent = q; }
+    if (ce) { const c = mmss(v.clock); if (ce.textContent !== c) ce.textContent = c; }
+    if (sc) {
+      const on = v.shotOn && (v.phase === 'live' || v.phase === 'inbound'), t = on ? (v.shot < 5 ? Math.max(0, v.shot).toFixed(1) : String(Math.ceil(v.shot))) : '';
+      if (sc.textContent !== t) sc.textContent = t;
+      sc.classList.toggle('low', on && v.shot < 5); sc.classList.toggle('off', !on);
+    }
+    const pu = $('#po-us', ui), pt = $('#po-them', ui);
+    if (pu) pu.classList.toggle('on', v.poss === 0 && v.phase !== 'final'); if (pt) pt.classList.toggle('on', v.poss === 1 && v.phase !== 'final');
+    // your controls
+    let st = M.userState();
+    const hasB = st === 'ball' || st === 'drive' || (st === 'busy' && M.ball.holder === M.me);
+    if (g.passing && hasB) st = 'passing'; else g.passing = false;
+    if (st === 'shot') { if (!g.meter) openLiveMeter(g, 'shot'); }
+    else if (st === 'ft') { if (!g.meter) openLiveMeter(g, 'ft'); }
+    else if (g.meter && !g.meter.done) closeLiveMeter(g, g.meter.kind === 'shot' && g.sh && g.sh.down);
+    // v13 (Shine): the game plays itself until it needs you. Fast while you're only watching; the moment the play comes
+    // to you it drops (through a beat of slow motion) to real time and the controls come up
+    const now = performance.now(), rdt = Math.min(0.1, (now - (g.lastT || now)) / 1000); g.lastT = now;
+    if (!g.exh && !g.tut && !g.street) {
+      const simming = st === 'sim' && (v.phase === 'live' || v.phase === 'inbound' || v.phase === 'ft' || v.phase === 'break');
+      if (g.slow > 0) g.slow -= rdt;
+      const want = simming ? simX() : g.slow > 0 ? 0.55 : 1;
+      g.spd += (want - g.spd) * (1 - Math.exp(-rdt * (want < g.spd ? 22 : simming ? 2.6 : 5)));
+      if (Math.abs(want - g.spd) < 0.02) g.spd = want;
+      scene('setMatchSpeed', g.spd); scene('setSimView', clamp((g.spd - 1) / 2, 0, 1));
+      if (g.simming !== simming) { g.simming = simming; const pl = $('#gpl', ui); if (pl) pl.classList.toggle('simming', simming); }
+    }
+    // the dribble circle stays in the page for the whole game (a finger on it is never cut off by a redraw)
+    const dzOn = (hasB || st === 'passing' || (st === 'shot' && !!g.dzOn) || !!(g.sh && g.sh.down)) && (!g.tut || !!g.tut.circle);   // the button under a holding thumb never goes away
+    if (g.dzOn !== dzOn) {
+      g.dzOn = dzOn; const pl = $('#gpl', ui); if (pl) pl.classList.toggle('handling', dzOn);
+      if (!dzOn && g.dp && g.dp.down) dzUp(null);
+    }
+    if (dzOn) {
+      const bk = st === 'shot' || (g.sh && g.sh.down) ? (g.dzKey || 'ball') : st === 'passing' ? 'passing' + Math.floor(M.time * 4) : st === 'drive' ? 'drive' : 'ball';
+      if (g.dzKey !== bk) { g.dzKey = bk; const r = $('#dz-r', ui); if (r) r.innerHTML = dzButtons(g, st); }
+      if (g.dp.down) dzSend(g, 'move');   // keeps the camera basis fresh, and picks the finger up if the ball arrives under it
+      dzDraw(g, st);
+    } else g.dzKey = null;
+    const key = dzOn ? 'dz' : st + (st === 'def' ? (M.user.tight ? 't' : '') : '') + (st === 'sim' ? v.phase : '');
+    if (g.padKey !== key) { g.padKey = key; const pd = $('#pad', ui); if (pd) pd.innerHTML = dzOn ? '' : padHTML(g, st); }
+    if (!g.tut && M.time - (g.lineT || 0) > 0.5) { g.lineT = M.time; if (M.me) setLine(M.me.line); }
+    const bh = M.phase === 'live' || M.phase === 'inbound' ? (M.ball.holder || (M.ball.shot && M.ball.shot.by) || null) : M.phase === 'ft' && M.ftS ? M.ftS.by : null;
+    if (bh !== g.bh && !g.tut) { g.bh = bh; handlerCard(g, bh); }
+    if (g.dbgAuto && st === 'ball' && M.me && M.me.hold > 0.8) { M.autoMe = true; }
+    if (g.tut && g.tut.tick) { try { g.tut.tick(rdt, st); } catch (e) { if (!g.tutErr) { g.tutErr = true; console.warn('tutorial tick', e); } } }
+  }
+  // the shot meter rides on your real shooting motion: the marker is your rise, the gold window is the top of your jump
+  function openLiveMeter(g, kind) {
+    // v13.1 (Shine: "the shooting should be hold and release"): hold SHOOT and he goes up, the bar beside him fills with
+    // his rise, let go in the gold at the top of the jump. Free throws: hold anywhere, the bar fills, let go in the gold.
+    const M = g.M, me = M.me, el = $('#smeter', ui); if (!el || !me) return;
+    const ft = kind === 'ft', ftR = me.a && +me.a.ft || 60;
+    const A = me.act, rel = A && A.kind === 'dunk' ? 0.36 : A && A.kind === 'layup' ? 0.4 : 0.52, span = rel + 0.32;
+    const m = ft ? { zoneStart: 0.56, zoneWidth: clamp(0.16 + (ftR - 50) / 400, 0.12, 0.28), perfectWidth: 0.05, speed: 0.95 }
+      : { zoneStart: rel / span - 0.12, zoneWidth: 0.2, perfectWidth: 0.06, speed: 0 };
+    const c = m.zoneStart + m.zoneWidth / 2;
+    el.className = 'smeter on' + (ft ? ' ft' : '');
+    el.innerHTML = `<i class="sm-z" style="bottom:${(m.zoneStart * 100).toFixed(1)}%;height:${(m.zoneWidth * 100).toFixed(1)}%"></i><i class="sm-p" style="bottom:${((c - m.perfectWidth / 2) * 100).toFixed(1)}%;height:${(m.perfectWidth * 100).toFixed(1)}%"></i><i class="sm-f"></i><b class="sm-j"></b>`;
+    const fill = $('.sm-f', el), judge = $('.sm-j', el);
+    const G_ = g.meter = { done: false, kind, catcher: null, pos: 0, holding: false, pid: null, last: performance.now(), t0: performance.now() };
+    const posNow = () => ft ? G_.pos : clamp(((me.act && me.act.t) || 0) / span, 0, 1);
+    const place = () => {      // beside your player, on whichever side has room
+      const q = scene('project', me.x, 1.15, me.z), cv = $('#scene'), ar = app.getBoundingClientRect(), cr = cv && cv.getBoundingClientRect();
+      if (!q || !cr || !cr.width) return;
+      const x = cr.left - ar.left + q.x * cr.width, y = cr.top - ar.top + q.y * cr.height, right = x < ar.width - 64;
+      el.style.transform = `translate(${Math.round(clamp(x + (right ? 30 : -42), 6, ar.width - 20))}px, ${Math.round(clamp(y - 38, 70, ar.height - 90))}px)`;
+    };
+    const loop = now => {
+      if (G_.done) return;
+      const dt = Math.min(0.05, (now - G_.last) / 1000); G_.last = now;
+      if (ft && G_.holding) { G_.pos += m.speed * dt; if (G_.pos >= 1) { G_.pos = 1; stop(); return; } }   // held too long: it goes anyway, late
+      fill.style.height = (posNow() * 100).toFixed(1) + '%';
+      place();
+      G_.raf = requestAnimationFrame(loop);
+    };
+    const stop = () => {
+      if (G_.done) return;
+      G_.done = true; cancelAnimationFrame(G_.raf); if (G_.catcher) G_.catcher.remove();
+      const t = timingOf(posNow(), m);
+      fill.style.height = (posNow() * 100).toFixed(1) + '%'; el.classList.add('hit', t.cls);
+      if (judge) judge.textContent = g.tut ? '' : t.label;
+      if (!g.tut) {   // v18: the tutorial flashback lets the shot go without marking it
+        bigText(t.label, t.cls + ' judge', 700);
+        Snd.play(t.v >= 1 ? 'perfect' : t.v >= 0.7 ? 'tap' : 'bad');
+        if (t.v >= 1) flash('#ffd23f');
+      }
+      if (ft) { M.ftHold && M.ftHold(false); M.releaseFT(t.v); } else M.release(t.v);
+      setTimeout(() => { if (g.meter === G_) closeLiveMeter(g); }, 500);
+    };
+    G_.stop = stop;
+    if (ft) {    // a free throw has no button: hold anywhere on the screen
+      const catcher = G_.catcher = document.createElement('div'); catcher.className = 'catch'; app.appendChild(catcher);
+      catcher.addEventListener('pointerdown', e => {
+        if (G_.done || G_.holding || performance.now() - G_.t0 < 120) return;
+        e.preventDefault(); G_.holding = true; G_.pid = e.pointerId; G_.pos = 0; G_.last = performance.now();
+        if (M.ftHold) M.ftHold(true);
+        Snd.play('tap');
+      });
+    }
+    place();
+    G_.raf = requestAnimationFrame(loop);
+  }
+  function closeLiveMeter(g, late) {
+    const G_ = g.meter; if (!G_) return;
+    const el = $('#smeter', ui);
+    if (late && !G_.done && !g.tut) { bigText('LATE', 'coral judge', 700); Snd.play('bad'); }   // you never let go: it left your hand on the way down
+    G_.done = true; cancelAnimationFrame(G_.raf); if (G_.catcher) G_.catcher.remove();
+    if (G_.kind === 'ft' && g.M.ftHold) g.M.ftHold(false);
+    g.meter = null; if (el) el.className = 'smeter';
+  }
+  // the SHOOT / FINISH button is held, not tapped: down starts the shot, up lets it go
+  function shDown(e) {
+    const g = G; if (!g || !g.live || g.ended || g.exh || !g.sh || g.sh.down) return;
+    const b = e.target.closest && e.target.closest('[data-arg="shoot"]'); if (!b || !ui.contains(b)) return;
+    if (e.button != null && e.button > 0) return;
+    const M = g.M, st = M.userState();
+    if (st !== 'ball' && st !== 'drive' && st !== 'shot') return;
+    if (g.tut && !(g.tut.shoot && g.tut.shoot())) return;   // v18: the lesson says when the button is live
+    e.preventDefault();
+    g.sh.down = true; g.sh.id = e.pointerId; g.sh.b = b; b.classList.add('held');
+    M.shotHold(true);
+    if (st !== 'shot') { Snd.play('tap'); M.command('shoot'); }
+    if (M.userState() === 'shot' && !g.meter) openLiveMeter(g, 'shot');
+  }
+  function shUp(e) {
+    const g = G; if (!g) return;
+    if (g.meter && g.meter.kind === 'ft' && g.meter.holding && (!e || e.pointerId === g.meter.pid)) { g.meter.stop(); return; }
+    if (!g.sh || !g.sh.down || (e && e.pointerId !== g.sh.id)) return;
+    g.sh.down = false; g.sh.id = null; if (g.sh.b) g.sh.b.classList.remove('held'); g.sh.b = null;
+    if (g.M && g.M.shotHold) g.M.shotHold(false);
+    if (g.live && !g.ended && g.meter && g.meter.kind === 'shot' && !g.meter.done) g.meter.stop();
+  }
+  const MOVE_TXT = { cross: 'CROSSOVER', hesi: 'HESI', step: 'STEP-BACK' };
+  // v11.2 (Shine: "I can't tell if a shot went in, or when someone's shooting"): a play-by-play call under the
+  // scoreboard for every key moment, both teams, in that team's colour: the shot going up, made / missed, the board,
+  // blocks, steals, charges, fouls, violations
+  function playFlash(g, kind, big, small, team) {
+    const el = $('#pflash'); if (!el) return;
+    const t = team === 0 ? g.s.my : team === 1 ? g.s.opp : null;
+    el.className = 'pflash ' + kind; void el.offsetWidth; el.className = 'pflash on ' + kind;
+    el.style.setProperty('--tc', t ? t.primary : '#f4f1ff');
+    el.innerHTML = `<b>${esc(big)}</b>${small ? `<small>${esc(small)}</small>` : ''}`;
+    clearTimeout(g.pfT); g.pfT = setTimeout(() => { if (el.isConnected) el.classList.remove('on'); }, kind === 'shot' ? 1500 : 1700);
+  }
+  function flashFor(g, t, o) {
+    const nm = n => n ? String(n).toUpperCase() : '';
+    if (t === 'release') playFlash(g, 'shot', o.kind === 'dunk' ? 'DUNK ATTEMPT' : o.kind === 'layup' ? 'LAYUP' : o.three ? '3PT SHOT' : 'JUMP SHOT', nm(o.who), o.team);
+    else if (t === 'score' && o.kind !== 'ft') playFlash(g, 'made', (o.kind === 'dunk' ? 'SLAM' : o.three ? 'SPLASH' : 'GOOD') + ' +' + o.pts, nm(o.who) + (o.and1 ? ' · AND ONE' : ''), o.team);
+    else if (t === 'score') playFlash(g, 'made', 'FREE THROW +1', nm(o.who), o.team);
+    else if (t === 'miss') playFlash(g, 'miss', 'MISS', 'NO GOOD', o.team);
+    else if (t === 'rebound') playFlash(g, 'reb', o.off ? 'OFFENSIVE BOARD' : 'REBOUND', nm(o.who), o.team);
+    else if (t === 'block') playFlash(g, 'stop', 'BLOCKED!', 'BY ' + nm(o.by), o.team);
+    else if (t === 'steal') playFlash(g, 'stop', 'STOLEN!', nm(o.by), o.team);
+    else if (t === 'charge') playFlash(g, 'stop', 'CHARGE!', 'DRAWN BY ' + nm(o.by), o.team);
+    else if (t === 'foul') playFlash(g, 'foul', o.shots ? `FOUL · ${o.shots} FT${o.shots > 1 ? 'S' : ''}` : 'FOUL', 'ON ' + nm(o.by), null);
+    else if (t === 'violation') playFlash(g, 'foul', 'SHOT CLOCK', 'VIOLATION', null);
+  }
+  function liveEvent(g, t, o) {
+    if (G !== g || g.ended) return;
+    if (g.simEnd) { if (t === 'end') finishLive(g); return; }   // v22: the rest is being simulated, nothing is called out
+    scene('matchEvent', t, o);
+    if (g.tut) {   // v18: the tutorial flashback directs its own moment; only the things you did are called out
+      if (t === 'ankles') onCourtCue(g, 'ankles', { side: 'us' });
+      try { if (g.tut.event) g.tut.event(t, o || {}); } catch (e) { console.warn('tutorial event', e); }
+      return;
+    }
+    if (g.street) {   // v48 the 1v1's own calls
+      if (t === 'end') { finishStreet(g); return; }
+      if (t === 'check') { cue(g, '', false); const el = $('#cue', ui); if (el) { el.textContent = o.me ? 'CHECK · YOUR BALL' : 'CHECK · ' + String(g.street.first).toUpperCase() + "'S BALL"; el.className = 'cue on' + (o.me ? '' : ' def'); retrigger(el, 'pop'); clearTimeout(g.cueT); g.cueT = setTimeout(() => { if (el.isConnected) el.classList.remove('on'); }, 1500); } Snd.play('tap'); return; }
+      if (t === 'stop') { if (o.why === 'stop') playFlash(g, 'stop', o.team === 0 ? 'YOUR BALL' : 'HIS BALL', 'TAKE IT BACK', o.team); return; }
+      if (t === 'buzzer' && o.final) { Snd.play(o.team === 0 ? 'cheer' : 'buzzer'); banner(o.team === 0 ? 'GAME!' : 'GAME OVER', (o.team === 0 ? 'You win ' : String(g.street.first) + ' wins ') + g.M.score[o.team] + '-' + g.M.score[1 - o.team]); return; }
+      if (t === 'foul') { Snd.play('whistle'); playFlash(g, 'foul', 'FOUL', o.on ? (String(o.on).toUpperCase() + "'S BALL") : '', null); return; }
+      if (t === 'violation') { Snd.play('whistle'); playFlash(g, 'foul', 'SHOT CLOCK', 'TURNOVER', null); return; }
+      if (t === 'score') {
+        try { flashFor(g, t, o || {}); } catch (e) { /* cosmetic */ }
+        Snd.play(o.team === 0 ? 'swish' : 'tap');
+        if (o.me) { bigText(o.kind === 'dunk' ? 'SLAM! +' + o.pts : o.three ? 'SPLASH! +2' : 'BUCKET! +' + o.pts, 'gold result', 1100); Snd.play('cheer'); }
+        else if (o.kind === 'dunk' || o.three) Snd.play('cheer');
+        return;
+      }
+    }
+    try { flashFor(g, t, o || {}); } catch (e) { /* the call is cosmetic */ }
+    const side = o.team === 0 ? 'us' : o.team === 1 ? 'them' : 'q';
+    if (t === 'feed') { feed(o.text, side); return; }
+    if (t === 'score') {
+      if (o.team === 0) Snd.play(o.kind === 'ft' ? 'tap' : 'swish');
+      if (o.me && o.kind !== 'ft') { bigText(o.kind === 'dunk' ? 'SLAM! +2' : o.three ? 'SPLASH! +3' : o.and1 ? 'AND ONE!' : 'BUCKET! +' + o.pts, 'gold result', 1100); if (o.three || o.kind === 'dunk') Snd.play('cheer'); }
+      else if (o.team === 0 && (o.three || o.kind === 'dunk')) Snd.play('cheer');
+      return;
+    }
+    if (t === 'jump') { Snd.play('whistle'); return; }
+    if (t === 'call') { onCourtCue(g, 'call', { name: o.name, side }); return; }
+    if (t === 'iso') { onCourtCue(g, 'iso', { side }); return; }
+    if (t === 'ankles') { onCourtCue(g, 'ankles', { side: o.team === 0 ? 'us' : 'them' }); return; }
+    if (t === 'move' && o.me) { if (!o.label) bigText(MOVE_TXT[o.move] || 'MOVE', 'teal', 600); return; }   // v13: circle moves are named beside the circle
+    if (t === 'focus') { if (o.on) { cue(g, o.why, o.fresh); if (o.fresh && !g.exh && (g.spd || 1) > 1.3 && o.why !== 'shot' && o.why !== 'board') g.slow = 0.45; } return; }
+    if (t === 'steal' && o.me) { bigText('STEAL!', 'teal result', 1000); Snd.play('cheer'); return; }
+    if (t === 'block' && o.team === 0) { Snd.play('perfect'); return; }
+    if (t === 'foul' || t === 'charge' || t === 'violation') { Snd.play('whistle'); return; }
+    if (t === 'buzzer') { Snd.play('buzzer'); return; }
+    if (t === 'quarter') { banner(o.quarter > 4 ? 'OVERTIME' : 'QUARTER ' + o.quarter, o.text); return; }
+    if (t === 'end') { finishLive(g); return; }
+  }
+  // v22 (Shine: "make it so i can sim to end games"): the engine plays out the rest of the live game at once, with the
+  // AI running your player from here. What you did up to now stays in the box score; the result is booked as usual.
+  function simLiveEnd(g) {
+    if (!g || !g.live || g.ended || g.simEnd || g.tut) return;
+    const M = g.M;
+    g.simEnd = true; g.paused = false; g.passing = false;
+    try { shUp(null); } catch (e) { /* no thumb down */ }
+    closeLiveMeter(g); closeSheet();
+    cancelAnimationFrame(g.raf);
+    scene('pauseMatch', true);     // the scene stops stepping the engine: this loop does it, as fast as the device allows
+    try {
+      const me = M.me;
+      if (me && me.act && me.act.user && !me.act.rel) { if (me.act.type === 'ft') M.releaseFT(0.8); else M.release(0.8); }   // a shot that was waiting on your thumb goes up
+      if (M.user) { M.user.holdShot = false; M.user.holdFT = false; }
+      M.autoMe = true;
+      // the rest of the game is simmed as a full game: 12-minute quarters (5-minute overtime), whatever length you were playing.
+      // The clock keeps its place in the quarter, so 1:30 left of a 3-minute quarter becomes 6:00 left of a 12-minute one.
+      if (M.qlen < 720 && (g.exh || !g.s || !g.s.plan || M.quarter > 4)) {   // career games in regulation go to simRestFull instead
+        const q0 = M.qlen, inOT = M.quarter > 4, per = inOT ? Math.max(60, Math.round(q0 * 5 / 12)) : q0;
+        const done = inOT ? 4 * q0 : (M.quarter - 1) * q0 + (q0 - M.clock);
+        M.clock = M.clock * (inOT ? 300 : 720) / per;
+        M.qlen = 720;
+        // your grade is judged against the minutes the game really had: the part you played plus the full-length rest
+        const full = 2880, real = inOT ? 4 * q0 : done + (1 - done / (4 * q0)) * full;
+        M.gradeK = clamp(full / Math.max(60, real), 1, 6);
+      }
+    } catch (e) { console.warn('sim to end', e); }
+    $$('.catch, .qbanner, .bigtxt', app).forEach(e => e.remove());
+    const ov = document.createElement('div'); ov.className = 'simend';
+    ov.innerHTML = `<b>SIMULATING</b><div class="se-sc"><span id="se-us">${M.score[0]}</span><i>-</i><span id="se-them">${M.score[1]}</span></div><small id="se-clk"></small><div class="se-bar"><i id="se-fill"></i></div>`;
+    app.appendChild(ov);
+    if (!g.exh && g.s && g.s.plan && M.quarter <= 4 && !M.done) { simRestFull(g, ov); return; }
+    const QL = M.qlen || 720, left0 = Math.max(1, (4 - Math.min(4, M.quarter)) * QL + M.clock);
+    let ticks = 0;
+    const off = () => { ov.remove(); scene('pauseMatch', false); };
+    const bail = () => { off(); if (G === g && !g.ended) { cancelAnimationFrame(g.raf); if (g.exh) finishLive(g); else endGame(g, safeSimEnd(g)); } };
+    const step = () => {
+      if (G !== g || g.ended) { off(); return; }
+      const t0 = performance.now();
+      try { while (!M.done && !g.ended && performance.now() - t0 < (dbgFast ? 200 : 24)) { for (let i = 0; i < 40 && !M.done; i++) { M.tick(1 / 60); ticks++; } } }
+      catch (e) { console.warn('sim to end', e); bail(); return; }
+      if (g.ended || M.done) { off(); return; }   // the final buzzer went through liveEvent -> finishLive
+      if (ticks > 1500000) { bail(); return; }
+      const v = M.view(), left = v.quarter > 4 ? 0 : (4 - v.quarter) * QL + v.clock;
+      const u = $('#se-us', ov), t = $('#se-them', ov), c = $('#se-clk', ov), f = $('#se-fill', ov);
+      if (u) u.textContent = v.score[0]; if (t) t.textContent = v.score[1];
+      if (c) c.textContent = (v.quarter > 4 ? 'OT' + (v.ot > 1 ? v.ot : '') : 'Q' + v.quarter) + ' ' + mmss(v.clock);
+      if (f) f.style.width = clamp(100 * (1 - left / left0), 0, 100) + '%';
+      g.raf = requestAnimationFrame(step);
+    };
+    g.raf = requestAnimationFrame(step);
+  }
+  // Sim to end in a career game: the rest of the game is played out by the season simulator, which plays real 12-minute
+  // quarters with a bench, so the final reads like a full game. The part you played counts as the share of a full game
+  // it was (the score scales up to 12-minute quarters; your own line stays exactly what you did), and the simulator picks
+  // up at the same quarter and the same point of it.
+  function simRestFull(g, ov) {
+    const M = g.M, s = g.s, q0 = M.qlen, k = 720 / q0;
+    const clkEq = clamp(M.clock * k, 0, 720), q = clamp(M.quarter, 1, 4);
+    const played = (q - 1) * q0 + (q0 - M.clock);
+    const off = () => { ov.remove(); scene('pauseMatch', false); };
+    const bail = () => { off(); if (G === g && !g.ended) { cancelAnimationFrame(g.raf); endGame(g, safeSimEnd(g)); } };
+    try {
+      s.press = M.press ? Object.assign({}, M.press) : null;
+      s.live = true; s.pending = null; s._ot = 0;
+      s.score = { us: Math.round(M.score[0] * k), them: Math.round(M.score[1] * k) };
+      const L = s.myLine || (s.myLine = {}), me = M.me;
+      if (me) ['pts', 'reb', 'oreb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'dstop', 'dbeat', 'dfga', 'dfgm'].forEach(x => { L[x] = me.line[x] || 0; });
+      s.box = {};
+      M.all.forEach(p => { if (!p.isMe && p.line.pts > 0 && s._credit) s._credit(p.pl, Math.round(p.line.pts * k)); });
+      // the season simulator leaves your boards and assists on a live game alone, so give the simmed part its share
+      const rf = clamp(1 - played / (4 * q0), 0, 1), P = state && state.player, at = (P && P.attrs) || {}, pos = (P && P.position) || 'SF';
+      const nz = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.6;
+      L.reb = (L.reb || 0) + Math.max(0, Math.round(rf * ((pos === 'C' ? 9 : pos === 'PF' ? 7.5 : pos === 'SF' ? 5.5 : pos === 'SG' ? 4 : 3.5) + ((at.reb || 55) - 55) / 8) + nz()));
+      L.ast = (L.ast || 0) + Math.max(0, Math.round(rf * ((pos === 'PG' ? 7 : pos === 'SG' ? 3.5 : pos === 'SF' ? 2.8 : 2) + ((at.pass || 55) - 55) / 9) + nz()));
+      s.quarter = q; s.clock = mmss(clkEq);
+      const slots = s.plan[q - 1] || []; let i = 0;
+      while (i < slots.length - 1 && slots[i].end >= clkEq) i++;
+      s.slot = i;
+      // your grade is judged against the minutes the game really had: what you played plus the full-length rest
+      const real = played + (1 - played / (4 * q0)) * 2880;
+      s.gradeK = clamp(2880 / Math.max(60, real), 1, 6);
+    } catch (e) { console.warn('sim to end', e); bail(); return; }
+    const left0 = Math.max(1, (4 - q) * 720 + clkEq);
+    const secs = c => { const m = String(c || '0:00').split(':'); return m.length > 1 ? (+m[0]) * 60 + (+m[1]) : +m[0] || 0; };
+    let steps = 0;
+    const step = () => {
+      if (G !== g || g.ended) { off(); return; }
+      try {
+        for (let n = 0; n < 2 && !s.done; n++) { if (s.pending) s._autoPick(); else s.next(); steps++; }
+        if (steps > 800 && !s.done) s.simToEnd();
+      } catch (e) { console.warn('sim to end', e); bail(); return; }
+      const u = $('#se-us', ov), t = $('#se-them', ov), c = $('#se-clk', ov), f = $('#se-fill', ov);
+      if (u) u.textContent = s.score.us; if (t) t.textContent = s.score.them;
+      const left = s.done ? 0 : (4 - s.quarter) * 720 + secs(s.clock);
+      if (c) c.textContent = s.done ? 'FINAL' : (s._ot ? 'OT' : 'Q' + s.quarter + ' ' + s.clock);
+      if (f) f.style.width = clamp(100 * (1 - left / left0), 0, 100) + '%';
+      if (s.done) {
+        const done = s.done;
+        setTimeout(() => { off(); if (G !== g || g.ended) return; cancelAnimationFrame(g.raf); endGame(g, done && done.result ? done : safeSimEnd(g)); }, dbgFast ? 0 : 450);
+        return;
+      }
+      g.raf = requestAnimationFrame(step);
+    };
+    g.raf = requestAnimationFrame(step);
+  }
+  function finishLive(g) {
+    if (g.ended) return;
+    cancelAnimationFrame(g.raf); closeLiveMeter(g);
+    if (g.exh) { g.ended = true; Snd.play('buzzer'); banner('FINAL', `${g.M.score[0]} - ${g.M.score[1]}`); setTimeout(() => { if (G === g) exhFinal(g); }, dbgFast ? 0 : 1500); return; }
+    let done = null;
+    try { done = g.M.applyTo(g.s); } catch (e) { console.error('live result', e); }
+    if (!done || !done.result) done = safeSimEnd(g);
+    endGame(g, done);
+  }
+  function liveCmd(a) {
+    const g = G; if (!g || !g.live || g.ended) return;
+    const M = g.M;
+    if (a === 'passm') { g.passing = true; g.padKey = null; return; }
+    if (a === 'back') { g.passing = false; g.padKey = null; return; }
+    if (a.startsWith('pass:')) { g.passing = false; M.command('pass', +a.slice(5)); g.padKey = null; return; }
+    if (a === 'call') { if (M.command('call')) toast('Calling for it', 'good'); return; }
+    if (a === 'cut') { if (M.command('cut')) toast('Cutting', 'good'); return; }
+    if (a === 'press') { if (M.command('press')) { g.padKey = null; toast(M.user.tight ? 'Up in his jersey' : 'Giving him room', 'good'); } return; }
+    M.command(a);
+  }
+  // ------------------------------------------------------------------ v11.1 EXHIBITION (Shine: put any two teams against each other and watch)
+  // Uses your career's league when you have one, otherwise a throwaway league that is never saved.
+  let exhLg = null, exhPick = null;
+  function exhLeague() {
+    if (state && state.league) return state;
+    if (!exhLg) { try { exhLg = sim('newCareer', { name: 'Exhibition', noSave: true }); } catch (e) { exhLg = null; } }
+    return exhLg;
+  }
+  function goExh() {
+    const L = exhLeague(); if (!L || !L.league) { toast('No teams available', 'bad'); return; }
+    const T = L.league.teams;
+    if (!exhPick || !T.some(t => t.id === exhPick.a) || !T.some(t => t.id === exhPick.b)) exhPick = { a: T[0].id, b: T[1].id, slot: 'a' };
+    G = null; setMode('hub');
+    renderExh();
+  }
+  function renderExh() {
+    const L = exhLeague(), T = L.league.teams, A = T.find(t => t.id === exhPick.a), B = T.find(t => t.id === exhPick.b);
+    const slot = (k, t, lab) => `<button class="exh-slot ${exhPick.slot === k ? 'on' : ''}" data-act="exhSlot" data-arg="${k}" style="--tc:${t.primary}">
+        <small>${lab}</small>${logo(t, 'lg')}<b>${esc(t.abbr)}</b><span>${esc(t.city)} ${esc(t.name)}</span></button>`;
+    show(`<div class="exh">
+        <div class="exh-h">EXHIBITION</div>
+        <p class="exh-sub">Pick two teams and watch them play a full game.</p>
+        <div class="exh-vs">${slot('a', A, 'HOME')}<div class="exh-x">VS</div>${slot('b', B, 'AWAY')}</div>
+        <div class="exh-tip">Picking the <b>${exhPick.slot === 'a' ? 'HOME' : 'AWAY'}</b> team</div>
+        <div class="exh-grid">${T.map(t => `<button class="exh-t ${t.id === exhPick.a ? 'a' : t.id === exhPick.b ? 'b' : ''}" data-act="exhTeam" data-arg="${esc(t.id)}" style="--tc:${t.primary}">${logo(t)}<b>${esc(t.abbr)}</b><small>${Math.round(t.rating || 0)}</small></button>`).join('')}</div>
+        <div class="exh-btns"><button class="btn" data-act="exhBack">BACK</button><button class="btn" data-act="qlen" id="b-qlen">${qlenMin()}M Q</button><button class="btn gold grow" data-act="exhGo">TIP OFF</button></div>
+      </div>`, 'exh-scr');
+  }
+  function startExh() {
+    const L = exhLeague(); let s = null;
+    try { s = sim('exhibition', L, exhPick.a, exhPick.b); } catch (e) { console.warn(e); }
+    if (!s) { toast('Pick two different teams', 'bad'); return; }
+    G = { s, exh: true, speed: store.get('hr_speed') === '2' ? 2 : 1, ended: false, paused: false, feed: [] };
+    G.skipP = new Promise(r => { G.skipR = r; });
+    setMode('game');
+    const look = (state && state.player && state.player.look) || (draft && draft.look) || {};
+    scene('setCamMode', camMode());
+    scene('onCue', (type, c) => onCourtCue(G, type, c));
+    scene('setScene', 'arena', { look, kit: kitOf(s.my, 0), oppKit: kitOf(s.opp, 0), team: s.my, opp: s.opp, lineups: s.lineups });
+    if (!startLive(G)) { G = null; toast('Exhibition needs the 3D court (WebGL)', 'bad'); goExh(); return; }
+    Snd.play('whistle');
+  }
+  function exhFinal(g) {
+    if (g.attend) return attendFinal(g);
+    const M = g.M, s = g.s, sc = M.score, top = team => M.teams[team].p.slice().sort((a, b) => b.line.pts - a.line.pts).slice(0, 3);
+    const tm = (t, v, win) => `<div class="pg-team ${win ? 'win' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><span class="pg-sc">${v}</span></div>`;
+    const lines = (team, t) => `<div class="exh-box"><div class="exh-bh" style="--tc:${t.primary}">${esc(t.abbr)}</div>${top(team).map(p => `<div class="exh-bl"><b>${esc(p.pl.name || p.name)}</b><span>${p.line.pts} PTS · ${p.line.reb} REB · ${p.line.ast} AST</span></div>`).join('')}</div>`;
+    show(`<div class="post"><div class="pg-head">FINAL${M.ot ? ' / OT' : ''}</div>
+        <div class="card pg-score">${tm(s.my, sc[0], sc[0] > sc[1])}<div class="pg-dash">-</div>${tm(s.opp, sc[1], sc[1] > sc[0])}</div>
+        <div class="card">${lines(0, s.my)}${lines(1, s.opp)}</div>
+        <div class="row2 pg-btns"><button class="btn teal" data-act="exhAgain">NEW MATCHUP</button><button class="btn big gold" data-act="exhDone">DONE</button></div>
+      </div>`, 'game post-scr');
+    Snd.play('cheer');
+  }
+  function attendFinal(g) {   // v46: the game you watched from courtside is over: its score is the real result
+    const r = attendFinish(g, false) || {}, M = g.M, s = g.s, sc = M.score;
+    const tm = (t, v, win) => `<div class="pg-team ${win ? 'win' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><span class="pg-sc">${v}</span></div>`;
+    const top = team => M.teams[team].p.slice().sort((a, b) => b.line.pts - a.line.pts).slice(0, 3);
+    const lines = (team, t) => `<div class="exh-box"><div class="exh-bh" style="--tc:${t.primary}">${esc(t.abbr)}</div>${top(team).map(p => `<div class="exh-bl"><b>${esc(p.pl.name || p.name)}</b><span>${p.line.pts} PTS · ${p.line.reb} REB · ${p.line.ast} AST</span></div>`).join('')}</div>`;
+    const chips = (r.fx || []).map(c => `<i class="tag ${c.v >= 0 ? 'teal' : 'coral'}">${esc(c.t)}</i>`).join(' ');
+    show(`<div class="post"><div class="pg-head">FINAL · YOU WERE COURTSIDE</div>
+        <div class="card pg-score">${tm(s.my, sc[0], sc[0] > sc[1])}<div class="pg-dash">-</div>${tm(s.opp, sc[1], sc[1] > sc[0])}</div>
+        <div class="card">${lines(0, s.my)}${lines(1, s.opp)}</div>
+        ${chips ? `<div class="card center" style="flex-direction:row;flex-wrap:wrap;justify-content:center;gap:6px">${chips}</div>` : ''}
+        <button class="btn big gold" data-act="exhDone">BACK HOME</button>
+      </div>`, 'game post-scr');
+    Snd.play('cheer');
+  }
+  function leaveExh() {
+    if (G && G.attend && !G.attend.done) { attendFinish(G, true); toast('You left early. The game went on without you.', ''); }
+    if (G && G.live) { cancelAnimationFrame(G.raf); scene('stopMatch'); }
+    G = null;
+    if (state && state.player) goHub('today'); else goTitle();
+  }
+  // whoever has the ball: name, archetype and his three best attributes (bottom right of the court)
+  const SHORT_AT = { layup: 'LAYUP', dunk: 'DUNK', inside: 'INSIDE', mid: 'MID', three: '3PT', ft: 'FT', dribble: 'HANDLE', pass: 'PASS', reb: 'REB', perD: 'PER D', intD: 'INT D', steal: 'STEAL', block: 'BLOCK' };
+  function handlerCard(g, p) {
+    const el = $('#bhc', ui); if (!el) return;
+    if (!p) { el.classList.remove('on'); return; }
+    const pl = p.pl || {}, a = p.isMe && state && state.player ? state.player.attrs : (pl.attrs || {});
+    const arch = p.isMe && state && state.player && state.player.archetype ? state.player.archetype.name : pl.archetype && typeof pl.archetype === 'object' ? pl.archetype.name : (pl.archetype || '');
+    const t = p.team === 0 ? g.s.my : g.s.opp;
+    const keys = AK().filter(k => a[k] != null).sort((x, y) => a[y] - a[x]).slice(0, 3);
+    const nm = p.isMe ? 'YOU' : (pl.last || String(pl.name || p.name || '').split(' ').slice(-1)[0]);
+    el.style.setProperty('--tc', t.primary);
+    el.innerHTML = `<div class="bh-top"><i>${esc(String(pl.number != null ? pl.number : ''))}</i><b>${esc(nm)}</b><small>${esc(pl.pos || '')}</small></div>
+      ${arch ? `<div class="bh-arch">${esc(arch)}</div>` : ''}
+      <div class="bh-at">${keys.map(k => `<span><em>${esc(SHORT_AT[k] || ALAB(k))}</em><b>${Math.round(a[k])}</b></span>`).join('')}</div>`;
+    el.classList.add('on'); retrigger(el, 'swap');
+  }
+  // contract v10: camera choice (behind the ball handler / classic sideline) and the on-court cues of the bring-up
+  const camMode = () => store.get('hr_cam') === 'side' ? 'side' : 'behind';
+  const CUE_TXT = { ankles: 'CROSSED UP', push: 'FAST BREAK', press: 'FULL-COURT PRESS', iso: 'ISO', feed: 'POST ENTRY', foul: 'AND THE FOUL' };
+  function onCourtCue(g, type, c) {
+    if (!g || G !== g || g.ended) return;
+    if (type === 'release') { if (g.onRelease) { const f = g.onRelease; g.onRelease = null; f(); } return; }
+    let t = type === 'call' ? String(c.name || 'Motion').toUpperCase() : CUE_TXT[type];
+    if (type === 'feed' && c.name === 'Elbow') t = 'ELBOW ENTRY';
+    if (!t || dbgFast) return;
+    const side = c.side === 'them' ? 'them' : 'us', tm = side === 'us' ? g.s.my : g.s.opp;
+    const el = document.createElement('div');
+    el.className = 'callchip ' + side + (type === 'call' ? ' sig' : '') + (type === 'iso' ? ' iso' : '') + (g.live ? ' top' : '');
+    el.style.setProperty('--tc', (tm && tm.primary) || '#ff5a4e');
+    el.innerHTML = `<b>${esc(tm && tm.abbr || '')}</b><span>${type === 'call' ? '<i class="hand"></i>' : ''}${esc(t)}</span>`;
+    $$('.callchip', app).forEach(x => x.remove());
+    app.appendChild(el); setTimeout(() => el.remove(), 1500 / (g.speed || 1));
+  }
+  function starters(list, t) {
+    if (!Array.isArray(list) || !list.length) return '';
+    return `<div class="lu-side"><img class="logo xs" src="${logoURL(t)}" alt="">${list.slice(0, 5).map(p => `<span class="${p.isMe ? 'me' : ''} ${p.superstar ? 'sup' : ''}">${p.superstar ? glyph('crown', '#ffd23f') : p.star ? glyph('star', '#ffd23f') : ''}${esc(p.isMe ? 'YOU' : (p.last || String(p.name || '').split(' ').slice(-1)[0] || '?'))}</span>`).join('')}</div>`;
+  }
+  function renderGame() {
+    const s = G.s, my = s.my, op = s.opp, p = state.player;
+    const ab = t => `<span class="sb-abbr" style="background:${t.primary};color:${onColor(t.primary)}">${esc(t.abbr)}</span>`;
+    const lu = s.lineups || {};
+    show(`<div class="sb"><div class="sb-side">${ab(my)}<b class="sb-score" id="sc-us">${s.score.us}</b></div>
+        <div class="sb-mid"><b id="sb-q">Q${s.quarter}</b><span id="sb-clock">${esc(s.clock)}</span></div>
+        <div class="sb-side r"><b class="sb-score" id="sc-them">${s.score.them}</b>${ab(op)}</div></div>
+      ${lu.us && lu.them ? `<div class="lineups" id="lineups"><div class="lu-h">STARTING FIVES</div>${starters(lu.us, my)}${starters(lu.them, op)}</div>` : ''}
+      <div class="gpanel">
+        <div class="feed" id="feed">${s.scout && s.scout.them ? `<div class="fl q">${esc(`${op.abbr}: ${s.scout.them.line}`)}</div>` : ''}${s.scout && s.scout.us ? `<div class="fl q">${esc(`${my.abbr}: ${s.scout.us.line}`)}</div>` : ''}<div class="fl q">${esc(s.home ? `${my.abbr} host the ${op.city} ${op.name}` : `${my.abbr} visit the ${op.city} ${op.name}`)}</div></div>
+        <div class="myline"><img class="pf" src="${portraitURL(p.look, myKit())}" alt=""><div class="ml-grid" id="ml"></div></div>
+        <div class="gctl">
+          <button class="btn sm" data-act="speed" id="b-speed">${G.speed}X</button>
+          <button class="btn sm ${camMode() === 'behind' ? 'teal' : ''}" data-act="cam" id="b-cam" aria-label="Camera">CAM</button>
+          <button class="btn sm ibtn" data-act="mute" aria-label="Sound">${glyph(Snd.muted ? 'mute' : 'sound')}</button>
+          <button class="btn sm coral grow" data-act="skip">SKIP ${glyph('skip')}</button>
+        </div>
+      </div>
+      <div class="sheet" id="sheet"></div>`, 'game');
+    if (G.speed === 2) { const b = $('#b-speed', ui); if (b) b.classList.add('gold'); }
+    setLine(s.myLine);
+    setTimeout(() => { const l = $('#lineups', ui); if (l) l.classList.add('out'); }, dbgFast ? 0 : 3400);
+  }
+  function setLine(l) {
+    l = l || {}; const el = $('#ml', ui); if (!el) return;
+    const cells = [['PTS', l.pts || 0], ['REB', l.reb || 0], ['AST', l.ast || 0], ['STL', l.stl || 0], ['BLK', l.blk || 0]];
+    const old = el.dataset.v ? JSON.parse(el.dataset.v) : null;
+    el.innerHTML = cells.map(([k, v], i) => `<div class="mlc ${old && String(old[i]) !== String(v) ? 'bump' : ''}"><b>${v}</b><small>${k}</small></div>`).join('');
+    el.dataset.v = JSON.stringify(cells.map(c => c[1]));
+  }
+  function setBoard(ev) {
+    if (!G) return;
+    const sc = ev.score || G.s.score, q = ev.quarter || G.s.quarter, clk = ev.clock || G.s.clock;
+    [['#sc-us', sc.us], ['#sc-them', sc.them]].forEach(([id, v]) => {
+      const el = $(id, ui); if (!el || el.textContent === String(v)) return;
+      el.textContent = v; retrigger(el, 'bump');
+    });
+    const qe = $('#sb-q', ui), ce = $('#sb-clock', ui);
+    if (qe) qe.textContent = (q > 4 ? 'OT' : 'Q' + q); if (ce && clk) ce.textContent = clk;
+  }
+  function feed(text, side) {
+    const el = $('#feed', ui); if (!el || !text) return;
+    const col = side === 'us' ? G.s.my.primary : side === 'them' ? G.s.opp.primary : '';
+    const d = document.createElement('div'); d.className = 'fl new ' + (side || '');
+    d.innerHTML = (col ? `<i style="background:${col}"></i>` : '') + esc(text);
+    el.insertBefore(d, el.firstChild);
+    $$('.fl', el).forEach((n, i) => { if (i > 0) n.classList.remove('new'); if (i > 4) n.remove(); });
+  }
+  // wait helpers that end early when the player taps Skip, and hold while a dialog is open
+  function gwait(g, ms) { return Promise.race([sleep(dbgFast ? 10 : ms / g.speed), g.skipP]); }
+  // capMs: at 2x, quick AI plays move on without waiting for the whole animation (the next playAction takes over)
+  function anim(g, name, minMs, capMs, feat) {
+    let o = g.speed > 1 ? { speed: g.speed } : undefined;
+    if (feat) { o = Object.assign(o || {}, { feat }); capMs = null; }   // v10: a full trip (bring-up + finish) plays out
+    const p = Promise.resolve(scene('playAction', name, o)).catch(() => {});
+    const cap = dbgFast ? 30 : (capMs && g.speed > 1) ? capMs : feat ? 9000 / g.speed : 4000;
+    return Promise.race([Promise.all([p, sleep(dbgFast ? 0 : (minMs || 0) / g.speed)]), sleep(cap), g.skipP]);
+  }
+  async function holdIfPaused(g) { while (g.paused && G === g) await sleep(100); }
+
+  async function runGame(g) {
+    while (G === g && !g.ended) {
+      await holdIfPaused(g);
+      if (G !== g) return;
+      if (g.skip) { endGame(g, safeSimEnd(g)); return; }
+      let ev;
+      try { ev = g.s.next(); } catch (e) { console.error('session.next', e); ev = safeSimEnd(g); }
+      if (!ev) ev = safeSimEnd(g);
+      if (ev.type === 'play') {
+        // v10: with a bring-up on screen, the result lands when the shot goes up (not before the ball crosses half court)
+        const land = () => { setBoard(ev); feed(ev.text, ev.side); if (ev.side === 'us' && ev.points) Snd.play('swish'); };
+        const feat = ev.feat && ev.feat.bring && !dbgFast ? ev.feat : null;
+        if (feat) g.onRelease = land; else land();
+        await anim(g, ev.anim, 900, 600, feat);
+        if (g.onRelease === land) { g.onRelease = null; land(); }
+      } else if (ev.type === 'quarter') {
+        setBoard({ quarter: ev.quarter }); feed(ev.text, 'q'); Snd.play('buzzer');
+        banner(ev.quarter > 4 ? 'OVERTIME' : 'QUARTER ' + ev.quarter, ev.text);
+        await gwait(g, 1600);
+      } else if (ev.type === 'moment') {
+        if (!Array.isArray(ev.options) || !ev.options.length) continue;
+        await doMoment(g, ev);
+      } else if (ev.type === 'end') {
+        endGame(g, ev); return;
+      }
+    }
+  }
+  function safeSimEnd(g) {
+    try { const e = g.s.simToEnd(); if (e && e.result) return e; } catch (err) { console.error('simToEnd', err); }
+    return { type: 'end', result: { us: g.s.score.us, them: g.s.score.them, win: g.s.score.us > g.s.score.them, myLine: g.s.myLine, grade: '-', xp: 0, coins: 0, fame: 0, mvp: false, text: '' } };
+  }
+  function banner(title, sub) {
+    const b = document.createElement('div'); b.className = 'qbanner';
+    b.innerHTML = `<b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`;
+    app.appendChild(b); setTimeout(() => b.remove(), dbgFast ? 50 : 1700);
+  }
+  const isFT = ev => !!ev.ft || /^(ft|free.?throw|foul)/i.test(ev.kind || '') || (ev.options || []).length > 0 && ev.options.every(o => /^ft/i.test(o.id || '') || /free throw/i.test(o.label || ''));
+  async function doMoment(g, ev) {
+    const ft = isFT(ev);
+    g.cur = ev;
+    setBoard(ev);
+    const fp = scene('setFocus', ft ? 'offense' : ev.kind === 'defense' ? 'defense' : 'offense', !ft && ev.bring ? { bring: ev.bring } : undefined);
+    // v10: watch the trip up the floor first; the choices open once the ball gets where the moment happens
+    if (!ft && ev.bring && fp && fp.then && !dbgFast) {
+      await Promise.race([fp, sleep(6000), g.skipP]);
+      if (G !== g) return;
+    }
+    Snd.play(ft ? 'whistle' : 'alert');
+    const opt = await openChoices(g, ev, ft);
+    if (G !== g) return;
+    let timing = null;
+    if (opt.timing) {
+      let m = null;
+      try { m = g.s.meter(opt.id); } catch (e) { console.warn('meter', e); }
+      m = Object.assign({ zoneStart: 0.45, zoneWidth: 0.2, perfectWidth: 0.05, speed: 1 }, m || {});
+      timing = await runMeter(g, ev, opt, m, ft);
+    }
+    closeSheet();
+    let r;
+    try { r = g.s.choose(opt.id, timing); } catch (e) { console.error('choose', e); }
+    r = r || { success: false, points: 0, text: '', anim: 'miss' };
+    g.cur = null;
+    feed(r.text, 'me');
+    await anim(g, r.anim || (r.success ? 'make2' : 'miss'), ft ? 500 : 700);
+    if (G !== g) return;
+    resultFlash(r, ft);
+    setBoard(r); setLine(r.myLine || g.s.myLine);
+    await gwait(g, ft ? 800 : 1000);
+    scene('setFocus', 'neutral');
+  }
+  function openChoices(g, ev, ft) {
+    return new Promise(res => {
+      const sh = $('#sheet', ui); if (!sh) { res(ev.options[0]); return; }
+      const off = ev.kind !== 'defense', n = ev.options.length;
+      const shots = ft ? clamp(+ev.shots || 0, 0, 3) : 0;
+      const m = shots ? null : /(\d)\s*(?:of|\/)\s*(\d)/i.exec(ev.text || '');
+      const dots = shots ? `<span class="ft-dots balls">${Array.from({ length: shots }, () => `<img src="${ballURL()}" alt="">`).join('')}</span>`
+        : m ? `<span class="ft-dots">${Array.from({ length: +m[2] }, (_, i) => `<i class="${i < +m[1] - 1 ? 'done' : i === +m[1] - 1 ? 'cur' : ''}"></i>`).join('')}</span>` : '';
+      const tag = ft ? `<span class="tag gold">${shots > 1 ? shots + ' FREE THROWS' : 'FREE THROW'}${m ? ` ${m[1]} OF ${m[2]}` : ''}</span>`
+        : `<span class="tag ${off ? 'coral' : 'teal'}">${off ? 'YOUR BALL' : 'DEFENSE'}</span>`;
+      const clutch = ev.clutch ? '<span class="tag coral clutch">CLUTCH</span>' : '';
+      sh.className = 'sheet' + (ft ? ' ft' : '');
+      sh.innerHTML = `<div class="sh-head">${tag}${clutch}${dots}<span class="sh-clock">Q${ev.quarter || g.s.quarter} · ${esc(ev.clock || g.s.clock)}</span></div>
+        <div class="sh-text">${esc(ev.text)}</div>
+        <div class="opts n${n} ${n >= 5 ? 'many' : ''}">${ev.options.map((o, i) => `<button class="btn opt ${ft ? 'f' : off ? '' : 'd'}" data-act="opt" data-arg="${i}">
+          <span class="o-lab">${esc(o.label)}</span><span class="o-sub">${o.timing ? '<i class="tm"></i>' : ''}${esc(o.sub || '')}</span></button>`).join('')}</div>`;
+      g.pick = i => { g.pick = null; res(ev.options[i] || ev.options[0]); };
+      requestAnimationFrame(() => sh.classList.add('open'));
+    });
+  }
+  function closeSheet() { const sh = $('#sheet', ui); if (sh) sh.classList.remove('open'); }
+  function timingOf(pos, m) {
+    const c = m.zoneStart + m.zoneWidth / 2, d = Math.abs(pos - c), hz = m.zoneWidth / 2, hp = Math.min(hz, m.perfectWidth / 2);
+    if (d <= hp) return { v: 1, label: 'PERFECT!', cls: 'gold' };
+    if (d <= hz) return { v: 1 - 0.3 * (d - hp) / Math.max(1e-6, hz - hp), label: 'GOOD', cls: 'teal' };
+    return { v: Math.max(0, 0.6 * (1 - (d - hz) / 0.25)), label: pos < c ? 'EARLY' : 'LATE', cls: 'coral' };
+  }
+  function runMeter(g, ev, opt, m, ft) {
+    return new Promise(res => {
+      const sh = $('#sheet', ui), off = ev.kind !== 'defense';
+      const c = m.zoneStart + m.zoneWidth / 2;
+      sh.innerHTML = `<div class="sh-head"><span class="tag ${ft ? 'gold' : off ? 'coral' : 'teal'}">${esc(ft ? (+ev.shots > 1 ? ev.shots + ' FREE THROWS' : 'FREE THROW') : opt.label)}</span><span class="sh-clock">${esc(opt.sub || '')}</span></div>
+        <div class="meter-tip">${ft ? 'Deep breath. Stop the marker in the <b>green</b>, <i>gold</i> is nothing but net.' : 'Stop the marker in the <b>green</b>. <i>Gold</i> is perfect.'}</div>
+        <div class="meter ${ft ? 'ft' : ''}" id="meter"><div class="mz" style="left:${m.zoneStart * 100}%;width:${m.zoneWidth * 100}%"></div>
+          <div class="mp" style="left:${(c - m.perfectWidth / 2) * 100}%;width:${m.perfectWidth * 100}%"></div><div class="mk" id="mk"></div></div>
+        <div class="meter-hint" id="mhint"><span class="blink">TAP ANYWHERE TO ${ft ? 'SHOOT' : off ? 'SHOOT' : 'REACT'}</span></div>`;
+      const bar = $('#meter', sh), mk = $('#mk', sh), W = () => bar.clientWidth;
+      const catcher = document.createElement('div'); catcher.className = 'catch'; app.appendChild(catcher);
+      let pos = 0, dir = 1, last = performance.now(), raf = 0, done = false;
+      const t0 = performance.now(), speed = Math.max(0.2, +m.speed || 1);
+      const loop = now => {
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        pos += dir * speed * dt;
+        if (pos > 1) { pos = 2 - pos; dir = -1; } else if (pos < 0) { pos = -pos; dir = 1; }
+        mk.style.transform = `translateX(${pos * W()}px)`;
+        raf = requestAnimationFrame(loop);
+      };
+      const stop = e => {
+        if (done) return;
+        if (e && performance.now() - t0 < 180) return; // ignore a stray double tap
+        if (e) e.preventDefault();
+        done = true; cancelAnimationFrame(raf); clearTimeout(timer); catcher.remove(); g.meterStop = null;
+        const t = timingOf(pos, m);
+        mk.classList.add('hit');
+        $('#mhint', sh).innerHTML = `<b class="judge ${t.cls}">${t.label}</b>`;
+        bigText(t.label, t.cls + ' judge', 900);
+        Snd.play(t.v >= 1 ? 'perfect' : t.v >= 0.7 ? 'tap' : 'bad');
+        if (t.v >= 1) flash('#ffd23f');
+        setTimeout(() => res(Math.round(t.v * 1000) / 1000), dbgFast ? 0 : 550);
+      };
+      catcher.addEventListener('pointerdown', stop);
+      const timer = setTimeout(() => stop(null), 9000);
+      g.meterStop = stop;
+      raf = requestAnimationFrame(loop);
+    });
+  }
+  const RESULT = {
+    make3: ['SPLASH!', 'gold', 2], make2: ['BUCKET!', 'gold', 0], dunk: ['SLAM!', 'gold', 2], layup: ['AND IN!', 'gold', 0],
+    miss: ['MISS', 'coral', 0], block_by_opp: ['BLOCKED', 'coral', 1], assist: ['DIME!', 'teal', 0], turnover: ['TURNOVER', 'coral', 0],
+    steal: ['STEAL!', 'teal', 2], block: ['REJECTED!', 'teal', 2], stop: ['STOP!', 'teal', 0], scored_on: ['SCORED ON', 'coral', 0], rebound: ['BOARD!', 'teal', 0],
+    ft_make: ['FREE THROW', 'gold', 0], ft_miss: ['CLANK', 'coral', 0], foul: ['FOUL!', 'gold', 1], and1: ['AND ONE!', 'gold', 2],
+  };
+  function resultFlash(r, ft) {
+    let d = RESULT[r.anim] || [r.success ? 'NICE!' : 'NO GOOD', r.success ? 'teal' : 'coral', 0];
+    let label = null;
+    if (ft) {
+      const made = r.made != null ? +r.made : (r.points || 0), shots = +r.shots || 0;
+      d = made <= 0 ? ['CLANK', 'coral', 0] : shots > 1 && made === shots ? ['NOTHING BUT NET', 'gold', 2] : ['FREE THROW', made === shots || !shots ? 'gold' : 'teal', 0];
+      label = shots > 1 ? `${d[0]} ${made}/${shots}` : d[0] + (made > 0 ? ' +' + made : '');
+      if (shots > 1 && made > 0 && made < shots) label = `${made}/${shots} AT THE LINE`;
+    }
+    bigText(label || d[0] + (r.points > 0 ? ' +' + r.points : ''), d[1] + ' result' + (ft ? ' ftres' : ''), 1300);
+    if (r.success) { Snd.play(r.points ? 'swish' : 'coin'); if (d[2] === 2) Snd.play('cheer'); } else Snd.play('bad');
+    if (d[2]) { shake(d[2] === 2); flash(d[1] === 'coral' ? '#ff5a4e' : '#ffffff'); }
+  }
+  function endGame(g, ev) {
+    if (g.ended) return;
+    g.ended = true; g.skipR && g.skipR();
+    closeSheet(); $$('.catch', app).forEach(c => c.remove());
+    const r = ev.result || {};
+    setBoard({ score: { us: r.us, them: r.them } });
+    Snd.play('buzzer'); scene('setFocus', 'neutral');
+    banner('FINAL', `${r.us} - ${r.them}`);
+    setTimeout(() => { if (G === g) renderPost(g, r); }, dbgFast ? 0 : 1300);
+  }
+  // v14 (Shine): your defence beyond steals and blocks, on the final screen (live games only; it is part of the grade)
+  function defLine(l) {
+    const st = l.dstop || 0, fa = l.dfga || 0, fm = l.dfgm || 0, bt = l.dbeat || 0;
+    if (!(st || fa || bt)) return '';
+    const cell = (k, v) => `<div><b>${v}</b><small>${k}</small></div>`;
+    return `<div class="card pg-def"><small class="pg-def-h">ON DEFENSE</small>${cell('STOPS', st)}${cell('SHOTS CONTESTED', fa)}${cell('MADE ON YOU', fm)}${cell('BEATEN', bt)}</div>`;
+  }
+  function renderPost(g, r) {
+    const s = g.s, l = r.myLine || s.myLine || {}, lv = sim('level', state) || {};
+    const lvUp = g.lv0 != null && lv.level > g.lv0;
+    const tm = (t, sc, win) => `<div class="pg-team ${win ? 'win' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><span class="pg-sc" data-count="${sc}">${sc}</span></div>`;
+    const cell = (k, v) => `<div><b>${v}</b><small>${k}</small></div>`;
+    const root = show(`<div class="post">
+        <div class="pg-head">FINAL</div>
+        <div class="card pg-score">${tm(s.my, r.us, r.win)}<div class="pg-dash">-</div>${tm(s.opp, r.them, !r.win)}
+          <div class="stamp ${r.win ? 'w' : 'l'}">${r.win ? 'WIN' : 'LOSS'}</div></div>
+        <div class="card pg-me">
+          <div class="pg-grade" style="--gc:${gradeColor(r.grade || '')}"><small>GRADE</small><b>${esc(r.grade || '-')}</b></div>
+          <div class="pg-box">${cell('PTS', l.pts || 0)}${cell('REB', l.reb || 0)}${cell('AST', l.ast || 0)}${cell('STL', l.stl || 0)}${cell('BLK', l.blk || 0)}${cell('FG', `${l.fgm || 0}/${l.fga || 0}`)}${cell('3PT', `${l.tpm || 0}/${l.tpa || 0}`)}${l.fta != null ? cell('FT', `${l.ftm || 0}/${l.fta || 0}`) : cell('FG%', l.fga ? Math.round(100 * l.fgm / l.fga) : 0)}</div>
+        </div>
+        ${r.mvp ? `<div class="mvp">${ico('star')} PLAYER OF THE GAME ${ico('star')}</div>` : ''}
+        ${defLine(l)}
+        ${r.text ? `<p class="pg-text">${esc(r.text)}</p>` : ''}
+        <div class="card rewards">
+          <div>${ico('xp')}<b data-count="${r.xp || 0}" data-fmt="plus">+${r.xp || 0}</b><small>XP</small></div>
+          <div>${ico('cash')}<b data-count="${pgEarn(r)}" data-fmt="usdplus">+${esc(usdS(pgEarn(r)))}</b><small>BONUSES · HELD</small></div>
+          <div>${ico('star')}<b data-count="${r.fame || 0}" data-fmt="plus">+${r.fame || 0}</b><small>FAME</small></div>
+        </div>
+        ${r.endorse && r.endorse.dollars ? `<div class="pg-en">${ico('cash', 'sm')} +${esc(usdS(r.endorse.dollars))} FROM ${r.endorse.n === 1 ? 'YOUR ENDORSEMENT' : r.endorse.n + ' ENDORSEMENTS'}</div>` : ''}
+        <p class="pg-held">Salary, bonuses and endorsement money are paid at the end of the season.</p>
+        ${mindHTML(r.mind)}
+        ${lvUp ? `<div class="lvup">LEVEL UP! LV ${lv.level} <small>+${Math.max(0, state.player.skillPoints - g.sp0)} SKILL POINTS</small></div>` : ''}
+        <div class="row2 pg-btns">${r.box != null ? `<button class="btn teal bxb" data-act="box" data-arg="${r.box}">BOX SCORE</button>` : ''}<button class="btn big gold" data-act="continue">CONTINUE</button></div>
+      </div>`, 'game post-scr');
+    if (r.win) { Snd.play('cheer'); scene('setPose', 'celebrate'); }
+    if (lvUp) setTimeout(() => { Snd.play('perfect'); flash('#ffd23f'); }, 900);
+    root.scrollTop = 0;
+  }
+  function leaveGame() {
+    const a0 = G && G.a0;
+    if (G && G.live) { cancelAnimationFrame(G.raf); scene('stopMatch'); }
+    G = null;
+    const go = () => { if (sim('seasonOver', state)) goOffseason(); else { goHub('today'); archCheck(a0); } };
+    if (enWaiting()) enPlay(go); else go();   // v31: a company at the door, after the final buzzer and the Fallout
+  }
+
+  // ------------------------------------------------------------------ DYNAMITE (v21): the nightly studio show
+  // dynamite.js writes the episodes and keeps the desk's memory in the save; studio.js + dynshow.js put them on the air.
+  const Dyn = () => (window.HR && window.HR.Dynamite) || null, DynShow = () => (window.HR && window.HR.DynShow) || null;
+  const dynAuto = () => store.get('hr_dyn') !== '0';     // play the shows by themselves around every game
+  let dynBusy = false;
+  function dynStatus() { try { return Dyn() && state && state.player ? Dyn().status(state) : null; } catch (e) { console.warn('dynamite', e); return null; } }
+  // the desk makes its picks for tonight whether or not you tune in, so the debrief always has something to settle
+  function dynPrep() {
+    try {
+      const D = Dyn(); if (!D || !state || state.phase === 'offseason') return;
+      const k0 = state.dyn && state.dyn.epPre && state.dyn.epPre.key;
+      D.prepare(state);
+      const k1 = state.dyn && state.dyn.epPre && state.dyn.epPre.key;
+      if (k1 !== k0) save();
+    } catch (e) { console.warn('dynamite', e); }
+  }
+  function playDyn(kind, then) {
+    const D = Dyn(), SH = DynShow(), done = () => { if (then) then(); };
+    let ep = null;
+    try { ep = D && SH ? (kind === 'post' ? D.post(state) : D.pre(state)) : null; } catch (e) { console.warn('dynamite', e); }
+    if (!ep || dynBusy) { done(); return; }
+    dynBusy = true; save();
+    $$('.modal-bg', app).forEach(m => m.remove());
+    scene('sleep', true);
+    const end = () => {
+      if (!dynBusy) return; dynBusy = false;
+      try { D.markSeen(state, kind); save(); } catch (e) { console.warn('dynamite', e); }
+      scene('sleep', false); done();
+      if (!document.body.classList.contains('mode-game')) music('menu');   // v23: back on the menus
+    };
+    // v23: TIP-OFF EDITION opens with its own dramatic sting; the menu music steps out for the show
+    { const M = Mus(); music(null); if (M && kind === 'pre') M.sting('tipoff'); }
+    try { SH.play(ep, { Snd, host: app, fast: dbgFast }).then(end, end); } catch (e) { console.warn('dynamite', e); end(); }
+  }
+  // PLAY GAME: TIP-OFF EDITION runs first when tonight's show hasn't been watched
+  function playGate() {
+    if (dynBusy) return;
+    const p = state && state.player, st = dynAuto() && p && p.energy >= 25 && sim('nextGame', state) ? dynStatus() : null;
+    if (st && st.preKey && !st.preSeen) { Snd.play('tap'); playDyn('pre', startGame); } else startGame();
+  }
+  // CONTINUE after the final buzzer: THE FALLOUT runs before the locker room (or the offseason)
+  function leaveGate() {
+    if (dynBusy) return;
+    const st = dynAuto() && G && !G.tut && !G.exh ? dynStatus() : null;
+    if (st && st.hasPost && !st.postSeen) playDyn('post', leaveGame); else leaveGame();
+  }
+  function dynWatch(kind) {
+    if (dynBusy) return;
+    Snd.play('tap');
+    playDyn(kind === 'post' ? 'post' : 'pre', () => { if (ui && $('#hub-body', ui)) renderTab(true); });
+  }
+  function dynToggle() { store.set('hr_dyn', dynAuto() ? '0' : '1'); Snd.play('tap'); renderTab(true); toast(dynAuto() ? 'Dynamite airs before and after your games' : 'Dynamite only airs when you tap WATCH', 'good'); }
+  function dynFace(w, mood) { try { return DynShow() && DynShow().face ? DynShow().face(w, mood) : ''; } catch (e) { return ''; } }
+  // ------------------------------------------------------------------ v31 ENDORSEMENTS (Shine): shoe deals and local companies
+  // endorse.js keeps the offers, deals and memory in the save; endorseui.js plays the door-knock reveal, the negotiation and
+  // the BUSINESS screen. Nothing interrupts a game: whatever is waiting plays after the final buzzer, or from the TODAY card.
+  const En = () => (window.HR && window.HR.Endorse) || null, EnUI = () => (window.HR && window.HR.EndorseUI) || null;
+  let enBusy = false;
+  function enCtx() {
+    const p = state.player;
+    return { app, Snd, st: state, fast: dbgFast, toast, me: { look: p.look, kit: myKit(), name: p.name },
+      act: (id, a, arg) => { const r = En().act(state, id, a, arg); save(); return r; }, offer: id => En().offer(state, id), view: () => En().view(state),
+      pending: () => En().pending(state), promo: a => { const r = En().promoAct(state, a); save(); return r; }, onChange: () => { try { renderTop(); } catch (e) { /* not on the hub */ } } };
+  }
+  function enWaiting() { try { return !!(En() && EnUI() && state && state.player && En().status(state).pending); } catch (e) { console.warn('endorse', e); return false; } }
+  function enPlay(then) {
+    if (enBusy || !enWaiting()) { if (then) then(); return; }
+    enBusy = true; $$('.modal-bg', app).forEach(m => m.remove());
+    music(null); scene('sleep', true);
+    const done = () => { enBusy = false; scene('sleep', false); save(); twSync(); if (then) then(); else if (state && $('#hub-body', ui)) { music('menu'); refreshHub(); } };
+    try { EnUI().play(enCtx()).then(done, e => { console.warn('endorse', e); done(); }); } catch (e) { console.warn('endorse', e); done(); }
+  }
+  function openBiz() {
+    if (!En() || !EnUI() || !state) return;
+    Snd.play('tap');
+    EnUI().business(enCtx()).then(() => { save(); twSync(); if ($('#hub-body', ui)) refreshHub(); });
+  }
+  function enCard(where) {
+    if (!En() || !EnUI() || !state) return '';
+    let V = null; try { V = En().view(state); } catch (e) { console.warn('endorse', e); return ''; }
+    const L = EnUI().coLogo, cards = [];
+    if (V.pending && where === 'today') {
+      let pv = null; try { pv = En().pending(state); } catch (e) { pv = null; }
+      if (pv) cards.push(`<button class="card en-hub door" data-act="enDoor">${pv.k === 'local' ? L(pv.offer.co, 40) : pv.k === 'sig' ? L(pv.deal.co, 40) : '<span style="font-size:30px">🚪</span>'}<div><small>${pv.k === 'sig' ? 'SIGNATURE SHOE' : pv.k === 'shoe' ? 'SOMEONE IS AT THE DOOR' : 'A LOCAL COMPANY CALLED'}</small><b>${pv.k === 'local' ? esc(pv.offer.co.name) : pv.k === 'sig' ? esc(pv.deal.co.name) + ' has a surprise' : 'Knock knock.'}</b><span>${pv.k === 'shoe' ? 'Somebody wants to talk business.' : pv.k === 'sig' ? 'Your name, on a shoe.' : esc(pv.offer.co.product)}</span></div><i>OPEN ›</i></button>`);
+    }
+    if (V.promo && where === 'today') cards.push(`<button class="card en-hub" data-act="biz">${L(V.promo.deal.co, 40)}<div><small>${esc(V.promo.deal.co.name.toUpperCase())} WANTS YOU</small><b>${esc(V.promo.lab)}</b><span>Optional. Open BUSINESS to do it or skip it.</span></div><i>›</i></button>`);
+    if (V.offers.length && where === 'today') { const o = V.offers[0]; cards.push(`<button class="card en-hub" data-act="biz">${L(o.co, 40)}<div><small>ON THE TABLE${V.offers.length > 1 ? ' · ' + V.offers.length + ' OFFERS' : ''}</small><b>${esc(o.co.name)}</b><span>${o.kind === 'shoe' ? En().money(o.amt) : En().moneyK(o.amt)} a year · ${o.left} game${o.left === 1 ? '' : 's'} left to answer</span></div><i>›</i></button>`); }
+    if (where === 'office') {
+      const sh = V.shoe;
+      cards.push(`<button class="card en-hub" data-act="biz">${sh ? L(sh.co, 44) : '<span style="font-size:30px">👟</span>'}<div><small>BUSINESS · ENDORSEMENTS</small><b>${sh ? esc(sh.co.name) + (sh.sig ? ' · ' + esc(sh.sig.short) : '') : 'No shoe deal yet'}</b><span>${sh ? En().money(sh.amt) + ' a year · ' : ''}${V.deals.filter(d => d.kind === 'local').length} local deal${V.deals.filter(d => d.kind === 'local').length === 1 ? '' : 's'} · ${V.offers.length} on the table · ${esc(V.buzzWord)}</span></div><i>OPEN ›</i></button>`);
+    }
+    return cards.length ? (where === 'today' ? `<div class="sec">BUSINESS</div>` : '') + cards.join('') : '';
+  }
+  // ------------------------------------------------------------------ v29 TWEETER (Shine): the league's social media app
+  const TwUI = () => (window.HR && window.HR.TweeterUI) || null;
+  function twSync() { try { const T = window.HR && window.HR.Tweeter; if (T && state && T.sync(state)) save(); } catch (e) { console.warn('tweeter', e); } }
+  function twBtn(cls) {
+    const U = TwUI(); if (!U || !state) return '';
+    const n = U.badge(state);
+    return `<button class="tw-btn ${cls || ''}" data-act="tw" aria-label="Open Tweeter">${n ? `<b>${n > 99 ? '99+' : n}</b>` : ''}</button>`;
+  }
+  function twBadges() { $$('.tw-btn', app).forEach(b => { const n = TwUI() ? TwUI().badge(state) : 0; b.innerHTML = n ? `<b>${n > 99 ? '99+' : n}</b>` : ''; }); }
+  function openTweeter(profile) {
+    const U = TwUI(); if (!U || !state) return;
+    U.open(state, { save, profile: profile || null, onClose: () => { twBadges(); if (document.body.classList.contains('mode-hub') && tab === 'today') renderTab(true); } });
+  }
+  function twCard() {
+    const U = TwUI(); if (!U || !state) return '';
+    let pv = []; try { pv = U.preview(state, 2); } catch (e) { console.warn('tweeter', e); }
+    if (!pv.length) return '';
+    const n = U.badge(state);
+    return `<div class="sec">ON TWEETER</div><button class="card tw-pv" data-act="tw" style="display:block;width:100%;text-align:left">
+      <div class="tw-pvh"><i class="tw-logo"></i><b>Tweeter</b><span>${n ? n + ' NEW' : 'OPEN'} ›</span></div>
+      ${pv.map(p => `<div class="tw-pvp"><img src="${p.av}" alt=""><div><small><b>${esc(p.name)}</b> @${esc(p.handle)} · ${esc(p.ago)}</small><p>${esc(p.t)}</p></div></div>`).join('')}</button>`;
+  }
+  function dynCard() {
+    const st = dynStatus(), D = Dyn(); if (!st || !D || !DynShow()) return '';
+    let pre = null, post = null;
+    try { pre = st.preKey ? D.pre(state) : null; } catch (e) { console.warn('dynamite', e); }
+    try { post = st.hasPost ? D.post(state) : null; } catch (e) { console.warn('dynamite', e); }
+    if (!pre && !post) return '';
+    const lead = (pre && !st.preSeen) || !post ? pre : post, hd = (lead && lead.head) || {}, on = dynAuto();
+    const order = D.SEATS || ['tone', 'deac', 'tripp', 'duke'], recs = {}; st.records.forEach(r => { recs[r.who] = r; });
+    const best = st.records[0] && (st.records[0].w + st.records[0].l) > 0 ? st.records[0].who : null;
+    const cell = w => { const r = recs[w] || { w: 0, l: 0 }, c = D.CAST[w] || {}, cone = st.cone === w, f = dynFace(w, cone ? 'mad' : best === w ? 'smile' : 'flat');
+      return `<div class="dyn-rec ${cone ? 'cone' : ''}" style="--ac:${c.color || '#fff'}">${f ? `<img src="${f}" alt="">` : ''}<small>${esc((c.name || w).split(' ').pop())}</small><b>${r.w}-${r.l}</b></div>`; };
+    const foot = st.cone ? `${esc((D.CAST[st.cone] || {}).name || '')} lost the last bet and wears the cone on the next show.` : best && st.episodes > 2 ? `${esc((D.CAST[best] || {}).name || '')} has the best pick record on the desk.` : 'Four analysts follow your season. They pick every game and remember who was wrong.';
+    return `<div class="sec">ON TV TONIGHT</div><div class="card dyn-card">
+        <div class="dyn-hd"><b>DYNAMITE</b><span>ON HTV<br>${esc(lead && lead.sub || '')}</span><button class="dyn-tog ${on ? 'on' : ''}" data-act="dynTog" aria-pressed="${on}">AUTO-PLAY ${on ? 'ON' : 'OFF'}</button></div>
+        <p class="dyn-line">${esc(hd.title || 'The desk is live')}${hd.line ? `<small>${esc(hd.line)}</small>` : ''}</p>
+        <div class="dyn-btns">${pre ? `<button class="btn ${st.preSeen ? '' : 'coral new'}" data-act="dynWatch" data-arg="pre">${st.preSeen ? 'REWATCH TIP-OFF' : 'WATCH TIP-OFF'}</button>` : ''}${post ? `<button class="btn ${st.postSeen ? '' : 'gold new'}" data-act="dynWatch" data-arg="post">${st.postSeen ? 'REWATCH FALLOUT' : 'WATCH THE FALLOUT'}</button>` : ''}</div>
+        <div class="dyn-recs">${order.map(cell).join('')}</div>
+        <p class="dyn-foot">${foot}</p>
+      </div>`;
+  }
+
+  // ------------------------------------------------------------------ OFFSEASON
+  function goOffseason(step) {
+    G = null; setMode('office');
+    { const M = Mn(); if (M && state) { try { if (M.payday(state)) save(); } catch (e) { console.warn('payday', e); } } }   // v35: the season's pay lands
+    scene('setScene', 'office', sceneOpts()); scene('setPose', 'idle');
+    if (!offCache || offCache.season !== state.season) {
+      let sum = null, offers = [];
+      try { sum = sim('seasonSummary', state); } catch (e) { console.warn(e); }
+      try { offers = sim('offers', state) || []; } catch (e) { console.warn(e); }
+      offCache = { season: state.season, sum: sum || {}, offers };
+    }
+    if (step === 'offers' || step === 'office') { if (FOc()) renderOffice(); else renderOffers(); } else renderSummary();
+  }
+  function renderSummary() {
+    const s = offCache.sum, l = s.line || {};
+    const champs = /champ/i.test(s.playoffs || '');
+    twSync();
+    show(`${twBtn('float')}<div class="off-top"><span class="tag gold">OFFSEASON</span><span class="tag">SEASON ${s.season || state.season}</span></div>
+      <div class="off-body">
+        <div class="card sum">
+          <div class="sum-res ${champs ? 'champ' : ''}">${ico('trophy', 'lg')}<b>${esc(s.playoffs || 'Season over')}</b></div>
+          <div class="sum-rec"><div><b>${esc(s.record || '-')}</b><small>RECORD</small></div><div><b>${s.seed != null ? '#' + s.seed : '-'}</b><small>SEED</small></div></div>
+          <div class="sum-line">
+            <div><b data-count="${Math.round((l.ppg || 0) * 10)}" data-fmt="dec">${(+l.ppg || 0).toFixed(1)}</b><small>PPG</small></div>
+            <div><b data-count="${Math.round((l.rpg || 0) * 10)}" data-fmt="dec">${(+l.rpg || 0).toFixed(1)}</b><small>RPG</small></div>
+            <div><b data-count="${Math.round((l.apg || 0) * 10)}" data-fmt="dec">${(+l.apg || 0).toFixed(1)}</b><small>APG</small></div>
+          </div>
+        </div>
+        ${paydayCard()}
+        ${s.legend ? `<div class="card legend-won" style="--tc:${s.legend.team.primary}"><small>${glyph('crown', '#ffd23f')} FRANCHISE LEGEND</small><b>“${esc(s.legend.nick)}”</b><p>20 seasons with the ${esc(s.legend.team.name)}. Nobody else in team history can ever wear this name.</p></div>` : ''}
+        <div class="sec">AWARDS</div>
+        ${(s.awards || []).length ? `<div class="card awards">${s.awards.map(a => `<div class="aw">${ico('trophy')}<span>${esc(a)}</span></div>`).join('')}</div>` : '<div class="card dim center">No awards this season.</div>'}
+        <button class="btn big gold" data-act="offers">${ico('contract')} ${FOc() ? 'FRONT OFFICE' : 'SEE OFFERS'}</button>
+      </div>`, 'office');
+    if (champs) setTimeout(() => { flash('#ffd23f'); Snd.play('cheer'); }, 300);
+    if (s.legend) setTimeout(() => { bigText2('FRANCHISE LEGEND', '“' + s.legend.nick.toUpperCase() + '”', 'gold', 2600); flash('#ffd23f'); Snd.play('cheer'); }, champs ? 1400 : 400);
+  }
+  function renderOffers() {
+    const offers = offCache.offers, cur = state.player.teamId;
+    twSync();
+    show(`${twBtn('float')}<div class="off-top"><span class="tag gold">FREE AGENCY</span><span class="tag">AGE ${state.player.age}</span></div>
+      <div class="off-body">
+        <div class="agent">${ico('contract', 'lg')}<p>"${offers.length} teams want you. Pick wisely, kid."</p></div>
+        ${offers.map((o, i) => {
+          const t = o.team || teamById(o.teamId) || {}, c = t.coach, top = rosterOf(t.id).filter(p => p && !p.isMe)[0];
+          return `<div class="card offer ${o.teamId === cur ? 'cur' : ''}">
+            <div class="of-top">${logo(t, 'lg')}<div class="of-name"><b>${esc(t.city || '')}</b><span>${esc(t.name || '')}</span></div>
+              <div class="of-tags"><span class="tag role-${esc(String(o.role).toLowerCase())}">${esc(String(o.role || '').toUpperCase())}</span>${o.teamId === cur ? '<span class="tag">CURRENT</span>' : ''}</div></div>
+            ${c || top ? `<div class="of-scout">${c ? `<span>${glyph('whistle', '#9d97c9')} ${esc(c.name)}${c.style ? ` · <em>${esc(c.style)}</em>` : ''}</span>` : ''}${top ? `<span>${top.superstar ? glyph('crown', '#ffd23f') : glyph('star', '#ffd23f')} ${esc(top.name)} · ${Math.round(top.ovr || 0)}</span>` : ''}</div>` : ''}
+            <div class="of-deal"><div><b>${esc(kShort(kOffer({ tid: o.teamId, amt: o.salary, yrs: o.years })))}</b><small>PER SEASON</small></div><div><b>${o.years}</b><small>SEASON${o.years === 1 ? '' : 'S'}</small></div>
+              <button class="btn sm scout" data-act="teamm" data-arg="${esc(t.id)}">TEAM</button>
+              <button class="btn gold sign" data-act="sign" data-arg="${i}">SIGN</button></div></div>`;
+        }).join('') || '<div class="card dim center">No offers right now.</div>'}
+        <button class="btn wide" data-act="summary">BACK TO SUMMARY</button>
+      </div>`, 'office');
+  }
+  function doSign(i) {
+    const o = offCache.offers[+i]; if (!o) return;
+    const t = o.team || teamById(o.teamId) || {};
+    modal({ title: 'SIGN CONTRACT?', body: `${teamName(t)}: ${o.role}, ${kShort(kOffer({ tid: o.teamId, amt: o.salary, yrs: o.years }))} per season for ${o.years} season${o.years === 1 ? '' : 's'}.`,
+      buttons: [{ label: 'NOT YET', value: false }, { label: 'SIGN IT', value: true, cls: 'gold' }] })
+      .then(ok => {
+        if (!ok) return;
+        const a0 = archSnap(state.player);
+        try { state = sim('signOffer', state, o) || state; state = sim('startNextSeason', state) || state; } catch (e) { console.error(e); toast('Could not sign', 'bad'); return; }
+        save(); offCache = null; Snd.play('perfect'); flash('#ffd23f');
+        goHub('today');
+        setTimeout(() => toast(`Season ${state.season} begins with the ${teamName(myTeam())}!`, 'good'), 300);
+        setTimeout(() => archCheck(a0), 2600);
+      });
+  }
+
+  // v24: the front office. Your deal, free agency day by day, the draft, and every move around the league.
+  function renderOffice() {
+    let v = null;
+    try { v = sim('foOpen', state); } catch (e) { console.error(e); }
+    if (!v) { renderOffers(); return; }
+    const notes = (sim('foNotices', state) || []);
+    offCache.notes = (offCache.notes || []).concat(notes);
+    const my = myTeam(), mine = v.mine, open = mine.fa && !mine.signed, last = v.stage === 'fa' && v.day >= v.days;
+    const stage = open ? (v.stage === 'resign' ? 'RE-SIGN WINDOW' : `FREE AGENCY · DAY ${v.day} OF ${v.days}`) : v.stage === 'fa' ? `FREE AGENCY · DAY ${v.day} OF ${v.days}` : 'MOVES DONE';
+    const note = n => {
+      const t = teamById(n.to || n.tid), f = teamById(n.from);
+      if (n.kind === 'traded') return `<div class="card fo-note hot" style="--tc:${t.primary}">${logo(t, 'lg')}<div><b>YOU'VE BEEN TRADED</b><p>The ${esc(f.name)} sent you to the ${esc(teamName(t))}${n.why === 'request' ? ', like you asked' : n.why === 'ego' ? '. The GM wanted you gone' : n.why === 'rebuild' ? '. They are starting over' : n.why === 'money' ? ' to cut salary' : ''}. Your contract comes with you.</p></div></div>`;
+      if (n.kind === 'newgm') return `<div class="card fo-note"><b>NEW GM</b><p>The owner fired ${esc(n.old)}. ${esc(n.gm)} runs the front office now, and your relationship starts over.</p></div>`;
+      if (n.kind === 'teamopt') return `<div class="card fo-note"><b>OPTION DECLINED</b><p>The ${esc(t.name)} declined their option on your final year. You are a free agent.</p></div>`;
+      return '';
+    };
+    const offerCard = o => {
+      const t = o.team, g = o.gm || {}, cur = o.tid === state.player.teamId, ko = kOffer(o), tk = kTake(o, v.marketValue);
+      const champ = o.champ >= 0.02 ? `title odds ~${Math.round(o.champ * 100)}%` : o.strat === 'rebuild' ? 'rebuilding' : o.strat === 'contend' ? 'contending' : 'developing';
+      return `<div class="card offer ${cur ? 'cur' : ''}">
+        <div class="of-top">${logo(t, 'lg')}<div class="of-name"><b>${esc(t.city)}</b><span>${esc(t.name)}</span></div>
+          <div class="of-tags"><span class="tag role-${esc(String(o.role).toLowerCase())}">${esc(String(o.role).toUpperCase())}</span>${cur ? '<span class="tag">CURRENT</span>' : ''}${o.raised ? '<span class="tag teal">RAISED</span>' : ''}</div></div>
+        <div class="of-scout"><span>${ico('contract', 'sm')} GM ${esc(g.name || '')} · <em>${esc(g.type || '')}</em></span>
+          <span class="of-gm">RISK <b>${g.risk}</b> · EGO <b>${g.ego}</b> · BUSINESS <b>${g.biz}</b></span>
+          <span>${glyph('star', '#ffd23f')} #${o.rank} team · ${esc(champ)} · would be your ${o.slot === 1 ? 'best player' : o.slot <= 5 ? 'starter' : 'bench guy'}</span>
+          ${o.why ? `<span class="of-why">${esc(o.why.charAt(0).toUpperCase() + o.why.slice(1))}</span>` : ''}
+          ${o.line ? `<span class="fo-line">${esc(o.line)}</span>` : ''}
+          ${tk ? `<span class="of-take t-${tk.k}"><b>${tk.label}</b> ${esc(tk.line)}</span>` : ''}</div>
+        <div class="of-deal"><div><b>${kBig(ko)}</b><small>PER SEASON</small></div><div><b>${o.yrs}${o.opt ? `<i class="opt">${o.opt === 'P' ? '+PO' : '+TO'}</i>` : ''}</b><small>SEASON${o.yrs === 1 ? '' : 'S'}</small></div>
+          <button class="btn sm scout" data-act="teamm" data-arg="${esc(t.id)}">TEAM</button>
+          <button class="btn sm teal ${o.canCounter ? '' : 'off'}" data-act="foCtr" data-arg="${esc(o.tid)}">${agentNow() ? 'AGENT' : 'COUNTER'}</button>
+          <button class="btn gold sign" data-act="foSign" data-arg="${esc(o.tid)}">SIGN</button></div>
+        <p class="of-total">${esc(kTot(ko, o.yrs))} total${o.opt === 'P' ? ' · you can opt out before the last season' : o.opt === 'T' ? ' · they can decline the last season' : ''} · team would be ${esc(o.tier.toLowerCase())}</p></div>`;
+    };
+    let body = '';
+    if (open) {
+      const n = v.offers.length;
+      const line = v.stage === 'resign' ? `${esc(v.gm ? v.gm.name : 'The GM')} wants to keep you. Nobody else can talk to you until you sign or test the market.`
+        : mine.cut === 'rel' ? `The ${esc(my.name)} aren't bringing you back. The GM made that clear.` : mine.cut === 'value' && v.day <= 1 ? `The ${esc(my.name)} didn't make an offer. Time to find a new home.`
+        : n ? `${n} team${n === 1 ? ' has an offer' : 's have offers'} out. Every GM can see the others' numbers.` : 'No offers yet. Wait a day: GMs are still doing their math.';
+      const ag = agentNow();
+      body += `<div class="agent">${ico('contract', 'lg')}<p>"${line}"</p></div>
+        <button class="card fo-agency ${ag ? 'has' : ''}" data-act="cityGo" data-arg="agency"><small>${ag ? 'YOUR AGENT' : 'NO AGENT'}</small><b>${ag ? esc(ag.name) : 'You\'re reading these offers on your own'}</b><span>${ag ? `CONTRACTS ${ag.c}/10 · NEGOTIATION ${ag.n}/10` : 'Without an agent you only get a rough idea of each number. Tap to visit The Agency.'}</span><i>›</i></button>
+        <div class="card fo-mkt"><div><b>${$M(v.marketValue)}</b><small>MARKET VALUE</small></div><div><b>${$M(v.max)}</b><small>YOUR MAX</small></div><div><b>${v.exp}</b><small>SEASONS IN</small></div></div>
+        ${v.offers.map(offerCard).join('') || '<div class="card dim center">No offers on the table right now.</div>'}
+        ${(v.gone || []).length ? `<div class="card fo-gone">${v.gone.map(g => `<p>${logo(g.team, 'xs')} The ${esc(g.team.name)} ${esc(g.why)}.</p>`).join('')}</div>` : ''}
+        ${v.stage === 'resign' ? `<button class="btn big" data-act="foTest">TEST FREE AGENCY<small>THE GM MAY NOT LOVE IT</small></button>`
+          : `<button class="btn big ${last ? 'coral' : ''}" data-act="foWait">${last ? 'LAST DAY: TAKE THE BEST DEAL LEFT' : 'WAIT A DAY'}<small>${last ? '' : 'OFFERS CAN RISE, OR GO AWAY'}</small></button>`}`;
+    } else {
+      body += contractCard() + `<button class="btn big gold" data-act="foStart">${ico('play')} START SEASON ${state.season + 1}</button>`;
+    }
+    const mkt = v.market.length ? `<div class="sec">TOP FREE AGENTS</div><div class="card fo-fa">${v.market.map(p => `<div class="fa-row"><b>${esc(p.name)}</b><small>${esc(p.pos)} · ${p.ovr} OVR · ${p.age}</small><span>${p.top ? `${p.offers} offer${p.offers === 1 ? '' : 's'} · best ${esc((teamById(p.top.tid) || {}).abbr || '')} ${$M(p.top.amt)}×${p.top.yrs}` : 'no offers'}</span></div>`).join('')}</div>` : '';
+    const dr = v.draft.length ? `<div class="sec">THE DRAFT</div><div class="card fo-fa">${v.draft.filter(d => d.pick <= 5 || d.tid === state.player.teamId).map(d => `<div class="fa-row ${d.tid === state.player.teamId ? 'me' : ''}"><b>#${d.pick} ${esc((teamById(d.tid) || {}).abbr || '')}</b><small>${esc(d.name)} · ${esc(d.pos)} · ${d.ovr} OVR · ${d.age}</small><span>${d.flag === 'question' ? 'controversial pick' : d.flag === 'raw' ? 'raw teenager' : d.flag === 'polished' ? 'ready now' : ''}${d.moved ? ' · moved back by the apron' : ''}</span></div>`).join('')}</div>` : '';
+    const mineMv = v.moves.filter(e => (e.t || []).indexOf(state.player.teamId) >= 0);
+    twSync();
+    show(`${twBtn('float')}<div class="off-top"><span class="tag gold">OFFSEASON</span><span class="tag">${stage}</span></div>
+      <div class="off-body">
+        ${offCache.notes.map(note).join('')}
+        ${body}
+        ${open ? '' : `${relCard()}${financeCard(my, false)}`}
+        ${mineMv.length ? `<div class="sec">${esc(my.name.toUpperCase())} MOVES</div><div class="card mv-list">${movesList(mineMv, 12)}</div>` : ''}
+        ${mkt}${dr}
+        <div class="sec">AROUND THE LEAGUE</div><div class="card mv-list">${movesList(v.moves, 30) || '<p class="dim center">Quiet so far.</p>'}</div>
+        <button class="btn wide" data-act="summary">BACK TO SUMMARY</button>
+      </div>`, 'office');
+    if (offCache.notes.some(n => n.kind === 'traded') && !offCache.flashed) { offCache.flashed = 1; setTimeout(() => { flash('#ff5a4e'); Snd.play('alert'); }, 200); }
+    setTimeout(arrivalCheck, 700);   // v33: traded, or signed somewhere new: welcome to the new team
+  }
+  function foOffer(tid) { const v = simQ('foView', state); return v && (v.offers || []).find(o => o.tid === tid); }
+  function foSign(tid) {
+    const o = foOffer(tid); if (!o) return;
+    const ko = kOffer(o), v0 = simQ('foView', state) || {}, tk = kTake(o, v0.marketValue);
+    modal({ title: 'SIGN CONTRACT?', body: `${teamName(o.team)}: ${kShort(ko)} a season for ${o.yrs} season${o.yrs === 1 ? '' : 's'}${o.opt === 'P' ? ', with a player option on the last year' : ''}. Expected role: ${o.role}.${ko.exact ? '' : ko.lo != null ? ' You\'re not sure of the exact number.' : ' That is your agent\'s read.'}${tk && tk.k === 'low' ? ' ' + tk.line : ''} Paid at the end of each season.`,
+      buttons: [{ label: 'NOT YET', value: false }, { label: 'SIGN IT', value: true, cls: 'gold' }] })
+      .then(ok => {
+        if (!ok) return;
+        const r = sim('foAct', state, 'sign', tid) || {};
+        if (!r.ok) { toast(r.why || 'Could not sign', 'bad'); renderOffice(); return; }
+        Snd.play('perfect'); flash('#ffd23f');
+        toast(r.moved ? `You signed with the ${r.team.name}!` : `You re-signed with the ${r.team.name}!`, 'good');
+        renderOffice();
+      });
+  }
+  // counter: the GM's ego decides how he takes it. v35: you no longer type a number. With an agent, the agent reads how far
+  // the GM will go and asks for it (their Negotiation decides how well); without one you ask for "a little" or "a lot" more.
+  function foCounter(tid, ext) {
+    const o = ext ? simQ('extView', state) : foOffer(tid); if (!o) return;
+    const g = o.gm || {}, A = agentNow(), team = o.team;
+    const warn = g.ego >= 67 ? 'Proud GM: push too hard, too often, and he may pull the offer.' : g.ego <= 33 ? 'Patient GM: he will hear you out.' : 'He will listen, within reason.';
+    const yrsSel = `<div class="ctr-row"><small>SEASONS</small><select id="ctr-yrs">${[1, 2, 3, 4, 5].map(y => `<option value="${y}" ${y === o.yrs ? 'selected' : ''}>${y}</option>`).join('')}</select></div>`;
+    const ko = ext ? kExt(o) : kOffer(o);
+    const buttons = A ? [{ label: 'CANCEL', value: false }, { label: 'NEGOTIATE', value: 'agent', cls: 'gold' }]
+      : [{ label: 'CANCEL', value: false }, { label: 'A LITTLE MORE', value: 'p10', cls: 'teal' }, { label: 'A LOT MORE', value: 'p25', cls: 'gold' }];
+    modal({ title: A ? 'LET YOUR AGENT NEGOTIATE' : 'COUNTER', cls: 'fo-ctr', buttons,
+      html: `<div class="m-body">${esc(teamName(team))} offer ${esc(kShort(ko))} for ${o.yrs} season${o.yrs === 1 ? '' : 's'}. ${esc(warn)}</div>
+        ${A ? `<div class="ctr-agent">${agentFace(A)}<div><b>${esc(A.name)}</b><small>NEGOTIATION ${A.n}/10</small><p>"Leave the number to me. I'll find out how far ${esc(g.name ? g.name.split(' ').pop() : 'he')} will go."</p></div></div>`
+          : `<p class="dim sm">You don't know the exact number on the table, so you can only ask for more. An agent would know what to ask for.</p>`}
+        ${yrsSel}` })
+      .then(ask => {
+        const yrs = +(($('#ctr-yrs', app) || {}).value || o.yrs);
+        if (!ask) return;
+        const r = ext ? sim('extAct', state, 'counter', ask, yrs) : sim('foAct', state, 'counter', tid, ask, yrs);
+        if (!r || !r.ok) { toast((r && r.why) || 'Could not send that', 'bad'); return; }
+        save();
+        if (r.signed) { Snd.play('perfect'); flash('#ffd23f'); toast('Deal! Extension signed.', 'good'); refreshHub(); return; }
+        if (r.noAsk) { Snd.play('tap'); modal({ title: 'YOUR AGENT', body: `${A ? A.name.split(' ')[0] : 'Your agent'}: "That's already about as high as they'll go. I wouldn't push it. Sign it, or wait and see who else calls."`, buttons: [{ label: 'OK', value: true, cls: 'gold' }] }); return; }
+        const res = r.res || {}, K = { agree: 'DEAL', meet: 'THEY MOVED', firm: 'THEY HELD FIRM', pull: 'OFFER PULLED' };
+        const now = r.offer ? kOffer(r.offer) : ext ? kExt(simQ('extView', state) || o) : null;
+        Snd.play(res.kind === 'pull' ? 'bad' : res.kind === 'firm' ? 'tap' : 'coin');
+        modal({ title: K[res.kind] || 'RESPONSE', body: `${g.name || 'The GM'}: ${res.line || ''}${now && res.kind !== 'pull' && res.kind !== 'firm' ? ` Now ${kShort(now)} for ${(r.offer || {}).yrs || yrs}.` : ''}`, buttons: [{ label: 'OK', value: true, cls: 'gold' }] })
+          .then(() => { if (ext) refreshHub(); else renderOffice(); });
+      });
+  }
+  // a small portrait of an agent (the city's agency draws the same faces)
+  function agentFace(A) {
+    const S = window.HR && window.HR.Sprites; let src = '';
+    try { if (S && S.bust) src = S.bust(A.look, { primary: A.suit, secondary: '#f4f1ff' }, A.face || 'smile').toDataURL(); } catch (e) { src = ''; }
+    return src ? `<img class="ag-face" src="${src}" alt="">` : '';
+  }
+  function foWait() {
+    const v = simQ('foView', state) || {};
+    const go = () => { sim('foAct', state, 'wait'); Snd.play('tick'); renderOffice(); };
+    if (v.stage === 'fa' && v.day >= v.days && v.mine && v.mine.fa && !v.mine.signed) {
+      modal({ title: 'LAST DAY', body: 'Free agency closes today. If you don\'t pick, you take the best deal still on the table (or a minimum deal somewhere).', buttons: [{ label: 'BACK', value: false }, { label: 'CLOSE IT OUT', value: true, cls: 'coral' }] })
+        .then(ok => { if (ok) go(); });
+    } else go();
+  }
+  function foTest() {
+    modal({ title: 'TEST FREE AGENCY?', body: 'Every team can bid on you. Your team\'s offer stays on the table, but the GM may take it personally.', buttons: [{ label: 'STAY IN TALKS', value: false }, { label: 'TEST IT', value: true, cls: 'gold' }] })
+      .then(ok => { if (!ok) return; sim('foAct', state, 'testfa'); Snd.play('whoosh'); renderOffice(); });
+  }
+  function foStart() {
+    const a0 = archSnap(state.player);
+    try { state = sim('startNextSeason', state) || state; } catch (e) { console.error(e); toast('Could not start the season', 'bad'); return; }
+    save(); offCache = null; Snd.play('perfect'); flash('#ffd23f');
+    goHub('today');
+    setTimeout(() => toast(`Season ${state.season} begins with the ${teamName(myTeam())}!`, 'good'), 300);
+    setTimeout(() => archCheck(a0), 2600);
+  }
+  function extAct(kind) {
+    if (kind === 'counter') { foCounter(null, true); return; }
+    const e = simQ('extView', state); if (!e) return;
+    const ok = kind === 'accept';
+    modal({ title: ok ? 'SIGN THE EXTENSION?' : 'DECLINE?', body: ok ? `${kShort(kExt(e))} a season for ${e.yrs} more season${e.yrs === 1 ? '' : 's'}, starting next year. Paid at the end of each season.` : 'You will hit free agency this summer. The GM will remember.',
+      buttons: [{ label: 'BACK', value: false }, { label: ok ? 'SIGN IT' : 'DECLINE', value: true, cls: ok ? 'gold' : 'danger' }] })
+      .then(go => {
+        if (!go) return;
+        sim('extAct', state, ok ? 'accept' : 'decline');
+        if (ok) { Snd.play('perfect'); flash('#ffd23f'); toast('Extension signed!', 'good'); } else Snd.play('tap');
+        refreshHub();
+      });
+  }
+  function tradeReq() {
+    if (state.player.tradeReq && state.player.tradeReq.s === state.season) return;
+    const FOm = window.HR && window.HR.FO;
+    if (FOm && state.fo && FOm.tradeLocked(state)) { toast(`Play a full season with the ${myTeam().name} before you ask for a trade.`, 'bad'); return; }
+    const g = simQ('gmView', state, state.player.teamId) || {};
+    modal({ title: 'REQUEST A TRADE?', body: `This goes to ${g.name || 'the GM'} (${g.type || ''}). It will hurt your relationship. Trades happen in the offseason; the GM decides whether to honour it.`,
+      buttons: [{ label: 'NEVER MIND', value: false }, { label: 'ASK FOR IT', value: true, cls: 'danger' }] })
+      .then(ok => {
+        if (!ok) return;
+        const r = sim('requestTrade', state) || {};
+        if (!r.ok) { toast(r.why || 'Not now', 'bad'); return; }
+        Snd.play('alert');
+        modal({ title: r.honor ? 'HE\'LL SHOP YOU' : 'HE SAID NO', body: `${g.name || 'The GM'}: ${r.line} ${r.honor ? 'Expect calls ' + r.when + '.' : 'He is not looking to move you.'}`, buttons: [{ label: 'OK', value: true, cls: 'gold' }] }).then(() => refreshHub());
+      });
+  }
+
+  // ------------------------------------------------------------------ actions (event delegation)
+  const ACT = {
+    tw: () => openTweeter(),
+    hofTw: a => openTweeter(a),   // v37: a Hall of Famer's (still live) Tweeter account
+    biz: () => openBiz(), enDoor: () => { Snd.play('tap'); enPlay(); },
+    openCreate, startCareer, openDraft: () => openDraft(), dnInfo: () => dnInfo(), dnOrigin: a => dnAct('origin', a), dnGo: () => dnAct('go'), dnSkip: () => { DN.skip = !DN.skip; const b = $('.dn-skip', ui); if (b) b.classList.toggle('on', DN.skip); if (DN.skip && window.HR && window.HR.Voice) window.HR.Voice.stop(0); if (DN.typing) DN.typing(); },
+    crStep: a => setStep(a), bdAuto: () => buildAct('fill'), bdFill: () => buildAct('fill'), bdReset: () => buildAct('reset'),
+    crSpend: () => { draft.warn = null; renderGo(); const c = $('#create', ui), r = $('.bd-row .pl:not(.off)', ui); if (c && r) r.closest('.bd-row').scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' }); retrigger($('#bd-head', ui), 'bump'); },
+    dice: () => createAct('dice'), num: a => createAct('num', a), hair: a => createAct('hair', a), pos: a => createAct('pos', a),
+    skin: a => createAct('skin', a), hc: a => createAct('hc', a), hb: a => createAct('hb', a), shoe: a => createAct('shoe', a),
+    ht: a => createAct('ht', a), wt: a => createAct('wt', a), ws: a => createAct('ws', a), btype: a => createAct('btype', a),
+    tab: a => { if (a === tab) { const b = $('#hub-body', ui); if (b) b.scrollTop = 0; return; } tab = a; renderTab(); },
+    lsub: a => { if (a === leagueSub) return; leagueSub = a; renderTab(); },
+    pcard: a => openPlayerCard(REG.get(a)),
+    pcid: a => openCardById(a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
+    origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(),
+    guide: () => openGuide(),
+    teamm: a => openTeam(a),
+    play: playGate, dynWatch: a => dynWatch(a), dynTog: dynToggle, train: doTrain, rest: doRest, up: doUpgrade, buy: doBuy, reset: doReset, moveOut: moveOut, moveIn: moveIn,
+    offseason: () => goOffseason(), offers: () => goOffseason('offers'), summary: () => goOffseason('summary'), sign: doSign,
+    cityGo: a => cityGo(a),
+    foSign: a => foSign(a), foCtr: a => foCounter(a), foWait: () => foWait(), foTest: () => foTest(), foStart: () => foStart(),
+    extOk: () => extAct('accept'), extNo: () => extAct('decline'), extCtr: () => extAct('counter'), tradeReq: () => tradeReq(),
+    mute: (a, b) => {
+      Snd.muted = !Snd.muted; store.set('hr_mute', Snd.muted ? '1' : '0');
+      { const M = Mus(); if (M) M.mute(Snd.muted); }
+      $$('[data-act="mute"]', ui).forEach(x => { x.innerHTML = glyph(Snd.muted ? 'mute' : 'sound'); });
+      if (!Snd.muted) Snd.play('coin');
+    },
+    cam: () => {
+      const m = camMode() === 'behind' ? 'side' : 'behind'; store.set('hr_cam', m); scene('setCamMode', m);
+      const b = $('#b-cam', ui); if (b) b.classList.toggle('teal', m === 'behind');
+      toast(m === 'behind' ? 'Camera: behind the ball' : 'Camera: sideline', 'good'); Snd.play('tap');
+    },
+    speed: () => {
+      if (!G) return;
+      if (G.live && !G.exh) {   // v13: in your career games this is how fast the game plays itself while it doesn't need you
+        const v = SIMXS[(SIMXS.indexOf(simX()) + 1) % SIMXS.length]; store.set('hr_simx', String(v));
+        const sb = $('#b-speed', ui); if (sb) sb.textContent = 'SIM ' + v + 'X';
+        toast(`Simulated stretches play at ${v}x`, 'good'); return;
+      }
+      G.speed = G.speed === 2 ? 1 : 2; store.set('hr_speed', String(G.speed)); if (G.live) scene('setMatchSpeed', G.speed); const b = $('#b-speed', ui); if (b) { b.textContent = G.speed + 'X'; b.classList.toggle('gold', G.speed === 2); }
+    },
+    lv: (a, b, e) => { if (a === 'shoot' && e && e.detail !== 0) return; liveCmd(String(a || '')); },
+    exh: () => goExh(),
+    exhSlot: a => { if (!exhPick) return; exhPick.slot = a === 'b' ? 'b' : 'a'; renderExh(); },
+    exhTeam: a => {
+      if (!exhPick) return; const k = exhPick.slot, o = k === 'a' ? 'b' : 'a';
+      if (exhPick[o] === a) exhPick[o] = exhPick[k];       // picked the other side's team: swap them
+      exhPick[k] = a; exhPick.slot = o; renderExh();
+    },
+    exhGo: () => startExh(),
+    exhBack: () => { if (state && state.player) goHub('today'); else goTitle(); },
+    exhAgain: () => { if (G && G.live) { cancelAnimationFrame(G.raf); scene('stopMatch'); } G = null; goExh(); },
+    exhDone: () => leaveExh(),
+    od: (a, el) => { const O = ODm(); if (O) O.act(String(a || ''), el); },
+    qlen: () => {
+      const i = QLENS.indexOf(qlenMin()), v = QLENS[(i + 1) % QLENS.length]; store.set('hr_qlen', String(v));
+      const b = $('#b-qlen', ui); if (b) b.textContent = v + 'M Q';
+      toast(`${v}-minute quarters from your next game`, 'good');
+    },
+    pause: () => {
+      const g = G; if (!g || !g.live || g.ended) return;
+      if (g.exh) {
+        g.paused = !g.paused; scene('pauseMatch', g.paused);
+        const b = $('#b-pause', ui); if (b) { b.textContent = g.paused ? 'RESUME' : 'PAUSE'; b.classList.toggle('gold', g.paused); }
+        return;
+      }
+      if (g.street) {   // v48 the 1v1: walking off is a forfeit
+        if (g.paused) return;
+        g.paused = true; scene('pauseMatch', true); shUp(null); closeLiveMeter(g);
+        modal({ title: 'PAUSED', body: 'Walk off and it counts as a loss. ' + esc(g.street.first) + ' will be telling everybody.', cancel: false,
+          buttons: [{ label: 'RESUME', value: false, cls: 'teal' }, { label: 'WALK OFF', value: true, cls: 'coral' }] })
+          .then(quit => { if (G !== g || g.ended) return; if (!quit) { g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false); return; } finishStreet(g, true); });
+        return;
+      }
+      // v14.1 (Shine: "im in a game and i dont want to anymore"): PAUSE opens a menu with a way out. Quitting throws the
+      // game away: nothing is written to the save, the game stays on the schedule.
+      if (g.paused) return;
+      g.paused = true; scene('pauseMatch', true); shUp(null); closeLiveMeter(g);
+      modal({ title: 'PAUSED', body: 'Quit leaves this game without saving it. It stays on your schedule and you can play it again.', cancel: false,
+        buttons: [{ label: 'RESUME', value: false, cls: 'teal' }, { label: 'QUIT GAME', value: true, cls: 'coral' }] })
+        .then(quit => {
+          if (G !== g || g.ended) return;
+          if (!quit) { g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false); return; }
+          g.ended = true; cancelAnimationFrame(g.raf); scene('stopMatch'); G = null;
+          $$('.catch, .qbanner, .bigtxt', app).forEach(e => e.remove());
+          goHub('today');
+        });
+    },
+    skip: () => {
+      const g = G; if (!g || g.ended || g.simEnd || g.tut) return;
+      if (g.live) {   // v22: a live game can be simulated to the final buzzer too
+        if (g.paused && !g.exh) return;
+        const was = !!g.paused;
+        g.paused = true; scene('pauseMatch', true); try { shUp(null); } catch (e) { /* no thumb down */ } closeLiveMeter(g);
+        modal({ title: 'SIM TO END?', cancel: false, body: g.exh ? 'The rest of this game is simulated in a moment.' : 'The rest of this game is simulated, with your player on autopilot. What you have done so far counts, and you still get your stats and rewards.',
+          buttons: [{ label: g.exh ? 'KEEP WATCHING' : 'KEEP PLAYING', value: false, cls: 'teal' }, { label: 'SIM IT', value: true, cls: 'coral' }] })
+          .then(ok => {
+            if (G !== g || g.ended) return;
+            if (!ok) { g.paused = was; g.lastT = performance.now(); scene('pauseMatch', was); return; }
+            const b = $('#b-pause', ui); if (b) { b.textContent = 'PAUSE'; b.classList.remove('gold'); }
+            simLiveEnd(g);
+          });
+        return;
+      }
+      g.paused = true;
+      modal({ title: 'SIM TO END?', body: 'The rest of this game is simulated. You still get your stats and rewards.',
+        buttons: [{ label: 'KEEP PLAYING', value: false, cls: 'teal' }, { label: 'SIM IT', value: true, cls: 'coral' }] })
+        .then(ok => { g.paused = false; if (ok && !g.ended) { g.skip = true; g.skipR(); } });
+    },
+    opt: a => { if (G && G.pick) G.pick(+a); },
+    continue: leaveGate,
+  };
+  function onClick(e) {
+    const h = e.target.closest && e.target.closest('[data-hold]');
+    if (h) { if (e.detail === 0 && app.contains(h)) buildStep(h.dataset.k, +h.dataset.hold, true); return; }
+    const b = e.target.closest('[data-act]');
+    if (!b || !app.contains(b)) return;
+    const fn = ACT[b.dataset.act]; if (!fn) return;
+    if (b.dataset.act !== 'mute' && !(b.dataset.arg === 'shoot' && e.detail !== 0)) Snd.play('tap');
+    try { fn(b.dataset.arg, b, e); } catch (err) { console.error(err); toast('Oops: ' + err.message, 'bad'); }
+  }
+
+  // ------------------------------------------------------------------ boot
+  function boot() {
+    app = $('#app'); ui = $('#ui');
+    if (!app || !ui) return;
+    if (ODm()) {   // v46 the off-day screens borrow the hub's helpers
+      try {
+        ODm().init({ st: () => state, save, refreshHub: () => { if ($('#hub-body', ui)) refreshHub(); }, renderTop: () => renderTop(), toast, modal, Snd, logo, teamById, myTeam, sim: (f, ...a) => simQ(f, ...a), records,
+          agentFace, portraitURL, myKitN: n => kitOf(myTeam(), n), train: after => doTrain(after), trainRun, groups: () => AGROUPS(), goTab: t => { tab = t; renderTab(); }, attend: (i, h) => startAttend(i, h), street: o => startStreet(o), app: () => app, flash, goHub, twSync, music });
+      } catch (e) { console.warn('offday init', e); }
+    }
+    document.addEventListener('click', onClick);
+    document.addEventListener('pointerdown', holdStart);
+    // v16 the builder's bars are sliders
+    document.addEventListener('pointerdown', bdDown);
+    window.addEventListener('pointermove', bdMove, { passive: true });
+    ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, bdUp));
+    // v13 the dribble circle: the finger is followed wherever it goes once it has gone down inside the circle
+    document.addEventListener('pointerdown', dzDown, { passive: false });
+    window.addEventListener('pointermove', dzMove, { passive: true });
+    ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, dzUp));
+    document.addEventListener('pointerdown', shDown, { passive: false });
+    ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, shUp));
+    window.addEventListener('blur', () => shUp(null));
+    ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, holdEnd));
+    window.addEventListener('blur', holdStop);
+    document.addEventListener('visibilitychange', holdStop);
+    document.addEventListener('pointerout', e => { if (hold.b && e.pointerType === 'mouse' && e.target === hold.b && !hold.b.contains(e.relatedTarget)) holdStop(); });
+    document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-hold]')) e.preventDefault(); });
+    document.addEventListener('pointerdown', () => Snd.init(), { passive: true });
+    document.addEventListener('touchstart', () => {}, { passive: true }); // enables :active on iOS
+    document.addEventListener('gesturestart', e => e.preventDefault());
+    document.addEventListener('dblclick', e => e.preventDefault());
+    try { const c = $('#scene'); if (window.HR.Scene && HR.Scene.init) HR.Scene.init(c); } catch (e) { console.error('Scene.init failed', e); }
+    if (!Sim()) { ui.innerHTML = '<div class="boot">HARDWOOD RISE<br><small>Game data failed to load.</small></div>'; return; }
+    // v14.1 (Shine: "close the game and let me open a fresh thing"): once, the first time this build opens, the career in
+    // the browser is moved aside (kept under SAVE_KEY + '-backup-1', nothing is deleted) so the game opens on a new one.
+    try {
+      const K = Sim().SAVE_KEY || 'hardwood-rise-v3', F = 'hr_fresh_1';
+      if (!localStorage.getItem(F)) {
+        const old = localStorage.getItem(K);
+        if (old) { localStorage.setItem(K + '-backup-1', old); localStorage.removeItem(K); }
+        localStorage.setItem(F, '1');
+      }
+    } catch (e) { /* storage unavailable: carry on with whatever loads */ }
+    try { state = Sim().load(); } catch (e) { state = null; }
+    if (state && state.player && sim20Due()) { runSim20(); return; }
+    if (state && state.player && (state.player.attrs || state.player.stats)) goHub('today');
+    else if (quickLink()) quickStart();
+    else { state = null; goTitle(); }
+  }
+
+  // ------------------------------------------------------------------ v25.2 one-time 20-season sim
+  // Shine (Dec 2026): "Simulate 20 seasons and give it back to me ... it should simulate the character too". Once per
+  // browser, the career already in this browser is played forward 20 seasons: every game simmed, skill points spent
+  // on the ratings furthest from their ceiling, and each summer you re-sign or take the best offer. The career as it was
+  // before is kept under SAVE_KEY + '-backup-pre20' (when there is room), and a recap is shown at the end.
+  const SIM20 = 'hr_sim20_v1';
+  // v39 (Shine: "Everytime i open your links it makes me simulate 20 years"): it was meant to run once, but a browser
+  // that doesn't keep the game's storage ran it on every open. It no longer runs on its own.
+  function sim20Due() { return false; }
+  // v39 (Shine: "give me a link that skips the draft and puts me in the menu"): the game's link ending in #quick (or
+  // #menu) opens straight on the career menu with a ready-made rookie when there is no career in this browser yet.
+  function quickLink() { try { return /^#(quick|quick-start|menu|skip)$/i.test(location.hash || ''); } catch (e) { return false; } }
+  function quickStart() {
+    draft = newDraft(); draft.position = 'SG'; Object.assign(draft.look, bodyFor('SG'));
+    let st = null;
+    try { st = sim('newCareer', { name: 'Shine', number: 23, position: 'SG', look: draft.look }); } catch (e) { console.error(e); }
+    draft = null;
+    if (!st) { state = null; goTitle(); return; }
+    state = st; state.arrival = { tid: st.player.teamId }; save(); tab = 'today';   // no welcome cinematic either
+    goHub('today');
+  }
+  function runSim20() {
+    const S = Sim(), K = S.SAVE_KEY || 'hardwood-rise-v3', target = state.season + 20, recap = [];
+    let st = state, stuck = 0, backup = false;
+    try { const raw = localStorage.getItem(K); if (raw) { localStorage.setItem(K + '-backup-pre20', raw); backup = true; } } catch (e) { backup = false; }
+    ui.innerHTML = `<div class="boot s20"><div>SIMULATING 20 SEASONS</div><small id="s20-y">${esc(state.player.name)}</small><div class="s20-bar"><i id="s20-i"></i></div><small id="s20-n">Don't close the game.</small></div>`;
+    const upAll = () => { const p = st.player; for (let k = 0; k < 14; k++) {
+      const ks = S.ATTR_KEYS.filter(a => p.skillPoints >= S.upgradeCost(p, a) && p.attrs[a] < S.attrCap(p, a)); if (!ks.length) break;
+      ks.sort((a, b) => p.attrs[a] / S.attrCap(p, a) - p.attrs[b] / S.attrCap(p, a)); S.upgrade(st, ks[0]); } };
+    const record = () => {
+      const p = st.player, cs = ((p.career && p.career.seasons) || []).find(x => x.season === st.season) || {}, gp = cs.gp || 0;
+      const ch = st.league.teams.find(t => (t.titles || []).indexOf(st.season) >= 0), tm = teamById(cs.teamId || p.teamId);
+      recap.push({ s: st.season, y: S.yearOf ? S.yearOf(st.season) : st.season, tm: tm ? tm.abbr : '?', ovr: Math.round(S.ovr(p)), ppg: gp ? (cs.pts / gp).toFixed(1) : '-',
+        res: cs.result || '', aw: (cs.awards || []).join(', '), ch: ch ? ch.abbr : '?' });
+    };
+    const summer = () => {
+      record();
+      const v = S.foOpen ? S.foOpen(st) : null;
+      if (v && v.stage === 'resign') { const own = v.offers[0]; if (own && own.amt >= 0.92 * (v.marketValue || 0)) S.foAct(st, 'sign', own.tid); else S.foAct(st, 'testfa'); }
+      for (let g = 0; g < 10 && st.fo && st.fo.off && st.fo.off.stage === 'fa'; g++) {
+        const vv = S.foView(st) || {};
+        if (vv.mine && vv.mine.fa && !vv.mine.signed && (vv.offers || []).length && vv.day >= Math.min(3, vv.days)) { const best = vv.offers.slice().sort((a, b) => b.util - a.util)[0]; S.foAct(st, 'sign', best.tid); }
+        else S.foAct(st, 'wait');
+      }
+      st = S.startNextSeason(st) || st;
+    };
+    const step = () => {
+      try {
+        const t1 = Date.now();
+        while (Date.now() - t1 < 150) {
+          if (st.season >= target && st.phase !== 'offseason') return finish();
+          if (st.phase === 'offseason') { summer(); continue; }
+          st.player.energy = 100; upAll();
+          const g = S.startGame(st);
+          if (!g) { if (++stuck > 3) return finish('stuck'); continue; }
+          stuck = 0; g.simToEnd();
+        }
+      } catch (e) { console.error('sim20', e); return finish(e); }
+      const done = 20 - (target - st.season), y = $('#s20-y', ui), bar = $('#s20-i', ui);
+      if (y) y.textContent = `${state.player.name} · SEASON ${st.season} · ${teamName(teamById(st.player.teamId) || myTeam())}`;
+      if (bar) bar.style.width = clamp(done / 20 * 100, 2, 100) + '%';
+      setTimeout(step, 0);
+    };
+    const finish = err => {
+      state = st; if (st.player) st.arrival = { tid: st.player.teamId };   // v33: twenty seasons on, no welcome cinematic
+      let ok = S.save(st);
+      if (!ok && backup) { try { localStorage.removeItem(K + '-backup-pre20'); } catch (e) { /* ignore */ } backup = false; ok = S.save(st); }
+      try { localStorage.setItem(SIM20, '1'); } catch (e) { /* ignore */ }
+      goHub('today');
+      const rows = recap.map(r => `<tr><td>${r.y}</td><td>${esc(r.tm)}</td><td class="n">${r.ovr}</td><td class="n">${r.ppg}</td><td class="l">${esc(String(r.res).toUpperCase())}${r.aw ? `<small>${esc(r.aw)}</small>` : ''}</td><td>${esc(r.ch)}</td></tr>`).join('');
+      modal({ title: '20 SEASONS LATER', cls: 's20-rec', html: `<div class="m-body">${err ? 'The sim stopped early, but your career was saved where it got to. ' : ''}${ok ? '' : 'Your browser ran out of storage, so this may not stay saved. '}${backup ? 'Your career from before is kept as a backup.' : ''}</div>
+        <table class="tbl s20-tbl"><thead><tr><th>YR</th><th>TM</th><th>OVR</th><th>PPG</th><th class="l">FINISH</th><th>CHAMP</th></tr></thead><tbody>${rows}</tbody></table>`, buttons: [{ label: 'LET\'S GO', value: true, cls: 'gold' }] });
+    };
+    setTimeout(step, 50);
+  }
+
+  // ------------------------------------------------------------------ public + debug
+  async function waitFor(fn, ms) { const t0 = Date.now(); while (!fn() && Date.now() - t0 < (ms || 15000)) await sleep(50); return !!fn(); }
+  function ensureState() {
+    if (state && state.player) return;
+    draft = newDraft(); draft.name = 'Test Player'; draft.position = 'SG'; Object.assign(draft.look, { heightIn: 78, weightLb: 205, wingspanIn: 82 });
+    state = sim('newCareer', { name: draft.name, number: 23, position: 'SG', look: draft.look }); save(); draft = null;
+  }
+  // v18: what the tutorial flashback (tutorial.js) borrows from the live game: the real HUD, dribble circle and SHOOT
+  // button on a game it has staged, the cutscene dialogue box, and the sounds
+  const TUT_API = {
+    Snd, say: (segs, o) => dnLine(segs, o), who: dnWho, bigText, retrigger, esc, get ui() { return ui; }, get app() { return app; },
+    tap() { if (DN.typing) { DN.typing(); return true; } if (DN.res) { DN.res(); return true; } return false; },   // v19: a tap on a flashback's dialogue box
+    begin(cfg) {   // cfg: { s (session-like: my, opp, lu, lineups), hooks (g.tut), scene (arena options) }
+      const D = DNA(); if (D) D.unmount();
+      tutMus = true;
+      scene('sleep', false); document.body.classList.remove('draftnight');
+      const g = G = { s: cfg.s, tut: cfg.hooks, speed: 1, skip: false, ended: false, paused: false, feed: [] };
+      setMode('game');
+      scene('setCamMode', 'behind');
+      scene('onCue', (type, c) => onCourtCue(G, type, c));
+      scene('setScene', 'arena', cfg.scene);
+      if (!canLive(cfg.s) || !startLive(g)) { G = null; return null; }
+      return g;
+    },
+    end() {
+      const g = G; if (g && g.tut) { g.ended = true; cancelAnimationFrame(g.raf); if (g.meter) closeLiveMeter(g); scene('stopMatch'); G = null; }
+      scene('cine', null); scene('setCamMode', camMode()); scene('setMatchSpeed', 1);
+      document.body.classList.remove('tut-cine', 'tut-on');
+      tutMus = false;
+    }
+  };
+  HR.UI = {
+    boot, goHub, goTitle, goOffseason, startGame, toast, modal, tut: TUT_API,
+    get state() { return state; },
+    debug: {
+      state: () => state, session: () => G && G.s, fast(on) { dbgFast = on !== false; },
+      async go(name, arg) {
+        $$('.modal-bg', app).forEach(m => m.remove());
+        if (window.HR.Tutorial && window.HR.Tutorial._abort) { try { window.HR.Tutorial._abort(); } catch (e) {} await sleep(30); }   // v18: a flashback left running by an earlier debug jump
+        if (name === 'title') { state = null; goTitle(); return 'title'; }
+        if (name === 'tutorial') {   // v18: straight into the flashback, from a white screen, with a made-up rookie
+          const T_ = window.HR.Tutorial; if (!T_) return 'no tutorial';
+          state = null; goTitle(); arg = arg || {};
+          const w = dnWhite(); w.el.classList.add('go', 'full');
+          const lk = Object.assign({ skin: 2, hair: 'afro', hairColor: '#1a1a1a', headband: null, shoes: '#f4f1ff', heightIn: 76, weightLb: 195, wingspanIn: 80 }, arg.look || {});
+          const dctx = { origin: arg.origin || 'normal', name: arg.name || 'Rookie', pick: 7, team: myTeamFallback(), position: arg.position || 'SG', look: lk, year: 2027, white: w.el, school: arg.school || COLLEGES[0], number: 11, fast: false, debug: arg, result: null };
+          music(ORIGIN_SONG[dctx.origin] || 'menu'); tutMus = true;   // v23
+          T_.start(dctx).then(() => { tutMus = false; T_._lastResult = dctx.result; w.el.classList.add('fade'); setTimeout(() => w.el.remove(), 1500); goTitle(); });
+          return 'tutorial';
+        }
+        if (name === 'endorse') {   // v31: debug.go('endorse', { brand: 'swish' | 'vest' | 'boxis' | <company id>, kind: 'shoe' | 'local' | 'sig', fans })
+          ensureState(); arg = arg || {};
+          if (arg.fans) state.player.fans = arg.fans;
+          if (!$('#hub-body', ui)) goHub('today');
+          En().force(state, arg.brand || 'swish', arg.kind); save();
+          enPlay(() => refreshHub());
+          return 'endorse';
+        }
+        if (name === 'street') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); const ms = window.HR.Days.mates(state, 3); return startStreet({ pid: (arg && arg.pid) || (ms[0] && ms[0].id), to: (arg && arg.to) || 11, done: r => { window.HR._streetLast = r; } }) ? 'street' : 'no street'; }
+        if (name === 'biz') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); openBiz(); return 'biz'; }
+        if (name === 'arrival') {   // v33: debug.go('arrival', { tid, how: 'traded' | 'signed' | 'draft', from }): the welcome for any team, the save untouched
+          const A_ = window.HR.Arrival; if (!A_) return 'no arrival';
+          ensureState(); arg = arg || {}; if (!$('#hub-body', ui)) goHub('today');
+          const v = A_.view(state, { tid: arg.tid || state.player.teamId, how: arg.how || 'signed', from: arg.from || null }); if (!v) return 'no team';
+          arrBusy = true; const r = A_.run(v, { app, Snd, music }); r.promise.then(() => { arrBusy = false; music('menu'); });
+          return 'arrival';
+        }
+        if (name === 'signing') {   // v28: the contract on its own, from a white screen: debug.go('signing', { pick, name, team })
+          const S_ = window.HR.Signing; if (!S_) return 'no signing';
+          state = null; goTitle(); arg = arg || {};
+          const w = dnWhite(); w.el.classList.add('go', 'full');
+          const tm = arg.team || myTeamFallback();
+          S_.run({ white: w.el, app, Snd, team: tm, name: arg.name || 'Rookie', pick: arg.pick != null ? arg.pick : 7, year: arg.year || 2027, number: arg.number != null ? arg.number : 11, position: arg.position || 'SG', fast: !!arg.fast, logo: logoURL(tm) })
+            .then(r => { S_._last = r; w.el.classList.add('fade'); setTimeout(() => w.el.remove(), 1500); goTitle(); });
+          return 'signing';
+        }
+        if (name === 'create') {
+          state = null; draft = null; goTitle();
+          if (arg && typeof arg === 'object') {
+            draft.name = arg.name != null ? arg.name : 'Shine'; draft.position = arg.position || draft.position;
+            ['heightIn', 'weightLb', 'skin', 'hair', 'hairColor', 'headband', 'shoes'].forEach(k => { if (arg[k] !== undefined) draft.look[k] = arg[k]; });
+            draft.look.wingspanIn = arg.wingspanIn != null ? arg.wingspanIn : (draft.look.heightIn || 78) + (arg.ape != null ? arg.ape : WS_DEF);
+            if (arg.heightIn || arg.weightLb || arg.wingspanIn || arg.ape != null) draft.bodySet = true;
+            if (arg.want) draft.want = Object.assign({}, arg.want);
+            if (arg.step) draft.step = arg.step;
+          }
+          openCreate();
+          if (arg && arg.auto) buildAct('fill');
+          return 'create';
+        }
+        ensureState();
+        if (name === 'hub') { if (arg === 'stars') { leagueSub = 'stars'; arg = 'league'; } else if (arg === 'league') leagueSub = 'standings'; goHub(arg || 'today'); return 'hub:' + tab; }
+        if (name === 'modal') { goHub('player'); doReset(); return 'modal'; }
+        if (name === 'pcard') {
+          goHub('team'); const rows = $$('.prow', ui); const b = arg === 'me' ? rows.find(r => r.classList.contains('me')) : (rows.find(r => r.classList.contains('sup')) || rows[0]);
+          if (b) b.click(); return 'pcard';
+        }
+        if (name === 'starcard') { leagueSub = 'stars'; goHub('league'); const b = $('.prow', ui); if (b) b.click(); return 'starcard'; }
+        if (name === 'teamm') { leagueSub = 'standings'; goHub('league'); const b = $$('.tbl.stand tr[data-act]', ui)[arg || 0]; if (b) b.click(); return 'teamm'; }
+        if (name === 'dyn') { if (DynShow() && DynShow().onAir()) { DynShow().stop(); await sleep(40); } dynBusy = false; dynPrep(); playDyn(arg === 'post' ? 'post' : 'pre', () => { if (ui && $('#hub-body', ui)) renderTab(true); }); await sleep(60); return 'dyn ' + (DynShow() && DynShow().onAir() ? 'on air' : 'no episode'); }
+        if (name === 'offseason' || name === 'offers') { state.phase = 'offseason'; offCache = null; goOffseason(name === 'offers' ? 'offers' : 'summary'); return name; }
+        state.player.energy = 100;
+        if (name === 'game') { startGame(); return 'game'; }
+        if (name === 'quarter') { startGame(); await sleep(1400); banner('QUARTER 2', 'End of Q1: 24-21'); await sleep(500); return 'quarter'; }
+        if (name === 'ft' || name === 'ftmeter' || name === 'offense' || name === 'defense') {
+          const want = name === 'offense' ? (ev => !isFT(ev) && ev.kind !== 'defense') : name === 'defense' ? (ev => ev.kind === 'defense') : isFT;
+          dbgFast = true; startGame();
+          // free throws are rare: ask the real session for one up front when it can (debug only)
+          if ((name === 'ft' || name === 'ftmeter') && G && G.s && typeof G.s._ftMoment === 'function') {
+            try { const s = G.s; s._ftMoment(2, 'Hacked on the arm going up! Two shots.', {}, (s.plan && s.plan[0] && s.plan[0][0]) || { end: 690, dur: 20 }); } catch (e) { console.warn(e); }
+          }
+          for (let i = 0; i < 200; i++) {
+            const ok = await waitFor(() => !G || G.ended || (G.pick && G.cur), 8000);
+            if (!ok || !G) break;
+            if (G.ended) { state.player.energy = 100; if (!sim('nextGame', state)) break; G = null; startGame(); continue; }
+            if (want(G.cur)) {
+              dbgFast = false; const l = $('#lineups', ui); if (l) l.classList.add('out');
+              if (name === 'ftmeter') { G.pick(0); await waitFor(() => $('#meter', ui), 3000); await sleep(+arg || 500); }
+              return name;
+            }
+            const g = G, ti = g.cur.options.findIndex(o => !o.timing); g.pick(ti < 0 ? 0 : ti);
+            await sleep(30); if (g.meterStop) g.meterStop({ preventDefault() {} });
+            await waitFor(() => !g.cur, 4000);
+          }
+          dbgFast = false; return 'not found: ' + name;
+        }
+        if (['moment', 'meter', 'post', 'result'].includes(name)) {
+          dbgFast = true; startGame();
+          const ok = await waitFor(() => G && G.pick);
+          if (name === 'post') { const g = G; g.pick = null; endGame(g, safeSimEnd(g)); dbgFast = false; await sleep(50); return 'post'; }
+          dbgFast = false;
+          if (name === 'moment') { const l = $('#lineups', ui); if (l) l.classList.add('out'); return ok ? 'moment' : 'no moment'; }
+          const ti = Math.max(0, $$('.opt', ui).findIndex(b => $('.tm', b)));
+          G.pick(ti);
+          await waitFor(() => $('#meter', ui), 3000);
+          if (name === 'meter') { await sleep(+arg || 400); return 'meter'; }
+          await sleep(300); G.meterStop({ preventDefault() {} }); await waitFor(() => $('.bigtxt.result', app), 5000); await sleep(200); return 'result';
+        }
+        return 'unknown ' + name;
+      },
+    },
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();

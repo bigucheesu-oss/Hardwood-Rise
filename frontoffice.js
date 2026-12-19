@@ -1,0 +1,1433 @@
+// Hardwood Rise — HR.FO: contracts, the salary cap and its aprons, and a front office for every team (contract v24).
+// Every team has a General Manager with three personality attributes (Risk, Ego, Business), an owner's budget and a
+// payroll. GMs value players for THEIR team (role, position, window, money, relationship), re-sign, draft, bid in free
+// agency against each other, trade and waive. Your player has a separate relationship with the head coach (minutes,
+// trust, the last shot) and with the GM (contracts, trades).
+// Plain script, no DOM. sim.js binds its helpers with HR.FO.bind(H). Also runs in Node via require().
+// Money is kept in thousands of dollars ($K): 200000 = $200M.
+if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
+
+(function () {
+  'use strict';
+
+  var H = null;   // helpers from sim.js (rng, teams, player generation, news ...)
+  // v35: your agent (money.js): Negotiation moves what GMs will pay you; Contracts only changes what you know
+  var nodeMoney = null;
+  function MN() {
+    if (typeof window !== 'undefined') return (window.HR && window.HR.Money) || null;
+    if (nodeMoney === null) { try { nodeMoney = require('./money.js'); } catch (e) { nodeMoney = false; } }
+    return nodeMoney || null;
+  }
+
+  // ------------------------------------------------------------------ league rules
+  var CAP = 200000, APRON1 = 205000, APRON2 = 220000;
+  var MAX_ROOKIE = 15000, MAX_STD = 40000, MAX_6 = 50000, MAX_10 = 60000, MIN_SAL = 1500, OVERCAP_FA = 20000;
+  var ROSTER_MIN = 13, ROSTER_MAX = 15, FA_DAYS = 5, DRAFT_N = 30, APRON2_DROP = 10, DEADLINE_FRAC = 0.6;
+  var FO_MODEL = 1;
+  // apron tiers, judged on the payroll a move leaves behind (see CONTRACT-v24.md)
+  var TIERS = [
+    { id: 'under', name: 'Under the cap', short: 'UNDER THE CAP', rules: ['No restrictions.'] },
+    { id: 'apron1', name: 'First apron', short: 'FIRST APRON', rules: ['Cannot take back more salary than they send out in a trade.', 'Cannot sign waived players.', 'Cannot sign a free agent for more than $20M a year.'] },
+    { id: 'apron2', name: 'Second apron', short: 'SECOND APRON', rules: ['Every first-apron rule.', 'Cannot combine contracts in a trade to bring back a more expensive player.', 'First-round pick moves back 10 spots.'] },
+    { id: 'beyond', name: 'Beyond the aprons', short: 'BEYOND THE APRONS', rules: ['Every second-apron rule.', 'Free agents only at the minimum salary.', 'Trades must cut payroll.', 'First-round pick drops to the end of the round.', 'The owner wants salary off the books.'] }
+  ];
+
+  // ------------------------------------------------------------------ small utils
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function R(st) { return H.rnd(st); }
+  function ri(st, a, b) { return a + Math.floor(R(st) * (b - a + 1)); }
+  function chance(st, p) { return R(st) < p; }
+  function gauss(st) { return (R(st) + R(st) + R(st) - 1.5) * 2; }
+  function shuffle(st, a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(R(st) * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function u01(s) { return (hash(s) % 100000) / 100000; }
+  function a100(v) { return clamp(+v || 0, 0, 100) / 100; }
+  function round50(v) { return Math.round(v / 50) * 50; }
+  function fmtM(k) { k = +k || 0; var m = k / 1000; return '$' + (m >= 100 ? Math.round(m) : m >= 10 ? (Math.round(m * 10) / 10) : (Math.round(m * 100) / 100)).toString() + 'M'; }
+  function sur(n) { var p = String(n || '').split(' '); return p[p.length - 1]; }
+
+  // ------------------------------------------------------------------ seasons, contracts, payroll
+  function fo(st) { return st.fo; }
+  // the season a payroll is planned for: during the offseason after season S that is S + 1
+  function curS(st) { return st.phase === 'offseason' ? st.season + 1 : st.season; }
+  function isMe(p) { return !!(p && (p.isMe || p.id === 'me')); }
+  function ctOf(st, p) { return isMe(p) ? st.player.contract : p && p.ct; }
+  function yearsLeft(st, c) { return c && c.amt ? Math.max(0, c.end - curS(st) + 1) : 0; }
+  function salOf(st, p) { var c = ctOf(st, p); return c && yearsLeft(st, c) > 0 ? c.amt : 0; }
+  // seasons played in the league (completed)
+  function expOf(st, p) {
+    if (isMe(p)) return Math.max(0, st.season - (st.phase === 'offseason' ? 0 : 1));
+    return p.exp || 0;
+  }
+  function maxFor(exp) { return exp >= 10 ? MAX_10 : exp >= 6 ? MAX_6 : MAX_STD; }
+  function maxLabel(exp) { return exp >= 10 ? '10-year max' : exp >= 6 ? '6-year max' : 'standard max'; }
+  function rookieScale(pick) { return Math.max(1800, round50(MAX_ROOKIE * Math.pow(0.925, clamp(pick, 1, 60) - 1))); }
+  function meOn(st, t) { return st.player && st.player.teamId === t.id && !st.player._fa; }
+  function payroll(st, t, S) {
+    S = S || curS(st);
+    var sum = 0;
+    t.roster.forEach(function (p) { if (p.ct && p.ct.end >= S) sum += p.ct.amt; });
+    if (meOn(st, t) && st.player.contract && st.player.contract.end >= S) sum += st.player.contract.amt;
+    ((t.fo && t.fo.dead) || []).forEach(function (d) { if (d.end >= S) sum += d.amt; });
+    return sum;
+  }
+  function deadOf(st, t, S) { S = S || curS(st); var s = 0; ((t.fo && t.fo.dead) || []).forEach(function (d) { if (d.end >= S) s += d.amt; }); return s; }
+  function tierOf(pay) { return pay <= CAP ? 0 : pay <= APRON1 ? 1 : pay <= APRON2 ? 2 : 3; }
+  function rosterN(st, t) { return t.roster.length + (meOn(st, t) ? 1 : 0); }
+
+  // can team t sign this free agent for amt a year? (post-move payroll decides the tier)
+  function canSignFA(st, t, amt, o) {
+    o = o || {};
+    if (rosterN(st, t) >= ROSTER_MAX + (o.extraSpot ? 1 : 0)) return { ok: false, why: 'roster full' };
+    var after = payroll(st, t) + amt, tr = tierOf(after);
+    if (o.waived && tr >= 1) return { ok: false, why: 'teams above the cap cannot sign waived players' };
+    if (tr >= 3 && amt > MIN_SAL) return { ok: false, why: 'beyond the aprons: minimum deals only' };
+    if (tr >= 1 && amt > OVERCAP_FA) return { ok: false, why: 'over the cap: free agents up to $20M a year' };
+    return { ok: true, tier: tr };
+  }
+  // trade legality for one side: out/in are players (contracts for the season being planned)
+  function tradeLegal(st, t, out, inn) {
+    var so = 0, si = 0, maxOut = 0, maxIn = 0;
+    out.forEach(function (p) { var s = salOf(st, p); so += s; maxOut = Math.max(maxOut, s); });
+    inn.forEach(function (p) { var s = salOf(st, p); si += s; maxIn = Math.max(maxIn, s); });
+    var after = payroll(st, t) - so + si, tr = tierOf(after);
+    if (tr >= 1 && si > so) return { ok: false, why: 'over the cap: cannot take back more salary' };
+    if (tr >= 2 && out.length > 1 && maxIn > maxOut) return { ok: false, why: 'second apron: cannot combine contracts for a bigger one' };
+    if (tr >= 3 && si > so * 0.95 && si > 0) return { ok: false, why: 'beyond the aprons: trades must cut payroll' };
+    var n = rosterN(st, t) - out.length + inn.length;
+    if (n > ROSTER_MAX + 1 || n < ROSTER_MIN - 2) return { ok: false, why: 'roster size' };
+    return { ok: true, after: after, tier: tr };
+  }
+
+  // ------------------------------------------------------------------ GMs
+  // personality prototypes (risk, ego, business). A GM's label is the nearest one: a description, never a class.
+  var GM_TYPES = [
+    { id: 'gambler', name: 'The Gambler', r: 85, e: 50, b: 50, d: 'Swings big: aggressive trades and money for players he believes in.' },
+    { id: 'traditional', name: 'The Traditionalist', r: 18, e: 20, b: 80, d: 'Predictable, sensible roster building. Rarely surprised, rarely surprising.' },
+    { id: 'broker', name: 'The Power Broker', r: 82, e: 82, b: 82, d: 'Big moves, expects respect, and makes the hard calls without blinking.' },
+    { id: 'loyalist', name: 'The Loyalist', r: 18, e: 18, b: 18, d: 'Values relationships, keeps his guys, avoids upheaval.' },
+    { id: 'shark', name: 'The Shark', r: 80, e: 20, b: 85, d: 'Calm and cold. Treats every player as an asset and every deal as a chance.' },
+    { id: 'showman', name: 'The Showman', r: 82, e: 82, b: 20, d: 'Loves a headline move, takes things personally, falls for his own players.' },
+    { id: 'hardliner', name: 'The Hardliner', r: 20, e: 82, b: 80, d: 'Cautious and proud. Sets a price and dares you to walk.' },
+    { id: 'oldguard', name: 'The Old Guard', r: 20, e: 80, b: 20, d: 'Old-school and stubborn. Rewards loyalty, never forgets a slight.' },
+    { id: 'dreamer', name: 'The Dreamer', r: 80, e: 20, b: 20, d: 'Bets on potential and believes in his players, maybe too much.' },
+    { id: 'steady', name: 'The Steady Hand', r: 50, e: 45, b: 55, d: 'Balanced and patient. Few mistakes, few miracles.' }
+  ];
+  function gmType(g) {
+    var best = null, bd = 1e9;
+    GM_TYPES.forEach(function (T) { var d = Math.pow(g.risk - T.r, 2) + Math.pow(g.ego - T.e, 2) + Math.pow(g.biz - T.b, 2); if (d < bd) { bd = d; best = T; } });
+    return best;
+  }
+  function word(v, lo, mid, hi) { return v >= 67 ? hi : v <= 33 ? lo : mid; }
+  function gmTraitText(g) {
+    return [word(g.risk, 'Cautious with money and moves', 'Will gamble when the payoff is clear', 'Loves a gamble'),
+      word(g.ego, 'Patient, never takes it personally', 'Proud but reasonable', 'Takes negotiations personally'),
+      word(g.biz, 'Loyal to his players', 'Weighs loyalty against the bottom line', 'All business: everyone is an asset')];
+  }
+  function makeGM(st, seasonHired) {
+    var c = H.makeCoach(st);   // a name, a body and a face from the coach generator
+    var g = { id: 'gm' + (fo(st).nextGm++), name: c.name, first: c.first, last: c.last, look: c.look,
+      age: clamp(Math.round(48 + gauss(st) * 7), 33, 70),
+      risk: clamp(Math.round(50 + gauss(st) * 24), 4, 96), ego: clamp(Math.round(50 + gauss(st) * 24), 4, 96), biz: clamp(Math.round(50 + gauss(st) * 24), 4, 96),
+      rep: clamp(Math.round(50 + gauss(st) * 9), 30, 70), hired: seasonHired,
+      rec: { trades: 0, tradeScore: 0, overpays: 0, bargains: 0, titles: 0, finals: 0, playoffs: 0, seasons: 0, poor: 0 } };
+    g.look.beard = g.look.beard && chance(st, 0.5);
+    return g;
+  }
+  var MARKETS = { small: 184000, mid: 199000, big: 214000 };
+  function makeFinance(st, t) {
+    var u = u01('mkt' + t.id), m = u < 0.3 ? 'small' : u < 0.75 ? 'mid' : 'big';
+    return { market: m, budget: round50(MARKETS[m] + (u01('bud' + t.id) - 0.5) * 12000), dead: [] };
+  }
+  function budgetOf(st, t) {
+    var C = ctx(st, t), b = t.fo.budget;
+    if (C.strat === 'contend') b += 9000 + Math.round(C.champ * 40000);   // owners pay for a real shot at a title
+    if (C.strat === 'rebuild') b -= 8000;
+    return b;
+  }
+
+  // ------------------------------------------------------------------ valuation
+  // the neutral market: what an average team pays a season of this OVR
+  function ovrValue(o) { var x = clamp((o - 45) / 50, 0, 1.08); return MIN_SAL + 63000 * Math.pow(x, 2.3); }
+  function devStep(age) { return age <= 22 ? 3 : age <= 25 ? 1.2 : age <= 29 ? 0 : age <= 32 ? -1.5 : -3; }
+  function projOvr(o, age, k) { for (var i = 0; i < k; i++) o = Math.min(99, o + devStep(age + i + 1)); return o; }
+  function ovrOf(st, p) { return isMe(p) ? H.ovr(st.player) : p.ovr; }
+  function ageOf(st, p) { return isMe(p) ? st.player.age : p.age; }
+  function posOf(st, p) { return isMe(p) ? st.player.position : p.pos; }
+  // this season's production next to what the OVR promises (+-10%)
+  function prodFactor(st, p) {
+    var a = null;
+    try { a = H.seasonAvg(st, isMe(p) ? { isMe: true } : p); } catch (e) { a = null; }
+    if (!a || !a.g || a.g < 8) return 1;
+    var o = ovrOf(st, p), score = (a.pts || 0) + 0.55 * (a.reb || 0) + 0.8 * (a.ast || 0) + 1.2 * ((a.stl || 0) + (a.blk || 0)), expd = Math.max(4, (o - 46) * 0.62);
+    return clamp(1 + (score / expd - 1) * 0.18, 0.9, 1.1);
+  }
+  function hype(st, p) { return isMe(p) ? 1 + clamp((st.player.fame || 0) - 10, 0, 90) / 600 : 1; }
+  // neutral annual value of a deal of `yrs` seasons
+  function marketValue(st, p, yrs) {
+    yrs = yrs || 3;
+    var o = ovrOf(st, p), age = ageOf(st, p), s = 0;
+    for (var k = 0; k < yrs; k++) s += ovrValue(projOvr(o, age, k)) * Math.pow(0.97, k);
+    var v = s / (yrs - (yrs - 1) * 0.015 * yrs) * prodFactor(st, p) * hype(st, p);
+    return Math.max(MIN_SAL, Math.min(v, maxFor(expOf(st, p))));
+  }
+
+  // a team's situation, cached until something on any roster changes
+  var CTX = {}, STAMP = 1;
+  function bump() { STAMP++; CTX = {}; }
+  function ctx(st, t) {
+    var key = t.id + '#' + STAMP;
+    if (CTX[key]) return CTX[key];
+    var list = t.roster.map(function (p) { return { p: p, id: p.id, ovr: p.ovr, pos: p.pos, age: p.age }; });
+    if (meOn(st, t)) list.push({ p: { isMe: true, id: 'me' }, id: 'me', ovr: H.ovr(st.player), pos: st.player.position, age: st.player.age });
+    list.sort(function (a, b) { return b.ovr - a.ovr; });
+    var ratings = st.league.teams.map(function (x) { return x.rating; }).sort(function (a, b) { return b - a; });
+    var rank = ratings.indexOf(t.rating) + 1, top = ratings[0];
+    var den = 0; ratings.forEach(function (r) { den += Math.exp((r - top) / 2.2); });
+    var champ = Math.exp((t.rating - top) / 2.2) / den;
+    var top3 = list.slice(0, 3), coreAge = top3.reduce(function (s, x) { return s + x.age; }, 0) / Math.max(1, top3.length);
+    var g = t.gm || { risk: 50 }, strat = 'middle';
+    if (rank <= 7 || champ >= 0.07) strat = 'contend';
+    else if (rank >= 21 || (rank >= 15 && coreAge >= 31)) strat = 'rebuild';
+    else if (rank <= 12 && g.risk >= 65) strat = 'contend';   // a gambler pushes a fringe team in
+    var pay = payroll(st, t);
+    var C = { t: t, list: list, rank: rank, champ: champ, strat: strat, pay: pay, tier: tierOf(pay), n: list.length, coreAge: coreAge };
+    CTX[key] = C;
+    return C;
+  }
+  var POS_NEAR = { PG: ['PG', 'SG'], SG: ['SG', 'PG', 'SF'], SF: ['SF', 'SG', 'PF'], PF: ['PF', 'SF', 'C'], C: ['C', 'PF'] };
+  // where the player would land on this roster: slot (1 = best) and the gap to the best at his position
+  function fitOf(st, C, p) {
+    var o = ovrOf(st, p), pos = posOf(st, p), id = isMe(p) ? 'me' : p.id, slot = 1, bestPos = 0, better = 0, near = 0;
+    C.list.forEach(function (x) {
+      if (x.id === id) return;
+      if (x.ovr > o + 0.5) slot++;
+      if (x.pos === pos) { bestPos = Math.max(bestPos, x.ovr); if (x.ovr > o) better++; }
+      if (POS_NEAR[pos].indexOf(x.pos) >= 0 && x.ovr >= o - 2) near++;
+    });
+    return { slot: slot, gap: o - (bestPos || 50), better: better, crowd: near };
+  }
+  function roleWord(slot) { return slot <= 2 ? 'Star' : slot <= 5 ? 'Starter' : slot <= 9 ? 'Rotation' : 'Bench'; }
+  function gmNoise(g, p) { return u01((g && g.id) + '|' + (isMe(p) ? 'me' : p.id)) * 2 - 1; }
+
+  // what THIS GM thinks the player is worth to THIS team, per season (W), and how far he would stretch (M)
+  function worth(st, t, p, o) {
+    o = o || {};
+    var g = t.gm, C = ctx(st, t), yrs = o.yrs || 3, age = ageOf(st, p), ov = ovrOf(st, p);
+    var why = [];
+    var base = marketValue(st, p, yrs);
+    var risk = a100(g.risk), ego = a100(g.ego), biz = a100(g.biz);
+    var perc = 1 + gmNoise(g, p) * (0.04 + risk * 0.07);
+    if (age <= 24) perc += (risk - 0.45) * 0.14 * clamp((26 - age) / 6, 0, 1);   // believers pay for upside, cautious GMs discount it
+    if (age >= 32) perc -= (0.55 - risk) * 0.1;
+    var F = fitOf(st, C, p);
+    var roleM = F.slot <= 1 ? 1.12 : F.slot <= 2 ? 1.07 : F.slot <= 5 ? 1 : F.slot <= 8 ? 0.86 : F.slot <= 10 ? 0.68 : 0.5;
+    var needM = F.gap >= 6 ? 1.13 : F.gap >= 2 ? 1.05 : F.better >= 2 ? 0.8 : F.gap <= -6 ? 0.9 : 1;
+    if (needM > 1.1) why.push('fills a hole at ' + posOf(st, p));
+    if (needM < 0.85) why.push('already deep at ' + posOf(st, p));
+    var winM = 1;
+    if (C.strat === 'contend') winM = age >= 30 ? 1.05 : (age <= 22 && ov < 72) ? 0.88 : 1.02;
+    else if (C.strat === 'rebuild') winM = age <= 24 ? 1.12 : age >= 31 ? 0.7 : age >= 28 ? 0.85 : 1;
+    var own = isMe(p) ? (st.player.teamId === t.id) : (o.own || p._from === t.id || t.roster.indexOf(p) >= 0);
+    var relM = 1;
+    if (own) {
+      var rel = relWithGM(st, p) / 100;
+      relM += rel * (0.03 + ego * 0.1);                    // ego: feelings leak into the number
+      relM += relWithCoach(st, p) / 100 * 0.05;             // the coach's word carries weight upstairs
+      relM += Math.min(8, yrsWith(st, p)) * (1 - biz) * 0.009;   // low business: loyalty premium
+      if (age >= 31) relM -= biz * 0.06;                    // high business: no paying for the past
+    }
+    var W = base * perc * roleM * needM * winM * relM;
+    var agB = isMe(p) && MN() && st.player ? MN().negBoost(st) : null;   // v35: your agent works the GM before any number is written down
+    if (agB) W *= agB.w;
+    var essential = F.slot <= 2 && (C.strat !== 'rebuild' || age <= 27);
+    var stretch = 0.05 + risk * 0.17 + (essential ? 0.12 + (C.strat === 'contend' ? 0.1 : 0) : 0);
+    var M = W * (1 + stretch);
+    if (agB) M *= agB.m / agB.w;
+    // the money: payroll after the deal next to the owner's budget
+    var payNow = o.payBase != null ? o.payBase : C.pay - (own && !o.newDeal ? salOf(st, p) : 0);
+    var after = payNow + W, budget = budgetOf(st, t), over = after - budget;
+    if (over > 0) {
+      var tol = 38000 * (1 + C.champ * 5 + risk * 0.7) * (essential ? 1.5 : 1) * (1.15 - biz * 0.3);
+      var f = clamp(1 - over / tol, 0.2, 1);
+      M *= f; W *= Math.sqrt(f);
+      if (f < 0.8) why.push('tight budget');
+    }
+    if (tierOf(after) >= 3 && C.strat !== 'contend') { M *= 0.7; W *= 0.85; }
+    var mx = o.rookie ? MAX_ROOKIE : maxFor(expOf(st, p));
+    W = Math.min(W, mx); M = Math.min(Math.max(M, W), mx);
+    return { W: Math.max(0, W), M: Math.max(0, M), slot: F.slot, role: roleWord(F.slot), essential: essential, why: why, base: base };
+  }
+  // the years a GM prefers to offer (risk: long bets on youth, short on age)
+  function gmYears(st, t, p) {
+    var age = ageOf(st, p), ov = ovrOf(st, p), risk = a100(t.gm.risk), y;
+    if (age <= 25) y = ov >= 72 ? 4 + (risk > 0.6 ? 1 : 0) : 2 + (risk > 0.6 ? 1 : 0);
+    else if (age <= 29) y = ov >= 75 ? 4 : 3;
+    else if (age <= 32) y = risk > 0.6 ? 3 : 2;
+    else y = risk > 0.7 && ov >= 80 ? 2 : 1;
+    if (ov < 62) y = Math.min(y, 2);
+    return clamp(y, 1, 5);
+  }
+  function relWithGM(st, p) { return isMe(p) ? relV(st, 'gm') : (p.gr || 0); }
+  function relWithCoach(st, p) { return isMe(p) ? relV(st, 'coach') : (p.cr || 0); }
+  function yrsWith(st, p) { return isMe(p) ? ((H.myHonors(st) || {}).yrs || 0) : (p.yrs || 0); }
+
+  // ------------------------------------------------------------------ the player's side of a negotiation
+  function playerAsk(st, p, yrs) {
+    var mv = marketValue(st, p, yrs || 3), mx = maxFor(expOf(st, p));
+    var greed = isMe(p) ? 1.12 : 1.04 + u01('ask' + p.id) * 0.14;
+    return Math.min(mx, round50(Math.max(MIN_SAL, mv * greed)));
+  }
+  function playerFloor(st, p, day) {
+    var mv = marketValue(st, p, 3), f = (0.84 + u01('flr' + (isMe(p) ? 'me' : p.id)) * 0.1) * (1 - 0.055 * Math.max(0, (day || 1) - 1));
+    if (ageOf(st, p) >= 33) f -= 0.08;
+    return Math.max(MIN_SAL, mv * f);
+  }
+  function idealYears(st, p) { var age = ageOf(st, p), ov = ovrOf(st, p); return age <= 24 ? (ov >= 74 ? 4 : 3) : age <= 29 ? 4 : age <= 32 ? 3 : 2; }
+  // how good an offer looks to the player, in $K-per-season equivalents
+  function offerUtility(st, p, off) {
+    var t = H.team(st, off.tid), C = ctx(st, t), age = ageOf(st, p), adj = 0, notes = [];
+    var ideal = idealYears(st, p), dy = off.yrs - ideal;
+    if (dy < 0) adj += dy * (age >= 30 ? 0.06 : 0.035);
+    else if (dy > 0 && age <= 25) adj -= dy * 0.015;
+    var F = fitOf(st, C, p), role = roleWord(F.slot);
+    adj += role === 'Star' ? 0.06 : role === 'Starter' ? 0.025 : role === 'Rotation' ? -0.02 : -0.07;
+    adj += C.champ * (age >= 29 ? 0.9 : 0.35);   // rings
+    if (C.strat === 'contend') adj += 0.02;
+    var cur = isMe(p) ? st.player.teamId === t.id || (st.fo.off && st.fo.off.fromTeam === t.id) : p._from === t.id;
+    if (cur) {
+      adj += relWithGM(st, p) / 100 * 0.07;
+      adj += relWithCoach(st, p) / 100 * 0.06;
+      adj += Math.min(6, yrsWith(st, p)) * 0.006;
+    }
+    adj += ((t.gm.rep || 50) - 50) / 50 * 0.03;
+    if (off.opt === 'P') adj += 0.03;
+    if (off.opt === 'T') adj -= 0.03;
+    return off.amt * (1 + adj);
+  }
+
+  // ------------------------------------------------------------------ the transaction log + news
+  function logMove(st, kind, text, teams, extra) {
+    var F = fo(st);
+    var e = { s: st.season, ph: st.phase === 'offseason' ? 'off' : 'season', k: kind, txt: text, t: teams || [] };
+    if (extra) for (var k in extra) e[k] = extra[k];
+    F.log.unshift(e);
+    if (F.log.length > 180) F.log.length = 180;
+    return e;
+  }
+  function tn(st, t) { t = H.team(st, t); return t ? t.name : '?'; }
+  function teamFull(st, t) { t = H.team(st, t); return t ? t.city + ' ' + t.name : '?'; }
+  function myCtText(yrs) { return yrs + ' yr' + (yrs === 1 ? '' : 's') + ', terms undisclosed'; }   // v35: your own deals (you don't know the exact number)
+  function ctText(amt, yrs) { return yrs + ' yr' + (yrs === 1 ? '' : 's') + ', ' + fmtM(amt) + '/yr'; }
+
+  // ------------------------------------------------------------------ roster plumbing
+  function addToTeam(st, t, p) {
+    if (p._from !== t.id) {   // a new GM and a new coach: fresh starts
+      p.yrs = 0; p.gr = clamp(Math.round(5 + (u01('gr' + p.id + t.id) - 0.5) * 20), -20, 30);
+      p.cr = clamp(Math.round(5 + (u01('cr' + p.id + t.id) - 0.5) * 16), -15, 25);
+    }
+    delete p._from; delete p._waived; delete p._shun;
+    H.fitNumber(st, t, p);
+    t.roster.push(p);
+    H.refreshTeam(t); bump();
+  }
+  function removeFromTeam(st, t, p) {
+    var i = t.roster.indexOf(p);
+    if (i >= 0) t.roster.splice(i, 1);
+    H.refreshTeam(t); bump();
+  }
+  function setContract(st, p, tid, amt, yrs, o) {
+    o = o || {};
+    var S = curS(st), c = { amt: round50(amt), start: S, end: S + yrs - 1, signed: st.season, team: tid };
+    if (o.rookie) c.rookie = 1;
+    if (o.opt) c.opt = o.opt;
+    if (isMe(p)) { var old = st.player.contract || {}; c.role = o.role || old.role || 'Starter'; st.player.contract = c; }
+    else p.ct = c;
+    bump();
+    return c;
+  }
+  function waive(st, t, p, why) {
+    var c = p.ct, S = curS(st);
+    if (c && c.end >= S && c.amt) t.fo.dead.push({ amt: c.amt, end: c.end, name: p.name });
+    removeFromTeam(st, t, p);
+    p.ct = null; p._waived = st.season; p._from = t.id;
+    fo(st).pool.push(p);
+    logMove(st, 'waive', 'The ' + t.name + ' waive ' + p.name + (why ? ' (' + why + ')' : ''), [t.id], { pid: p.id });
+    if (p.ovr >= 76) H.addNews(st, 'WAIVED: The ' + t.name + ' cut ' + p.name + (why ? '. ' + why.charAt(0).toUpperCase() + why.slice(1) : ''));
+  }
+
+  // ------------------------------------------------------------------ the player's two relationships (coach, GM)
+  // stored on st.player.rel = { gm: { id, v }, coach: { id, v }, mem: { personId: v }, log: [...] }. -100 .. 100
+  function relObj(st) {
+    var p = st.player;
+    if (!p.rel) p.rel = { gm: { id: null, v: 0 }, coach: { id: null, v: 0 }, mem: {}, log: [] };
+    var t = H.myTeam(st), gid = t && t.gm ? t.gm.id : null, cid = t && t.coach ? 'c:' + t.id + ':' + t.coach.name : null, r = p.rel;
+    if (r.gm.id !== gid) { if (r.gm.id) r.mem[r.gm.id] = r.gm.v; r.gm = { id: gid, v: r.mem[gid] != null ? r.mem[gid] : 5 }; }
+    if (r.coach.id !== cid) { if (r.coach.id) r.mem[r.coach.id] = r.coach.v; r.coach = { id: cid, v: r.mem[cid] != null ? r.mem[cid] : 5 }; }
+    return r;
+  }
+  function relV(st, who) { return relObj(st)[who].v; }
+  function relAdj(st, who, d, why, quiet) {
+    if (!d) return 0;
+    var p = st.player, r = relObj(st), tr = p.traits || {};
+    if (who === 'gm' && d < 0) d *= clamp(1.25 - (+tr.composure || 50) / 200, 0.75, 1.15);   // composure: shrugs off the noise
+    if (who === 'coach' && d > 0) d *= clamp(0.9 + (+tr.compassion || 50) / 400, 0.9, 1.15); // heart: buys in
+    var v0 = r[who].v;
+    r[who].v = clamp(Math.round((v0 + d) * 10) / 10, -100, 100);
+    var real = r[who].v - v0;
+    if (!quiet && Math.abs(real) >= 0.95 && why) {
+      r.log.unshift({ s: st.season, w: who, d: Math.round(real), why: why });
+      if (r.log.length > 14) r.log.length = 14;
+    }
+    return real;
+  }
+  function relWord(v) { return v >= 60 ? 'Trusted' : v >= 30 ? 'Strong' : v >= 10 ? 'Good' : v > -10 ? 'Neutral' : v > -30 ? 'Strained' : v > -60 ? 'Poor' : 'Broken'; }
+
+  // the coach decides your role: ability first, trust on top
+  function myRole(st) {
+    var t = H.myTeam(st); if (!t) return 'Starter';
+    var C = ctx(st, t), F = fitOf(st, C, { isMe: true, id: 'me' }), trust = relV(st, 'coach'), o = H.ovr(st.player);
+    var top = C.list[0] ? C.list[0].ovr : o, role = F.slot <= 1 || (F.slot <= 2 && o >= top - 3) ? 'Star' : F.slot <= 6 ? 'Starter' : 'Bench';
+    if (role === 'Starter' && F.slot <= 3 && trust >= 40) role = 'Star';
+    else if (role === 'Bench' && F.slot <= 8 && trust >= 25) role = 'Starter';
+    else if (role === 'Star' && F.slot > 1 && trust <= -30) role = 'Starter';
+    else if (role === 'Starter' && F.slot > 2 && trust <= -45) role = 'Bench';
+    return role;
+  }
+  function minutesBonus(st) { return clamp(relV(st, 'coach') / 100 * 5, -5, 4); }
+  function clutchCall(st) {   // does the coach draw up the last play for you?
+    var trust = relV(st, 'coach'), role = myRole(st);
+    if (role === 'Star' || trust >= 30) return 1;
+    if (trust <= -40) return 0.45;
+    if (trust <= -15) return 0.7;
+    return role === 'Bench' ? 0.75 : 0.92;
+  }
+  // the coach's star read leans a little toward a player he trusts (coach.js reads me.trust)
+  function coachTrust(st) { return clamp(relV(st, 'coach') / 100, -1, 1); }
+
+  // after each of your games (called by sim.applyResult)
+  var ROLE_KEYS = {
+    star: function (L) { return L.pts >= 18; }, costar: function (L) { return L.pts >= 15; }, scorer: function (L) { return L.pts >= 13; },
+    sixth: function (L) { return L.pts >= 11; }, creator: function (L) { return L.ast >= 6; }, sniper: function (L) { return L.tpm >= 2; },
+    spacer: function (L) { return L.tpa >= 3; }, slasher: function (L) { return L.fga >= 8 && L.pts >= 10; }, roller: function (L) { return L.reb >= 6; },
+    postb: function (L) { return L.pts >= 10; }, popper: function (L) { return L.tpa >= 2; }, stopper: function (L) { return (L.stl || 0) + (L.blk || 0) >= 2; },
+    anchor: function (L) { return (L.blk || 0) >= 2 || L.reb >= 8; }, board: function (L) { return L.reb >= 8; }, glue: function (L) { return L.ast + L.reb + (L.stl || 0) >= 9; }
+  };
+  function afterMyGame(st, o) {
+    if (!st.fo) return;
+    var p = st.player, r = relObj(st), L = o.line || {}, d = 0, why = [];
+    if (o.sat) { relAdj(st, 'coach', -1.2, 'Missed a game'); return; }
+    var gd = { 'A+': 2.2, A: 1.6, 'B+': 1, B: 0.5, 'C+': 0, C: -0.6, D: -1.6 }[o.grade] || 0;
+    d += gd;
+    r.grades = (r.grades || []).concat([o.grade]).slice(-6);
+    var gv = r.grades.map(function (g) { return { 'A+': 6, A: 5, 'B+': 4, B: 3, 'C+': 2, C: 1, D: 0 }[g] || 0; });
+    if (gv.length >= 5 && Math.min.apply(null, gv) >= 3) { d += 0.6; why.push('Consistent'); }
+    else if (gv.length >= 5 && Math.max.apply(null, gv) - Math.min.apply(null, gv) >= 5) d -= 0.3;
+    var rk = o.roleKey && ROLE_KEYS[o.roleKey];
+    if (rk) { if (rk(L)) { d += 0.6; why.push('Did the job he asked for'); } else if (gd <= 0) d -= 0.5; }
+    if ((L.ast || 0) >= 6) { d += 0.5; why.push('Moved the ball'); }
+    if ((L.fga || 0) >= 22 && L.fgm / Math.max(1, L.fga) < 0.38) { d -= 1.1; why.push('Forced shots'); }
+    if (o.gwMake) { d += 2; why.unshift('Delivered the game-winner'); }
+    else if (o.cMake) d += 0.8;
+    if (o.gwMiss) d -= 0.4;
+    if (o.playoff) d *= 1.4;
+    if (+((p.traits || {}).hustle) >= 75) d += 0.25;
+    var label = why[0] || (gd >= 1.5 ? 'Big game' : gd >= 1 ? 'Good game' : gd <= -1.5 ? 'Rough game' : gd < 0 ? 'Off night' : null);
+    relAdj(st, 'coach', d, label);
+    // the GM watches too, from further away: only standout nights register
+    if (gd >= 2 && o.win) relAdj(st, 'gm', 0.4, null, true);
+  }
+  // every league player's game: the coach judges it against what his rating promises (called from sim's box score)
+  function leagueGame(st, p, a, po) {
+    if (!a || !a[2]) return;
+    var min = a[2], gsc = a[3] + 0.4 * a[5] + 0.7 * a[6] + a[7] + a[8] - a[9] - 0.4 * (a[11] - a[10]);
+    var expd = min / 36 * Math.max(4, (p.ovr - 40) * 0.42);
+    var d = clamp((gsc - expd) / 9, -1, 1) * 0.45 * (po ? 1.4 : 1);
+    if (((p.traits && p.traits.hustle) || 50) >= 75) d += 0.1;
+    p.cr = clamp(Math.round(((p.cr || 0) + d) * 10) / 10, -100, 100);
+  }
+  // how the coach rates a league player as a share of his rotation decisions (-4 .. +4 OVR-equivalent)
+  function trustEdge(p) { return p && !p.isMe && p.cr != null ? clamp(p.cr / 25, -4, 4) : 0; }
+  function onTrain(st) { if (st.fo) relAdj(st, 'coach', 0.35, 'Works hard in practice', true); }
+  function onRest(st) { /* rest days are the player's own business */ }
+
+  // ------------------------------------------------------------------ league setup + old saves
+  function ensure(st) {
+    if (!H || !st || !st.league) return;
+    if (st.fo && st.fo.v === FO_MODEL) { st.league.teams.forEach(function (t) { if (!t.gm || !t.fo) initTeam(st, t); }); return; }
+    var F = st.fo = { v: FO_MODEL, nextGm: 1, log: [], pool: [], picks: {}, off: null, ext: null, notice: [], snap: null, deadline: null };
+    st.league.teams.forEach(function (t) { initTeam(st, t); });
+    // contracts for the league: rookies on the rookie scale, everybody else on a deal from their market
+    var S = curS(st);
+    st.league.teams.forEach(function (t) {
+      t.roster.forEach(function (p) {
+        if (p.exp == null) p.exp = clamp(p.age - 20 - (hash('x' + p.id) % 2), 0, 20);
+        if (p.gr == null) p.gr = clamp(Math.round((u01('g0' + p.id) - 0.5) * 30 + Math.min(p.yrs || 0, 8) * 3), -40, 60);
+        if (p.cr == null) p.cr = clamp(Math.round((u01('c0' + p.id) - 0.5) * 30 + Math.min(p.yrs || 0, 8) * 2 + (p.ovr - 65) * 0.4), -40, 60);
+        if (p.ct) return;
+        if (p.exp <= 2) {
+          var pk = clamp(Math.round(32 - (p.ovr - 58) * 1.5 + (u01('pk' + p.id) - 0.5) * 10), 1, 30);
+          p.ct = { amt: rookieScale(pk), start: S - p.exp, end: S + 3 - p.exp, signed: st.season - p.exp, team: t.id, rookie: 1 };
+          p.draft = p.draft || { s: st.season - p.exp - 1, pick: pk, team: t.id };
+        } else {
+          var yl = p.age >= 33 ? 1 + (hash('y' + p.id) % 2) : 1 + (hash('y' + p.id) % 5);
+          var mv = marketValue(st, p, yl + 1) * (0.82 + u01('m' + p.id) * 0.36);
+          p.ct = { amt: round50(clamp(mv, MIN_SAL, maxFor(p.exp))), start: S - 1, end: S + yl - 1, signed: st.season - 1, team: t.id };
+        }
+      });
+    });
+    // the books were written over years: rich teams signed some of those deals before their players broke out,
+    // bad teams overpaid a few veterans. Pull every payroll into a believable band around its owner's budget.
+    st.league.teams.forEach(function (t) {
+      var pay = payroll(st, t), C = ctx(st, t), lo = t.fo.budget - 50000, hi = t.fo.budget + (C.strat === 'contend' ? 18000 : 4000);
+      var vets = t.roster.filter(function (p) { return p.ct && !p.ct.rookie; }), vs = vets.reduce(function (s, p) { return s + p.ct.amt; }, 0);
+      if (!vs) return;
+      var f = pay > hi ? Math.max(0.55, 1 - (pay - hi) / vs) : pay < lo ? Math.min(2.4, 1 + (lo - pay) / vs) : 1;
+      if (f !== 1) vets.forEach(function (p) { p.ct.amt = round50(clamp(p.ct.amt * f, MIN_SAL, Math.min(maxFor(p.exp), Math.max(p.ct.amt, ovrValue(p.ovr) * 2.2)))); });
+      bump();
+    });
+    // your deal: rookies already have one; older saves paid coins, so they get a fresh one at today's value
+    var me = st.player, c = me && me.attrs ? me.contract : { amt: 1 };
+    if (!c || c.amt == null) {
+      var left = c && c.years != null ? c.years : 1;
+      var amt = round50(clamp(marketValue(st, { isMe: true, id: 'me' }, Math.max(1, left)) * 0.9, MIN_SAL, maxFor(expOf(st, { isMe: true }))));
+      me.contract = { amt: amt, start: Math.max(1, S - 1), end: S + left - 1, signed: st.season, team: me.teamId, role: (c && c.role) || 'Starter' };
+    }
+    // the next two drafts: every team owns its own first-round pick
+    [st.season, st.season + 1].forEach(function (s) { ensurePicks(st, s); });
+    bump();
+  }
+  function initTeam(st, t) {
+    if (!t.fo) t.fo = makeFinance(st, t);
+    if (!t.gm) t.gm = makeGM(st, st.season);
+  }
+  function ensurePicks(st, s) {
+    var P = fo(st).picks;
+    if (!P[s]) { P[s] = {}; st.league.teams.forEach(function (t) { P[s][t.id] = t.id; }); }
+    return P[s];
+  }
+
+  // ------------------------------------------------------------------ the season: trade deadline + your extension
+  function deadlineWeek(st) { return Math.max(2, Math.round((st.schedule || []).length * DEADLINE_FRAC)); }
+  function afterWeek(st, week) {
+    if (!st.fo || st.phase !== 'regular') return;
+    var F = fo(st);
+    if (week === deadlineWeek(st) && F.deadline !== st.season) {
+      F.deadline = st.season;
+      var n = tradeWindow(st, { deadline: true, max: 5 });
+      if (n) H.addNews(st, 'TRADE DEADLINE: ' + n + ' trade' + (n === 1 ? '' : 's') + ' around the league. Rosters are set for the stretch run');
+      extensionTalk(st);
+    }
+  }
+  // your GM may offer an extension in the last year of your deal (rookie deals too)
+  function extensionTalk(st) {
+    var p = st.player, c = p.contract, t = H.myTeam(st), F = fo(st);
+    if (!c || c.end !== st.season || F.ext) return;
+    var me = { isMe: true, id: 'me' }, yrs = gmYears(st, t, me), w = worth(st, t, me, { yrs: yrs, newDeal: true, payBase: payroll(st, t, st.season + 1) });
+    var rel = relV(st, 'gm');
+    if (w.W < MIN_SAL * 1.5 || (rel <= -40 && t.gm.ego >= 60) || (w.slot > 8 && t.gm.biz >= 55)) {
+      F.ext = { tid: t.id, none: 1, s: st.season, why: rel <= -40 ? 'The relationship is too far gone.' : 'They want to see more before committing.' };
+      return;
+    }
+    var start = 0.9 - a100(t.gm.ego) * 0.06 + (rel > 30 ? 0.04 : 0);
+    var amt = round50(clamp(w.W * start, MIN_SAL, maxFor(expOf(st, me) + 1)));
+    F.ext = { tid: t.id, amt: amt, yrs: yrs, s: st.season, n: 0, W: round50(w.W), M: round50(w.M) };
+    H.addNews(st, 'EXTENSION TALKS: The ' + t.name + ' offer ' + p.name + ' a ' + yrs + '-year deal to stay');   // v35: your numbers stay private
+  }
+  function extensionView(st) {
+    var F = st.fo, e = F && F.ext;
+    if (!e || e.s !== st.season || e.done || st.phase === 'offseason') return null;
+    var t = H.team(st, e.tid);
+    if (e.none) return { none: true, team: t, why: e.why, gm: gmView(st, t) };
+    return { team: t, amt: e.amt, yrs: e.yrs, total: e.amt * e.yrs, start: st.season + 1, end: st.season + e.yrs, gm: gmView(st, t), max: maxFor(expOf(st, { isMe: true }) + 1), tries: e.n || 0, mood: e.mood || null };
+  }
+  function extensionAct(st, act, ask, yrs) {
+    var F = fo(st), e = F.ext, t = e && H.team(st, e.tid), g = t && t.gm;
+    if (!e || e.none || e.done) return { ok: false };
+    if (act === 'accept') {
+      var S = st.season + 1, prev = st.player.contract;
+      st.player.contract = { amt: e.amt, start: S, end: S + e.yrs - 1, signed: st.season, team: t.id, role: prev.role, ext: 1 };
+      e.done = 1; bump();
+      relAdj(st, 'gm', 8, 'Signed an extension');
+      logMove(st, 'ext', st.player.name + ' signs an extension with the ' + t.name + ': ' + myCtText(e.yrs), [t.id], { pid: 'me' });
+      H.addNews(st, 'EXTENSION: ' + st.player.name + ' commits to the ' + t.name + ' (' + myCtText(e.yrs) + ')');
+      return { ok: true, signed: true };
+    }
+    if (act === 'decline') {
+      e.done = 1;
+      relAdj(st, 'gm', -(2 + a100(g.ego) * 6), 'Turned down an extension');
+      return { ok: true, declined: true };
+    }
+    // counter
+    yrs = clamp(yrs || e.yrs, 1, 5);
+    if (ask === 'agent') {   // v35: your agent picks the number
+      var aa = MN() ? MN().agentAsk(st, { tid: t.id, amt: e.amt, M: e.M * (MN().negBoost(st).m), n: e.n || 0, max: maxFor(expOf(st, { isMe: true }) + 1) }) : null;
+      if (aa == null) return { ok: true, res: { kind: 'advice', line: 'already at their limit' }, noAsk: true };
+      ask = aa;
+    }
+    if (typeof ask === 'string' && /^p\d+$/.test(ask)) ask = e.amt * (1 + parseInt(ask.slice(1), 10) / 100);
+    ask = round50(clamp(ask, MIN_SAL, maxFor(expOf(st, { isMe: true }) + 1)));
+    e.n = (e.n || 0) + 1;
+    var res = gmAnswer(st, t, ask, e, { tries: e.n, M: e.M, W: e.W, yrs: yrs, isMe: true, rel: relV(st, 'gm') });
+    relAdj(st, 'gm', res.relD, res.relD < 0 ? 'Pushed back in extension talks' : null);
+    e.mood = res.mood;
+    if (res.kind === 'agree') { e.amt = ask; e.yrs = yrs; return extensionAct(st, 'accept'); }
+    if (res.kind === 'meet') { e.amt = res.amt; e.yrs = yrs; }
+    if (res.kind === 'pull') { e.done = 1; e.pulled = 1; }
+    return { ok: true, res: res };
+  }
+  // how a GM answers a counter (ego: patience, pride; business: keeps talking if the number works)
+  function gmAnswer(st, t, ask, offer, o) {
+    var g = t.gm, ego = a100(g.ego), biz = a100(g.biz), risk = a100(g.risk), tries = o.tries || 1, rel = (o.rel || 0) / 100;
+    var frus = 1 - ego * 0.045 * (tries - 1) * (rel < 0 ? 1.5 : 1);
+    var M = o.M * clamp(frus, 0.75, 1), gap = (ask - offer.amt) / Math.max(1, offer.amt);
+    var patience = Math.round(1 + (1 - ego) * 3 + Math.max(0, rel) * 2 + biz * (ask <= M ? 1 : 0));
+    var relD = -(0.5 + ego * 3.5) * (gap > 0.25 ? 1.6 : 1) * (tries > 2 ? 1.4 : 1);
+    if (ask <= M * 0.985) return { kind: 'agree', amt: ask, relD: relD * 0.3, mood: 'deal', line: pickLine(st, g, 'agree') };
+    if (tries > patience && ego > 0.55 && biz < 0.75) return { kind: 'pull', relD: relD * 2, mood: 'angry', line: pickLine(st, g, 'pull') };
+    var room = M - offer.amt;
+    if (room > MIN_SAL * 0.3) {
+      var step = room * (0.45 + risk * 0.25 - ego * 0.15);
+      return { kind: 'meet', amt: round50(offer.amt + Math.max(250, step)), relD: relD, mood: ego > 0.6 ? 'annoyed' : 'open', line: pickLine(st, g, 'meet') };
+    }
+    return { kind: 'firm', relD: relD, mood: ego > 0.6 ? 'annoyed' : 'firm', line: pickLine(st, g, 'firm') };
+  }
+  var GM_LINES = {
+    agree: { hiEgo: ['"Fine. You\'ve earned it. Don\'t make me regret it."'], loEgo: ['"That works for us. Welcome to the next chapter."', '"Fair enough. Let\'s get it done."'] },
+    meet: { hiEgo: ['"I\'ll move a little. Don\'t mistake that for weakness."', '"This is generous. Remember that."'], loEgo: ['"Let\'s meet somewhere in the middle."', '"We can do a bit better. Here\'s where we land."'] },
+    firm: { hiEgo: ['"That number is an insult. The offer stands."', '"We\'ve made our offer. Take it or don\'t."'], loEgo: ['"We hear you, but that\'s as far as we can go right now."', '"I understand. The numbers just don\'t work above this."'] },
+    pull: { hiEgo: ['"We\'re done talking. Good luck out there."', '"I\'ve had enough of this. The offer is off the table."'], loEgo: ['"We\'ll step back for now."'] }
+  };
+  function pickLine(st, g, kind) { var L = GM_LINES[kind][g.ego >= 55 ? 'hiEgo' : 'loEgo']; return L[ri(st, 0, L.length - 1)]; }
+
+  // the trade request: the GM's ego and business decide how he takes it
+  // v28.1: you have to finish a full season with your current team before you can ask out
+  function seasonsWithTeam(st) {
+    var p = st.player, ss = (p.career && p.career.seasons) || [], n = 0;
+    for (var i = ss.length - 1; i >= 0; i--) { var e = ss[i]; if (e.season >= st.season) continue; if (e.teamId !== p.teamId) break; n++; }
+    return n;
+  }
+  function tradeLocked(st) { return seasonsWithTeam(st) < 1; }
+  function requestTrade(st) {
+    var p = st.player, t = H.myTeam(st), g = t.gm, F = fo(st);
+    if (p.tradeReq && p.tradeReq.s === st.season) return { ok: false, why: 'You already asked.' };
+    if (tradeLocked(st)) return { ok: false, why: 'Play a full season with the ' + t.name + ' before you ask for a trade.' };
+    var ego = a100(g.ego), biz = a100(g.biz), rel = relV(st, 'gm');
+    relAdj(st, 'gm', -(8 + ego * 16), 'Requested a trade');
+    var honor = biz * 0.5 + ego * 0.35 + (rel < 0 ? 0.25 : 0) - (1 - biz) * 0.25 + 0.15;
+    var line = ego >= 0.6 ? (biz >= 0.5 ? '"If that\'s how you feel, we\'ll find you a new home. On our terms."' : '"After everything we did for you? Fine. We\'ll see who wants you."')
+      : biz >= 0.6 ? '"We\'ll listen to offers. We won\'t give you away."' : '"We want you here. Let\'s talk before anybody does anything rash."';
+    p.tradeReq = { s: st.season, tid: t.id, honor: honor >= 0.5 ? 1 : 0, line: line };
+    logMove(st, 'req', p.name + ' asks the ' + t.name + ' for a trade', [t.id], { pid: 'me' });
+    H.addNews(st, 'TRADE REQUEST: ' + p.name + ' wants out of ' + t.city);
+    return { ok: true, honor: !!p.tradeReq.honor, line: line, when: st.phase === 'offseason' ? 'this offseason' : 'this summer' };
+  }
+
+  // ------------------------------------------------------------------ OFFSEASON
+  // stages: resign -> fa (days 1..5) -> done. openOffseason runs the league's season-end work once.
+  function openOffseason(st) {
+    ensure(st);
+    var F = fo(st), S = st.season;
+    if (F.off && F.off.s === S) return F.off;
+    F.off = { s: S, stage: 'resign', day: 0, offers: {}, talk: {}, signed: [], fromTeam: st.player.teamId };
+    F.pool = [];
+    F.ext = null;
+    F.snap = { s: S, pay: {} };
+    st.league.teams.forEach(function (t) { F.snap.pay[t.id] = payroll(st, t, S); });
+    seasonReview(st);
+    // age, develop, retire (sim.js), and one more season in the league for everybody still in it
+    H.ageLeague(st);
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { p.exp = (p.exp || 0) + 1; }); });
+    bump();
+    options(st);
+    egoWaivers(st);
+    // contracts that just ended: each GM decides who to bring back
+    st.league.teams.forEach(function (t) {
+      var expiring = t.roster.filter(function (p) { return !p.ct || p.ct.end < S + 1; });
+      expiring.forEach(function (p) { reSignLeague(st, t, p); });
+    });
+    // your deal
+    var c = st.player.contract;
+    if (!c || c.end < S + 1) myResignStart(st); else F.off.mine = { under: 1 };
+    draft(st);
+    tradeWindow(st, { max: 6 });
+    if (!(F.off.offers.me && F.off.offers.me.length && F.off.offers.me[0].own && F.off.stage === 'resign')) startFA(st);   // free agency opens unless you are in talks with your own team
+    bump();
+    return F.off;
+  }
+  // GM reputations, GM hot seats, and how your two relationships end the year
+  function seasonReview(st) {
+    var F = fo(st), S = st.season, champ = st.playoff && st.playoff.bracket && st.playoff.bracket.champion;
+    var fin = st.playoff && st.playoff.bracket && st.playoff.bracket.final, seeds = (st.playoff && st.playoff.seeds) || [];
+    var table = H.standings(st), rankOf = {}; table.forEach(function (r, i) { rankOf[r.team.id] = i + 1; });
+    st.league.teams.forEach(function (t) {
+      var g = t.gm, rec = g.rec, d = 0;
+      rec.seasons++;
+      if (champ === t.id) { rec.titles++; d += 7; }
+      else if (fin && (fin.a === t.id || fin.b === t.id)) { rec.finals++; d += 3; }
+      if (seeds.indexOf(t.id) >= 0) { rec.playoffs++; d += 1.5; }
+      var rk = rankOf[t.id] || 15, pay = F.snap.pay[t.id] || 0;
+      if (rk >= 21) d -= 1.5;
+      if (rk >= 21 && pay > CAP) { d -= 2; rec.poor++; }
+      if (rk <= 8 && pay < CAP - 15000) d += 1.5;   // winning on a budget
+      g.rep = clamp(Math.round(g.rep + d), 0, 100);
+      t.fo.miss = seeds.indexOf(t.id) >= 0 ? 0 : (t.fo.miss || 0) + 1;
+    });
+    // trades from a year ago, judged with today's ratings
+    (F.trades || []).forEach(function (x) {
+      if (x.s !== S - 1 && !(x.s === S && x.ph === 'season')) return;
+      [['a', 'aGot', 'aGave'], ['b', 'bGot', 'bGave']].forEach(function (k) {
+        var t = H.team(st, x[k[0]]); if (!t) return;
+        var got = 0, gave = 0;
+        x[k[1]].forEach(function (pid) { var q = H.findAny(st, pid); got += q ? ovrValue(q.ovr) : 0; });
+        x[k[2]].forEach(function (pid) { var q = H.findAny(st, pid); gave += q ? ovrValue(q.ovr) : 0; });
+        var sc = clamp((got - gave) / 8000, -3, 3);
+        t.gm.rec.tradeScore = Math.round((t.gm.rec.tradeScore + sc) * 10) / 10; t.gm.rep = clamp(Math.round(t.gm.rep + sc), 0, 100);
+      });
+      x.judged = 1;
+    });
+    F.trades = (F.trades || []).filter(function (x) { return !x.judged; });
+    // the owner's patience
+    st.league.teams.forEach(function (t) {
+      var g = t.gm, ten = S - g.hired + 1;
+      if (ten >= 3 && t.fo.miss >= 2 && (g.rep <= 32 || (t.fo.miss >= 4 && g.rep <= 45))) {
+        var old = g; t.gm = makeGM(st, S + 1);
+        logMove(st, 'fire', 'The ' + t.name + ' fire GM ' + old.name + ' and hire ' + t.gm.name, [t.id]);
+        H.addNews(st, 'FRONT OFFICE: The ' + t.name + ' fire general manager ' + old.name + ' after ' + ten + ' seasons. ' + t.gm.name + ' (' + gmType(t.gm).name + ') takes over');
+        if (t.id === st.player.teamId) F.notice.push({ kind: 'newgm', tid: t.id, old: old.name, gm: t.gm.name });
+        t.roster.forEach(function (p) { p.gr = clamp(Math.round(p.gr * 0.3), -20, 20); });
+      }
+    });
+    // you: the GM weighs production against pay; both relationships remember the season
+    var me = { isMe: true, id: 'me' }, t0 = H.myTeam(st), c = st.player.contract;
+    if (t0 && c && c.amt) {
+      var val = marketValue(st, me, 1), ratio = val / c.amt;
+      relAdj(st, 'gm', ratio >= 1.4 ? 7 : ratio >= 1.1 ? 4 : ratio >= 0.85 ? 1 : ratio >= 0.65 ? -3 : -6, ratio >= 1.1 ? 'Outplayed his contract' : ratio < 0.65 ? 'Not worth the money' : null);
+      if (champ === t0.id) { relAdj(st, 'gm', 8, 'Won a title'); relAdj(st, 'coach', 6, 'Won a title'); }
+      else if (seeds.indexOf(t0.id) >= 0) relAdj(st, 'gm', 2, 'Made the playoffs');
+      relAdj(st, 'gm', 1 + (1 - a100(t0.gm.biz)) * 2, 'Another season with the team', true);
+      var aw = (st.awards || []);
+      if (aw.indexOf('All-Star') >= 0 || aw.indexOf('MVP') >= 0) relAdj(st, 'gm', 3, aw.indexOf('MVP') >= 0 ? 'MVP season' : 'All-Star season');
+    }
+    // league players: production against pay, felt more by proud GMs
+    st.league.teams.forEach(function (t) {
+      var ego = a100(t.gm.ego);
+      t.roster.forEach(function (p) {
+        if (!p.ct || !p.ct.amt) return;
+        var r = ovrValue(p.ovr) / p.ct.amt;
+        p.gr = clamp(Math.round((p.gr || 0) + (r >= 1.2 ? 3 : r <= 0.7 ? -3 * (0.5 + ego) : 0.5)), -100, 100);
+      });
+    });
+  }
+  // player options (the player opts out if the market pays more) and team options (the team declines a bad year)
+  function options(st) {
+    var S = st.season + 1;
+    st.league.teams.forEach(function (t) {
+      t.roster.slice().forEach(function (p) {
+        var c = p.ct; if (!c || !c.opt || c.end !== S) return;
+        if (c.opt === 'P' && marketValue(st, p, 3) > c.amt * 1.12) { c.end = S - 1; logMove(st, 'opt', p.name + ' opts out of his deal with the ' + t.name, [t.id], { pid: p.id }); }
+        else if (c.opt === 'T' && worth(st, t, p, { yrs: 1, own: true }).W < c.amt * 0.8) { c.end = S - 1; logMove(st, 'opt', 'The ' + t.name + ' decline their option on ' + p.name, [t.id], { pid: p.id }); }
+        delete c.opt;
+      });
+    });
+    var c = st.player.contract;
+    if (c && c.opt === 'T' && c.end === S) {
+      var t = H.myTeam(st), w = worth(st, t, { isMe: true, id: 'me' }, { yrs: 1 });
+      if (w.W < c.amt * 0.8) { c.end = S - 1; fo(st).notice.push({ kind: 'teamopt', tid: t.id }); H.addNews(st, 'The ' + t.name + ' decline their option on ' + st.player.name + '. He is a free agent'); }
+      delete c.opt;
+    }
+  }
+  // a proud GM with no use for a player he can't stand may simply cut him
+  function egoWaivers(st) {
+    st.league.teams.forEach(function (t) {
+      var g = t.gm; if (g.ego < 70 || g.biz > 65) return;
+      t.roster.slice().forEach(function (p) {
+        if ((p.gr || 0) > -60 || !p.ct || p.ct.end < st.season + 1) return;
+        var w = worth(st, t, p, { yrs: 1, own: true });
+        if (w.slot <= 5) return;   // even he knows not to cut a starter
+        if (chance(st, 0.5 + a100(g.ego) * 0.3 - a100(g.biz) * 0.4)) waive(st, t, p, 'the GM wanted him gone');
+      });
+    });
+  }
+  // re-signing a league player before free agency: an offer, counters, ego, and sometimes a player who walks
+  function reSignLeague(st, t, p) {
+    var g = t.gm, S = st.season;
+    removeFromTeam(st, t, p);
+    p._from = t.id;
+    var yrs = gmYears(st, t, p), w = worth(st, t, p, { yrs: yrs, own: true, newDeal: true });
+    var ask = playerAsk(st, p, yrs), legend = H.legendChase(p);
+    var want = w.W >= MIN_SAL * 1.2 && (w.slot <= ROSTER_MAX - 1) && !((p.gr || 0) <= -55 && g.ego >= 60 && w.slot > 2);
+    if (legend) want = true;   // one last ride with the team
+    if (!want) { fo(st).pool.push(p); if (p.ovr >= 78) H.addNews(st, 'FREE AGENCY: The ' + t.name + ' let ' + p.name + ' walk'); return; }
+    var offer = { tid: t.id, amt: round50(Math.max(MIN_SAL, w.W * (0.92 - a100(g.ego) * 0.05))), yrs: yrs }, tries = 0;
+    while (tries < 4) {
+      var u = offerUtility(st, p, offer);
+      // he takes it if it is close to his ask, or if his market will not do better and he likes it here
+      if (u >= ask * (0.97 - (p.gr || 0) / 1000) || (u >= playerFloor(st, p, 3) && (p.gr || 0) >= 25)) {
+        addToTeam(st, t, p); setContract(st, p, t.id, offer.amt, offer.yrs);
+        p.gr = clamp((p.gr || 0) + 4, -100, 100);
+        logMove(st, 'resign', 'The ' + t.name + ' re-sign ' + p.name + ': ' + ctText(offer.amt, offer.yrs), [t.id], { pid: p.id, amt: offer.amt });
+        if (offer.amt >= 25000) H.addNews(st, 'RE-SIGNED: ' + p.name + ' stays with the ' + t.name + ' (' + ctText(offer.amt, offer.yrs) + ')');
+        repForSigning(st, t, p, offer.amt);
+        return;
+      }
+      tries++;
+      p.gr = clamp((p.gr || 0) - (1.5 + a100(g.ego) * 5), -100, 100);
+      var res = gmAnswer(st, t, ask, offer, { tries: tries, M: w.M, W: w.W, rel: p.gr });
+      if (res.kind === 'agree') { offer.amt = ask; continue; }
+      if (res.kind === 'meet') { offer.amt = res.amt; continue; }
+      if (res.kind === 'pull') {
+        if (p.ovr >= 76) H.addNews(st, 'FALLOUT: Talks between ' + p.name + ' and the ' + t.name + ' blow up. ' + g.name + ' pulls the offer');
+        logMove(st, 'talks', g.name + ' (' + t.name + ') pulls his offer to ' + p.name + ' after ' + tries + ' rejections', [t.id], { pid: p.id });
+        p._shun = {}; p._shun[t.id] = 1;
+        fo(st).pool.push(p);
+        return;
+      }
+      break;
+    }
+    p._offer = { tid: t.id, amt: offer.amt, yrs: offer.yrs, own: 1 };   // his old team keeps its offer into free agency
+    fo(st).pool.push(p);
+  }
+  function repForSigning(st, t, p, amt) {
+    var r = amt / Math.max(MIN_SAL, ovrValue(isMe(p) ? H.ovr(st.player) : p.ovr));
+    if (amt >= 10000 && r >= 1.35) { t.gm.rec.overpays++; t.gm.rep = clamp(t.gm.rep - 1, 0, 100); }
+    else if (amt >= 6000 && r <= 0.78) { t.gm.rec.bargains++; t.gm.rep = clamp(t.gm.rep + 1, 0, 100); }
+  }
+
+  // your expiring deal: your team talks to you first (or tells you it's over)
+  function myResignStart(st) {
+    var F = fo(st), t = H.myTeam(st), me = { isMe: true, id: 'me' }, g = t.gm;
+    var yrs = gmYears(st, t, me), w = worth(st, t, me, { yrs: yrs, newDeal: true, payBase: payroll(st, t) - salOf(st, me) });
+    var rel = relV(st, 'gm'), want = w.W >= MIN_SAL * 1.2 && !(rel <= -45 && g.ego >= 60) && !(rel <= -70);
+    F.off.mine = { fa: 1, ask: playerAsk(st, me, yrs) };
+    if (!want) {
+      F.off.mine.cut = rel <= -45 ? 'rel' : 'value';
+      F.off.stage = 'fa';
+      F.off.offers.me = [];
+      return;
+    }
+    var amt = round50(clamp(w.W * (0.9 - a100(g.ego) * 0.05 + (rel > 30 ? 0.04 : 0)), MIN_SAL, maxFor(expOf(st, me))));
+    F.off.offers.me = [{ tid: t.id, amt: amt, yrs: yrs, day: 0, own: 1, W: round50(w.W), M: round50(w.M), n: 0 }];
+  }
+  function startFA(st) {
+    var F = fo(st);
+    if (F.off.stage === 'fa' && F.off.day >= 1) return;
+    F.off.stage = 'fa'; F.off.day = 1;
+    // your old team keeps its offer on the table into free agency
+    F.pool.forEach(function (p) { if (p._offer) { addOffer(st, p, p._offer); delete p._offer; } });
+    var mo = F.off.offers.me;
+    if (mo) mo.forEach(function (o) { if (o.tid === F.off.fromTeam) o.own = 1; });
+    gmBids(st);
+  }
+  function offersFor(st, pid) { var O = fo(st).off.offers; return O[pid] || (O[pid] = []); }
+  function addOffer(st, p, o) {
+    var list = offersFor(st, isMe(p) ? 'me' : p.id), prev = null;
+    list.forEach(function (x) { if (x.tid === o.tid) prev = x; });
+    if (prev) { if (o.amt > prev.amt) { prev.prev = prev.amt; prev.raised = fo(st).off.day; } prev.amt = o.amt; prev.yrs = o.yrs; if (o.opt !== undefined) prev.opt = o.opt; return prev; }
+    o.day = fo(st).off.day; list.push(o); return o;
+  }
+  // a GM who walks away does not come back; your board remembers why the offer went away
+  function dropOffer(st, pid, tid, why) {
+    var off = fo(st).off, O = off.offers;
+    if (O[pid]) O[pid] = O[pid].filter(function (x) { return x.tid !== tid; });
+    off.walked = off.walked || {}; (off.walked[pid] = off.walked[pid] || {})[tid] = 1;
+    if (pid === 'me' && why) { off.gone = off.gone || []; off.gone.unshift({ tid: tid, why: why, day: off.day }); if (off.gone.length > 8) off.gone.length = 8; }
+  }
+  function poolPlayers(st) {
+    var F = fo(st), list = F.pool.slice();
+    if (F.off && F.off.mine && F.off.mine.fa && !F.off.mine.signed) list.push({ isMe: true, id: 'me' });
+    return list;
+  }
+  // a team's open offers add up; it must be able to afford them all
+  function committed(st, t) {
+    var O = fo(st).off.offers, s = 0, n = 0;
+    for (var pid in O) O[pid].forEach(function (x) { if (x.tid === t.id) { s += x.amt; n++; } });
+    return { amt: s, n: n };
+  }
+  // one free-agency day for every GM: answer the market on his targets, then look for new ones
+  function gmBids(st) {
+    var F = fo(st), day = F.off.day, pool = poolPlayers(st);
+    if (!pool.length) return;
+    shuffle(st, st.league.teams.slice()).forEach(function (t) {
+      var g = t.gm, risk = a100(g.risk), ego = a100(g.ego);
+      // 1. offers already out: outbid? raise, rework the years, or walk away
+      pool.forEach(function (p) {
+        var pid = isMe(p) ? 'me' : p.id, list = offersFor(st, pid), mine = null;
+        list.forEach(function (x) { if (x.tid === t.id) mine = x; });
+        if (!mine) return;
+        var best = null, bu = -1, mu = offerUtility(st, p, mine);
+        list.forEach(function (x) { if (x.tid === t.id) return; var u = offerUtility(st, p, x); if (u > bu) { bu = u; best = x; } });
+        var legal = canSignFA(st, t, 0, { waived: p._waived === st.season });
+        if (!legal.ok && !(mine.own && legal.why === 'roster full')) { dropOffer(st, pid, t.id, legal.why === 'roster full' ? 'filled their roster' : 'no longer fit it under the rules (' + legal.why + ')'); return; }
+        if (!best || mu >= bu) return;
+        var w = worth(st, t, p, { yrs: mine.yrs, own: mine.own, newDeal: true });
+        var need = bu / Math.max(0.5, mu / mine.amt);   // the salary that would top the best rival
+        var target = round50(need * (1.02 + risk * 0.05));
+        var legalT = canSignFA(st, t, target, { waived: p._waived === st.season });
+        if (!mine.own && !legalT.ok) { dropOffer(st, pid, t.id, 'could not go higher under the rules (' + legalT.why + ')'); return; }
+        var cap = w.M * (risk < 0.35 && target > w.W * 1.06 ? 0.97 : 1);   // a cautious GM walks earlier
+        if (target <= cap) {
+          var yrs = mine.yrs;
+          if (ageOf(st, p) >= 30 && risk > 0.5 && yrs < 4 && chance(st, 0.5)) yrs++;   // security instead of cash
+          addOffer(st, p, { tid: t.id, amt: target, yrs: yrs });
+          if (pid === 'me' || ovrOf(st, p) >= 78) mine.why = 'raised to beat ' + tn(st, best.tid);
+        } else if (risk > 0.6 && w.essential && !mine.opt && chance(st, 0.35)) {
+          addOffer(st, p, { tid: t.id, amt: round50(cap), yrs: Math.min(5, mine.yrs + 1), opt: 'P' });   // a creative last push
+          mine.why = 'added a player option';
+        } else if (mine.amt < cap * 0.97 && !mine.final) {
+          addOffer(st, p, { tid: t.id, amt: round50(cap), yrs: mine.yrs });   // up to their limit, once
+          mine.final = 1; mine.why = 'best and final offer';
+        } else if (chance(st, 0.3 + (1 - risk) * 0.25 - (w.essential ? 0.2 : 0))) {
+          dropOffer(st, pid, t.id, 'walked away when the bidding passed what they think you are worth');
+        } else { mine.final = 1; mine.why = mine.why || 'best and final offer'; }   // leave it on the table and hope
+      });
+      // 2. new targets
+      var C = ctx(st, t), cm = committed(st, t), spots = ROSTER_MAX - rosterN(st, t) - cm.n;
+      if (spots <= 0) return;
+      var room = budgetOf(st, t) - C.pay - cm.amt;
+      var cands = [];
+      pool.forEach(function (p) {
+        var pid = isMe(p) ? 'me' : p.id, list = offersFor(st, pid);
+        if (list.some(function (x) { return x.tid === t.id; })) return;
+        if (isMe(p) ? (F.off.shun && F.off.shun[t.id]) : (p._shun && p._shun[t.id])) return;
+        if (F.off.walked && F.off.walked[pid] && F.off.walked[pid][t.id]) return;
+        var yrs = gmYears(st, t, p), w = worth(st, t, p, { yrs: yrs, newDeal: true, payBase: C.pay + cm.amt });
+        if (w.W < MIN_SAL) return;
+        var ask = isMe(p) ? (F.off.mine.ask || playerAsk(st, p, yrs)) : playerAsk(st, p, yrs);
+        var score = (w.W - Math.min(ask, w.M)) / 1000 + (w.slot <= 5 ? 6 : w.slot <= 8 ? 2 : 0) + (w.why.length && /hole/.test(w.why[0]) ? 4 : 0) + gmNoise(g, p) * 2;
+        cands.push({ p: p, w: w, yrs: yrs, ask: ask, score: score });
+      });
+      cands.sort(function (a, b) { return b.score - a.score; });
+      var tries = Math.min(cands.length, Math.max(1, Math.min(spots + 1, 3 + (day === 1 ? 2 : 0))));
+      for (var i = 0, made = 0; i < cands.length && made < tries; i++) {
+        var c = cands[i], p = c.p, pid = isMe(p) ? 'me' : p.id;
+        if (c.w.slot > 10 && rosterN(st, t) + committed(st, t).n >= ROSTER_MIN && day < FA_DAYS) continue;   // fringe guys can wait
+        // opening number: personality shows here
+        var start = 0.9 - ego * 0.05;
+        if (risk > 0.65) start = c.w.slot <= 2 && chance(st, 0.4) ? 0.8 : chance(st, 0.35) ? 1.04 : start;   // lowball a star or win a role player outright
+        if (risk < 0.35) start = 0.93;
+        var amt = round50(clamp(c.w.W * start, MIN_SAL, c.w.M));
+        if (amt < c.ask * 0.72 && c.w.M >= c.ask) amt = round50(Math.min(c.w.M, c.ask * 0.85));
+        var leg = canSignFA(st, t, amt, { waived: p._waived === st.season });
+        if (!leg.ok) {
+          if (/20M/.test(leg.why) && c.w.M >= OVERCAP_FA && ovrOf(st, p) >= 74) amt = OVERCAP_FA;   // the most an over-cap team can offer
+          else if (/minimum/.test(leg.why) && c.w.W < MIN_SAL * 3) amt = MIN_SAL;
+          else continue;
+          if (!canSignFA(st, t, amt, { waived: p._waived === st.season }).ok) continue;
+        }
+        if (amt > room + (C.strat === 'contend' ? 25000 : 6000) && amt > MIN_SAL * 2) continue;
+        var opt = null;
+        if (risk < 0.3 && ageOf(st, p) >= 31 && c.yrs >= 2) opt = 'T';
+        addOffer(st, p, { tid: t.id, amt: amt, yrs: c.yrs, opt: opt, why: c.w.why[0] || null });
+        room -= amt; made++;
+      }
+    });
+  }
+  // free agents decide (best players first). Not always the most money.
+  function playersDecide(st) {
+    var F = fo(st), day = F.off.day, last = day >= FA_DAYS;
+    var list = F.pool.slice().sort(function (a, b) { return b.ovr - a.ovr; });
+    list.forEach(function (p) {
+      var offs = offersFor(st, p.id); if (!offs.length) return;
+      var ask = playerAsk(st, p, 3), floor = playerFloor(st, p, day), best = null, bu = -1;
+      offs.forEach(function (o) {
+        var t = H.team(st, o.tid), leg = canSignFA(st, t, o.amt, { waived: p._waived === st.season });
+        if (!leg.ok && !(o.own && rosterN(st, t) < ROSTER_MAX + 1)) return;
+        var u = offerUtility(st, p, o);
+        if (u > bu) { bu = u; best = o; }
+      });
+      if (!best) return;
+      var go = bu >= ask * 0.97 || (bu >= floor && (day >= 3 || offs.length === 1 && day >= 2)) || last;
+      if (go) signFA(st, p, best);
+    });
+  }
+  var AUDIT = null;   // tests: FO.audit([]) collects every signing and trade with the payroll it left
+  function audit(e) { if (AUDIT) AUDIT.push(e); }
+  function signFA(st, p, o) {
+    var F = fo(st), t = H.team(st, o.tid);
+    audit({ k: 'fa', tid: t.id, amt: o.amt, own: !!(o.own || p._from === t.id), waived: p._waived === st.season, before: payroll(st, t), n: rosterN(st, t) });
+    F.pool.splice(F.pool.indexOf(p), 1);
+    delete F.off.offers[p.id];
+    var back = p._from === t.id;
+    addToTeam(st, t, p);
+    if (back) p.gr = clamp((p.gr || 0) - 2, -100, 100);
+    setContract(st, p, t.id, o.amt, o.yrs, { opt: o.opt });
+    repForSigning(st, t, p, o.amt);
+    var txt = back ? 'The ' + t.name + ' bring back ' + p.name + ': ' + ctText(o.amt, o.yrs) : p.name + ' signs with the ' + t.name + ': ' + ctText(o.amt, o.yrs) + (o.opt === 'P' ? ' (player option)' : o.opt === 'T' ? ' (team option)' : '');
+    logMove(st, 'sign', txt, [t.id], { pid: p.id, amt: o.amt, from: back ? null : p._fromSaved || null });
+    if (o.amt >= 20000 || p.ovr >= 80) H.addNews(st, 'FREE AGENCY: ' + txt);
+    F.off.signed.push(p.id);
+  }
+  // the next free-agency day (the UI calls this when you wait a day)
+  function nextDay(st) {
+    var F = fo(st);
+    if (!F.off || F.off.stage !== 'fa') return F.off;
+    playersDecide(st);
+    if (F.off.day >= FA_DAYS) { closeFA(st); return F.off; }
+    F.off.day++;
+    if (F.off.day === 3) tradeWindow(st, { max: 3 });
+    gmBids(st);
+    return F.off;
+  }
+  function closeFA(st) {
+    var F = fo(st);
+    if (F.off.stage === 'done') return;
+    var mine = F.off.mine;
+    if (mine && mine.fa && !mine.signed) forceMySigning(st);
+    F.off.stage = 'done';
+    F.pool.forEach(function (p) { delete p._offer; });
+    fillRosters(st);
+  }
+  // roster minimums: the best leftovers on minimum deals, then (rarely) a call-up; roster maximums: waive the least useful
+  function fillRosters(st) {
+    var F = fo(st);
+    st.league.teams.forEach(function (t) {
+      var guard = 0;
+      while (rosterN(st, t) < ROSTER_MIN && guard++ < 10) {
+        var C = ctx(st, t), best = null, bw = -1;
+        F.pool.forEach(function (p) {
+          if (!canSignFA(st, t, MIN_SAL, { waived: p._waived === st.season }).ok) return;
+          var w = worth(st, t, p, { yrs: 1, newDeal: true }).W; if (w > bw) { bw = w; best = p; }
+        });
+        if (best && best.ovr >= 52) { F.pool.splice(F.pool.indexOf(best), 1); addToTeam(st, t, best); setContract(st, best, t.id, MIN_SAL, 1); logMove(st, 'sign', best.name + ' signs a minimum deal with the ' + t.name, [t.id], { pid: best.id, amt: MIN_SAL }); continue; }
+        var need = {}; H.POSITIONS.forEach(function (ps) { need[ps] = 0; }); C.list.forEach(function (x) { need[x.pos] = (need[x.pos] || 0) + 1; });
+        var pos = H.POSITIONS.slice().sort(function (a, b) { return need[a] - need[b]; })[0];
+        var r = H.genFringe(st, t, pos);
+        r.exp = clamp(r.age - 21, 0, 10);
+        addToTeam(st, t, r); setContract(st, r, t.id, MIN_SAL, ri(st, 1, 2));
+        logMove(st, 'sign', 'The ' + t.name + ' sign ' + r.name + ' (' + pos + ') to a minimum deal', [t.id], { pid: r.id, amt: MIN_SAL });
+      }
+      guard = 0;
+      while (rosterN(st, t) > ROSTER_MAX && guard++ < 6) {
+        var low = null, lv = 1e12;
+        t.roster.forEach(function (p) {
+          if (H.legendChase(p)) return;
+          var w = worth(st, t, p, { yrs: 1, own: true }), sunk = salOf(st, p) * yearsLeft(st, p.ct);
+          var v = w.W * 3 - sunk * 0.15 + (p.ct && p.ct.rookie ? 4000 : 0);
+          if (v < lv) { lv = v; low = p; }
+        });
+        if (!low) break;
+        waive(st, t, low, 'roster crunch');
+      }
+    });
+  }
+  // nobody can start a season without a deal: the best offer left, or a minimum deal somewhere
+  function forceMySigning(st) {
+    var F = fo(st), offs = (F.off.offers.me || []).slice(), me = { isMe: true, id: 'me' };
+    var best = null, bu = -1;
+    offs.forEach(function (o) { var u = offerUtility(st, me, o); if (u > bu) { bu = u; best = o; } });
+    if (!best) {
+      var t = H.myTeam(st);
+      if (rosterN(st, t) >= ROSTER_MAX + 1) t = st.league.teams.filter(function (x) { return rosterN(st, x) < ROSTER_MAX; })[0] || t;
+      best = { tid: t.id, amt: MIN_SAL, yrs: 1 };
+    }
+    return mySign(st, best, true);
+  }
+
+  // ------------------------------------------------------------------ the draft
+  function draftOrder(st) {
+    var F = fo(st), S = st.season, P = ensurePicks(st, S), snap = F.snap || { pay: {} };
+    var table = H.standings(st).slice().reverse(), order = table.map(function (r) { return r.team.id; });
+    // aprons: second apron moves the pick back 10 spots, beyond the aprons to the end of the round
+    var pen = order.map(function (id, i) { var tr = tierOf(snap.pay[id] || 0); return { id: id, key: tr >= 3 ? 100 + i : tr === 2 ? i + APRON2_DROP + 0.5 : i, tr: tr }; });
+    pen.sort(function (a, b) { return a.key - b.key; });
+    return pen.map(function (x, i) { return { pick: i + 1, orig: x.id, owner: P[x.id] || x.id, moved: x.tr >= 2 ? (x.tr >= 3 ? 'end' : 10) : 0 }; });
+  }
+  function draft(st) {
+    var F = fo(st), S = st.season, order = draftOrder(st), cls = [];
+    for (var i = 0; i < DRAFT_N + 8; i++) {
+      var pos = H.POSITIONS[ri(st, 0, 4)], age = ri(st, 19, 22), base = 73.5 - i * 0.42 + gauss(st) * 2.4 - (age - 19) * 0.3 + (age === 19 ? -1.5 : 0);
+      var r = H.genProspect(st, pos, Math.round(base), age);
+      r.exp = 0;
+      var cmp = (r.traits && r.traits.composure) || 50;
+      r.flag = age <= 19 && r.ovr <= 66 ? 'raw' : cmp <= 34 ? 'question' : age >= 22 ? 'polished' : null;
+      cls.push(r);
+    }
+    F.lastDraft = { s: S, picks: [] };
+    order.forEach(function (slot) {
+      var t = H.team(st, slot.owner); if (!t) return;
+      var g = t.gm, risk = a100(g.risk), C = ctx(st, t), best = null, bv = -1e9;
+      cls.forEach(function (r) {
+        var peak = r.ovr + (r.age === 19 ? 12 : r.age === 20 ? 9 : r.age === 21 ? 6.5 : 4.5);
+        var v = r.ovr * (0.7 - risk * 0.35) + peak * (0.3 + risk * 0.35) + gmNoise(g, r) * (1.5 + risk * 3);
+        var F2 = fitOf(st, C, r); if (F2.gap >= 0) v += 1.2;
+        if (r.flag === 'question') v += risk > 0.6 ? 1.5 : -3;   // the controversial pick
+        if (r.flag === 'raw') v += (risk - 0.5) * 4;
+        if (r.flag === 'polished') v += (0.5 - risk) * 2;
+        if (C.strat === 'contend') v += (r.ovr - 65) * 0.15;
+        if (v > bv) { bv = v; best = r; }
+      });
+      cls.splice(cls.indexOf(best), 1);
+      addToTeam(st, t, best);
+      setContract(st, best, t.id, rookieScale(slot.pick), 4, { rookie: true });
+      best.draft = { s: S, pick: slot.pick, team: t.id };
+      F.lastDraft.picks.push({ pick: slot.pick, tid: t.id, orig: slot.orig, pid: best.id, name: best.name, pos: best.pos, ovr: best.ovr, age: best.age, flag: best.flag || null, moved: slot.moved });
+      var trd = slot.owner !== slot.orig ? ' (from the ' + tn(st, slot.orig) + ')' : '';
+      if (slot.pick <= 5 || best.flag === 'question' && slot.pick <= 15) H.addNews(st, 'DRAFT: With the #' + slot.pick + ' pick' + trd + ', the ' + t.name + ' select ' + best.name + ' (' + best.pos + ', ' + best.age + (best.flag === 'question' ? ', a controversial pick' : best.flag === 'raw' ? ', a raw teenager' : '') + ')');
+      logMove(st, 'draft', '#' + slot.pick + ' ' + t.name + trd + ': ' + best.name + ' (' + best.pos + ', ' + best.ovr + ' OVR)' + (slot.moved ? ' · pick moved by the apron' : ''), [t.id], { pid: best.id });
+    });
+    cls.filter(function (r) { return r.ovr >= 60; }).slice(0, 6).forEach(function (r) { r.undrafted = 1; F.pool.push(r); });   // undrafted free agents
+    order.forEach(function (slot) { if (slot.moved) { var t = H.team(st, slot.orig); H.addNews(st, 'APRON PENALTY: The ' + t.name + "' pick drops " + (slot.moved === 'end' ? 'to the end of the round' : '10 spots') + ' for a payroll above $205M'); } });
+    delete F.picks[S];
+    ensurePicks(st, S + 1); ensurePicks(st, S + 2);
+  }
+
+  // ------------------------------------------------------------------ trades
+  function pickValue(st, T, s, orig) {
+    var C = ctx(st, H.team(st, orig)), est = s > st.season + 1 ? 15 : clamp(31 - C.rank, 1, 30);
+    var o = 73.5 - est * 0.42, v = 0;
+    for (var k = 0; k < 4; k++) v += (ovrValue(projOvr(o, 20, k)) - rookieScale(est)) * Math.pow(0.88, k);
+    var CT = ctx(st, T);
+    return Math.max(1500, v + 6000) * (CT.strat === 'rebuild' ? 1.5 : CT.strat === 'contend' ? 0.65 : 1);
+  }
+  // what having this player is worth to team T, net of what he is paid
+  function assetValue(st, T, p, o) {
+    o = o || {};
+    var c = ctOf(st, p), yl = Math.max(1, yearsLeft(st, c)), sal = c ? c.amt : MIN_SAL, own = isMe(p) ? st.player.teamId === T.id : o.own;
+    var w = worth(st, T, p, { yrs: yl, own: own, payBase: o.payBase });
+    var v = 0;
+    for (var k = 0; k < yl; k++) {
+      var f = k === 0 ? 1 : ovrValue(projOvr(ovrOf(st, p), ageOf(st, p), k)) / Math.max(1, ovrValue(ovrOf(st, p)));
+      v += (w.W * f - sal) * Math.pow(0.88, k);
+    }
+    v += w.W * 0.35;
+    if (own) {   // feelings about our own players (ego and business)
+      var g = T.gm, rel = relWithGM(st, p) / 100, ego = a100(g.ego), biz = a100(g.biz);
+      if (rel < -0.3) v -= Math.abs(v) * ego * (-rel) * (1 - biz * 0.5);   // wants him gone
+      if (rel > 0.3) v += Math.abs(v) * (1 - biz) * rel * 0.6;               // can't let him go
+      if (H.legendChase(p) || p.legendOf === T.id) v += 30000 * (1 - biz);
+    }
+    return v;
+  }
+  function tradeable(st, p, o) {
+    if (isMe(p)) return !!o.withMe;
+    if (H.legendChase(p)) return false;
+    if (p.ct && p.ct.signed === st.season && st.phase === 'offseason' && fo(st).off && fo(st).off.signed.indexOf(p.id) >= 0) return false;   // just signed
+    return true;
+  }
+  function tradeWindow(st, o) {
+    o = o || {};
+    var F = fo(st), done = 0, busy = {}, max = o.max || 5;
+    var withMe = !o.deadline && st.phase === 'offseason';
+    var teams = shuffle(st, st.league.teams.slice());
+    for (var i = 0; i < teams.length && done < max; i++) {
+      var A = teams[i];
+      if (busy[A.id]) continue;
+      var g = A.gm, act = 0.22 + a100(g.risk) * 0.45 + (ctx(st, A).tier >= 3 ? 0.4 : 0);
+      if (!chance(st, act)) continue;
+      var deal = findDeal(st, A, { withMe: withMe, busy: busy, deadline: o.deadline });
+      if (deal) { doTrade(st, deal); busy[deal.a.id] = busy[deal.b.id] = 1; done++; }
+    }
+    return done;
+  }
+  function rosterOf(st, t) {
+    var l = t.roster.slice();
+    if (meOn(st, t)) l.push({ isMe: true, id: 'me', ovr: H.ovr(st.player), pos: st.player.position, age: st.player.age });
+    return l;
+  }
+  // the GM looks for a deal that matches his team's situation
+  function findDeal(st, A, o) {
+    var C = ctx(st, A), g = A.gm, ideas = [];
+    var mine = rosterOf(st, A).filter(function (p) { return tradeable(st, p, o); });
+    var others = st.league.teams.filter(function (t) { return t !== A && !o.busy[t.id]; });
+    var budget = budgetOf(st, A);
+    // what to get
+    if (C.strat === 'contend' || C.strat === 'middle') {
+      others.forEach(function (B) {
+        rosterOf(st, B).forEach(function (y) {
+          if (!tradeable(st, y, o) || ageOf(st, y) >= 34) return;
+          var F2 = fitOf(st, C, y); if (F2.slot > 5 || F2.gap < 1) return;
+          ideas.push({ B: B, get: y, w: ovrOf(st, y) + F2.gap * 0.5 + gmNoise(g, y) * 2 });
+        });
+      });
+    }
+    // what to sell: rebuilding vets, salary above the budget, the player he can't stand, your trade request
+    var sell = [];
+    mine.forEach(function (p) {
+      var age = ageOf(st, p), rel = relWithGM(st, p), ov = ovrOf(st, p);
+      if (C.strat === 'rebuild' && age >= 28 && ov >= 70 && yearsLeft(st, ctOf(st, p)) >= 1) sell.push({ p: p, why: 'rebuild' });
+      else if ((C.pay > budget + 8000 || C.tier >= 3) && salOf(st, p) >= 12000) sell.push({ p: p, why: 'money' });
+      else if (rel <= -40 && g.ego >= 60) sell.push({ p: p, why: 'ego' });
+      else if (isMe(p) && st.player.tradeReq && st.player.tradeReq.honor && st.player.tradeReq.tid === A.id) sell.push({ p: p, why: 'request' });
+      else if (g.biz >= 70 && age >= 31 && ov >= 80 && yearsLeft(st, ctOf(st, p)) >= 2 && C.strat !== 'contend') sell.push({ p: p, why: 'sell-high' });
+    });
+    shuffle(st, sell);
+    ideas.sort(function (a, b) { return b.w - a.w; });
+    var tries = 0;
+    // selling first when there is a reason to
+    for (var s = 0; s < sell.length && tries < 8; s++) {
+      var buyers = shuffle(st, others.slice()).slice(0, 10);
+      for (var b = 0; b < buyers.length && tries < 14; b++) {
+        tries++;
+        var d = buildDeal(st, buyers[b], A, sell[s].p, o, sell[s].why);
+        if (d) return d;
+      }
+    }
+    for (var k = 0; k < ideas.length && k < 10; k++) {
+      var d2 = buildDeal(st, A, ideas[k].B, ideas[k].get, o, 'upgrade');
+      if (d2) return d2;
+    }
+    return null;
+  }
+  // buyer T gets player y from seller S, sending a package back that both sides accept and the rules allow
+  function buildDeal(st, T, S, y, o, why) {
+    var sy = salOf(st, y), CT = ctx(st, T), CS = ctx(st, S);
+    var vT = assetValue(st, T, y, { own: false }), vS = assetValue(st, S, y, { own: true });
+    if (vT <= 0 && why !== 'money') return null;
+    var pool = rosterOf(st, T).filter(function (p) { return tradeable(st, p, o) && !isMe(p); });
+    // T keeps its two best unless it is rebuilding
+    var keep = CT.list.slice(0, CT.strat === 'rebuild' ? 0 : 2).map(function (x) { return x.id; });
+    pool = pool.filter(function (p) { return keep.indexOf(p.id) < 0 && p.id !== y.id; });
+    pool.forEach(function (p) { p._vT = assetValue(st, T, p, { own: true }); p._vS = assetValue(st, S, p, { own: false }); });
+    var picks = [];
+    [st.season + (st.phase === 'offseason' ? 1 : 0), st.season + (st.phase === 'offseason' ? 2 : 1)].forEach(function (s) {
+      var P = ensurePicks(st, s); for (var orig in P) if (P[orig] === T.id) picks.push({ s: s, orig: orig, vT: pickValue(st, T, s, orig), vS: pickValue(st, S, s, orig) });
+    });
+    var best = null;
+    var consider = function (out, pk) {
+      var legT = tradeLegal(st, T, out, [y]), legS = tradeLegal(st, S, [y], out);
+      if (!legT.ok || !legS.ok) return;
+      var gainT = vT - out.reduce(function (s, p) { return s + p._vT; }, 0) - pk.reduce(function (s, x) { return s + x.vT; }, 0);
+      var gainS = out.reduce(function (s, p) { return s + p._vS; }, 0) + pk.reduce(function (s, x) { return s + x.vS; }, 0) - vS;
+      var thT = 1500 + (1 - a100(T.gm.risk)) * 3000, thS = 1500 + (1 - a100(S.gm.risk)) * 3000;
+      if (why === 'ego' || why === 'request') thS -= 4000 * a100(S.gm.ego) + 2000;
+      if (why === 'money') thS -= 6000;
+      if (gainT < thT || gainS < thS) return;
+      var sc = gainT + gainS * 0.5;
+      if (!best || sc > best.sc) best = { a: T, b: S, aOut: out, bOut: [y], aPicks: pk, bPicks: [], sc: sc, why: why };
+    };
+    pool.sort(function (a, b) { return salOf(st, b) - salOf(st, a); });
+    // under the cap with room: absorb him for a pick or a cheap player
+    if (payroll(st, T) + sy <= CAP) { consider([], []); picks.forEach(function (pk) { consider([], [pk]); }); }
+    for (var i = 0; i < pool.length; i++) {
+      consider([pool[i]], []);
+      picks.forEach(function (pk) { consider([pool[i]], [pk]); });
+      for (var j = i + 1; j < pool.length && j < i + 6; j++) { consider([pool[i], pool[j]], []); if (picks[0]) consider([pool[i], pool[j]], [picks[0]]); }
+    }
+    pool.forEach(function (p) { delete p._vT; delete p._vS; });
+    return best;
+  }
+  function doTrade(st, d) {
+    var F = fo(st), A = d.a, B = d.b, meMoved = null;
+    audit({ k: 'trade', a: A.id, b: B.id, aOut: d.aOut.map(function (p) { return salOf(st, p); }), bOut: d.bOut.map(function (p) { return salOf(st, p); }), aPay: payroll(st, A), bPay: payroll(st, B) });
+    var move = function (p, from, to) {
+      if (isMe(p)) { meMoved = { from: from.id, to: to.id }; return; }
+      removeFromTeam(st, from, p);
+      if (st.phase !== 'offseason') H.splitSeason(st, p);
+      addToTeam(st, to, p);
+    };
+    d.aOut.forEach(function (p) { move(p, A, B); });
+    d.bOut.forEach(function (p) { move(p, B, A); });
+    d.aPicks.forEach(function (pk) { ensurePicks(st, pk.s)[pk.orig] = B.id; });
+    d.bPicks.forEach(function (pk) { ensurePicks(st, pk.s)[pk.orig] = A.id; });
+    if (meMoved) moveMe(st, meMoved.from, meMoved.to, d);
+    var nm = function (l) { return l.map(function (p) { return isMe(p) ? st.player.name : p.name; }); };
+    var pkTxt = function (l, from) { return l.map(function (pk) { return (pk.s) + ' 1st' + (pk.orig !== from ? ' (via ' + tn(st, pk.orig) + ')' : ''); }); };
+    var aGets = nm(d.bOut).concat(pkTxt(d.bPicks, B.id)), bGets = nm(d.aOut).concat(pkTxt(d.aPicks, A.id));
+    var txt = 'TRADE: The ' + A.name + ' get ' + (aGets.join(', ') || 'cap space') + '; the ' + B.name + ' get ' + (bGets.join(', ') || 'cap space');
+    logMove(st, 'trade', txt, [A.id, B.id], { why: d.why });
+    F.trades = F.trades || [];
+    F.trades.push({ s: st.season, ph: st.phase === 'offseason' ? 'off' : 'season', a: A.id, b: B.id, aGot: d.bOut.map(function (p) { return isMe(p) ? 'me' : p.id; }), aGave: d.aOut.map(function (p) { return isMe(p) ? 'me' : p.id; }), bGot: d.aOut.map(function (p) { return isMe(p) ? 'me' : p.id; }), bGave: d.bOut.map(function (p) { return isMe(p) ? 'me' : p.id; }) });
+    A.gm.rec.trades++; B.gm.rec.trades++;
+    var star = d.aOut.concat(d.bOut).some(function (p) { return ovrOf(st, p) >= 78 || isMe(p); });
+    if (star) H.addNews(st, txt);
+  }
+  function moveMe(st, fromId, toId, d) {
+    var p = st.player, F = fo(st), from = H.team(st, fromId), to = H.team(st, toId);
+    var old = relObj(st);
+    p.teamId = to.id;
+    if (p.contract) p.contract.team = to.id;
+    H.fitNumber(st, to, null);
+    relObj(st);
+    p.tradeReq = null;
+    F.notice.push({ kind: 'traded', from: from.id, to: to.id, why: d.why, s: st.season });
+    H.addNews(st, 'BLOCKBUSTER: ' + p.name + ' is traded from the ' + from.name + ' to the ' + to.name);
+    if (F.off) F.off.fromTeam = to.id;
+    bump();
+  }
+
+  // ------------------------------------------------------------------ your free agency (UI API)
+  function mySign(st, o, forced) {
+    var F = fo(st), t = H.team(st, o.tid), me = st.player, from = me.teamId, moved = t.id !== from;
+    me.teamId = t.id;
+    var role = roleWord(fitOf(st, ctx(st, t), { isMe: true, id: 'me' }).slot);
+    setContract(st, { isMe: true }, t.id, o.amt, o.yrs, { opt: o.opt, role: role === 'Rotation' ? 'Starter' : role });
+    me._fa = false;
+    F.off.mine.signed = 1;
+    delete F.off.offers.me;
+    if (moved) { H.fitNumber(st, t, null); me.tradeReq = null; }
+    relObj(st);
+    if (!moved) relAdj(st, 'gm', 4, 'Re-signed');
+    else relAdj(st, 'gm', 3, 'Chose this team');
+    repForSigning(st, t, { isMe: true }, o.amt);
+    var txt = (moved ? me.name + ' signs with the ' : me.name + ' re-signs with the ') + t.name + ': ' + myCtText(o.yrs) + (o.opt === 'P' ? ' (player option)' : '');
+    logMove(st, 'sign', txt, [t.id], { pid: 'me', amt: o.amt });
+    H.addNews(st, (forced ? 'LATE SIGNING: ' : 'SIGNED: ') + txt);
+    st.signed = st.season;
+    bump();
+    if (F.off.stage === 'resign') startFA(st);
+    return { ok: true, team: t, moved: moved };
+  }
+  function myAct(st, act, a, b, c) {
+    var F = fo(st), off = F.off; if (!off) return { ok: false };
+    if (act === 'sign') {
+      var o = (off.offers.me || []).filter(function (x) { return x.tid === a; })[0];
+      if (!o) return { ok: false, why: 'That offer is gone.' };
+      var t = H.team(st, o.tid), leg = canSignFA(st, t, o.amt, {});
+      if (!o.own && !leg.ok) { dropOffer(st, 'me', t.id, 'could not fit the deal anymore (' + leg.why + ')'); return { ok: false, why: 'The ' + t.name + ' can\'t fit that deal anymore (' + leg.why + ').' }; }
+      return mySign(st, o);
+    }
+    if (act === 'testfa') {   // turn down the exclusive window and go to the market
+      var own = (off.offers.me || [])[0], g = H.myTeam(st).gm;
+      relAdj(st, 'gm', -(2 + a100(g.ego) * 7), 'Turned down his re-sign offer');
+      if (own) { own.own = 1; if (a100(g.ego) > 0.7 && chance(st, 0.5)) { own.amt = round50(own.amt * 0.96); own.why = 'lowered after you tested the market'; } }
+      startFA(st);
+      return { ok: true };
+    }
+    if (act === 'counter') {
+      var o2 = (off.offers.me || []).filter(function (x) { return x.tid === a; })[0];
+      if (!o2) return { ok: false, why: 'That offer is gone.' };
+      if (o2.cday === off.day && off.stage === 'fa') return { ok: false, why: 'One counter per team per day.' };
+      var t2 = H.team(st, o2.tid), me = { isMe: true, id: 'me' }, yrs = clamp(c || o2.yrs, 1, 5);
+      var w = worth(st, t2, me, { yrs: yrs, newDeal: true, own: !!o2.own }), Mx = w.M;
+      // v35: an agent uses the best rival offer as leverage, and picks the number to ask for (b === 'agent')
+      var rival = 0; (off.offers.me || []).forEach(function (x) { if (x.tid !== o2.tid && x.amt > rival) rival = x.amt; });
+      if (MN() && MN().agentOf(st)) Mx = MN().leverage(st, Mx, rival);
+      if (b === 'agent') {
+        var aa = MN() ? MN().agentAsk(st, { tid: o2.tid, amt: o2.amt, M: Mx, n: o2.n || 0, max: maxFor(expOf(st, me)) }) : null;
+        if (aa == null) return { ok: true, res: { kind: 'advice', line: 'already at their limit' }, offer: o2, noAsk: true };
+        b = aa;
+      }
+      // v35: no agent, no exact numbers: you ask for a share more than what they offered (b = 'p10' / 'p25')
+      if (typeof b === 'string' && /^p\d+$/.test(b)) b = o2.amt * (1 + parseInt(b.slice(1), 10) / 100);
+      var ask = round50(clamp(b, MIN_SAL, maxFor(expOf(st, me))));
+      o2.n = (o2.n || 0) + 1; o2.cday = off.day;
+      var res = gmAnswer(st, t2, ask, o2, { tries: o2.n, M: Mx, W: w.W, rel: t2.id === st.player.teamId ? relV(st, 'gm') : 0 });
+      if (t2.id === st.player.teamId) relAdj(st, 'gm', res.relD, res.relD <= -1 ? 'Pushed back in contract talks' : null);
+      if (res.kind === 'agree' || res.kind === 'meet') {
+        var amt = res.kind === 'agree' ? ask : res.amt;
+        if (!o2.own && !canSignFA(st, t2, amt, {}).ok) { res = { kind: 'firm', line: '"The rules won\'t let us go there."', mood: 'firm' }; }
+        else { o2.prev = o2.amt; o2.amt = amt; o2.yrs = yrs; o2.raised = off.day; }
+      }
+      if (res.kind === 'pull') { dropOffer(st, 'me', t2.id, 'pulled their offer after your counter'); off.shun = off.shun || {}; off.shun[t2.id] = 1; }
+      o2.mood = res.mood; o2.line = res.line;
+      return { ok: true, res: res, offer: o2 };
+    }
+    if (act === 'wait') { nextDay(st); return { ok: true, day: off.day, stage: off.stage }; }
+    return { ok: false };
+  }
+  // finish whatever is left of the offseason (called by sim.startNextSeason)
+  function finishOffseason(st) {
+    ensure(st);
+    var F = fo(st);
+    if (!F.off || F.off.s !== st.season) openOffseason(st);
+    if (F.off.stage === 'resign') startFA(st);
+    var guard = 0;
+    while (F.off.stage !== 'done' && guard++ < 10) nextDay(st);
+    tradeWindow(st, { max: 3 });
+    fillRosters(st);
+    // leftovers leave the league (overseas, retirement)
+    var gone = F.pool.filter(function (p) { return p.ovr >= 74; }).slice(0, 3);
+    gone.forEach(function (p) { H.addNews(st, 'UNSIGNED: ' + p.name + ' (' + p.ovr + ' OVR) finds no deal and heads overseas'); });
+    if (H.leaveLeague) F.pool.forEach(function (p) { H.leaveLeague(st, p, null, 'overseas'); });   // v37: their Tweeter accounts stay
+    F.pool = [];
+    st.league.teams.forEach(function (t) {
+      t.fo.dead = t.fo.dead.filter(function (d) { return d.end >= st.season + 1; });
+    });
+    F.off.stage = 'done'; F.off.closed = 1;
+    bump();
+  }
+
+  // ------------------------------------------------------------------ views for the UI
+  function gmView(st, t) {
+    t = H.team(st, t); if (!t || !t.gm) return null;
+    var g = t.gm, T = gmType(g), r = g.rec, tags = [];
+    if (r.titles) tags.push('Champion builder');
+    if (r.tradeScore >= 4) tags.push('Shrewd trader'); else if (r.tradeScore <= -4) tags.push('Gets fleeced');
+    if (r.overpays >= 3 && r.overpays > r.bargains) tags.push('Overpays'); else if (r.bargains >= 3) tags.push('Bargain hunter');
+    if (r.poor >= 2) tags.push('Expensive and losing');
+    if (r.trades >= 6) tags.push('Always dealing');
+    var mine = t.id === st.player.teamId;
+    return { id: g.id, name: g.name, look: g.look, age: g.age, risk: g.risk, ego: g.ego, biz: g.biz, rep: g.rep, repWord: g.rep >= 75 ? 'Elite' : g.rep >= 60 ? 'Respected' : g.rep >= 40 ? 'Average' : g.rep >= 25 ? 'Shaky' : 'On the hot seat',
+      type: T.name, typeDesc: T.d, traits: gmTraitText(g), tags: tags.slice(0, 3), seasons: st.season - g.hired + (st.phase === 'offseason' ? 1 : 0), rec: r,
+      rel: mine ? relV(st, 'gm') : null, relWord: mine ? relWord(relV(st, 'gm')) : null };
+  }
+  function financeView(st, teamId) {
+    var t = H.team(st, teamId || st.player.teamId); if (!t) return null;
+    ensure(st);
+    var S = curS(st), pay = payroll(st, t), tr = tierOf(pay), list = [];
+    t.roster.forEach(function (p) { if (p.ct) list.push({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr, age: p.age, amt: p.ct.amt, yrs: yearsLeft(st, p.ct), end: p.ct.end, rookie: !!p.ct.rookie, opt: p.ct.opt || null }); });
+    if (meOn(st, t) && st.player.contract) { var c = st.player.contract; list.push({ id: 'me', isMe: true, name: st.player.name, pos: st.player.position, ovr: H.ovr(st.player), age: st.player.age, amt: c.amt, yrs: yearsLeft(st, c), end: c.end, rookie: !!c.rookie, opt: c.opt || null }); }
+    list = list.filter(function (x) { return x.yrs > 0; }).sort(function (a, b) { return b.amt - a.amt; });
+    var dead = (t.fo.dead || []).filter(function (d) { return d.end >= S; }).map(function (d) { return { name: d.name, amt: d.amt, end: d.end }; });
+    var next = payroll(st, t, S + 1), exp = list.filter(function (x) { return x.end === S; });
+    var C = ctx(st, t), picks = [];
+    [S, S + 1].forEach(function (s) { var P = fo(st).picks[s]; if (P) for (var o in P) if (P[o] === t.id) picks.push({ s: s, orig: o, own: o === t.id }); });
+    var gone = []; [S, S + 1].forEach(function (s) { var P = fo(st).picks[s]; if (P && P[t.id] !== t.id) gone.push({ s: s, to: P[t.id] }); });
+    return { team: t, season: S, payroll: pay, cap: CAP, apron1: APRON1, apron2: APRON2, space: CAP - pay, tier: tr, tierInfo: TIERS[tr], tiers: TIERS,
+      contracts: list, dead: dead, deadTotal: dead.reduce(function (s, d) { return s + d.amt; }, 0), nextPayroll: next, expiring: exp,
+      big: list.slice(0, 3), budget: t.fo.budget, spend: budgetOf(st, t), market: t.fo.market, strat: C.strat, champ: C.champ, picks: picks, picksOut: gone, roster: rosterN(st, t), rosterMax: ROSTER_MAX, rosterMin: ROSTER_MIN };
+  }
+  function myContractView(st) {
+    var c = st.player.contract; if (!c) return null;
+    var me = { isMe: true, id: 'me' }, yl = yearsLeft(st, c), exp = expOf(st, me);
+    return { amt: c.amt, start: c.start, end: c.end, yrs: yl, total: c.amt * Math.max(1, c.end - c.start + 1), rookie: !!c.rookie, opt: c.opt || null, team: H.team(st, c.team || st.player.teamId),
+      exp: exp, max: maxFor(exp), maxLabel: maxLabel(exp), next6: Math.max(0, 6 - exp), next10: Math.max(0, 10 - exp),
+      coins: coinsPerGame(st), role: myRole(st), market: round50(marketValue(st, me, 3)), expiring: yl <= 1 && st.phase !== 'offseason', tradeLock: tradeLocked(st) };
+  }
+  function relView(st) {
+    if (!st.fo) return null;
+    var r = relObj(st), t = H.myTeam(st);
+    return { coach: { v: Math.round(r.coach.v), word: relWord(r.coach.v), name: t.coach && t.coach.name }, gm: { v: Math.round(r.gm.v), word: relWord(r.gm.v), name: t.gm && t.gm.name },
+      log: r.log.slice(0, 8), role: myRole(st), clutch: clutchCall(st), minutes: Math.round(minutesBonus(st)), tradeReq: st.player.tradeReq || null };
+  }
+  function offseasonView(st) {
+    var F = fo(st); if (!F || !F.off) return null;
+    var off = F.off, me = { isMe: true, id: 'me' }, mine = off.mine || {};
+    var offs = (off.offers.me || []).map(function (o) {
+      var t = H.team(st, o.tid), C = ctx(st, t), F2 = fitOf(st, C, me);
+      return { tid: o.tid, team: t, amt: o.amt, yrs: o.yrs, total: o.amt * o.yrs, opt: o.opt || null, own: !!o.own, raised: o.raised || null, prev: o.prev || null, why: o.why || null,
+        role: roleWord(F2.slot), slot: F2.slot, champ: C.champ, strat: C.strat, rank: C.rank, gm: gmView(st, t), mood: o.mood || null, line: o.line || null, n: o.n || 0, canCounter: !(o.cday === off.day && off.stage === 'fa'),
+        util: Math.round(offerUtility(st, me, o)), tier: TIERS[tierOf(C.pay + o.amt)].short };
+    }).sort(function (a, b) { return b.amt - a.amt; });
+    var market = F.pool.slice().sort(function (a, b) { return b.ovr - a.ovr; }).slice(0, 8).map(function (p) {
+      var os = (off.offers[p.id] || []).slice().sort(function (a, b) { return b.amt - a.amt; });
+      return { id: p.id, name: p.name, pos: p.pos, ovr: p.ovr, age: p.age, offers: os.length, top: os[0] ? { tid: os[0].tid, amt: os[0].amt, yrs: os[0].yrs } : null };
+    });
+    var today = F.log.filter(function (e) { return e.s === st.season && e.ph === 'off'; }).slice(0, 40);
+    var gone = (off.gone || []).map(function (g) { return { team: H.team(st, g.tid), why: g.why, day: g.day }; });
+    return { stage: off.stage, day: off.day, days: FA_DAYS, gone: gone, mine: { fa: !!mine.fa, signed: !!mine.signed, under: !!mine.under, cut: mine.cut || null, ask: mine.ask || null },
+      offers: offs, market: market, moves: today, draft: F.lastDraft && F.lastDraft.s === st.season ? F.lastDraft.picks : [], contract: myContractView(st),
+      max: maxFor(expOf(st, me)), maxLabel: maxLabel(expOf(st, me)), exp: expOf(st, me), marketValue: round50(marketValue(st, me, 3)), notice: F.notice.slice(), team: H.myTeam(st), gm: gmView(st, H.myTeam(st)) };
+  }
+  function takeNotices(st) { var F = st.fo; if (!F) return []; var n = F.notice.slice(); F.notice = []; return n; }
+  function movesView(st, n) { var F = st.fo; return F ? F.log.slice(0, n || 60) : []; }
+  function playerContract(st, id) {
+    var p = id === 'me' ? { isMe: true, id: 'me' } : H.findAny(st, id); if (!p) return null;
+    var c = ctOf(st, p); if (!c) return null;
+    return { amt: c.amt, yrs: yearsLeft(st, c), end: c.end, rookie: !!c.rookie, opt: c.opt || null };
+  }
+  // coins you are paid per game: tied to the real salary so the shop economy keeps its feel
+  function coinsPerGame(st) { var c = st.player.contract; var m = (c && c.amt ? c.amt : MIN_SAL) / 1000; return Math.round(28 + m * 1.4); }
+  function leagueFinance(st) {
+    ensure(st);
+    return st.league.teams.map(function (t) { var p = payroll(st, t); return { team: t, payroll: p, tier: tierOf(p), gm: gmType(t.gm).name }; }).sort(function (a, b) { return b.payroll - a.payroll; });
+  }
+
+  var FO = {
+    MODEL: FO_MODEL, CAP: CAP, APRON1: APRON1, APRON2: APRON2, MAX_ROOKIE: MAX_ROOKIE, MAX_STD: MAX_STD, MAX_6: MAX_6, MAX_10: MAX_10,
+    MIN_SAL: MIN_SAL, OVERCAP_FA: OVERCAP_FA, ROSTER_MIN: ROSTER_MIN, ROSTER_MAX: ROSTER_MAX, FA_DAYS: FA_DAYS, TIERS: TIERS, GM_TYPES: GM_TYPES,
+    bind: function (h) { H = h; },
+    ensure: ensure, curS: curS, payroll: payroll, tierOf: tierOf, maxFor: maxFor, rookieScale: rookieScale, yearsLeft: yearsLeft,
+    canSignFA: canSignFA, tradeLegal: tradeLegal, marketValue: marketValue, worth: worth, ovrValue: ovrValue, gmType: gmType,
+    myRole: myRole, minutesBonus: minutesBonus, clutchCall: clutchCall, coachTrust: coachTrust, coinsPerGame: coinsPerGame,
+    afterMyGame: afterMyGame, onTrain: onTrain, leagueGame: leagueGame, trustEdge: trustEdge, onRest: onRest, afterWeek: afterWeek, deadlineWeek: deadlineWeek,
+    openOffseason: openOffseason, nextDay: nextDay, finishOffseason: finishOffseason, myAct: myAct,
+    extensionView: extensionView, extensionAct: extensionAct, requestTrade: requestTrade, tradeLocked: tradeLocked, seasonsWithTeam: seasonsWithTeam,
+    gmView: gmView, financeView: financeView, myContractView: myContractView, relView: relView, offseasonView: offseasonView,
+    takeNotices: takeNotices, movesView: movesView, playerContract: playerContract, leagueFinance: leagueFinance, fmtM: fmtM, relWord: relWord, relAdj: relAdj, offerUtility: offerUtility,
+    _tradeWindow: tradeWindow, _ctxBump: bump, audit: function (a) { AUDIT = a; }
+  };
+  if (typeof window !== 'undefined') window.HR.FO = FO;
+  if (typeof module !== 'undefined' && module.exports) module.exports = FO;
+})();

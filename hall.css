@@ -1,0 +1,18 @@
+/* v37 (Shine): the Hall of Fame (League > History). Loaded after style.css. */
+.hof-case { border: 2px solid var(--gold); background: radial-gradient(ellipse 90% 140% at 100% 0%, rgba(255, 210, 63, .16), transparent 70%), var(--deep); margin-bottom: 10px; }
+.hof-case.lock { box-shadow: 0 0 0 2px rgba(255, 233, 138, .35), 0 0 18px rgba(255, 210, 63, .25); }
+.hof-case p { font: 600 13px/1.35 var(--bd); margin: 8px 0 6px; }
+.hof-case .bar { height: 8px; }
+.hof-meter { display: flex; align-items: baseline; gap: 6px; margin: 6px 0; }
+.hof-meter b { font: 22px/1 var(--hd); color: #ffe98a; text-shadow: 0 0 8px rgba(255, 210, 63, .6); }
+.hof-meter span { font: 8px var(--hd); color: var(--dim); }
+.hof-key { display: flex; flex-wrap: wrap; gap: 6px; }
+.hof-key span { font: 6px/1 var(--hd); color: var(--dim); padding: 5px 6px; border: 1px solid rgba(255, 255, 255, .12); }
+.hof-key b { color: var(--gold); font-size: 8px; margin-left: 2px; }
+.hof-row { border-color: var(--tc, var(--gold)); background: radial-gradient(ellipse 80% 120% at 0% 50%, rgba(255, 255, 255, .06), transparent 70%), var(--deep); }
+.hof-row.in { border-color: var(--gold); background: radial-gradient(ellipse 80% 120% at 0% 50%, rgba(255, 210, 63, .22), transparent 70%), linear-gradient(90deg, #2b2418, var(--deep)); }
+.hof-res { font: 600 12px/1.2 var(--bd); color: var(--ink); opacity: .85; }
+.hof-tw { font: 600 12px var(--bd); color: #6fb8ff; }
+.hof-pts { display: flex; flex-direction: column; align-items: center; min-width: 46px; }
+.hof-pts b { font: 14px/1 var(--hd); color: #ffe98a; }
+.hof-pts small { font: 6px var(--hd); color: var(--dim); margin-top: 4px; }

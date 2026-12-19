@@ -1,0 +1,2580 @@
+// Hardwood Rise — HR.Match (contract v11): the live game. Ten players on the floor with real movement (acceleration,
+// top speed, reaction time), a running game clock and a 24-second shot clock, possessions that start with a jump ball
+// or an inbound, a walk-up and a play call, then a read-and-react offense against a man-to-man defence.
+// Dribble moves are real fakes: the defender only gets beaten if his AI bites on the fake (and then physics does the
+// rest: he has to stop and change direction). Plain script, no DOM, no THREE: the scene draws what it computes.
+// Also runs in Node (require) so full games can be tested headless.
+(function () {
+  'use strict';
+  var HR = typeof window !== 'undefined' ? (window.HR = window.HR || {}) : {};
+  // v13 (Shine): the dribble circle's gesture interpreter
+  var DRB = HR.Dribble || null;
+  try { if (!DRB && typeof window === 'undefined' && typeof require === 'function') DRB = require('./dribble.js'); } catch (e) { DRB = null; }
+  // v14 (Shine): how a computer-controlled player works that same circle
+  var DAI = HR.DribbleAI || null;
+  try { if (!DAI && typeof window === 'undefined' && typeof require === 'function') DAI = require('./dribbleai.js'); } catch (e) { DAI = null; }
+  // v26 (Shine): player tendencies. Each player's HR.Tend leans his choices (never decides them: the moment does)
+  var TND = HR.Tend || null;
+  try { if (!TND && typeof window === 'undefined' && typeof require === 'function') TND = require('./tendencies.js'); } catch (e) { TND = null; }
+  function tv(p, k) { var v = p && p.tn ? +p.tn[k] : NaN; return isFinite(v) ? v : 50; }
+  // lo at 0, 1 for a typical player (the league median of that tendency), hi at 100; tk the same as a lean -1..1
+  function tm(p, k, lo, hi) { if (!p || !p.tn || !TND) return 1; var l = TND.lean(p.tn[k], k); return l < 0 ? 1 + (1 - lo) * l : 1 + (hi - 1) * l; }
+  function tk(p, k) { return p && p.tn && TND ? TND.lean(p.tn[k], k) : 0; }
+  var HX = 12.4, BASE = 14, SIDE = 7.5, R3 = 7.24, C3Z = 6.6, RIM = 3.05, FTD = 4.2;
+  var POS_H = { PG: 74.5, SG: 77, SF: 79, PF: 81, C: 83.8 };
+  // frames per animation (must match sprites.js POSES)
+  var NF = { idle: 4, walk: 8, run: 8, sprint: 8, slide: 4, stance: 2, dribble: 4, dribwalk: 8, dribrun: 8, signal: 4, sizeup: 6,
+    triple: 2, post: 4, screen: 2, cross: 4, drive: 6, drivef: 8, hesi: 4, stepback: 4, shoot: 4, layup: 4, dunk: 4, dunkweak: 4, pass: 2, reach: 2, stumble: 2, celebrate: 4, defend: 2, handle: 1 };
+  var TIGHT = 0.45;   // v11.8 a contest this heavy (a hand right there) is no shot unless the clock says so
+  var STRIDE = { walk: 1.55, dribwalk: 1.5, run: 2.3, dribrun: 2.2, drive: 1.9, drivef: 2.4, sprint: 3.0, slide: 1.0 };
+  var BALL_IN_SPRITE = { dribble: 1, dribwalk: 1, dribrun: 1, signal: 1, sizeup: 1, triple: 1, post: 1, cross: 1, drive: 1, drivef: 1, hesi: 1, stepback: 1, shoot: 1, layup: 1, dunk: 1, dunkweak: 1, pass: 1, handle: 1 };
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function hyp(x, z) { return Math.sqrt(x * x + z * z); }
+  function g(a, k) { var v = +(a && a[k]); return isFinite(v) && v > 0 ? v : 50; }
+  function trait(pl, k) { var t = pl && pl.traits; return t && t[k] != null ? +t[k] : 50; }
+  function sur(n) { var p = String(n || '').split(' '); return p[p.length - 1]; }
+
+  function Match(cfg) {
+    var m = this;
+    m.cfg = cfg; m.R = cfg.rnd || Math.random;
+    m.qlen = Math.max(60, cfg.qlen || 180);
+    m.onEvent = cfg.onEvent || function () {};
+    m.coach = cfg.coach || (HR.Coach) || null;
+    m.plans = cfg.plans || {};
+    m.time = 0;
+    m.quarter = 1; m.clock = m.qlen; m.shot = 24; m.clockOn = false;
+    m.score = [0, 0]; m.fouls = [0, 0]; m.ot = 0;
+    // man-to-man: slot i guards slot i, so line the visitors up against us by position
+    var PI = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 }, left = (cfg.them || []).slice(0, 5), them = [];
+    (cfg.us || []).forEach(function (u, i) {
+      if (!left.length) return;
+      var want = u && PI[u.pos] != null ? PI[u.pos] : i, bi = 0, bd = 1e9;
+      left.forEach(function (e, j) { var d = Math.abs((PI[e && e.pos] != null ? PI[e.pos] : 2) - want); if (d < bd) { bd = d; bi = j; } });
+      them.push(left.splice(bi, 1)[0]);
+    });
+    cfg = Object.assign({}, cfg, { them: them.concat(left) });
+    m.teams = [0, 1].map(function (t) {
+      var list = (t === 0 ? cfg.us : cfg.them) || [];
+      return { t: t, s: t === 0 ? 1 : -1, plan: t === 0 ? m.plans.us : m.plans.them, p: list.map(function (pl, i) { return mkPlayer(m, pl, t, i); }) };
+    });
+    m.all = m.teams[0].p.concat(m.teams[1].p);
+    m.me = m.all.filter(function (p) { return p.isMe; })[0] || null;
+    m.ball = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, st: 'dead', holder: null, last: null, pass: null, shot: null };
+    m.phase = 'intro'; m.pt = 0; m.off = null; m.poss = 0; m.jumpWinner = 0;
+    // v11.5 two refs: a lead on the baseline the offence attacks, a trail on the far sideline. They stop play, fetch the ball
+    // and hand it over for free throws and side inbounds.
+    m.refs = [0, 1].map(function (i) { return { i: i, seed: 3 + i * 4, x: i ? 3 : -3, z: SIDE + 0.6, vx: 0, vz: 0, tx: i ? 3 : -3, tz: SIDE + 0.6, fx: 0, fz: -1, pose: 'idle', frame: 0, ph: 0, t: 0, role: i ? 'trail' : 'lead', job: null, hold: null }; });
+    m.feedQ = []; m.user = { cmd: null, call: 0, tight: false };
+    // v13 (Shine): the dribble circle. padI reads the finger, hd is your handle while you have the ball, fo says whether
+    // the game needs you right now (it simulates on its own when it doesn't)
+    m.padI = DRB ? DRB.create() : null; m.padB = null; m.hd = null;
+    m.fo = { on: false, why: '', cool: 0, since: 0 };
+    m.press = { gwMiss: 0, gwMake: 0, cMake: 0, cMiss: 0, easyMiss: 0 };   // v12: your shots under pressure (composure)
+    m.done = false;
+    // v48 (Shine): street 1v1 (see the end of this file). No refs and no game clock: the shot clock still runs
+    m.street = cfg.street || null;
+    if (m.street) { m.refs = null; m.clock = m.qlen = 99999; m.street.to = m.street.to || 11; }
+    m._setupJump();
+  }
+  var MP = Match.prototype;
+
+  // ------------------------------------------------------------------ players
+  function physFn() {
+    if (HR.Sim && HR.Sim.physicals) return HR.Sim.physicals;
+    try { if (typeof window === 'undefined' && typeof require === 'function') { var S = require('./sim.js'); return S && S.physicals; } } catch (e) {}
+    return null;
+  }
+  function mkPlayer(m, pl, team, i) {
+    pl = pl || { id: 'x' + team + i, name: 'Player', pos: ['PG', 'SG', 'SF', 'PF', 'C'][i], attrs: {} };
+    var a = pl.attrs || {}, hIn = (pl.look && pl.look.heightIn) || POS_H[pl.pos] || 78;
+    var ath = (g(a, 'layup') + g(a, 'dunk') + g(a, 'perD') + g(a, 'steal')) / 4;
+    var p = {
+      m: m, pl: pl, id: pl.id, team: team, i: i, a: a, isMe: !!pl.isMe, name: pl.isMe ? 'You' : (pl.last || sur(pl.name)), pos: pl.pos,
+      hIn: hIn, h: hIn * 0.0254, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, fx: team === 0 ? 1 : -1, fz: 0, tx: 0, tz: 0,
+      gait: 'jog', lookAt: null, pose: 'idle', frame: 0, phase: 0, t: m.R() * 4, act: null, stun: 0, burst: 0, think: 0,
+      hist: [], bite: null, spot: null, hold: 0, dribT: 0, cutT: 0, crash: false, oob: false,
+      line: { pts: 0, reb: 0, oreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pf: 0, dfga: 0, dfgm: 0, dstop: 0, dbeat: 0 }
+    };
+    // v11.11 (Shine): Speed and Strength come from height, weight and body type (HR.Sim.physicals)
+    var PF = physFn(), S = PF ? PF(pl.look, a, pl.pos) : null;
+    p.spd = S ? S.speed : clamp(70 + (ath - 65) * 0.4 - (hIn - 78) * 1.6, 40, 99);
+    p.str = S ? S.strength : clamp(60 + (hIn - 78) * 2, 35, 99);
+    p.build = S ? S.build : 'athletic';
+    p.top = clamp(7.1 + (p.spd - 70) * 0.035, 6.0, 8.5);
+    p.accel = clamp(6.0 + (p.spd - 70) * 0.05, 4.2, 7.8);
+    p.push = clamp(1.35 - p.str * 0.007, 0.65, 1.1);   // how easily he gets moved off his spot (lower = holds ground)
+    p.react = p.react0 = clamp(0.3 - (g(a, 'perD') - 50) * 0.0035 - (trait(pl, 'composure') - 50) * 0.001, 0.1, 0.36);
+    p.big = pl.pos === 'C' || hIn >= 82 || (pl.pos === 'PF' && hIn >= 80);
+    p.canDunk = g(a, 'dunk') >= 55 || hIn >= 80;
+    try { p.tn = TND ? TND.of(pl) : null; } catch (e) { p.tn = null; }
+    return p;
+  }
+  var GAIT = { stand: 0, walk: 2.0, jog: 4.6, run: 6.1, slide: 3.9 };   // v11.1 (Shine): a bit quicker everywhere
+  MP._teamOf = function (p) { return this.teams[p.team]; };
+  MP._opp = function (p) { return this.teams[1 - p.team]; };
+  MP._hoop = function (team) { return this.teams[team].s * HX; };          // the hoop a team attacks
+  MP._defOf = function (p) { return this._opp(p).p[p.i]; };                 // man-to-man: slot i guards slot i
+  MP._manOf = function (d) { return this._opp(d).p[d.i]; };
+
+  function setT(p, x, z, gait) { p.tx = x; p.tz = z; if (gait) p.gait = gait; }
+  function dist(a, b) { return hyp(a.x - b.x, a.z - b.z); }
+  function dHoop(p, hx) { return hyp(p.x - hx, p.z); }
+
+  MP._move = function (p, dt) {
+    var maxS = p.gait === 'sprint' ? p.top : p.gait === 'run' ? Math.min(p.top, GAIT.run) : (GAIT[p.gait] != null ? GAIT[p.gait] : 4);
+    if (p.gait === 'jog' || p.gait === 'walk') maxS *= clamp(p.top / 7.1, 0.9, 1.1);
+    if (this.ball.holder === p) maxS *= 0.92;
+    if (p.stun > 0) { p.stun -= dt; maxS = 0.4; }
+    if (p.hung > 0) { p.hung -= dt; maxS *= 0.35; }   // v11.6 caught on a screen: fighting over it
+    // v11.2 (Shine: "the floor feels like ice"): feet plant. Players brake hard, cut on a plant instead of drifting round
+    // in an arc, and don't creep: a tiny adjustment is a step or nothing, never a glide.
+    var dx = p.tx - p.x, dz = p.tz - p.z, d = hyp(dx, dz), dec = p.accel * 2.6, sp = hyp(p.vx, p.vz);
+    var dead = sp < 0.6 ? 0.22 : 0.05;
+    var want = d < dead ? 0 : Math.min(maxS, Math.sqrt(2 * dec * Math.max(0, d - 0.03)));
+    if (want > 0 && want < 0.9 && sp < 0.3) want = 0.9;                     // start with a real step
+    var wx = d > 1e-4 ? dx / d * want : 0, wz = d > 1e-4 ? dz / d * want : 0;
+    var dvx = wx - p.vx, dvz = wz - p.vz, dv = hyp(dvx, dvz);
+    var cosT = sp > 0.5 && want > 0.1 ? (p.vx * wx + p.vz * wz) / (sp * want) : 1;
+    // speeding up is limited by acceleration; stopping, and changing direction (a plant), by the much stronger braking
+    var lim = (want < sp - 0.1 || cosT < 0.75 ? dec : p.accel) * dt * (p.burst > 0 ? 1.7 : 1);
+    if (p.burst > 0) p.burst -= dt;
+    if (dv > lim) { dvx *= lim / dv; dvz *= lim / dv; }
+    p.vx += dvx; p.vz += dvz;
+    if (want === 0 && hyp(p.vx, p.vz) < 0.35) { p.vx = 0; p.vz = 0; }       // planted
+    p.x += p.vx * dt; p.z += p.vz * dt;
+    if (!p.oob) { p.x = clamp(p.x, -BASE + 0.25, BASE - 0.25); p.z = clamp(p.z, -SIDE + 0.25, SIDE - 0.25); }
+    if (p.y > 0 || p.vy > 0) { p.vy -= 20 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; } }
+    // facing: the look target, or the way he runs when moving fast without one
+    sp = hyp(p.vx, p.vz);
+    var fx = 0, fz = 0;
+    if ((p.pose === 'drive' || p.pose === 'cross') && this.ball.holder === p) { fx = this.teams[p.team].s * HX - p.x; fz = -p.z; }
+    else if (p.lookAt && !(sp > 3.2 && !p.faceLook)) { fx = p.lookAt.x - p.x; fz = p.lookAt.z - p.z; }
+    else if (sp > 0.35) { fx = p.vx; fz = p.vz; }
+    var fl = hyp(fx, fz);
+    if (fl > 1e-3) {
+      fx /= fl; fz /= fl;
+      var ca = Math.atan2(p.fz, p.fx), ta = Math.atan2(fz, fx), da = ta - ca;
+      while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      var st = clamp(da, -9 * dt, 9 * dt), na = ca + st;
+      p.fx = Math.cos(na); p.fz = Math.sin(na);
+    }
+    p.hist.push(p.x, p.z); if (p.hist.length > 80) p.hist.splice(0, 2);
+  };
+  // where a defender "sees" his man: a little in the past (reaction time), or ahead if he bit on a fake
+  MP._seen = function (d, a) {
+    var lagN = Math.round(d.react / (1 / 60)), n = a.hist.length / 2, k = clamp(n - 1 - lagN, 0, n - 1);
+    var sx = n ? a.hist[k * 2] : a.x, sz = n ? a.hist[k * 2 + 1] : a.z;
+    if (d.bite && d.bite.on) { sx = a.x + d.bite.x; sz = a.z + d.bite.z; }
+    return { x: sx, z: sz };
+  };
+  // players don't walk through each other: screens and boxing out come from this
+  MP._separate = function () {
+    var L = this.all, i, j;
+    for (i = 0; i < L.length; i++) for (j = i + 1; j < L.length; j++) {
+      var a = L[i], b = L[j], dx = b.x - a.x, dz = b.z - a.z, d = hyp(dx, dz), min = 0.52;
+      if (d < min && d > 1e-4) {
+        var push = Math.min(0.012, (min - d) * 0.5), ux = dx / d, uz = dz / d;
+        // the ball handler and a set screener hold their ground better
+        var wa = wt(this, a), wb = wt(this, b), t = wa + wb;
+        a.x -= ux * push * 2 * wa / t; a.z -= uz * push * 2 * wa / t; b.x += ux * push * 2 * wb / t; b.z += uz * push * 2 * wb / t;
+      }
+    }
+  };
+  function wt(m, p) { return (p.anchor ? 0.25 : m.ball.holder === p ? (p.drive ? 0.8 : 0.45) : p.guardBall ? 0.6 : 1) * (p.push || 1); }
+  MP._anim = function (p, dt) {
+    var sp = hyp(p.vx, p.vz), pose, hasB = this.ball.holder === p;
+    if (p.stun > 0) { p.pose = 'stumble'; p.t += dt; p.frame = Math.floor(p.t * 4) % 2; return; }
+    p.pdir = null;
+    if (!hasB) p.hand = 0;
+    if (p.act && p.act.pose) { p.pose = p.act.pose; p.frame = p.act.frame || 0; p.pdir = p.act.pdir || null; return; }
+    if (p.scr && sp < 0.5) { p.pose = 'screen'; p.t += dt; p.frame = Math.floor(p.t * 2) % 2; return; }
+    if (hasB) {
+      pose = p.hold < 0.35 && sp < 0.6 && !p.dribT ? 'triple' : sp < 0.4 ? 'dribble' : sp < 2.5 ? 'dribwalk' : 'dribrun';
+      // v13 (Shine): while you steer the ball the body is the live handle, worked out from your finger (p.hdl); it hands
+      // over to the drive strides once the first step has really gone
+      // v14.1 (Shine): an AI handler sizing his man up at the start of a spell uses Shine's posed sizeup frames too
+      if (p.ai && p.ai.B && p.ai.B.phase === 'size' && sp < 0.9 && !p.drive) { p.pose = 'sizeup'; p.t += dt; p.frame = Math.floor(p.t * 5) % NF.sizeup; p.wasH = false; return; }
+      if (this._hdlOn(p) && p.hdl && pose !== 'triple') {
+        var udr = p.drive && (p.drive.user || p.drive.ai) && (p.wasH ? p.drive.t > 0.2 && sp > 2.6 : sp > 1.5);   // once striding, stay striding
+        if (!udr) { p.pose = 'handle'; p.frame = 0; p.wasH = true; return; }
+        if (p.wasH) { p.wasH = false; p.phase = 0; }
+      }
+      // v11.2 attacking: low and leaning into it. Sideways (relative to the rim) it's the lunge-dribble, at the rim the low push
+      var hx = this.teams[p.team].s * HX, rx = hx - p.x, rz = -p.z, rl = hyp(rx, rz) || 1;
+      if (sp > 2.6 && (p.drive || (rl < 10 && sp > 3.6))) {
+        var side = Math.abs(p.vx * rz - p.vz * rx) / rl;
+        // v18.1: the stride he started the drive in is the stride he keeps unless his line really changes (no pop between views)
+        pose = side > sp * (p.pose === 'drive' ? 0.46 : p.pose === 'drivef' ? 0.78 : 0.62) ? 'drive' : 'drivef';
+        if (pose === 'drive') p.pdir = [p.vx, p.vz];
+      }
+    }
+    else if (p.guardBall && sp < 4.4) {
+      var lat = p.fx * p.vz - p.fz * p.vx;
+      pose = sp < 0.45 ? 'stance' : Math.abs(lat) > sp * (p.pose === 'slide' ? 0.3 : p.pose === 'run' ? 0.72 : 0.55) ? 'slide' : 'run';   // v18.1: a slide stays a slide (no one-frame run in the middle of it)
+    } else pose = sp < 0.12 ? (p.def ? 'stance' : 'idle') : sp < 2.3 ? 'walk' : sp < 5.0 ? 'run' : 'sprint';
+    var n = NF[pose] || 4;
+    if (STRIDE[pose]) { p.phase += sp * dt / STRIDE[pose]; p.frame = Math.floor(p.phase * n) % n; }
+    else { p.t += dt; p.frame = Math.floor(p.t * (pose === 'dribble' || pose === 'triple' ? 5 : pose === 'stance' ? 2 : 3.5)) % n; }
+    p.pose = pose;
+  };
+
+  // ------------------------------------------------------------------ events / feed
+  MP._ev = function (type, o) { try { this.onEvent(type, o || {}); } catch (e) { if (typeof console !== 'undefined') console.warn('match event', e); } };
+  MP._feed = function (text, team) { this._ev('feed', { text: text, team: team }); };
+
+  // ------------------------------------------------------------------ the clock
+  MP.tick = function (dt) {
+    if (this.done) return;
+    dt = Math.min(dt, 0.05);
+    this.time += dt; this.pt += dt;
+    var m = this;
+    if (m.clockOn) {
+      m.clock -= dt;
+      if (m.shotOn) m.shot -= dt;
+      if (m.shotOn && m.shot <= 0 && m.clock > 0.3 && m.ball.st !== 'shot') { m.shot = 0; m._violation(); }
+      if (m.clock <= 0) { m.clock = 0; m.clockOn = false; m._buzzer(); }
+    }
+    // phase logic
+    if (m.phase === 'intro') { if (m.pt > 1.6) m._jumpBall(); }
+    else if (m.phase === 'jump') m._jumpTick(dt);
+    else if (m.phase === 'live') m._liveTick(dt);
+    else if (m.phase === 'inbound') m._inboundTick(dt);
+    else if (m.phase === 'ft') m._ftTick(dt);
+    else if (m.phase === 'break') { if (m.pt > 2.6) m._nextPeriod(); }
+    else if (m.phase === 'final') { if (m.pt > 2.2 && !m.done) { m.done = true; m._ev('end', m.result()); } }
+    m.all.forEach(function (p) { if (p.act) m._act(p, dt); });
+    m.all.forEach(function (p) { m._move(p, dt); });
+    m._separate();
+    m._refTick(dt);
+    m._ballTick(dt);
+    m.all.forEach(function (p) { m._anim(p, dt); if (m.ball.holder === p) p.hold += dt; else p.hold = 0; });
+    if (m.user.call > 0) m.user.call -= dt;
+    m._focusTick(dt);
+  };
+  MP._buzzer = function () {
+    var m = this;
+    if (m.ball.st === 'shot') { m.endAfterShot = true; return; }   // a shot in the air at the buzzer still counts
+    m._endPeriod();
+  };
+  MP._endPeriod = function () {
+    var m = this; m.endAfterShot = false;
+    m.clockOn = false; m.shotOn = false; m.ball.st = 'dead'; m.ball.holder = null; m._admClear();
+    m.all.forEach(function (p) { p.act = null; p.bite = null; p.anchor = false; p.scr = false; });
+    var q = m.quarter, tie = m.score[0] === m.score[1];
+    if (q >= 4 && !tie) { m.phase = 'final'; m.pt = 0; m._ev('buzzer', { final: true }); m._feed('Final: ' + m.score[0] + '-' + m.score[1]); return; }
+    m.phase = 'break'; m.pt = 0;
+    m._ev('buzzer', { quarter: q });
+    m._ev('quarter', { quarter: q + 1, text: (q >= 4 ? 'Tied at ' + m.score[0] + ' — overtime!' : 'End of ' + ['', '1st', '2nd', '3rd'][q] + ': ' + m.score[0] + '-' + m.score[1]) });
+    m.all.forEach(function (p) { setT(p, p.team === 0 ? -2 - p.i * 0.6 : 2 + p.i * 0.6, 6.4, 'walk'); p.lookAt = { x: 0, z: 0 }; });
+  };
+  MP._nextPeriod = function () {
+    var m = this;
+    m.quarter++;
+    if (m.quarter > 4) m.ot++;
+    m.clock = m.quarter > 4 ? Math.max(60, Math.round(m.qlen * 5 / 12)) : m.qlen;
+    m.fouls = [0, 0];
+    // possession arrow: the team that lost the opening tip starts the 2nd and 3rd, the winner the 4th (and OT: alternate)
+    var t = m.quarter === 2 || m.quarter === 3 ? 1 - m.jumpWinner : m.quarter === 4 ? m.jumpWinner : (m.jumpWinner + m.quarter) % 2;
+    m._inbound(t, 'base');
+  };
+
+  // ------------------------------------------------------------------ jump ball
+  MP._setupJump = function () {
+    var m = this;
+    m.teams.forEach(function (T) {
+      var c = T.p.slice().sort(function (a, b) { return b.hIn - a.hIn; })[0]; T.jumper = c;
+      var spots = [[-3.4, 2.6], [-3.4, -2.6], [-6.0, 0.8], [-1.6, 4.3]], k = 0;
+      T.p.forEach(function (p) {
+        if (p === c) { p.x = -T.s * 0.45; p.z = 0; }
+        else { var s = spots[k++]; p.x = T.s * s[0]; p.z = s[1] * (T.t === 0 ? 1 : -1); }
+        setT(p, p.x, p.z, 'walk'); p.lookAt = { x: 0, z: 0 };
+      });
+    });
+    m.ball.x = 0; m.ball.y = 1.3; m.ball.z = 0.2; m.ball.st = 'dead';
+  };
+  MP._jumpBall = function () {
+    var m = this; m.phase = 'jump'; m.pt = 0;
+    m.ball.st = 'toss'; m.ball.x = 0; m.ball.z = 0; m.ball.y = 1.6; m.ball.vy = 7.2; m.ball.vx = m.ball.vz = 0;
+    m._ev('jump', {});
+    var A = m.teams[0].jumper, B = m.teams[1].jumper;
+    var sc = function (p) { return p.hIn * 2 + g(p.a, 'reb') * 0.35 + g(p.a, 'dunk') * 0.25 + m.R() * 14; };
+    m.jumpWinner = sc(A) >= sc(B) ? 0 : 1;
+    m._jt = { a: 0.42 + m.R() * 0.08, b: 0.42 + m.R() * 0.08 };
+  };
+  MP._jumpTick = function () {
+    var m = this, A = m.teams[0].jumper, B = m.teams[1].jumper;
+    if (m.pt > m._jt.a && !A.jumped) { A.jumped = true; A.vy = 6.2; A.act = { type: 'pose', pose: 'reach', frame: 1, t: 0, T: 0.7 }; }
+    if (m.pt > m._jt.b && !B.jumped) { B.jumped = true; B.vy = 6.2; B.act = { type: 'pose', pose: 'reach', frame: 1, t: 0, T: 0.7 }; }
+    if (m.pt > 0.72 && m.ball.st === 'toss') {
+      var W = m.teams[m.jumpWinner], tipper = W.jumper;
+      var mates = W.p.filter(function (p) { return p !== tipper; });
+      var to = mates.sort(function (a, b) { return (a.pos === 'PG' ? -1 : 0) - (b.pos === 'PG' ? -1 : 0) || dist(a, tipper) - dist(b, tipper); })[0];
+      m.ball.st = 'free'; m.ball.last = tipper;
+      m._passTo(tipper, to, 'tip');
+      m.phase = 'live'; m.clockOn = true; m.shotOn = true; m.shot = 24;
+      m._newPoss(m.jumpWinner, 'tip');
+      m._feed((tipper.isMe ? 'You win' : tipper.name + ' wins') + ' the tip for the ' + (W.t === 0 ? 'home side' : 'visitors') + '.', W.t);
+    }
+  };
+
+  // ------------------------------------------------------------------ possessions
+  MP._engine = function (T) {
+    var C = this.coach, floor = T.p.map(function (p) { return p.pl; }), e = C && C.engineOf ? C.engineOf(T.plan, floor) : null;
+    var p = e ? T.p.filter(function (x) { return x.pl === e; })[0] : null;
+    return p || T.p.filter(function (x) { return x.pos === 'PG'; })[0] || T.p[0];
+  };
+  // who the trip is drawn up for: the coaching plan's shot shares (stars first), compassion's iso engine keeps it more
+  MP._pickTarget = function (T) {
+    var m = this, plan = T.plan, C = m.coach, floor = T.p.map(function (p) { return p.pl; }), tot = 0;
+    var w = T.p.map(function (p) {
+      var u = plan && plan.use ? (plan.use[p.id] || 1) : 1, sc = Math.max(g(p.a, 'three'), g(p.a, 'mid'), g(p.a, 'layup'), g(p.a, 'inside'));
+      var v = u * Math.exp((sc - 72) / 14) * (C && C.isoKeep ? C.isoKeep(plan, floor, p.pl) : 1);
+      if (p.isMe) v *= m.user.call > 0 ? 1.6 : 1;
+      tot += v; return v;
+    });
+    var r = m.R() * tot;
+    for (var i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return T.p[i]; }
+    return T.p[0];
+  };
+  MP._newPoss = function (team, how) {
+    var m = this, T = m.teams[team], C = m.coach;
+    m.poss = team; m.possN = (m.possN || 0) + 1;
+    m.all.forEach(function (p) { p.ai = null; p.seqB = null; p.aiN = 0; p.aiCool = 0; });
+    var tgt = m._pickTarget(T), floor = T.p.map(function (p) { return p.pl; });
+    var call = null, bring = null;
+    try {
+      if (C && T.plan) call = C.call(T.plan, tgt.pl, { R: m.R, floor: floor, clutch: m.quarter >= 4 && m.clock < 60 && Math.abs(m.score[0] - m.score[1]) <= 5 });
+      if (C && C.bringUp) bring = C.bringUp(T.plan, floor, { R: m.R, shooter: tgt.pl, call: call, push: how === 'push', press: how === 'inbound' && m._pressNow(1 - team) });
+    } catch (e) { call = null; bring = null; }
+    var eng = m._engine(T);
+    m.off = { team: team, stage: how === 'push' ? 'push' : how === 'tip' ? 'advance' : 'advance', t: 0, call: call ? call.id : 'motion', callName: call ? call.name : 'Motion',
+      target: tgt, engine: eng, bring: bring, iso: !!(bring && bring.how === 'iso'), signaled: false, screen: null, cutter: null, touches: 0 };
+    m.teams[1 - team].p.forEach(function (d) { d.def = true; d.crash = false; d.post = false; }); T.p.forEach(function (p) { p.def = false; p.guardBall = false; p.crash = false; p.anchor = false; p.scr = false; p.post = false; });
+    m._assignSpots(T, true);
+  };
+  // floor spots, relative to the attacked hoop: [metres out from the baseline, z]
+  var SPOTS = { top: [8.0, 0.4], lslot: [7.6, 2.6], rslot: [7.6, -2.6], lwing: [5.6, 5.2], rwing: [5.6, -5.2], lcorner: [0.9, 6.9], rcorner: [0.9, -6.9],
+    ldunk: [0.9, 3.1], rdunk: [0.9, -3.1], lblock: [1.9, 1.9], rblock: [1.9, -1.9], lelbow: [4.6, 2.5], relbow: [4.6, -2.5] };
+  function spotXY(T, name) { var s = SPOTS[name] || SPOTS.top; return { x: T.s * HX - T.s * s[0], z: s[1] }; }
+  MP._assignSpots = function (T, fresh) {
+    var m = this, off = m.off, plan = T.plan, used = {}, eng = off.engine;
+    var take = function (p, list) { for (var i = 0; i < list.length; i++) if (!used[list[i]]) { used[list[i]] = 1; p.spot = list[i]; return; } p.spot = 'top'; };
+    eng.spot = 'top'; used.top = 1;
+    var others = T.p.filter(function (p) { return p !== eng; });
+    var role = function (p) { return plan && plan.roles ? plan.roles[p.id] : null; };
+    // bigs first: rim runners in the dunker spots, post scorers on the blocks, hubs at the elbow, poppers outside
+    others.filter(function (p) { return p.big; }).forEach(function (p) {
+      var r = role(p);
+      var pt = tv(p, 'post');
+      if ((r === 'popper' || (g(p.a, 'three') >= 72)) && !(pt >= 70 && m.R() < 0.5)) take(p, ['lslot', 'rslot', 'lwing', 'rwing']);
+      else if (r === 'postb' || (p.tn && pt >= 45 && m.R() < 0.35 + (pt - 45) / 60)) {
+        take(p, ['lblock', 'rblock', 'ldunk', 'rdunk']);
+        // v26: a post-up player on the block wants it there (his man fronting him or not): sometimes he seals and calls for it
+        if (fresh && p.tn && /block/.test(p.spot) && m.R() < clamp((pt - 35) / 80, 0, 0.7)) p.post = true;
+      }
+      else if (plan && plan.info && plan.info[p.id] && plan.info[p.id].ty.type === 'hub') take(p, ['lelbow', 'relbow']);
+      else take(p, ['rdunk', 'ldunk', 'rblock', 'lblock']);
+    });
+    others.filter(function (p) { return !p.big; }).sort(function (a, b) { return g(b.a, 'three') - g(a.a, 'three'); }).forEach(function (p) {
+      take(p, g(p.a, 'three') >= 70 ? ['lcorner', 'rcorner', 'lwing', 'rwing', 'lslot', 'rslot'] : ['lwing', 'rwing', 'lcorner', 'rcorner', 'lslot', 'rslot']);
+    });
+  };
+  MP._inbound = function (team, where) {
+    var m = this, T = m.teams[team], D = m.teams[1 - team];
+    m.phase = 'inbound'; m.pt = 0; m.clockOn = false; m.shotOn = false; m.shot = 24; m._pendingInbound = null;
+    m._admClear();
+    if (where === 'side') m._deadBall(T.s);   // v11.5 whistle: the ball stays where play stopped; a ref goes and gets it
+    else { m.ball.st = 'dead'; m.ball.holder = null; m.ball.pass = null; m.ball.shot = null; }
+    m.all.forEach(function (p) { p.act = null; p.bite = null; p.anchor = false; p.scr = false; p.stun = 0; p.oob = false; });
+    m._newPoss(team, 'inbound');
+    var eng = m.off.engine, ibr = T.p.filter(function (p) { return p !== eng; }).sort(function (a, b) { return b.hIn - a.hIn; })[1] || T.p[1];
+    var own = -T.s * HX, zs = m.R() < 0.5 ? 1 : -1;
+    m.inb = { by: ibr, to: eng, where: where };
+    if (where === 'side') {
+      var x0 = clamp(m.ball.x, -T.s * 6, T.s * 9) || 0; if (T.s * x0 < -6) x0 = -T.s * 6;
+      ibr.oob = true; setT(ibr, x0, SIDE + 0.45, 'jog');   // he goes to the spot (v11.5: no more teleport)
+      m.inb.spot = { x: x0, z: SIDE + 0.45 };
+      setT(eng, x0 + T.s * 1.2, 3.6, 'jog');
+      m._stopAll([ibr, eng]);
+      var sx = x0, self = m;
+      m._admStart({ ref: m._refNear(m.ball), to: ibr, spot: { x: x0 - T.s * 0.9, z: SIDE - 0.35 }, bounce: false, show: 'carry', showT: 0.3,
+        ready: function () { return hyp(ibr.x - sx, ibr.z - (SIDE + 0.45)) < 0.45 || self.adm.total > 8; } });
+    } else {
+      ibr.oob = true; ibr.x = -T.s * (BASE + 0.4); ibr.z = 1.6 * zs; setT(ibr, ibr.x, ibr.z, 'walk');
+      setT(eng, own + T.s * 4.2, -2.6 * zs, 'jog');
+    }
+    ibr.lookAt = eng; if (where !== 'side') { m.ball.x = ibr.x; m.ball.z = ibr.z; m.ball.y = 1.2; }
+    T.p.forEach(function (p) {
+      if (p === ibr || p === eng) return;
+      var s = spotXY(T, p.spot); setT(p, where === 'side' ? s.x : lerp(own, s.x, 0.55), s.z * 0.8, 'jog'); p.lookAt = { x: m.ball.x, z: m.ball.z };
+    });
+    var press = m.off.bring && m.off.bring.press;
+    D.p.forEach(function (d) {
+      var a = m._manOf(d), hx = T.s * HX;
+      if (press && where !== 'side') { setT(d, a.tx + T.s * 0.9, a.tz * 0.9, 'run'); }
+      else { var sx = lerp(hx, T.s * HX - T.s * 9, 0.4); setT(d, lerp(sx, hx, 0.35) + (d.i - 2) * 0.2 * -T.s, (d.i - 2) * 1.4, 'run'); }
+      d.lookAt = a;
+    });
+  };
+  MP._inboundTick = function (dt) {
+    var m = this, I = m.inb;
+    if (!I) return;
+    if (I.where === 'side') {
+      if (I.spot && m.ball.holder !== I.by) { var sd0 = hyp(I.by.x - I.spot.x, I.by.z - I.spot.z); setT(I.by, I.spot.x, I.spot.z, sd0 > 2.5 ? 'jog' : 'walk'); I.by.lookAt = m.ball; }
+      if (m.adm) { m._admTick(dt); if (m.adm && m.adm.st !== 'done') return; m.adm = null; I.got = 0; }
+      if (m.ball.holder !== I.by) return;
+      I.got = (I.got || 0) + dt;
+      if (I.got > 0.6 && (dist(I.to, { x: I.to.tx, z: I.to.tz }) < 0.8 || I.got > 2.5)) {
+        m._passTo(I.by, I.to, 'inbound');
+        m.phase = 'live'; m.pt = 0;
+        I.by.oob = false;
+        var T0 = m.teams[m.off.team], s0 = spotXY(T0, I.by.spot); setT(I.by, s0.x, s0.z, 'jog');
+      }
+      return;
+    }
+    var ready = m.pt > 1.3 && dist(I.to, { x: I.to.tx, z: I.to.tz }) < 0.8;
+    if ((ready || m.pt > 3.2) && m.ball.st === 'dead') {
+      m.ball.holder = I.by; m.ball.st = 'held';
+      m._passTo(I.by, I.to, 'inbound');
+      m.phase = 'live'; m.pt = 0;
+      I.by.oob = false;
+      var T = m.teams[m.off.team], s = spotXY(T, I.by.spot); setT(I.by, s.x, s.z, 'jog');
+    }
+  };
+
+  // ------------------------------------------------------------------ live play
+  MP._liveTick = function (dt) {
+    var m = this, off = m.off;
+    if (!off) return;
+    off.t += dt;
+    var T = m.teams[off.team], D = m.teams[1 - off.team], hx = T.s * HX, b = m.ball, H = b.holder;
+    var tdefend = H && H.team === off.team ? null : null; void tdefend;
+    // a change of possession on a live ball (rebound, steal): the other team is on offense now
+    if (H && H.team !== off.team) { m._newPoss(H.team, m._pushOk(H) ? 'push' : 'advance'); return; }
+    m._offense(T, D, dt);
+    m._defense(D, T, dt);
+  };
+  // v11.7 (Shine: "stop making them full court press so early"): a press is a late-game tool. A pressing team turns it on
+  // when it's behind late (or now and then in the second half when chasing); everyone else only when behind late in the 4th.
+  MP._pressNow = function (dtm) {
+    var m = this, P = m.teams[dtm].plan, sty = P && P.style, behind = m.score[dtm] < m.score[1 - dtm], gap = m.score[1 - dtm] - m.score[dtm];
+    var late = m.quarter >= 4 && m.clock < m.qlen * 0.5;
+    if (sty === 'press') return (late && behind && m.R() < 0.7) || (m.quarter >= 3 && gap >= 6 && m.R() < 0.25);
+    return late && gap >= 4 && m.R() < 0.35;
+  };
+  MP._clutch = function () { var m = this; return m.quarter >= 4 && m.clock < Math.min(60, m.qlen * 0.33) && Math.abs(m.score[0] - m.score[1]) <= 5; };
+  MP._pushOk = function (H) {
+    var m = this, T = m.teams[H.team], D = m.teams[1 - H.team], hx = T.s * HX;
+    var ahead = D.p.filter(function (d) { return dHoop(d, hx) < dHoop(H, hx) - 1; }).length;
+    var sty = T.plan && T.plan.style, k = sty === 'run' || sty === 'pace' || sty === 'press' ? 0.15 : 0;
+    return ahead <= 3 && m.R() < 0.55 + k + 0.18 * Math.max(-0.35, tk(H, 'push'));
+  };
+
+  // ---- offense
+  MP._offense = function (T, D, dt) {
+    var m = this, off = m.off, b = m.ball, H = b.holder, hx = T.s * HX, ownHalf;
+    // advance: walk it up (left hand, hand signal), or push it
+    if (H && H.team === T.t && !H.act) {
+      ownHalf = T.s * H.x < 0.5;
+      if (off.stage === 'advance' || off.stage === 'push') {
+        if (H !== off.engine && (off.stage === 'advance') && H.hold > 0.4 && off.engine && !off.engine.act && dist(H, off.engine) < 14 && m._laneClear(H, off.engine)) {
+          m._passTo(H, off.engine, 'outlet'); return;
+        }
+        var push = off.stage === 'push';
+        var top = spotXY(T, 'top');
+        setT(H, top.x, H.z * 0.6 + top.z * 0.4, push ? 'sprint' : (m.shot < 15 ? 'jog' : 'walk'));   // v13: the walk-up is simulated for you too
+        H.lookAt = { x: hx, z: 0 }; H.faceLook = false;
+        if (!push && !off.signaled && T.s * H.x > -2.5 && !off.iso) {
+          off.signaled = true;
+          H.act = { type: 'signal', pose: 'signal', t: 0, T: 1.1 };
+          m._ev('call', { team: T.t, name: off.callName, who: H.name });
+        }
+        if (push) {   // in transition, attack before the defence is set
+          var ahead = D.p.filter(function (d) { return dHoop(d, hx) < dHoop(H, hx); }).length;
+          if (!ownHalf && (dHoop(H, hx) < 8.5 || ahead >= 4)) { off.stage = 'action'; off.t = 0; H.think = 0; H.act = null; }
+        } else if (!ownHalf && (dHoop(H, hx) < 9.2 || off.t > 9)) {
+          off.stage = 'set'; off.t = 0;
+          if (off.iso && !H.isMe) { m._ev('iso', { team: T.t, who: H.name }); H.act = { type: 'sizeup', pose: 'sizeup', t: 0, T: 1.2 + m.R() * 0.9 }; }
+          // v11.9 (Shine): the size-up isn't just for isos. Play called, waiting on it to get set: he sizes his man up
+          else if ((!H.isMe || m.autoMe) && m.R() < 0.8) H.act = { type: 'sizeup', pose: 'sizeup', t: 0, T: 0.8 + m.R() * 0.8 };
+        }
+      }
+    }
+    // everyone else: spots, cuts, screens, crashing
+    T.p.forEach(function (p) { if (p !== H && !p.act) m._offBall(T, p, dt); });
+    if (!H || H.team !== T.t) return;
+    if (off.stage === 'set') {
+      off.t += 0;
+      if (off.t > (off.iso ? 0.4 : 0.9 + m.R() * 0.3)) { off.stage = 'action'; off.t = 0; m._startPlay(T); }
+    }
+    if (off.stage === 'action' && !H.act && (!H.isMe || m.autoMe)) m._handler(T, D, H, dt);
+    // v14: a computer player standing with it keeps the same live handle you have (at rest, or rocking as he sizes his man up)
+    if (m._aiCtl(H) && m.ball.holder === H && (off.stage === 'set' || off.stage === 'action')) {
+      if (H.ai) { if (H.act && H.hd) H.hd.last = m.time; }
+      else if (!H.drive) m._aiIdle(H, dt);
+    }
+    // v13 (Shine): your ball. The finger in the circle is the dribble; leaving the circle is the drive
+    if (H.isMe && !m.autoMe && (off.stage === 'set' || off.stage === 'action')) m._hdlTick(T, D, H, dt);
+    if (H.isMe && !H.act && m.shot < 1.6 && m.clock > 1 && m.ball.holder === H) { H.drive = null; m._handler(T, D, H, dt, true); }   // the AI won't let you eat a violation
+  };
+  MP._startPlay = function (T) {
+    var m = this, off = m.off, H = m.ball.holder, tgt = off.target, id = off.call;
+    // pick and roll / pop / two-man / hand-off: a big comes up and screens the handler's man
+    if ((id === 'pnr' || id === 'roll' || id === 'pop' || id === 'twoman' || id === 'dho' || (off.bring && off.bring.screen)) && !off.iso) {
+      var scr = tgt !== H && tgt.big ? tgt : T.p.filter(function (p) { return p !== H && p.big; })[0] || T.p.filter(function (p) { return p !== H; }).sort(function (a, b) { return b.hIn - a.hIn; })[0];
+      if (scr) off.screen = { by: scr, t: 0, pop: id === 'pop' || g(scr.a, 'three') >= 74, side: H.z > 0 ? -1 : 1 };
+    }
+    if ((id === 'post' || id === 'elbow' || (off.bring && off.bring.how === 'post')) && tgt !== H) {
+      tgt.spot = id === 'elbow' ? (tgt.z > 0 ? 'lelbow' : 'relbow') : (tgt.z > 0 ? 'lblock' : 'rblock');
+      tgt.post = true;
+    }
+    if ((id === 'cut' || id === 'motion') && tgt !== H && !tgt.big) off.cutter = tgt;
+    if (id === 'floppy' && tgt !== H) tgt.spot = tgt.z > 0 ? 'lwing' : 'rwing';
+    H.think = 0.2;
+  };
+  MP._offBall = function (T, p, dt) {
+    var m = this, off = m.off, b = m.ball, H = b.holder, hx = T.s * HX;
+    p.lookAt = H || { x: b.x, z: b.z };
+    p.anchor = false; p.scr = false;
+    if (b.st === 'shot') {     // crash the glass or get back
+      // v26: whether he goes to the glass is his "crashes the glass" tendency (decided once per shot, then he commits)
+      if (p.crashFor !== b.shot) { p.crashFor = b.shot; p.crashOn = p.tn ? m.R() < clamp((tv(p, 'crash') - 18) / 55 + (T.plan && T.plan.crash > 0.6 ? 0.2 : 0), 0.03, 0.97) : null; }
+      var crash = p.crashOn != null ? p.crashOn : (p.big || trait(p.pl, 'hustle') > 62 || T.plan && T.plan.crash > 0.6 && p.i % 2);
+      if (crash && !p.isGuard) setT(p, hx - T.s * (1.4 + m.R() * 0.8), (p.z > 0 ? 1 : -1) * (0.8 + m.R()), 'run');
+      else setT(p, lerp(p.x, -hx * 0.3, 0.6), p.z * 0.6, 'jog');
+      return;
+    }
+    if (off.stage === 'advance' || off.stage === 'push') {
+      var s0 = spotXY(T, p.spot);
+      var push = off.stage === 'push';
+      setT(p, push && !p.big ? s0.x + T.s * (p.spot.indexOf('corner') >= 0 ? 0 : 0.5) : s0.x, s0.z, push ? 'sprint' : (T.s * p.x < T.s * s0.x - 6 ? 'run' : 'jog'));
+      return;
+    }
+    // screen for the handler
+    var S = off.screen;
+    if (S && S.by === p && H) {
+      var hd = m._defOf(H);
+      S.t += dt;
+      if (!S.set) {
+        var sx = hd.x + S.side * 0.0 - T.s * 0.1, sz = hd.z + S.side * 0.55;
+        setT(p, sx, sz, 'run'); p.lookAt = hd;
+        if (hyp(p.x - sx, p.z - sz) < 0.35 || S.t > 2.2) { S.set = true; S.t = 0; p.anchor = true; p.vx = p.vz = 0; }
+      } else if (S.t < 1.6) {   // the screen: feet set wide, planted, arms in, he doesn't move
+        p.anchor = true; p.scr = true; p.vx = p.vz = 0; setT(p, p.x, p.z, 'walk'); p.lookAt = hd;
+      }
+      else {                // roll or pop
+        p.scr = false;
+        var r = S.pop ? spotXY(T, H.z > 0 ? 'rslot' : 'lslot') : { x: hx - T.s * 1.6, z: S.side * 0.8 };
+        setT(p, r.x, r.z, 'run'); p.lookAt = H;
+        if (S.t > 3.2) { off.screen = null; }
+      }
+      return;
+    }
+    // a cut: when his man is ball-watching (or the play calls it), go backdoor
+    var dfd = m._defOf(p);
+    if (!p.cutT && p !== off.target && dist(dfd, p) > 2.4 && dHoop(p, hx) > 5 && m.R() < dt * 0.12 * tm(p, 'cut', 0.2, 2.4) && !p.big) p.cutT = 1.6;
+    if (off.cutter === p && !p.cutT && off.t > 0.6) { p.cutT = 1.8; off.cutter = null; }
+    if (p.cutT > 0) {
+      p.cutT -= dt;
+      setT(p, hx - T.s * 1.2, p.z > 0 ? 0.9 : -0.9, 'sprint');
+      if (p.cutT <= 0) { p.cutT = 0; p.spot = p.spot; }
+      return;
+    }
+    var s = spotXY(T, p.spot);
+    // on a drive, shooters drift to open space and bigs slide along the baseline
+    if (H && H.drive) { s.x = s.x; s.z += (s.z > 0 ? 0.6 : -0.6); }
+    if (p.post && H) { var pd = m._defOf(p); p.lookAt = H; p.anchor = dist(p, pd) < 0.9; }
+    setT(p, s.x, s.z, dist(p, s) > 3 ? 'run' : 'jog');
+  };
+
+  // the ball handler's read: shoot, drive, beat his man with a move, pass, or hold it and let the play develop
+  MP._handler = function (T, D, H, dt, forced) {
+    var m = this, off = m.off, hx = T.s * HX, d0 = m._defOf(H);
+    H.lookAt = { x: hx, z: 0 }; H.faceLook = true;
+    H.think -= dt;
+    // v14: he is working on his man: HR.DribbleAI has the ball in its hands until it goes, rises, or gives it up
+    if (H.ai) {
+      if (forced || (m.shot < 2.8 && m.clock > m.shot) || m.time - H.ai.last > 0.3) m._aiEnd(H);
+      else { m._aiTick(T, D, H, dt); return; }
+    }
+    // keep driving once he has started (finish, kick out or pull up)
+    if (H.drive) { m._drive(T, D, H, dt); return; }
+    // v11.6 (Shine: "when calling a pick and roll players don't know they should use it"): the handler waits for the
+    // screen, sets his man up with a step the other way, then comes off the screener's outside shoulder and reads it
+    var S = off.screen;
+    if (S && S.by && S.by !== H && !S.used && !forced && m.shot > 5) {
+      var sb = S.by;
+      if (!S.set) {
+        if (!S.setup) { S.setup = true; setT(H, H.x - T.s * 0.2, clamp(H.z - S.side * 0.7, -6.5, 6.5), 'walk'); }
+        else if (!S.sized && dist(H, { x: H.tx, z: H.tz }) < 0.3 && S.t < 2) { S.sized = true; H.act = { type: 'sizeup', pose: 'sizeup', t: 0, T: 0.7 + m.R() * 0.5 }; return; }
+        if (S.t < 3) return;
+        S.used = true;
+      } else {
+        var px = sb.x + T.s * 0.55, pz = clamp(sb.z + S.side * 0.8, -6.8, 6.8);
+        if (!S.rub) { S.rub = true; H.burst = 0.25; H.dribT = 1; }
+        setT(H, px, pz, 'run');
+        var past = T.s * (H.x - sb.x) > 0.15 || hyp(H.x - px, H.z - pz) < 0.5;
+        if (!past && S.t < 1.8) return;
+        S.used = true;
+        m._pnrRead(T, D, H, S); return;
+      }
+    }
+    if (H.think > 0 && !forced) {
+      if (dist(H, { x: H.tx, z: H.tz }) < 0.2 && m.R() < dt * 0.35 && (!H.sized || m.time - H.sized.t > 4)) { H.act = { type: 'sizeup', pose: 'sizeup', t: 0, T: 0.6 + m.R() * 0.6 }; return; }
+      if (dist(H, { x: H.tx, z: H.tz }) < 0.2 && m.R() < dt * 0.6) {   // jab and probe instead of standing still
+        setT(H, H.x + (m.R() - 0.5) * 1.2, clamp(H.z + (m.R() - 0.5) * 1.4, -6.5, 6.5), 'walk');
+      }
+      return;
+    }
+    H.think = m.shot < 5 ? 0.15 : 0.45 + m.R() * 0.55;
+    if (m.shot < 2.8 && m.clock > m.shot) forced = true;   // the jumper now takes ~0.5s to get up: decide in time
+    var sc = m.shot, thr = forced || sc < 3 ? 0 : sc < 7 ? 0.8 : sc < 13 ? 0.96 : 1.05;
+    var me = m._shotEV(H, 0), mev = me.ev;
+    // v11.8 (Shine: "passing the ball and chucking it up contested"): a hand in the face is a reason not to shoot, not just
+    // a lower make chance. Early in the clock he wants it clean; late he'll live with some of a contest.
+    // v26: how much a hand bothers his decision is his "contested shots" tendency (a tough-shot maker lives with more)
+    if (!forced && me.d > 2.2) mev -= me.c * (me.three ? 0.55 : 0.4) * (sc > 8 ? 1 : 0.5) * tm(H, 'contested', 1.4, 0.5);
+    if (!forced && me.d > 2.2 && me.c >= Math.min(0.6, TIGHT * tm(H, 'contested', 0.82, 1.3))) mev = -1;   // heavily contested: he doesn't take it. That simple.
+    // v26 shot diet: the threes he hunts, the mid-range he likes
+    if (me.three) mev += 0.07 * tk(H, 'shoot3'); else if (me.d > 2.6) mev += 0.07 * tk(H, 'shootMid');
+    // shot diet: a non-shooter doesn't hunt threes, the play's target looks for his own, a willing passer for others
+    if (me.three) mev -= Math.max(0, 72 - g(H.a, 'three')) * 0.012;
+    // v11.2 shot discipline (Shine): a good shooter doesn't just walk it up, pause and launch. A three off his own dribble,
+    // before the play has run, needs to be a real look: wide open, or he's an elite pull-up shooter. Otherwise he works
+    // for a better one (runs the action, uses the screen, attacks, swings it) and the catch-and-shoot comes from that.
+    if (me.three && H.hold > 1.0 && !forced) {
+      var pullUp = clamp((g(H.a, 'three') - 80) / 22 + (g(H.a, 'dribble') - 72) / 70, 0, 0.75);
+      var early = off.t < 3.5 && sc > 11, selfUp = off.touches === 0;
+      // even an elite pull-up shooter doesn't launch a contested one the moment he arrives
+      var pen = 0.06 * (1 - pullUp) + (early ? 0.13 * (1 - pullUp * 0.4) : 0) + (selfUp ? 0.04 : 0) + me.c * (early ? 0.26 : 0.12);
+      if (me.c < 0.08) pen *= early ? 0.6 : 0.35;         // nobody near him: that's a shot (still not on arrival)
+      mev -= pen;
+      // and whether he's in a pull-up mood this trip is decided once: most trips he runs the offence first
+      if (early) {
+        if (off.pull3 === undefined || off.pull3by !== H) { off.pull3by = H; off.pull3 = m.R() < (0.1 + pullUp * 0.3) * tm(H, 'pullup', 0.35, 1.9); }
+        if (!off.pull3) mev = -1;
+      }
+    }
+    mev += off.target === H ? 0.06 : -0.03;
+    // drive: what he expects at the rim, given whether he's past his man and the lane is open
+    var beaten = m._beaten(H, d0, hx), lane = m._driveLane(H, hx);
+    var fin = Math.max(g(H.a, 'layup'), H.canDunk ? g(H.a, 'dunk') : 0), dh = dHoop(H, hx);
+    // attack the closeout: his man flying at him is the easiest man to drive by
+    var cx0 = d0 ? H.x - d0.x : 0, cz0 = d0 ? H.z - d0.z : 0, cl0 = hyp(cx0, cz0) || 1;
+    var closing = d0 && cl0 < 4 && (d0.vx * cx0 + d0.vz * cz0) / cl0 > 2.6;
+    if (closing && m.R() < 0.5) beaten = true;
+    var sz = H.sized && m.time - H.sized.t < 5 && H.sized.vs === d0 ? H.sized.edge : 0;   // what his size-up told him
+    var expC = (beaten ? 0.3 : 1.0) + (lane ? 0 : 0.45) + (d0 && d0.big ? 0.1 : 0) - Math.max(0, sz) * 0.01;
+    var dev = 2 * clamp(0.56 + (fin - 60) * 0.0075, 0.3, 0.88) * (1 - 0.32 * Math.min(1.2, expC)) + 0.1 - (dh > 9 ? 0.08 : 0);
+    if (H.big && dh > 6) dev -= 0.15;
+    dev += 0.09 * tk(H, 'drive');                                               // v26: he likes going downhill (or doesn't)
+    // best pass
+    var bp = m._bestPass(T, H), best = bp.p, bev = bp.ev;
+    var passer = (g(H.a, 'pass') - 60) / 100 + clamp((trait(H.pl, 'compassion') - 55) / 200, -0.1, 0.15);
+    bev += passer * 0.15 + 0.1 * tk(H, 'share');
+    var nz = function () { return (m.R() - 0.5) * 0.14; };
+    var opts = [['shoot', mev + nz()], ['drive', lane || beaten ? dev + nz() : -1], ['pass', best ? bev + nz() : -1]];
+    opts.sort(function (a, b) { return b[1] - a[1]; });
+    var pick = opts[0];
+    if (forced) { if (best && bev > mev + 0.2 && m.shot > 2.0) m._passTo(H, best, 'pass'); else m._shoot(H, me); return; }
+    if (pick[1] >= thr) {
+      if (pick[0] === 'shoot') { H.src = H.hold > 1.0 ? 'offdrib' : 'catch'; m._shoot(H, me); return; }
+      if (pick[0] === 'drive') {
+        // v14 (Shine): a man already beaten (or flying out at him) is attacked now. A man still in front of him has to be
+        // worked first: that is a spell with the ball, played his way (HR.DribbleAI)
+        if (H.post || !m._aiCtl(H)) { m._startDrive(T, H); return; }
+        // (v15, Shine: "they should start it up with a size up usually": only a man who is really gone, down, or flying
+        // out at him is attacked on the spot; a man who is merely shaded off the line gets sized up first)
+        var gone = !d0 || d0.stun > 0 || closing || dHoop(d0, hx) > dh - 0.2;
+        if (beaten && (gone || m.R() < 0.3 || !m._aiMay(H))) { m._aiStart(H, true); return; }
+        if (m._aiMay(H)) { m._aiStart(H, false); return; }
+      }
+      if (pick[0] === 'pass') { m._passTo(H, best, 'pass'); return; }
+    }
+    // v11.10 (Shine): the play's dead (it's run its course and nobody's open): react by role
+    // v15.2 (Shine: "when a play fails and a loop's about to begin instead they run a different play... or get the bucket
+    // themself with an iso or a quick call of a screen, or passing it to the engine or a playmaker"): the same reaction
+    // fires the moment the only thing he likes is giving it back to the man he just swapped it with, or when the
+    // engine has been handed a dead play to sort out
+    var loopy = (bp.loop || off.fix === H) && sc > 6 && (off.resets || 0) < 3;
+    if ((loopy || (off.t > 4.6 && sc > 8 && (off.resets || 0) < 2)) && !(off.attack === H)) { if (m._deadPlay(T, H, best, bev, thr, loopy)) return; }
+    // tight defender in front: try to beat him with a move
+    if (d0 && dist(H, d0) < 1.9 && !beaten && (off.iso || off.attack === H || off.target === H || sz > 10 || m.R() < 0.35)) {
+      var tryP = 0.25 + (g(H.a, 'dribble') - 60) / 90 + (off.iso || off.attack === H ? 0.3 : 0) + sz / 60 + 0.22 * tk(H, 'iso');
+      if (m.R() < tryP) { if (!m._aiCtl(H)) { m._move3(H, null); return; } if (m._aiMay(H)) { m._aiStart(H, false); return; } }
+    }
+    // a decent drive when nothing else is there: put it on the floor and see what the defence does
+    if (lane && dev > thr - 0.18 && m.R() < 0.4 * tm(H, 'drive', 0.5, 1.6)) { if (!m._aiCtl(H) || H.post) { m._startDrive(T, H); return; } if (m._aiMay(H)) { m._aiStart(H, false); return; } }
+    // nothing there: swing it so the ball keeps moving
+    // (v15.1: not back and forth between the same two men: after a couple of swaps the ball goes somewhere else or he keeps it)
+    var swapped = function (p) { var k = H.id < p.id ? H.id + '|' + p.id : p.id + '|' + H.id; return off.px ? off.px[k] || 0 : 0; };
+    if (H.hold > 2.4 && best && swapped(best) < 3 && m.R() < 0.6 * tm(H, 'share', 0.7, 1.3)) { m._passTo(H, best, 'pass'); return; }
+    if (H.hold > 1.5 && m.R() < 0.4) { var o = T.p.filter(function (p) { return p !== H && !p.act && m._laneClear(H, p) && dist(H, p) < 9 && swapped(p) < 2 && !(p === H.from && m.time - H.fromT < 5); }); if (o.length) { m._passTo(H, o[Math.floor(m.R() * o.length)], 'pass'); return; } }
+  };
+  MP._bestPass = function (T, H) {
+    var m = this, off = m.off, best = null, bev = -1, raw = null, rev = -1;
+    T.p.forEach(function (p) {
+      if (p === H || p.act) return;
+      if (!m._laneClear(H, p)) return;
+      var pe = m._shotEV(p, 0.25), e = pe.ev * 0.9 - (pe.three ? Math.max(0, 72 - g(p.a, 'three')) * 0.012 : 0) +
+        (p === off.target && off.touches < 2 ? 0.12 : 0) + (p.cutT > 0 ? 0.12 : 0) + (p.isMe && m.user.call > 0 ? 0.25 : 0) +
+        (off.rollTo === p && m.time < off.rollUntil ? 0.22 : 0);
+      if (p.post) e = Math.max(e, 0.95 + (g(p.a, 'inside') - 70) / 100);
+      // v15.1 (Shine): the man who just passed it looks open because his defender relaxed the moment he gave it up. That
+      // isn't an open shot, it's the same look they just turned down: straight back is worth less, and less again each
+      // time these two swap it. (Not you when you call for it.)
+      var e0 = e, sw = 0;
+      if (!(p.isMe && m.user.call > 0)) {
+        var pk = H.id < p.id ? H.id + '|' + p.id : p.id + '|' + H.id, nx = off.px ? off.px[pk] || 0 : 0;
+        if (nx >= 2) { e -= 0.18 * (nx - 1) + (p === H.from && m.time - H.fromT < 5 ? 0.06 : 0); sw = nx; }
+      }
+      if (e0 > rev) { rev = e0; raw = sw ? p : null; }
+      if (e > bev) { bev = e; best = p; }
+    });
+    // loop: the look he likes best is the man he has already swapped it with (the start of going back and forth)
+    return { p: best, ev: bev, loop: !!raw };
+  };
+  // v11.6 coming off the screen: turn the corner if his man is caught or the lane is there, pull up in the space it made,
+  // or (the big helped) hit the roll man / the popper
+  MP._pnrRead = function (T, D, H, S) {
+    var m = this, hx = T.s * HX, d0 = m._defOf(H), off = m.off;
+    var caught = d0 && (d0.hung > 0 || m._beaten(H, d0, hx)), lane = m._driveLane(H, hx), me = m._shotEV(H, 0);
+    off.rollTo = S.by; off.rollUntil = m.time + 2.6;
+    if ((caught || lane) && m.R() < (caught ? 0.68 : 0.42)) { m._startDrive(T, H); H.drive.pnr = S.by; return; }
+    var shooter = me.three ? g(H.a, 'three') >= 78 : g(H.a, 'mid') >= 66;
+    if (shooter && me.c < 0.35 && m.R() < 0.6) { H.src = 'pullup'; m._shoot(H, me, me.three ? undefined : 'jumper'); return; }
+    H.think = 0.25;   // read it next: the pass to the roller is weighted up for a moment
+  };
+  // v11.10 the play failed. A role player swings it to the engine; a scorer/star (or a big handle) makes something happen
+  // himself; the engine/creator calls a new set off his role and the matchups. Returns true if he did something.
+  MP._deadPlay = function (T, H, best, bev, thr, loopy) {
+    var m = this, off = m.off, C = m.coach, plan = T.plan, role = plan && plan.roles ? plan.roles[H.id] : null, eng = off.engine;
+    var fixing = off.fix === H; off.fix = null;
+    var maker = role === 'star' || role === 'costar' || role === 'scorer' || role === 'slasher' || g(H.a, 'dribble') >= 80 || (tv(H, 'iso') >= 72 && g(H.a, 'dribble') >= 70);   // v26: a player who loves the iso
+    var runner = H === eng || role === 'creator' || (plan && plan.info && plan.info[H.id] && /playmaker|playshooter/.test(plan.info[H.id].ty && plan.info[H.id].ty.type || ''));
+    off.resets = (off.resets || 0) + 1;
+    // a role player gives it to the engine, or to the best playmaker he can reach; whoever gets it sorts the play out (off.fix)
+    if (!runner && !maker && !fixing) {
+      var pm = eng && eng !== H && !eng.act && m._laneClear(H, eng) && dist(H, eng) < 12 ? eng : null;
+      if (!pm) {
+        var pv = -1;
+        T.p.forEach(function (q) {
+          if (q === H || q.act || !m._laneClear(H, q) || dist(H, q) > 12) return;
+          var qr = plan && plan.roles ? plan.roles[q.id] : null, v = g(q.a, 'pass') * 0.5 + g(q.a, 'dribble') * 0.5 + (qr === 'creator' || qr === 'star' ? 12 : qr === 'costar' ? 6 : 0);
+          if (v > pv && v >= 70) { pv = v; pm = q; }
+        });
+      }
+      if (pm) {
+        if (m.R() < 0.3) m._feed('Nothing there — ' + (H.isMe ? 'you get' : H.name + ' gets') + ' it back to ' + (pm.isMe ? 'you' : pm.name) + '.', T.t);
+        off.t = 2.6; off.fix = pm.isMe && !m.autoMe ? null : pm;   // he gets a beat, then it is on him to run something
+        m._ev('deadplay', { team: T.t, how: 'engine', loop: !!loopy }); m._passTo(H, pm, 'pass'); return true;
+      }
+    }
+    // a quick screen: a big comes up for him and he uses it (a scorer or the engine with a bad matchup to shake)
+    if ((maker || runner) && m.shot > 9 && !off.screen && off.call !== 'pnr' && m.R() < (loopy ? 0.34 : 0.2) * tm(H, 'iso', 1.6, 0.6)) {
+      var bigs = T.p.filter(function (q) { return q !== H && q.big && !q.act && !q.post; }).sort(function (a, b) { return dist(a, H) - dist(b, H); });
+      if (bigs.length) {
+        off.call = 'pnr'; off.callName = 'Quick Screen'; off.iso = false; off.attack = null; off.cutter = null; off.target = H;
+        off.screen = { by: bigs[0], t: 0, pop: g(bigs[0].a, 'three') >= 74, side: H.z > 0 ? -1 : 1 }; off.t = 0;
+        m._ev('call', { team: T.t, name: off.callName, who: H.name }); m._ev('deadplay', { team: T.t, how: 'screen', loop: !!loopy });
+        if (m.R() < 0.5) m._feed((H.isMe ? 'You wave' : H.name + ' waves') + ' ' + bigs[0].name + ' up for a quick screen.', T.t);
+        return true;
+      }
+    }
+    if ((maker && !runner && m.R() < 0.55 + 0.45 * tm(H, 'iso', 0.2, 1)) || (maker && m.R() < 0.5 * tm(H, 'iso', 0.25, 1.75)) || m.shot < 12) {
+      off.attack = H; off.target = H; m._ev('deadplay', { team: T.t, how: 'iso', loop: !!loopy });
+      if (m.R() < 0.5) m._feed((H.isMe ? 'You wave' : H.name + ' waves') + ' it out and goes to work.', T.t);
+      H.act = { type: 'sizeup', pose: 'sizeup', t: 0, T: 0.6 + m.R() * 0.5 };
+      return true;
+    }
+    // run something new: his call, built on who he is and who's out there
+    var tgt = m._pickTarget(T), call = null, floor = T.p.map(function (p) { return p.pl; });
+    try { if (C && plan) call = C.call(plan, tgt.pl, { R: m.R, floor: floor, clutch: m._clutch() }); } catch (e) { call = null; }
+    if (!call || call.id === off.call) { var alt = [['pnr', 'Pick & Roll'], ['dho', 'Hand-Off'], ['kick', 'Drive & Kick'], ['motion', 'Motion']].filter(function (c) { return c[0] !== off.call; }); var c0 = alt[Math.floor(m.R() * alt.length)]; call = { id: c0[0], name: c0[1] }; }
+    off.call = call.id; off.callName = call.name; off.target = tgt; off.screen = null; off.cutter = null; off.iso = false; off.attack = null;
+    off.stage = 'set'; off.t = 0;
+    T.p.forEach(function (p) { p.post = false; });
+    H.act = { type: 'signal', pose: 'signal', t: 0, T: 1.0 };
+    m._ev('call', { team: T.t, name: off.callName, who: H.name }); m._ev('deadplay', { team: T.t, how: 'newset', loop: !!loopy });
+    m._feed((H.isMe ? 'You call' : H.name + ' calls') + ' a new set: ' + off.callName + '.', T.t);
+    return true;
+  };
+  // v11.9 the size-up is a read: handle and quickness against his man's feet and size. A real edge and he goes at him.
+  MP._sizeRead = function (p) {
+    var m = this, d = m._defOf(p); if (!d) return;
+    var edge = (g(p.a, 'dribble') - g(d.a, 'perD')) * 0.8 - 8 + (p.top - d.top) * 6 + (d.big && !p.big ? 8 : 0) + (d.line && d.line.pf >= 4 ? 5 : 0);
+    p.sized = { edge: clamp(Math.round(edge), -20, 30), t: m.time, vs: d };
+    if (edge > 16 && m.time - (p.sizeFeed || -99) > 90 && m.R() < 0.5 && (p.sizeFeed = m.time)) m._feed((p.isMe ? 'You size up ' : p.name + ' sizes up ') + d.name + (d.big && !p.big ? ': a big on an island.' : ' and likes what he sees.'), p.team);
+  };
+  MP._beaten = function (H, d, hx) {
+    if (!d) return true;
+    var hd = dHoop(H, hx), dd = dHoop(d, hx);
+    if (dd > hd - 0.2) return true;                  // he's level or behind
+    var ux = (hx - H.x) / hd, uz = -H.z / hd, rx = d.x - H.x, rz = d.z - H.z, lat = Math.abs(rx * uz - rz * ux);
+    return lat > 1.0 || d.stun > 0;
+  };
+  MP._driveLane = function (H, hx) {
+    var m = this, ok = true, d0 = m._defOf(H);
+    m._opp(H).p.forEach(function (d) {
+      if (d === d0) return;
+      var t = segT(d.x, d.z, H.x, H.z, hx - (hx > 0 ? 0.8 : -0.8), 0);
+      if (t.d < 0.9 && t.t > 0.15) ok = false;
+    });
+    return ok;
+  };
+  function segT(px, pz, ax, az, bx, bz) {
+    var dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1) : 0;
+    return { t: t, d: hyp(px - ax - dx * t, pz - az - dz * t) };
+  }
+  MP._laneClear = function (a, b) {
+    var ok = true, m = this;
+    m._opp(a).p.forEach(function (d) { var t = segT(d.x, d.z, a.x, a.z, b.x, b.z); if (t.d < 0.75 && t.t > 0.12 && t.t < 0.9) ok = false; });
+    return ok;
+  };
+  MP._startDrive = function (T, H) {
+    H.drive = { t: 0 }; H.burst = 0.3; H.dribT = 1;
+    var hx = T.s * HX; setT(H, hx - T.s * 0.9, H.z * 0.3, 'sprint');
+  };
+  MP._drive = function (T, D, H, dt) {
+    var m = this, hx = T.s * HX, dr = H.drive; dr.t += dt;
+    var dh = dHoop(H, hx), ux = (hx - H.x) / (dh || 1), uz = -H.z / (dh || 1), d0 = m._defOf(H), hsp = hyp(H.vx, H.vz);
+    if (dr.ai) {      // v14: it started in the circle. The handle is still his body through the first step
+      if (H.hd && !H.hd.user) { H.hd.last = m.time; H.hdl = m._hdlOut(H, dt); }
+      if (dr.t < 0.26) { setT(H, clamp(H.x + dr.dir[0] * 3, -BASE + 0.4, BASE - 0.4), clamp(H.z + dr.dir[1] * 3, -SIDE + 0.4, SIDE - 0.4), 'sprint'); return; }
+      if (hsp > 1.2) dr.dir = turnTo(dr.dir, [H.vx / hsp, H.vz / hsp], 6 * dt);
+      if (!dr.judged && dr.t > 0.7) { dr.judged = true; if (d0 && d0.stun <= 0 && dHoop(d0, hx) > dh + 0.1) m._defCredit(d0, 'beat', H); }
+      // v15 a probe: the combo carries on after it. He attacks to move his man, then pulls it back out (into his handle,
+      // or with a snatch-back). If the man is simply beaten it stops being a probe: he takes the drive.
+      if (dr.mode && dr.mode !== 'full') {
+        var qx = d0 ? d0.x - H.x : 0, qz = d0 ? d0.z - H.z : 0, qf = qx * ux + qz * uz, ql = Math.abs(qx * uz - qz * ux);
+        var beat = !d0 || d0.stun > 0 || qf < 0.1 || (d0.biteRec > 0 && qf < 0.7 && ql > 0.45);
+        if ((beat && dr.t > 0.3) || dh < 3.3 || m.shot < 6) dr.mode = 'full';
+        else if (dr.t > dr.tp || (dr.t > 0.25 && d0 && qf > 0 && qf < 1.15 && ql < 0.6)) {      // time to come back out, or his man has got in front of it
+          if (dr.mode === 'snatch') { m._aiHop(H, [0, -1], 'snatch', dr.then); return; }
+          H.drive = null; H.vx *= 0.5; H.vz *= 0.5;
+          if (!m._aiResume(H, 'stop')) H.think = 0.25;
+          return;
+        }
+      }
+      // the drive was for his spot, not the rim (a mid-range shot creator): he rises when he has the room, or snatches
+      // it back off a man who is still going backwards
+      if (dr.end === 'mid' && dr.t > 0.42 && dh < 6.0 && dh > 2.9) {
+        var pe = m._shotEV(H, 0), P0 = m._dribP(H);
+        if (!pe.three) {
+          // (a real shot-maker lives with a hand nearer to him than most would)
+          if (pe.c < 0.2 + 0.14 * clamp((P0.pullMid - 0.5) / 0.45, 0, 1) && dh < 5.5) { H.drive = null; H.src = 'pullup'; m._shoot(H, pe, 'jumper'); return; }
+          var back = d0 ? d0.vx * ux + d0.vz * uz : 0;
+          if (d0 && !dr.snb && pe.c >= 0.2 && dh < 5.2 && back > 1.6 && dist(d0, H) < 1.7 && P0.step > 0.4) { dr.snb = true; if (m.R() < 0.75) { m._aiHop(H, [0, -1], 'snatch', 'mid'); return; } }
+        }
+      }
+    }
+    // v26 (Shine: "drive and hesi"): his man is chasing on his hip, so he slams on the brakes. A man who reads it stays
+    // with him; one who doesn't runs past the spot or stands up, and the driver goes again
+    if (dr.hgo && m.time >= dr.hgo) { dr.hgo = 0; H.burst = 0.42; dr.t = Math.min(dr.t, 0.6); }
+    if (dr.ai && (!dr.mode || dr.mode === 'full') && !dr.hz && d0 && d0.stun <= 0 && dr.t > 0.35 && dh > 3.8 && dh < 8.5 && hsp > 3.2 && m._aiCtl(H)) {
+      var hqx = d0.x - H.x, hqz = d0.z - H.z, hqf = hqx * ux + hqz * uz, hql = Math.abs(hqx * uz - hqz * ux), dsp0 = d0.vx * ux + d0.vz * uz;
+      if (hqf > -0.9 && hqf < 0.5 && hql < 1.4 && dsp0 > 2.4 && m.R() < dt * 3.2 * Math.pow(tv(H, 'driveHesi') / 55, 1.6)) { m._driveHesi(T, H, d0, dr); return; }
+    }
+    // a defender square in front: go around him (whichever side he isn't), or run into him
+    var wall = null, wd = 9;
+    D.p.forEach(function (d) {
+      var rx = d.x - H.x, rz = d.z - H.z, fw = rx * ux + rz * uz, lat = rx * uz - rz * ux;
+      if (fw > 0 && fw < 1.6 && Math.abs(lat) < 0.75 && d.stun <= 0 && fw < wd) { wd = fw; wall = { d: d, lat: lat }; }
+    });
+    if (wall) {
+      var sd = wall.lat > 0 ? -1 : 1, aim = 1.3;
+      setT(H, H.x + ux * 1.6 + uz * sd * aim, clamp(H.z + uz * 1.6 - ux * sd * aim, -6.8, 6.8), 'sprint');
+      // v14: a man on his hip, or still sorting his feet out after a fake, is not a wall: the driver brushes past him.
+      // To stop a drive the defender has to have got his body in front of it.
+      var inWay = Math.abs(wall.lat) < 0.5 && !(wall.d.biteRec > 0);
+      if (dr.ai && H.seqB && (!dr.mode || dr.mode === 'full') && wall.d === d0 && inWay && !dr.hit && wd < 1.35 && wd > 0.5 && dh > 2.8 && dr.t > 0.3 && !(dr.cutT && m.time - dr.cutT < 0.6)) {
+        dr.cutT = m.time;
+        var CP = H.seqB.P, lv = H.vx * uz - H.vz * ux, cs = Math.abs(lv) > 0.5 ? (lv > 0 ? -1 : 1) : sd, over = clamp((hyp(d0.vx, d0.vz) - 1.5) / 2.5, 0, 1);
+        // v26 (Shine: "a pure slasher can still tell he should cross over if his defender over commits"): his tendency sets
+        // how often he crosses back; a man who has badly over-committed gets crossed by anyone who can dribble
+        var pX = CP.counter * (0.45 + 0.4 * over);
+        if (over > 0.55 && CP.t.hnd > 0.2) pX = Math.max(pX, 0.22 + 0.55 * (over - 0.55) + 0.2 * CP.t.hnd);
+        if (dr.xc < (CP.t.hnd > 0.6 ? 2 : 1) && m.R() < pX) { m._aiCounter(T, H, d0, cs, over); return; }
+        // no room to go back across: a good handle doesn't run into him, he snatches it back and goes to work again
+        var SBq = H.seqB;
+        if (CP.t.hnd > 0.4 && m.shot > 7 && SBq.n < CP.chain && SBq.drives <= CP.maxDrives && dh > 3.4 && m.R() < (0.2 + 0.5 * CP.t.hnd) * tm(H, 'driveSnatch', 0.3, 1.6)) { m._aiHop(H, [0, -1], 'snatch', dr.end === 'mid' ? 'mid' : null); return; }
+      }
+      if (wd < 0.62 && !dr.hit && !inWay && dr.brush !== wall.d) {
+        dr.brush = wall.d; H.vx *= 0.86; H.vz *= 0.86;
+        // quick hands get a swipe at it as he goes by (never you: that's your STEAL button)
+        if (!(wall.d.isMe && !m.autoMe) && wall.d.stun <= 0 && m.R() < (0.012 + 0.07 * m._guard(wall.d).st) * clamp(1.3 - (g(H.a, 'dribble') - 50) / 60, 0.5, 1.3) * tm(wall.d, 'steal', 0.5, 1.4)) { m._steal(wall.d, H); return; }
+      }
+      if (wd < 0.62 && !dr.hit && inWay) {                 // contact
+        dr.hit = true;
+        var sp = hyp(wall.d.vx, wall.d.vz);
+        var WG = m._guard(wall.d);
+        var sEdge = clamp(((H.str || 60) - (wall.d.str || 60)) / 100 - (dh < 5.5 ? WG.id * 0.12 : 0), -0.25, 0.3);   // v11.11 a strong driver bumps through; v14 an interior defender holds his ground in the paint
+        H.vx *= 0.35 + sEdge; H.vz *= 0.35 + sEdge;
+        if (sp < 1.0 && m.R() < 0.03) { m._offFoul(H, wall.d); return; }          // he was set: charge
+        if (sp >= 1.4 && m.R() < 0.14) { m._foul(wall.d, H, m.fouls[wall.d.team] >= 4 ? 2 : 0); return; }   // still moving: blocking foul
+        if (m.R() < (0.045 + Math.max(0, 70 - g(H.a, 'dribble')) * 0.002) * (1 - sEdge) * (0.6 + 1.3 * WG.st)) { m._steal(wall.d, H); return; }   // stripped in traffic (quick hands do it more)
+        // cut off: pull up, back it out, or keep attacking
+        var pu = m._shotEV(H, 0), r = m.R();
+        if (dh > 2.4 && !pu.three && (pu.c < TIGHT || m.shot < 4) && r < (pu.ev > 0.7 ? 0.55 : 0.2) * tm(H, 'pullup', 0.6, 1.35)) { H.drive = null; H.src = 'pullup'; m._shoot(H, pu, 'jumper'); return; }
+        // does the cut-off hold? That is the defender's positioning: P DEF out on the floor, I DEF in the paint
+        if (r < 0.56 + 0.3 * Math.max(0, dh < 5 ? WG.id : WG.pd) - sEdge) { H.drive = null; if (dr.ai && m._aiResume(H, 'cut')) return; m._defCredit(wall.d, 'stop', H); setT(H, H.x - ux * 2.4, H.z - uz * 2.4, 'run'); H.think = 0.5 + m.R() * 0.4; H.aiCool = m.time + 1.6; H.seqB = null; return; }
+      }
+    } else setT(H, hx - T.s * 0.9, H.z * 0.35, 'sprint');
+    // a help defender steps in front: kick it out to his man, or finish through him
+    var help = null;
+    D.p.forEach(function (d) { if (d === m._defOf(H)) return; var t = segT(d.x, d.z, H.x, H.z, hx, 0); if (t.d < 0.9 && dist(d, H) < 2.3) help = d; });
+    if (help && m.R() < dt * (2 + g(H.a, 'pass') / 40) * (dr.pnr && m._defOf(dr.pnr) === help ? 1.6 : 1)) {
+      var open = m._manOf(help);
+      // v26 (Shine: drive and kick-out if not open <-> drive and take the contested finish): his "when help comes" slider
+      if (open && open !== H && m._laneClear(H, open) && m.R() < (0.35 + (g(H.a, 'pass') - 50) / 100 + (open === dr.pnr ? 0.2 : 0)) * tm(H, 'finish', 1.65, 0.3) * tm(H, 'share', 0.85, 1.2)) { H.drive = null; m._passTo(H, open, 'kick'); return; }
+    }
+    if (dh < (H.canDunk && g(H.a, 'dunk') >= 60 ? 2.3 : 2.0)) {
+      H.drive = null;
+      // v11.8 a big standing right there at the rim: dump it off / kick it to whoever's open instead of forcing it
+      var fe = m._shotEV(H, 0);
+      if (fe.c >= 0.75 && m.shot > 3 && m.R() < 0.6 * tm(H, 'finish', 1.4, 0.3)) {
+        var dump = null, dq = 0.2;
+        T.p.forEach(function (q) { if (q === H || q.act || !m._laneClear(H, q)) return; var qe = m._shotEV(q, 0.25); if (qe.c < dq) { dq = qe.c; dump = q; } });
+        if (dump) { m._passTo(H, dump, 'kick'); return; }
+      }
+      var dunk = H.canDunk && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) * (help ? tm(H, 'dunk', 1.5, 0.3) : 1) + 0.22 * tk(H, 'dunk') > m.R();
+      H.src = 'drive'; m._shoot(H, m._shotEV(H, 0), dunk ? 'dunk' : 'layup');
+      return;
+    }
+    // stalled (a defender is sitting in front of him): pull up or back it out
+    if (dr.t > 2.2 || (hyp(H.vx, H.vz) < 0.8 && dr.t > 0.8)) {
+      H.drive = null;
+      var e = m._shotEV(H, 0);
+      if ((e.ev > 0.72 && (e.c < TIGHT || e.d < 2.2)) || m.shot < 4) m._shoot(H, e); else { if (dr.ai && m._aiResume(H, 'cut')) return; if (d0) m._defCredit(d0, 'stop', H); setT(H, H.x - T.s * 2.2, H.z, 'run'); H.think = 0.6; H.aiCool = m.time + 1.6; H.seqB = null; }
+    }
+  };
+
+  MP._driveHesi = function (T, H, d, dr) {
+    var m = this, G = m._guard(d), dsp = hyp(d.vx, d.vz);
+    dr.hz = true; dr.hgo = m.time + 0.3;
+    H.act = { type: 'pose', pose: 'hesi', t: 0, T: 0.3, frame: 0 };
+    H.vx *= 0.3; H.vz *= 0.3; setT(H, H.x + H.vx * 0.15, H.z + H.vz * 0.15, 'walk');
+    if (H.seqB) { H.seqB.moves.push('dhesi'); H.seqB.n += 0.5; }
+    m._ev('move', { who: H.name, move: 'hesi', label: 'HESI', team: H.team, me: false, drive: true });
+    // does he buy it? His perimeter read against the handle, and how hard he was running
+    var pb = clamp(0.3 + (g(H.a, 'dribble') - 70) / 90 - (G.pd - 0.1) * 0.5 + clamp((dsp - 3) / 4, 0, 0.25) + (m.R() - 0.5) * 0.2, 0.08, 0.8);
+    if (m.R() < pb) { d.hung = 0.4 + 0.25 * m.R(); if (!(d.biteRec > 0)) d.react += 0.18; d.biteRec = 0.45; setT(d, d.x + d.vx * 0.35, d.z + d.vz * 0.35, 'run'); }
+  };
+  // ---- shots
+  // make chance for p from where he stands (or a spot) right now: distance, skill, the closest contest
+  MP._shotEV = function (p, catchBonus, kind) {
+    var m = this, T = m.teams[p.team], hx = T.s * HX, d = dHoop(p, hx);
+    var three = d > R3 - 0.05 || (Math.abs(p.z) > C3Z && T.s * p.x > T.s * hx - T.s * 4.3 && d > 6.6), a = p.a, base;
+    if (kind === 'dunk') base = 0.8 + (g(a, 'dunk') - 60) * 0.004;
+    else if (d < 1.8 || kind === 'layup') base = 0.62 + (Math.max(g(a, 'layup'), p.canDunk ? g(a, 'dunk') * 0.95 : 0) - 60) * 0.0075;
+    else if (d < 4.2) base = 0.4 + ((p.post ? g(a, 'inside') : 0.6 * g(a, 'mid') + 0.4 * g(a, 'inside')) - 60) * 0.005;
+    else if (!three) base = 0.39 + (g(a, 'mid') - 60) * 0.0055;
+    else base = 0.345 + (g(a, 'three') - 60) * 0.0058 - Math.max(0, d - 7.8) * 0.07;
+    // v11.11 backing down a weaker man; v14 into a good interior defender it is harder
+    // (v14 fix: this line used to sit in the middle of the chain above, which made every layup and dunk by a player who
+    // wasn't posting up fall at his mid-range rate)
+    if (p.post && d < 4.2) { var pmd = m._defOf(p); if (pmd) base += clamp(((p.str || 60) - (pmd.str || 60)) * 0.0025, -0.06, 0.07) - (g(pmd.a, 'intD') - 65) * 0.0012; }
+    // the contest: the closest defender, how close, how long and how good
+    var cd = null, cdd = 9;
+    m._opp(p).p.forEach(function (o) { var dd = dist(o, p); if (dd < cdd) { cdd = dd; cd = o; } });
+    // v14 (Shine): how good the contest is and whether it gets blocked are two different things. The contest is being
+    // there, in front, on balance, and good at it: I DEF at the rim, P DEF on the perimeter, a blend in the paint. Block
+    // is only the swat (see _releaseShot), from how near he is (prox).
+    var c = 0, prox = 0, trail = false;
+    if (cd) {
+      var rimShot = d < 2.2, pw = clamp((d - 2.2) / 2.4, 0, 1), skill = lerp(g(cd.a, 'intD'), g(cd.a, 'perD'), pw);
+      prox = clamp((2.1 - cdd) / 1.5, 0, 1);
+      c = prox * clamp(0.75 + (cd.h - p.h) * 1.4 + (skill - 60) / 110, 0.4, 1.4);
+      if (cd.stun > 0) c *= 0.2;
+      else if (cd.biteRec > 0) c *= 0.75;                                                // wrong-footed: he's there, but late and off balance
+      // chasing from behind is not a contest: he has to be between the shooter and the rim to bother it properly
+      var ax = hx - p.x, az = -p.z, al = hyp(ax, az) || 1, side = ((cd.x - p.x) * ax + (cd.z - p.z) * az) / al;
+      if (d > 0.9 && side < -0.15 && cdd > 0.5) { trail = true; c *= d < 3.2 ? 0.62 : 0.8; }
+      // and a man still arriving at a run is not set: he bothers a close shot less than one who was waiting there
+      var csp = hyp(cd.vx, cd.vz); if (!trail && d < 4.2 && csp > 2.5) c *= clamp(1.2 - csp * 0.09, 0.62, 1);
+      if (rimShot) c *= clamp(1 - ((p.str || 60) - (cd.str || 60)) / 160, 0.75, 1.25);   // v11.11 strong finishers play through contact
+    }
+    var pr = clamp(base * (1 - (d < 2.2 ? 0.32 : 0.36) * c) + (catchBonus || 0) * 0.08, 0.04, 0.93);
+    return { p: pr, ev: pr * (three ? 3 : 2), three: three, d: d, c: c, cd: cd, prox: prox, trail: trail, base: base, kc: d < 2.2 ? 0.32 : 0.36, cb: (catchBonus || 0) * 0.08 };
+  };
+  // v12 (Shine): your shots when it matters. Game-winner = the last 8 seconds of the 4th/OT with your team down by no
+  // more than the shot is worth (or tied). Clutch = the clutch window; easy = at the rim.
+  MP._pressShot = function (p, make, e, kind) {
+    var m = this, P = m.press; if (!P) return;
+    var diff = m.score[p.team] - m.score[1 - p.team], pts = e.three ? 3 : 2;
+    if (m.quarter >= 4 && m.clock <= 8 && diff <= 0 && diff + pts > 0) { if (make) P.gwMake++; else P.gwMiss++; return; }
+    if (!m._clutch()) return;
+    if (make) P.cMake++; else { P.cMiss++; if (kind === 'layup' || kind === 'dunk' || e.d < 2.2) P.easyMiss++; }
+  };
+  MP._shoot = function (p, e, kind) {
+    var m = this, T = m.teams[p.team];
+    kind = kind || (e.d < 1.6 ? 'layup' : 'jumper');
+    p.drive = null; p.dribT = 0; p.ai = null; p.seqB = null;
+    p.act = { type: 'shot', kind: kind, t: 0, three: e.three, pose: kind === 'dunk' ? (g(p.a, 'dunk') >= 75 ? 'dunk' : 'dunkweak') : kind === 'layup' ? 'layup' : 'shoot', frame: 0, rel: false,
+      user: p.isMe && !m.autoMe, held: !!(p.isMe && !m.autoMe && m.user.holdShot), c0: e.c };
+    setT(p, p.x, p.z, 'walk');
+    if (kind !== 'jumper') { var hx = T.s * HX, dd = dHoop(p, hx); setT(p, lerp(p.x, hx, Math.min(0.85, 0.9 / Math.max(0.5, dd))), p.z * 0.6, 'run'); }
+    m.ball.shotUp = true;
+    if (p.act.user) m._ev('meter', { kind: kind });
+    // defenders contest
+    var cd = e.cd;
+    if (cd && dist(cd, p) < 2.6 && !cd.act && !(cd.isMe && !m.autoMe)) cd.act = { type: 'contest', pose: 'reach', t: 0, T: 0.7, frame: 0, jumpAt: 0.14 + cd.react * 0.4 };
+  };
+  MP.release = function (timing) {       // you let go of the shot button
+    var me = this.me; if (!me || !me.act || me.act.type !== 'shot' || me.act.rel) return;
+    me.act.timing = clamp(+timing || 0, 0, 1); me.act.relNow = true;
+  };
+  // v13.1 (Shine: hold and release). The UI says when your thumb is down on SHOOT. A shot that starts under a held thumb
+  // waits for you to let go (hang on too long and it leaves late); a shot nobody is holding goes at the top, plain.
+  MP.shotHold = function (on) {
+    var m = this, me = m.me; m.user.holdShot = !!on;
+    if (on && me && me.act && me.act.type === 'shot' && me.act.user && !me.act.rel) me.act.held = true;
+  };
+  MP.ftHold = function (on) { this.user.holdFT = !!on; };
+  MP._releaseShot = function (p) {
+    var m = this, A = p.act, T = m.teams[p.team], hx = T.s * HX, e = m._shotEV(p, p.hold < 0.6 && !p.dribT ? 0.3 : -0.1, A.kind);
+    A.rel = true;
+    // v14: timing of the contest. A hand that was there when he went up bothers the shot; one that arrives as it leaves
+    // bothers it less (how much less is the closing defender's read: P DEF outside, I DEF inside)
+    if (A.kind === 'jumper' && A.c0 != null && e.c > A.c0 && e.cd) {
+      var CG = m._guard(e.cd), late = 0.5 + 0.3 * Math.max(0, e.d < 4.2 ? (CG.id + CG.pd) / 2 : CG.pd);
+      e.c = lerp(A.c0, e.c, late); e.p = clamp(e.base * (1 - e.kc * e.c) + e.cb, 0.04, 0.93);
+    }
+    var pr = e.p;
+    if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.28 : A.timing >= 0.6 ? 1 + (A.timing - 0.6) * 0.25 : 0.55 + A.timing * 0.5), 0.03, 0.96);
+    // blocks: a contesting defender in the air, at the rim mostly
+    var blk = null;
+    if (e.cd && e.cd.act && e.cd.act.type === 'contest' && e.cd.y > 0.2 && dist(e.cd, p) < 1.5) {
+      // v14: the Block rating is the swat itself (timing and reach); being a good positional defender doesn't make you one
+      var bkr = g(e.cd.a, 'block') / 70;
+      var pb = (e.d < 2.2 ? 0.155 : e.d < 4.2 ? 0.06 : 0.035) * e.prox * bkr * bkr * clamp(1 + (e.cd.h - p.h) * 2, 0.5, 1.6) * (e.trail ? 0.55 : 1) * (e.cd.biteRec > 0 ? 0.6 : 1) * tm(e.cd, 'block', 0.4, 1.55);
+      if (m.R() < pb) blk = e.cd;
+    }
+    var make = !blk && m.R() < pr;
+    if (p.isMe) m._pressShot(p, make, e, A.kind);
+    // fouls: contact on drives, now and then on jumpers
+    var foul = !blk && e.cd && dist(e.cd, p) < 1.4 && m.R() < (e.d < 2.4 ? 0.2 : 0.025) * (0.6 + e.c) * (e.d < 2.4 ? tm(e.cd, 'block', 0.7, 1.35) : 1);   // v26: a shot-blocker fouls more
+    var bx = m.ball;
+    bx.holder = null; bx.st = 'shot'; bx.last = p;
+    bx.x = p.x + p.fx * 0.2; bx.z = p.z + p.fz * 0.2; bx.y = p.h + 0.25 + p.y;
+    var T_ = A.kind === 'dunk' ? 0.16 : A.kind === 'layup' ? 0.45 : 0.85 + e.d * 0.06;
+    bx.shot = { by: p, make: make, three: e.three, t: 0, T: T_, ax: bx.x, ay: bx.y, az: bx.z, apex: A.kind === 'dunk' ? 0 : A.kind === 'layup' ? RIM + 0.7 : RIM + 1.4 + e.d * 0.22,
+      foul: foul, fouler: foul ? e.cd : null, blk: blk, kind: A.kind, pts: e.three ? 3 : 2, ast: m._assister(p), cdef: e.cd && e.c >= 0.18 ? e.cd : null, c: e.c };
+    p.line.fga++; if (e.three) p.line.tpa++;
+    if (e.cd && e.c >= 0.18) e.cd.line.dfga++;                    // a shot he made difficult
+    if (blk) {
+      bx.st = 'loose'; bx.shot = null; bx.vx = -T.s * (2 + m.R() * 2); bx.vz = (m.R() - 0.5) * 5; bx.vy = 2.5 + m.R() * 2;
+      blk.line.blk++; m._ev('block', { by: blk.name, on: p.name, team: blk.team }); m._feed((blk.isMe ? 'You swat ' : blk.name + ' swats ') + (p.isMe ? 'you' : p.name) + '!', blk.team);
+      m.ballFreeAt = m.time;
+    }
+    m._ev('release', { team: p.team, who: p.name, three: e.three, make: make, kind: A.kind, c: e.c, p: pr, d: e.d, src: p.src || (p.post ? 'post' : p.cutT > 0 ? 'cut' : 'set') });
+    p.src = null;
+  };
+  MP._assister = function (p) {
+    var lp = this.lastPass;
+    return lp && lp.to === p && this.time - lp.t < 4 && lp.from.team === p.team ? lp.from : null;
+  };
+  MP._shotLands = function () {
+    var m = this, b = m.ball, S = b.shot, p = S.by, T = m.teams[p.team], hx = T.s * HX;
+    b.shot = null; b.shotUp = false;
+    if (S.make) {
+      m.score[p.team] += S.pts; p.line.pts += S.pts; p.line.fgm++; if (S.three) p.line.tpm++;
+      if (S.cdef) S.cdef.line.dfgm++;
+      if (S.ast) S.ast.line.ast++;
+      var txt = (p.isMe ? 'You ' : p.name + ' ') + (p.isMe ? (S.kind === 'dunk' ? 'throw it down' : S.kind === 'layup' ? 'finish at the rim' : S.three ? 'drain a three' : 'hit the jumper') : (S.kind === 'dunk' ? 'throws it down' : S.kind === 'layup' ? 'finishes at the rim' : S.three ? 'drains a three' : 'hits the jumper')) +
+        (S.ast ? ' (' + (S.ast.isMe ? 'your' : S.ast.name + "'s") + ' assist)' : '') + (S.foul ? ' — and one!' : '');
+      m._feed(txt, p.team);
+      m._ev('score', { team: p.team, pts: S.pts, who: p.name, kind: S.kind, three: S.three, me: p.isMe, and1: S.foul });
+      b.st = 'dead'; b.x = hx; b.y = RIM - 0.4; b.z = 0; b.vx = -T.s * 0.6; b.vy = -1; b.vz = (m.R() - 0.5) * 0.6;
+      if (S.foul) { m._foul(S.fouler, p, 1); return; }
+      if (m.endAfterShot) { m._endPeriod(); return; }
+      m.deadT = 0; m.phase = 'dead'; m.pt = 0;
+      var self = m; m._afterDead = function () { self._inbound(1 - p.team, 'base'); };
+      m.phase = 'live'; m._pendingInbound = { team: 1 - p.team, at: m.time + 0.9 };
+      m.clockOn = m.clock < 120 && m.quarter >= 4 ? false : m.clockOn; m.shotOn = false;
+      return;
+    }
+    if (S.foul) { m._foul(S.fouler, p, S.three ? 3 : 2); return; }
+    // miss: off the rim, the battle for the board
+    if (S.cdef && S.c >= 0.42 && !S.foul && m.R() < (S.cdef.isMe ? 0.9 : 0.3)) m._feed((S.cdef.isMe ? 'You make ' : S.cdef.name + ' makes ') + (p.isMe ? 'you' : p.name) + ' take a tough one: no good.', S.cdef.team);
+    else
+    m._feed((p.isMe ? 'You miss ' : p.name + ' misses ') + (S.three ? 'from deep' : S.kind === 'layup' ? 'at the rim' : 'the jumper') + '.', p.team);
+    b.st = 'loose'; b.x = hx - T.s * 0.25; b.y = RIM + 0.1; b.z = (m.R() - 0.5) * 0.4;
+    var ang = (m.R() - 0.5) * 2.4 + (T.s > 0 ? Math.PI : 0), spd = (S.three ? 2.4 : 1.6) + m.R() * 2.2;
+    b.vx = Math.cos(ang) * spd; b.vz = Math.sin(ang) * spd; b.vy = 2.6 + m.R() * 1.6;
+    m.ballFreeAt = m.time;
+    m._ev('miss', { team: p.team });
+    if (m.endAfterShot) { m._endPeriod(); return; }
+    m.shotOn = false;   // v11.8 it hit the rim: the shot clock waits for the rebound (14 on an offensive board, 24 on a change)
+  };
+
+  // ---- v11.5 the refs
+  MP._refNear = function (pt) {
+    var r = this.refs; return hyp(r[0].x - pt.x, r[0].z - pt.z) <= hyp(r[1].x - pt.x, r[1].z - pt.z) ? r[0] : r[1];
+  };
+  // the whistle kills the ball where it is: in someone's hands it's dropped, off the rim it comes down
+  MP._deadBall = function (s) {
+    var m = this, b = m.ball, H = b.holder;
+    if (b.st === 'ref' || b.st === 'refpass') return;
+    if (H) { b.vx = H.vx * 0.3; b.vz = H.vz * 0.3; b.vy = 1.2; b.y = Math.max(b.y, 1); }
+    else if (b.st === 'shot' || b.y > RIM - 0.4) { b.vx = -s * 1.1; b.vz = (m.R() - 0.5) * 1.2; b.vy = 0.6; }
+    b.holder = null; b.st = 'dead'; b.pass = null; b.shot = null;
+  };
+  // everyone pulls up (a few steps to stop, no snapping)
+  MP._stopAll = function (except) {
+    this.all.forEach(function (p) {
+      p.act = null; p.drive = null; p.bite = null; p.anchor = false; p.scr = false;
+      if (except && except.indexOf(p) >= 0) return;
+      setT(p, p.x + p.vx * 0.22, p.z + p.vz * 0.22, 'walk');
+    });
+  };
+  MP._admClear = function () {
+    var m = this; m.adm = null;
+    (m.refs || []).forEach(function (r) { r.job = null; r.hold = null; });
+    if (m.ball.st === 'ref' || m.ball.st === 'refpass') { m.ball.st = 'dead'; m.ball.ref = null; m.ball.rp = null; }
+  };
+  // a ref administers the dead ball: whistle -> fetch it -> carry it to his spot -> (signal) -> hand / bounce it over
+  MP._admStart = function (o) {
+    var m = this;
+    (m.refs || []).forEach(function (r) { r.job = null; r.hold = null; });
+    o.st = o.skipWhistle ? 'fetch' : 'whistle'; o.t = 0; o.total = 0;
+    if (!o.skipWhistle) { o.ref.hold = 'whistle'; o.ref.job = { x: o.ref.x, z: o.ref.z, mode: 'walk' }; }
+    m.adm = o;
+  };
+  MP._admTick = function (dt) {
+    var m = this, A = m.adm, r = A.ref, b = m.ball;
+    A.t += dt; A.total += dt;
+    if (A.st === 'whistle') { if (A.t > 0.9) { A.st = 'fetch'; A.t = 0; r.hold = null; } return; }
+    if (A.st === 'fetch') {
+      var bd = hyp(r.x - b.x, r.z - b.z);
+      r.job = { x: b.x - (b.x - r.x) / (bd || 1) * 0.3, z: b.z - (b.z - r.z) / (bd || 1) * 0.3, mode: bd > 4 ? 'run' : bd > 1.2 ? 'jog' : 'walk', look: b };
+      if ((bd < 0.6 && b.y < 1.7) || A.t > 6) { b.st = 'ref'; b.ref = r; b.holder = null; r.hold = 'carry'; A.st = 'carry'; A.t = 0; }
+      return;
+    }
+    if (A.st === 'carry') {
+      var sd = hyp(r.x - A.spot.x, r.z - A.spot.z);
+      r.job = { x: A.spot.x, z: A.spot.z, mode: sd > 6 ? 'run' : sd > 1.5 ? 'jog' : 'walk', look: A.to };
+      // a long way from the spot on a side inbound: he just tosses it to the inbounder once he's there
+      var far = !A.bounce && sd > 6 && hyp(r.x - A.to.x, r.z - A.to.z) < 16;
+      if ((far || (sd < 0.3 && hyp(r.vx, r.vz) < 0.4)) && A.ready()) { A.st = 'show'; A.t = far ? A.showT : 0; r.hold = far ? null : A.show; r.job = { x: r.x, z: r.z, mode: 'walk', look: A.to }; }
+      return;
+    }
+    if (A.st === 'show') {
+      if (A.t > A.showT) {
+        r.hold = 'give'; A.st = 'pass'; A.t = 0;
+        b.st = 'refpass'; b.ref = null;
+        var pd = hyp(b.x - A.to.x, b.z - A.to.z);
+        b.rp = { ax: b.x, ay: 1.0, az: b.z, to: A.to, t: 0, T: A.bounce ? 0.55 : clamp(0.35 + pd * 0.06, 0.35, 1.2), bounce: A.bounce, h: 0.35 + pd * 0.08 };
+      }
+      return;
+    }
+    if (A.st === 'pass') {
+      if (b.holder === A.to) { A.st = 'done'; r.hold = null; r.job = null; }
+      else if (A.t > 2) { b.holder = A.to; b.st = 'held'; b.rp = null; A.st = 'done'; r.hold = null; r.job = null; }
+    }
+  };
+  MP._refTick = function (dt) {
+    var m = this, b = m.ball, off = m.off, s = off ? m.teams[off.team].s : 1;
+    if (!m.refs) return;
+    // on a change of ends the ref nearer the new baseline becomes the lead
+    if (off && m._refSide !== s) {
+      m._refSide = s; var Lx = s * (BASE + 0.55), a = m.refs[0], c = m.refs[1];
+      a.role = Math.abs(a.x - Lx) <= Math.abs(c.x - Lx) ? 'lead' : 'trail'; c.role = a.role === 'lead' ? 'trail' : 'lead';
+    }
+    m.refs.forEach(function (r) {
+      r.t += dt;
+      var J = r.job, mode = null, look = { x: b.x, z: b.z };
+      if (J) { r.tx = J.x; r.tz = J.z; mode = J.mode; if (J.look) look = J.look; }
+      else if (r.role === 'lead') { r.tx = s * (BASE + 0.55); r.tz = m.phase === 'ft' ? -2.8 : clamp(b.z * 0.6, -3.2, 3.2); }
+      else { r.tx = clamp(b.x - s * 2.5, -BASE + 1.5, BASE - 1.5); r.tz = SIDE + 0.6; }
+      var dx = r.tx - r.x, dz = r.tz - r.z, d = hyp(dx, dz), sp = hyp(r.vx, r.vz);
+      if (!J && d < 0.9 && sp < 0.2) d = 0;   // in play he holds his spot until the action moves away
+      if (!mode) mode = d > 6 ? 'run' : d > 2 ? 'jog' : 'walk';
+      var maxS = mode === 'run' ? 6.2 : mode === 'jog' ? 3.6 : 1.5, acc = 5, dec = 8;
+      var want = d < 0.06 ? 0 : Math.min(maxS, Math.sqrt(2 * dec * Math.max(0, d - 0.04)));
+      var wx = d > 0 ? dx / d * want : 0, wz = d > 0 ? dz / d * want : 0, ddx = wx - r.vx, ddz = wz - r.vz, dl = hyp(ddx, ddz), lim = (want < sp - 0.05 ? dec : acc) * dt;
+      if (dl > lim) { ddx *= lim / dl; ddz *= lim / dl; }
+      r.vx += ddx; r.vz += ddz;
+      if (want === 0 && hyp(r.vx, r.vz) < 0.3) r.vx = r.vz = 0;
+      r.x += r.vx * dt; r.z += r.vz * dt; sp = hyp(r.vx, r.vz);
+      if (sp > 0.4) { r.fx = r.vx / sp; r.fz = r.vz / sp; }
+      else { var lx = look.x - r.x, lz = look.z - r.z, ll = hyp(lx, lz); if (ll > 0.2) { r.fx = lx / ll; r.fz = lz / ll; } }
+      if (r.hold && sp < (r.hold === 'whistle' ? 2.6 : 0.6)) { r.pose = r.hold; r.frame = 0; return; }
+      var pose = sp < 0.12 ? 'idle' : sp < 2.3 ? 'walk' : 'run', n = NF[pose] || 4;
+      if (STRIDE[pose]) { r.ph += sp * dt / STRIDE[pose]; r.frame = Math.floor(r.ph * n) % n; } else r.frame = Math.floor(r.t * 3.5) % n;
+      r.pose = pose;
+    });
+  };
+
+  // ---- fouls and free throws
+  MP._foul = function (by, on, shots) {
+    var m = this;
+    if (by) { by.line.pf++; m.fouls[by.team]++; }
+    m._ev('foul', { by: by ? by.name : '', on: on.name, shots: shots });
+    m._feed('Foul on ' + (by ? (by.isMe ? 'you' : by.name) : 'the defence') + (shots ? ' — ' + (on.isMe ? 'you go' : on.name + ' goes') + ' to the line for ' + shots + '.' : '.'), by ? by.team : null);
+    if (!shots) {
+      if (m.fouls[by.team] >= 5) shots = 2;   // in the bonus
+      else { m._inbound(on.team, 'side'); return; }
+    }
+    m._pendingInbound = null;
+    m.ftS = { by: on, n: shots, k: 0, t: 0, set: false, readyT: 0 };
+    m.phase = 'ft'; m.pt = 0; m.clockOn = false; m.shotOn = false;
+    var T = m.teams[on.team], hx = T.s * HX, fx = hx - T.s * FTD;
+    // v11.5 the whistle: play stops where it is, the ball is dead (it drops, or comes down through/off the rim),
+    // then the lead ref goes and gets it while everyone walks to the lane, and he bounces it to the shooter.
+    m._deadBall(T.s);
+    m._stopAll();
+    var self = m;
+    m._admStart({ ref: m._refNear({ x: hx, z: 0 }), to: on, spot: { x: hx - T.s * (FTD - 1.7), z: 0.9 }, bounce: true,
+      show: 'shots' + Math.min(3, shots), showT: 0.8,
+      ready: function () { return self._ftReady(); } });
+  };
+  MP._ftSpots = function () {
+    var m = this, on = m.ftS.by, T = m.teams[on.team], hx = T.s * HX, fx = hx - T.s * FTD;
+    setT(on, fx, 0, 'walk'); on.lookAt = { x: hx, z: 0 };
+    var lane = [[1.2, 2.3], [2.2, 2.3], [3.1, 2.3]], k = 0, kd = 0;
+    m.teams[1 - on.team].p.concat(T.p).forEach(function (p) {
+      if (p === on) return;
+      var defn = p.team !== on.team, L;
+      if (defn && kd < 4) { L = lane[kd % 3]; setT(p, hx - T.s * L[0], (kd % 2 ? -1 : 1) * L[1], 'walk'); kd++; }
+      else if (!defn && k < 2) { L = lane[1 + k % 2]; setT(p, hx - T.s * (L[0] + 0.0), (k % 2 ? 1 : -1) * L[1] * 1.0 + (k % 2 ? 0.0 : 0), 'walk'); k++; }
+      else setT(p, fx - T.s * 2.5, (p.i % 2 ? 1 : -1) * 3.5, 'walk');
+      p.lookAt = { x: hx, z: 0 };
+    });
+  };
+  MP._ftReady = function () {
+    var m = this, on = m.ftS.by, T = m.teams[on.team], fx = T.s * HX - T.s * FTD, ok = hyp(on.x - fx, on.z) < 0.35;
+    m.all.forEach(function (p) { if (p !== on && hyp(p.x - p.tx, p.z - p.tz) > 0.7) ok = false; });
+    return ok || (m.adm && m.adm.total > 9);
+  };
+  MP._ftTick = function (dt) {
+    var m = this, F = m.ftS, p = F.by, T = m.teams[p.team], hx = T.s * HX;
+    if (m.adm) {
+      m._admTick(dt);
+      if (!F.set && m.adm && m.adm.st !== 'whistle') { F.set = true; m._ftSpots(); }
+      if (m.adm && m.adm.st !== 'done') return;
+      m.adm = null; F.readyT = 0;
+    }
+    if (p.act) return;
+    if (F.k >= F.n) return;
+    if (m.ball.holder !== p) return;
+    F.readyT += dt; if (F.readyT < 0.9) return;   // a couple of dribbles, a breath
+    if (p.isMe && !m.autoMe && !F.wait) { F.wait = true; m._ev('meter', { kind: 'ft' }); }
+    p.act = { type: 'ft', pose: 'shoot', t: 0, frame: 0, user: p.isMe && !m.autoMe };
+  };
+  MP._ftRelease = function (p) {
+    var m = this, F = m.ftS, A = p.act, T = m.teams[p.team], hx = T.s * HX;
+    var pr = clamp(0.56 + (g(p.a, 'ft') - 50) * 0.007, 0.42, 0.95);
+    if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.12 : A.timing >= 0.6 ? 1 : 0.7 + A.timing * 0.4), 0.2, 0.98);
+    var make = m.R() < pr, b = m.ball;
+    F.k++; F.wait = false; p.line.fta++;
+    b.holder = null; b.st = 'shot'; b.last = p; b.x = p.x; b.z = 0; b.y = p.h + 0.3;
+    b.shot = { by: p, make: make, ft: true, t: 0, T: 0.75, ax: b.x, ay: b.y, az: 0, apex: RIM + 1.1, kind: 'ft', pts: 1, last: F.k >= F.n };
+  };
+  MP._ftLands = function () {
+    var m = this, b = m.ball, S = b.shot, p = S.by, T = m.teams[p.team], hx = T.s * HX;
+    b.shot = null;
+    if (S.make) { m.score[p.team]++; p.line.pts++; p.line.ftm++; m._ev('score', { team: p.team, pts: 1, who: p.name, kind: 'ft', me: p.isMe }); }
+    else { m._ev('ftmiss', { team: p.team, me: p.isMe }); if (p.isMe && m.press && m._clutch()) m.press.easyMiss++; }
+    if (!S.last) {
+      // v11.5 the ball comes down through the net (or off the rim) and the lead ref fetches it for the next one
+      b.st = 'dead'; b.holder = null;
+      if (S.make) { b.x = hx - T.s * 0.05; b.y = RIM - 0.35; b.z = 0; b.vx = -T.s * 0.35; b.vz = (m.R() - 0.5) * 0.4; b.vy = -1; }
+      else { b.x = hx - T.s * 0.3; b.y = RIM + 0.1; b.vx = -T.s * (1 + m.R()); b.vz = (m.R() - 0.5) * 1.6; b.vy = 1.4; }
+      var self = m, left = m.ftS.n - m.ftS.k;
+      m._admStart({ ref: m._refNear({ x: hx, z: 0 }), to: p, spot: { x: hx - T.s * (FTD - 1.7), z: 0.9 }, bounce: true,
+        show: 'shots' + Math.min(3, left), showT: 0.6, skipWhistle: true, ready: function () { return self._ftReady(); } });
+      return;
+    }
+    m._feed((p.isMe ? 'You go ' : p.name + ' goes ') + p.line.ftm + '-' + p.line.fta + ' at the line tonight.', p.team);
+    if (S.make) {
+      if (m.endAfterShot) { m._endPeriod(); return; }
+      m._inbound(1 - p.team, 'base'); return;
+    }
+    // missed last free throw: live rebound
+    m.phase = 'live'; m.clockOn = true; m.shotOn = false;
+    b.st = 'loose'; b.x = hx - T.s * 0.25; b.y = RIM + 0.1; b.z = (m.R() - 0.5) * 0.3;
+    b.vx = -T.s * (1.2 + m.R() * 1.5); b.vz = (m.R() - 0.5) * 3; b.vy = 2.4; m.ballFreeAt = m.time;
+    m.off.stage = 'action';
+  };
+
+  // ---- turnovers
+  MP._violation = function () {
+    var m = this, T = m.teams[m.off.team];
+    m._feed('Shot clock violation on the ' + (T.t === 0 ? 'home side' : 'visitors') + '.', T.t);
+    var H = m.ball.holder; if (H) H.line.tov++;
+    m._ev('violation', { team: T.t });
+    m._inbound(1 - T.t, 'side');
+  };
+
+  // ---- passes
+  MP._passTo = function (a, b, kind) {
+    var m = this, B = m.ball;
+    var d = dist(a, b), sp = kind === 'tip' ? 9 : kind === 'inbound' || kind === 'outlet' ? 13 : 14.5;
+    // lead the receiver
+    var T_ = clamp(d / sp, 0.18, 1.1), lx = b.x + b.vx * T_ * 0.7, lz = b.z + b.vz * T_ * 0.7;
+    B.holder = null; B.st = 'pass'; B.last = a;
+    B.pass = { from: a, to: b, t: 0, T: T_, ax: B.x, ay: kind === 'tip' ? Math.max(B.y, 3.2) : 1.15, az: B.z, bx: lx, bz: lz, kind: kind,
+      apex: kind === 'tip' ? 3.4 : d > 9 ? 2.4 : 1.2 };
+    if (a && kind !== 'tip') { a.act = { type: 'pose', pose: 'pass', t: 0, T: 0.28, frame: 0 }; a.lookAt = b; }
+    b.lookAt = a; b.want = true;
+    // v15.1 (Shine: "they pass to the corner to the key to the corner, over and over"): who gave it to him, and how many
+    // times these two have already passed it to each other this trip (see _bestPass)
+    if (a && b && a.team === b.team && m.off && kind !== 'tip' && kind !== 'inbound') {
+      b.from = a; b.fromT = m.time;
+      var px = m.off.px || (m.off.px = {}), pk = a.id < b.id ? a.id + '|' + b.id : b.id + '|' + a.id; px[pk] = (px[pk] || 0) + 1;
+    }
+    // interception: a defender close to the lane who reads it
+    if (kind === 'pass' || kind === 'kick' || kind === 'outlet') {
+      m._opp(a).p.forEach(function (o) {
+        var t = segT(o.x, o.z, a.x, a.z, lx, lz);
+        var lr = 0.7 + 0.15 * Math.max(0, tk(o, 'lanes'));                                         // v26: he jumps it from further away
+        if (t.d < lr && t.t > 0.15 && t.t < 0.92 && !B.pass.pick) {
+          var pp = 0.27 * Math.pow(g(o.a, 'steal') / 70, 2) * (1 - t.d / lr) * clamp(1.4 - g(a.a, 'pass') / 100, 0.4, 1) * tm(o, 'lanes', 0.5, 1.4);   // v14: reading the lane is the Steal rating
+          if (m.R() < pp) B.pass.pick = o;
+        }
+      });
+    }
+    if (a && kind !== 'tip') { a.dribT = 0; a.ai = null; a.seqB = null; }
+    m.off && m.off.touches++;
+  };
+
+  // ---- dribble moves (crossover, hesitation, step-back): real fakes, the defender has to bite
+  var MOVES = {
+    cross: { fake: 0.5, cross: 0.2, go: 0.5, pose: 'drive' },        // v11.2: a real drive one way, the low snatch, drive the other way
+    hesi: { fake: 0.34, cross: 0.08, go: 0.42, pose: 'hesi' },
+    step: { fake: 0.26, cross: 0.1, go: 0.34, pose: 'stepback' }
+  };
+  MP._move3 = function (H, which) {
+    var m = this, T = m.teams[H.team], hx = T.s * HX, d = m._defOf(H);
+    if (!which) {
+      var r = m.R(), st = g(H.a, 'three') >= 72 && g(H.a, 'mid') >= 68;
+      which = r < (st ? 0.4 : 0.55) ? 'cross' : r < (st ? 0.62 : 0.85) ? 'hesi' : (st ? 'step' : 'cross');
+    }
+    var fwdx = (hx - H.x), fwdz = -H.z, fl = hyp(fwdx, fwdz) || 1; fwdx /= fl; fwdz /= fl;
+    var side = H.z > 4.5 ? -1 : H.z < -4.5 ? 1 : (m.R() < 0.5 ? 1 : -1);   // fake toward the middle near a sideline
+    var lx = -fwdz * side, lz = fwdx * side;                                    // the fake direction (lateral)
+    var drb = g(H.a, 'dribble'), sell = clamp((drb - 55) / 45, 0, 1.1);
+    H.act = { type: 'move', mv: which, t: 0, ph: 0, fwd: [fwdx, fwdz], lat: [lx, lz], sell: sell, pose: MOVES[which].pose, frame: 0, def: d };
+    H.dribT = 1;
+    // the defender's read, decided now: does he buy it? Sell (handle, how sharp the fake is) vs read (his perimeter
+    // defence and composure), how tight he is, and whether he has seen this move from him already
+    if (d && !(d.isMe && !m.autoMe)) {
+      d.seenMv = d.seenMv || {};
+      var seen = d.seenMv[H.id + which] || 0;
+      var read = (g(d.a, 'perD') - 55) / 60 + (trait(d.pl, 'composure') - 50) / 200;
+      var tight = clamp((1.8 - dist(H, d)) / 1.2, 0, 1);
+      var pb = clamp(0.2 + sell * 0.55 - read * 0.45 + tight * 0.15 - seen * 0.12 + (m.R() - 0.5) * 0.2, 0.03, 0.85);
+      H.act.bit = m.R() < pb;
+      d.seenMv[H.id + which] = seen + 1;
+    }
+    m._ev('move', { who: H.name, move: which, team: H.team, me: H.isMe });
+  };
+  MP._moveTick = function (H, dt) {
+    var m = this, A = H.act, M = MOVES[A.mv], d = A.def, T = m.teams[H.team], hx = T.s * HX;
+    A.t += dt;
+    var fake = M.fake * (1.05 - A.sell * 0.2), crossT = M.cross, goT = M.go;
+    var reach = 0.35 + A.sell * 0.5;                                   // how far the fake goes (handle = bigger, more believable)
+    var n = NF[M.pose];
+    if (A.ph === 0) {                       // the fake
+      if (A.mv === 'cross') {
+        // a genuine attack the fake way: two hard dribble strides, low, chest over the ball (the handle decides how far and how real)
+        setT(H, H.x + A.lat[0] * (1.2 + reach) + A.fwd[0] * 0.5, H.z + A.lat[1] * (1.2 + reach) + A.fwd[1] * 0.5, 'run');
+        A.pose = 'drive'; A.pdir = A.lat;
+        A.frame = Math.floor(A.t / fake * 6) % 6;
+      }
+      else if (A.mv === 'hesi') setT(H, H.x + A.fwd[0] * 0.1, H.z + A.fwd[1] * 0.1, 'walk');            // sudden stop, rise up
+      else setT(H, H.x + A.fwd[0] * reach * 0.6, H.z + A.fwd[1] * reach * 0.6, 'run');                  // step-back: sell the drive
+      if (A.mv !== 'cross') A.frame = Math.min(1, Math.floor(A.t / fake * 2));
+      if (d && A.bit && !(d.isMe && !m.autoMe)) {
+        // he bites: his weight goes the way of the fake
+        if (A.mv === 'cross') d.bite = { on: true, x: A.lat[0] * (0.9 + A.sell * 0.6), z: A.lat[1] * (0.9 + A.sell * 0.6) };
+        else if (A.mv === 'hesi') d.bite = { on: true, x: -A.fwd[0] * 0.6, z: -A.fwd[1] * 0.6, relax: true };   // he stands up / steps in
+        else d.bite = { on: true, x: A.fwd[0] * 1.4, z: A.fwd[1] * 1.4 };                                   // he backs off the drive
+      }
+      if (A.t >= fake) { A.ph = 1; A.t = 0; }
+    } else if (A.ph === 1) {                // the cross / the pause
+      if (A.mv === 'cross') {
+        // v11.2 (Shine): never a stand-still. Frames 1-2 he's still carried the first way while the ball comes across,
+        // frames 3-4 he cuts hard the other way: the plant foot redirects his momentum in one push, not a slow turn
+        A.frame = Math.min(3, Math.floor(A.t / crossT * 4));
+        A.pose = 'cross'; A.pdir = A.lat;
+        if (A.frame < 2) setT(H, H.x + A.lat[0] * 1.2 + A.fwd[0] * 0.3, H.z + A.lat[1] * 1.2 + A.fwd[1] * 0.3, 'run');
+        else {
+          if (!A.cut) {
+            A.cut = true;
+            var cs = Math.max(3.4, hyp(H.vx, H.vz) * 0.85) * (0.9 + A.sell * 0.15);
+            H.vx = -A.lat[0] * cs + A.fwd[0] * 0.8; H.vz = -A.lat[1] * cs + A.fwd[1] * 0.8;
+          }
+          setT(H, H.x - A.lat[0] * 1.6 + A.fwd[0] * 0.6, H.z - A.lat[1] * 1.6 + A.fwd[1] * 0.6, 'sprint'); H.burst = 0.3;
+        }
+      } else A.frame = 2 + Math.min(1, Math.floor(A.t / crossT * 2));
+      if (A.mv === 'step') { setT(H, H.x - A.fwd[0] * 1.3, H.z - A.fwd[1] * 1.3, 'sprint'); H.burst = 0.25; }
+      if (A.t >= crossT) {
+        A.ph = 2; A.t = 0;
+        // a defender who bit hard and is moving fast the wrong way can lose his footing (rare: it's physics, not a rating)
+        if (d && A.bit && A.mv !== 'step' && !(d.isMe && !m.autoMe)) {
+          var vtoward = (d.vx * A.lat[0] + d.vz * A.lat[1]) * (A.mv === 'cross' ? 1 : 0);
+          if (vtoward > 2.4 && m.R() < clamp((g(H.a, 'dribble') - g(d.a, 'perD')) / 120 + 0.05, 0, 0.35)) { d.stun = 0.8; m._ev('ankles', { who: d.name, by: H.name }); }
+          if (d.bite) d.bite.on = false; d.react += 0.22; d.biteRec = 0.5;
+        }
+      }
+    } else {                                 // go
+      A.frame = Math.min(n - 1, 4 + Math.floor(A.t / goT * 2));
+      if (A.mv === 'cross') {
+        // and go the other way, low, the ball now in the other hand
+        if (!A.went) { A.went = true; H.hand = -(H.hand || 1); }
+        setT(H, H.x - A.lat[0] * 1.5 + A.fwd[0] * 1.2, H.z - A.lat[1] * 1.5 + A.fwd[1] * 1.2, 'sprint'); H.burst = 0.3;
+        A.pose = 'drive'; A.pdir = [-A.lat[0], -A.lat[1]];
+        A.frame = Math.floor(A.t / goT * 6) % 6;
+      }
+      else if (A.mv === 'hesi') { setT(H, hx - T.s * 0.9, H.z * 0.4, 'sprint'); H.burst = 0.35; }
+      if (A.t >= goT) {
+        H.act = null;
+        if (d && d.biteRec) { /* handled in defense tick */ }
+        if (A.mv === 'step' && !H.isMe) { var se = m._shotEV(H, -0.05); if (se.c < TIGHT || m.shot < 4) { m._shoot(H, se); return; } H.think = 0.2; }   // v11.8 the stepback didn't get him space: no shot
+        if (!H.isMe) {
+          if (m._beaten(H, d, hx) && m._driveLane(H, hx)) m._startDrive(T, H);
+          else H.think = 0.1;
+        }
+      }
+    }
+    // a loose handle under pressure can cost the ball
+    if (A.ph === 1 && !A.lostChk && d) {
+      A.lostChk = true;
+      var lose = Math.max(0, 62 - g(H.a, 'dribble')) * 0.004 + (A.bit ? 0 : 0.015 * g(d.a, 'steal') / 70);
+      if (m.R() < lose && dist(H, d) < 1.6) { m._steal(d, H); }
+    }
+  };
+  MP._steal = function (d, H) {
+    var m = this, b = m.ball;
+    H.act = null; H.drive = null; H.ai = null; H.seqB = null;
+    H.line.tov++; d.line.stl++;
+    b.holder = d; b.st = 'held'; b.last = d;
+    m._feed((d.isMe ? 'You pick ' : d.name + ' picks ') + (H.isMe ? 'your pocket' : H.name + "'s pocket") + '!', d.team);
+    m._ev('steal', { by: d.name, on: H.name, team: d.team, me: d.isMe });
+    m.shot = 24;
+  };
+
+  MP._offFoul = function (H, d) {
+    var m = this;
+    H.act = null; H.drive = null; H.line.tov++; H.line.pf++;
+    m._feed((d.isMe ? 'You take ' : d.name + ' takes ') + 'the charge on ' + (H.isMe ? 'you' : H.name) + '!', d.team);
+    m._ev('charge', { by: d.name, on: H.name, team: d.team, me: d.isMe });
+    d.act = { type: 'pose', pose: 'stumble', t: 0, T: 0.6, frame: 0 };
+    m._inbound(d.team, 'side');
+  };
+  // ---- actions (shots, poses, contests, FTs)
+  MP._act = function (p, dt) {
+    var m = this, A = p.act, b = m.ball;
+    if (A.type === 'move') { m._moveTick(p, dt); return; }
+    A.t += dt;
+    if (A.type === 'stepb') {   // v13: jab, hop back off the front foot, land balanced
+      A.frame = Math.min(3, Math.floor(A.t / A.T * 4));
+      if (A.t < A.T * 0.62) { setT(p, p.x + A.dir[0] * 1.3, clamp(p.z + A.dir[1] * 1.3, -SIDE + 0.4, SIDE - 0.4), 'sprint'); p.burst = 0.2; }
+      else setT(p, p.x + p.vx * 0.05, p.z + p.vz * 0.05, 'walk');
+      if (A.t >= A.T) { p.act = null; if (p.hd) { p.hd.ax = p.x; p.hd.az = p.z; p.hd.last = m.time; } if (A.ai) m._aiAfterHop(p, A); else if (A.then === 'shoot') m.command('shoot'); }
+      return;
+    }
+    if (A.type === 'pose' || A.type === 'signal' || A.type === 'sizeup') {
+      var n = NF[A.pose] || 2;
+      A.frame = A.type === 'pose' ? Math.min(n - 1, Math.floor(A.t / A.T * n)) : Math.floor(A.t * (A.type === 'sizeup' ? 5 : 6)) % n;
+      if (A.type === 'sizeup') setT(p, p.x, p.z, 'walk');
+      if (A.t >= A.T) { p.act = null; if (A.type === 'sizeup') m._sizeRead(p); }
+      return;
+    }
+    if (A.type === 'contest') {
+      A.frame = A.t < A.jumpAt ? 0 : 1;
+      var sh = m.ball.shot && m.ball.shot.by;
+      if (!A.jumped && A.t >= A.jumpAt) { A.jumped = true; p.vy = 3.8 + g(p.a, 'block') / 40; }
+      var tgt = sh || m.ball.holder; if (tgt) { setT(p, lerp(p.x, tgt.x, 0.5), lerp(p.z, tgt.z, 0.5), 'run'); }
+      if (A.t >= A.T && p.y <= 0) p.act = null;
+      return;
+    }
+    if (A.type === 'shot') {
+      // gather -> rise -> release at the top
+      var gT = A.kind === 'dunk' ? 0.2 : A.kind === 'layup' ? 0.22 : 0.24, rel = A.kind === 'dunk' ? 0.36 : A.kind === 'layup' ? 0.4 : 0.52;
+      if (A.t < gT) A.frame = 0;
+      else {
+        if (!A.jumped) { A.jumped = true; p.vy = A.kind === 'dunk' ? (A.pose === 'dunk' ? 7.8 : 6.6) : A.kind === 'layup' ? 6 : 5.2; }
+        A.frame = A.t < rel ? (A.kind === 'jumper' ? 1 : 1) : 2;
+      }
+      if (A.kind !== 'jumper' && A.t < rel) { var T = m.teams[p.team], hx = T.s * HX; setT(p, lerp(p.x, hx - T.s * 0.6, 0.5), p.z * 0.7, 'run'); }
+      var hold = A.user && A.held, autoRel = A.t >= rel + (hold ? 0.32 : 0);
+      // let go before he has even left the floor and it still has to come up through the gather: it just goes early
+      if (!A.rel && ((A.relNow && A.t >= gT) || (A.t >= rel && !hold) || autoRel)) {
+        if (A.user && A.timing == null) A.timing = hold ? 0.35 : 0.6;
+        m._releaseShot(p);
+      }
+      if (A.rel) A.frame = Math.min(3, 2 + Math.floor((A.t - rel) / 0.15));
+      if (A.t > rel + (A.kind === 'jumper' ? 0.8 : 0.55) && p.y <= 0) { p.act = null; }   // hold the follow-through
+      return;
+    }
+    if (A.type === 'ft') {
+      A.frame = A.t < 0.5 ? 0 : A.t < 0.75 ? 1 : 3;
+      if (A.t >= 0.62 && !A.rel && (!A.user || A.relNow || A.t > 3.5)) {
+        if (A.user && A.timing == null) A.timing = A.relNow ? A.timing : 0.35;
+        A.rel = true; m._ftRelease(p);
+      }
+      if (A.user && !A.rel) A.t = Math.min(A.t, m.user.holdFT ? 0.6 : 0.45);   // the ball comes up when your thumb goes down
+      if (A.t > 1.3) p.act = null;
+    }
+  };
+  MP.releaseFT = function (timing) { var me = this.me; if (me && me.act && me.act.type === 'ft' && !me.act.rel) { me.act.timing = clamp(+timing || 0, 0, 1); me.act.relNow = true; me.act.t = 0.62; } };
+
+  // ------------------------------------------------------------------ defense
+  // v14 (Shine): defenders read the offence. They have four ratings and nothing else: P DEF is how well they read and
+  // position on the perimeter, I DEF the same inside, Steal is seeing when the ball is there to be taken, Block is the
+  // swat. How fast they slide and recover is their legs (speed), not a rating. They only ever see what the handler has
+  // already done: where he has been (a reaction time ago), which hand the ball is in, what he did the last few times.
+  MP._defense = function (D, O, dt) {
+    var m = this, b = m.ball, H = b.holder, ohx = O.s * HX;
+    var driver = H && H.drive ? H : null, helper = null;
+    if (driver) {   // one help defender steps in front of the drive: interior defenders see it first and come from further
+      var bd = 1e9;
+      D.p.forEach(function (d) {
+        if (d === m._defOf(driver)) return;
+        var HG = m._guard(d), k = dist(d, driver) - (d.big ? 1.0 : 0) - HG.id * 1.1 - HG.bk * 0.4 - 0.9 * tk(d, 'help');   // v26: a help defender leaves his man sooner
+        if (k < bd && dHoop(d, ohx) < dHoop(driver, ohx) + 1) { bd = k; helper = d; }
+      });
+      if (helper && driver.drive.t < clamp(0.36 - m._guard(helper).id * 0.4 - 0.12 * tk(helper, 'help'), 0, 0.5)) helper = null;   // a poor one is a beat late
+    }
+    var transition = m.off && m.off.stage === 'push' && H && O.s * H.x < 3;
+    D.p.forEach(function (d) {
+      d.def = true;
+      if (d.act && d.act.type !== 'contest') return;
+      if (d.act) return;
+      if (d.isMe && m.user.cmd === 'steal' && H) { m._userSteal(d, H); }
+      var a = m._manOf(d), hb = H === a;
+      d.guardBall = hb;
+      if (d.biteRec > 0) { d.biteRec -= dt; if (d.biteRec <= 0) { d.react = d.react0 || Math.max(0.1, d.react - 0.22); d.bite = null; } }
+      if (b.st === 'shot' || (b.st === 'loose' && m.time - (m.ballFreeAt || 0) < 3)) {   // box out / go get it
+        m._boxOut(d, a, ohx); return;
+      }
+      if (transition && dHoop(d, ohx) > dHoop(a, ohx) - 0.5) {   // sprint back first
+        setT(d, lerp(ohx, a.x, 0.35), a.z * 0.5, 'sprint'); d.lookAt = H; return;
+      }
+      var sn = m._seen(d, a), hx = ohx, vx = hx - sn.x, vz = -sn.z, L = hyp(vx, vz) || 1, gap, G = m._guard(d);
+      if (d === helper) {
+        // step in front of where the drive is going (the better the interior defender, the earlier he is there)
+        var la0 = 0.2 * Math.max(0, G.id), hx2 = lerp(driver.x + driver.vx * la0, hx, 0.35), hz2 = lerp(driver.z + driver.vz * la0, 0, 0.35);
+        setT(d, hx2, hz2, 'sprint'); d.lookAt = driver; return;
+      }
+      if (hb) {
+        // v11.6 the screen: if the screener is set between him and the ball, he gets caught on it for a moment
+        var SC = m.off && m.off.screen;
+        if (SC && SC.set && !SC.hit && SC.t < 1.8 && SC.by && dist(d, SC.by) < 1.2) {
+          var st0 = segT(SC.by.x, SC.by.z, d.x, d.z, a.x, a.z);
+          if (st0.d < 0.75 && st0.t > 0.05 && st0.t < 0.95) {
+            SC.hit = true;
+            if (m.R() < 0.2 + (g(d.a, 'perD') - 70) / 90) d.hung = 0.12; else   // a good defender gets skinny and fights over it
+            d.hung = clamp(0.55 + (SC.by.big ? 0.15 : 0) + (SC.by.hIn - 78) * 0.02 - (g(d.a, 'perD') - 70) / 120 + ((SC.by.str || 60) - (d.str || 60)) * 0.006, 0.2, 1.0);   // v11.11 a strong screener holds you longer
+          }
+        }
+        // ---- on the ball
+        var gd = d.gd, pd = Math.max(0, G.pd);
+        if (!gd || gd.man !== a || m.time - gd.last > 0.6) gd = d.gd = { man: a, cx: sn.x, cz: sn.z, lean: 0, lungeT: gd ? gd.lungeT : -9, reaches: gd && gd.poss === m.possN ? gd.reaches : 0, poss: m.possN, jump: null, last: m.time };
+        if (gd.poss !== m.possN) { gd.poss = m.possN; gd.reaches = 0; }
+        gd.last = m.time;
+        var bitten = !!(d.bite && d.bite.on), asp = hyp(a.vx, a.vz), hopping = !!(a.act && a.act.type === 'stepb');
+        // a hop back: until he recognises it (P DEF) his feet are still where the last dribble left them
+        if (hopping && m.time < (d.hopSee || 0)) { setT(d, d.x + d.vx * 0.1, d.z + d.vz * 0.1, 'run'); d.lookAt = a; d.faceLook = true; return; }
+        var hop = hopping;
+        var really = a.drive || hop ? 1 : clamp((asp - 1.5) / 1.5, 0, 1);
+        // 1. what he guards. A lean is weight, not a move: a disciplined defender stays on the middle of where his man has
+        // been and only goes with him once it is real (he is travelling, or the lean has held). A poor one chases every twitch.
+        var kE = 1 - Math.exp(-dt / 0.4); gd.cx += (sn.x - gd.cx) * kE; gd.cz += (sn.z - gd.cz) * kE;
+        if (hyp(sn.x - gd.cx, sn.z - gd.cz) > 0.22) gd.lean = Math.min(0.6, gd.lean + dt); else gd.lean = Math.max(0, gd.lean - dt * 2);
+        var follow = bitten ? 1 : Math.max(lerp(1, 0.42, pd), really, clamp(gd.lean / 0.42, 0, 1));
+        var px = lerp(gd.cx, sn.x, follow), pz = lerp(gd.cz, sn.z, follow);
+        // 2. cutting him off. Once the ball is really going somewhere he heads for where it is going, not where it was
+        if (really > 0 && !bitten) { var lead = really * (0.02 + 0.11 * pd) * (d.biteRec > 0 ? 0.3 : 1); px += a.vx * lead; pz += a.vz * lead; }
+        // 3. waiting for a move he has seen before
+        if (gd.jump) { if (m.time < gd.jump.until && !bitten) { px += gd.jump.x; pz += gd.jump.z; } else gd.jump = null; }
+        vx = hx - px; vz = -pz; L = hyp(vx, vz) || 1;
+        var fx = vx / L, fz = vz / L, rx = -fz, rz = fx;
+        // 4. how much room. Up into a shooter where he can hurt you, off a quicker man who can't; the better the read the finer the tuning
+        var dd = dHoop(a, hx), sh3 = g(a.a, 'three');
+        gap = dd > 8.8 ? 1.9 : 1.1 + (sh3 < 62 && dd > 6 ? 0.8 : 0) + (a.post ? -0.35 : 0);
+        if (dd <= 8.8 && !a.post && pd > 0) {
+          var threat = dd > 6.4 ? clamp((sh3 - 66) / 24, 0, 1) : dd > 3 ? clamp((g(a.a, 'mid') - 64) / 26, 0, 1) : 0.5;
+          gap += pd * (-0.2 * threat + 0.3 * clamp((a.top - d.top) / 1.2, 0, 1) * (1 - threat));
+        }
+        var pressing = m.off && m.off.bring && m.off.bring.press;
+        if (pressing && O.s * a.x < 0) gap = 0.9;
+        if (d.bite && d.bite.relax) gap += 0.5;
+        if (d.isMe && m.user.tight) gap = Math.max(0.75, gap - 0.5);   // v13: you chose to get up into him
+        if (hop) gap = Math.min(gap, 0.9);                             // he has hopped back for a shot: close the space
+        // 5. which side. A touch toward the ball hand, and toward the side this man has been going all night
+        var mm = d.mem && d.mem[a.id], bs = a.hd && m.time - a.hd.last < 0.12 ? a.hd.I.side : (a.hand || 0);
+        var shade = pd * ((mm && mm.n >= 2 ? mm.side * 0.28 : 0) + bs * 0.08);
+        // v11.7 he doesn't hound the ball up the floor: he waits and picks it up around half court (deeper in the clutch)
+        var reach = L - gap, pick = pressing ? 99 : m._clutch() ? 12.8 : 10.4;
+        if (reach > pick) { gap = L - pick; shade = 0; }
+        var tx = px + fx * gap + rx * shade, tz = pz + fz * gap + rz * shade;
+        // 6. beaten. He doesn't chase the ball's back: he runs for a spot between it and the rim (how good a spot is the
+        // read; whether he gets there is his legs)
+        if (a.drive && dd > 1.3 && dHoop(d, hx) > dd - 0.15) {
+          var la = 0.08 + 0.26 * pd, fr = 0.2 + 0.12 * pd;
+          tx = lerp(a.x + a.vx * la, hx, fr); tz = lerp(a.z + a.vz * la, 0, fr);
+        }
+        setT(d, tx, tz, a.drive || hop || asp > 3 ? 'sprint' : reach > pick ? 'jog' : 'run');
+        d.lookAt = a; d.faceLook = true;
+        // 7. the ball itself. He reaches when he sees it there to be taken (Steal is how well he sees that and times it):
+        // a crossover right in front of him, a loose handle, a man too close with it, the same dribble again and again
+        if (!(d.isMe && !m.autoMe) && !a.act && d.stun <= 0 && !(d.biteRec > 0) && dist(d, a) < 1.55) {
+          var opp = m._stealOpp(d, a), seenOpp = opp + (m.R() - 0.5) * 0.4 * (1 - G.st);
+          // v26: a gambler reaches at less, and more often (more steals, more fouls, more blow-bys); a disciplined man waits
+          var rate = (0.4 + 3.4 * G.st) * clamp(seenOpp - 0.6 + 0.07 * tk(d, 'steal'), 0, 0.8) * 3.0 / (1 + gd.reaches * 1.2 * tm(d, 'steal', 1.3, 0.8)) * tm(d, 'steal', 0.4, 1.3);
+          if (m.R() < dt * rate) m._gamble(d, a, opp);
+        }
+      } else {
+        // off the ball: sag toward the rim and the ball (help side), deny a shooter one pass away
+        // v11.7 (Shine: not cramped and face-guarded the whole time): off the ball he sags into help, more the further
+        // he is from the ball and while it's still being walked up; he only denies a shooter in the clutch (or a sniper
+        // one pass away once the play is on)
+        var B = H || b, dB = dist(a, B), walkUp = m.off && (m.off.stage === 'advance' || m.off.stage === 'set'), s3 = g(a.a, 'three');
+        var t = clamp(0.22 + dB / 32, 0.22, 0.6) * (s3 >= 70 && dHoop(a, hx) > 6.5 ? 0.62 : 1) * tm(d, 'help', 0.75, 1.25);
+        if (walkUp && !m._clutch() && dB > 7) t = Math.max(t, 0.4);   // loaded up in the paint while the ball is far
+        var qx = lerp(sn.x, hx, t), qz = lerp(sn.z, 0, t);
+        var ql = 0.12 + 0.07 * Math.max(0, tk(d, 'lanes'));                       // v26: a lane-jumper cheats toward the ball
+        qx = lerp(qx, B.x, ql); qz = lerp(qz, B.z, ql);
+        var deny = m._clutch() ? s3 >= 70 && dB < 7.5 : !walkUp && s3 >= 82 && dB < 6.5;
+        if (deny && dHoop(a, hx) > 6.5) { qx = lerp(sn.x, B.x, 0.12); qz = lerp(sn.z, B.z, 0.12); }
+        if (a.cutT > 0) { qx = lerp(a.x, hx, 0.3); qz = lerp(a.z, 0, 0.3); }
+        // closeout when his man catches it
+        var close = m.ball.pass && m.ball.pass.to === a;
+        setT(d, qx, qz, close || dist(d, { x: qx, z: qz }) > 3 ? 'sprint' : 'run');
+        d.lookAt = B; d.faceLook = true;
+      }
+    });
+    m.user.cmd = m.user.cmd === 'steal' ? null : m.user.cmd;
+  };
+  // how much the ball is there to be taken right now (0 .. about 1.5), as it really is: how near the defender is, where
+  // the handler is keeping it, a crossover in front of him, a handle that just got loose, a dribble he keeps repeating
+  MP._stealOpp = function (d, a) {
+    var m = this, hd = a.hd, live = !!(hd && m.time - hd.last < 0.12), dd = dist(d, a);
+    var close = clamp((1.6 - dd) / 0.7, 0, 1), o = 0.55 * (live ? m._exposed(a, d) : 0.8);
+    if (live) {
+      if (m.time - hd.crossT < 0.2 && hd.crossDep > 0.5) o += 0.55;
+      if (m.time - hd.loose < 0.4) o += 0.5;
+      o += Math.max(0, hd.spam - 1.5) * 0.14;
+    }
+    if (dd < 0.8) o += 0.15;
+    if (a.drive) o *= 0.6;
+    return o * close;
+  };
+  // a reach. Get it and it's a steal; miss and he is out of the play for a beat (and the more he reaches the more he fouls)
+  MP._gamble = function (d, a, opp) {
+    var m = this, G = m._guard(d), gd = d.gd, base = (g(d.a, 'steal') - g(a.a, 'dribble')), ps;
+    if (opp == null) ps = clamp(0.2 + base / 100, 0.04, 0.5) * clamp(0.3 + m._stealOpp(d, a) * 0.95, 0.4, 1.5);     // your STEAL button: your timing is the read
+    else ps = clamp((0.19 + base / 125) * (0.35 + opp), 0.03, 0.5);
+    d.act = { type: 'pose', pose: 'reach', t: 0, T: 0.35, frame: 0 };
+    if (m.R() < ps) { m._steal(d, a); return true; }
+    var n = gd && gd.poss === m.possN ? gd.reaches : 0;
+    if (gd) { gd.reaches = n + 1; gd.lungeT = m.time; }
+    if (m.R() < 0.12 + 0.07 * n + (1 - G.st) * 0.06) { m._foul(d, a, 0); return false; }
+    if (!(d.biteRec > 0)) d.react += 0.25;
+    d.biteRec = 0.6;     // he lunged and missed: out of position for a moment
+    return false;
+  };
+  MP._userSteal = function (d, H) { if (dist(d, H) < 1.7) this._gamble(d, H); else { d.act = { type: 'pose', pose: 'reach', t: 0, T: 0.3, frame: 0 }; } };
+  // good defence that isn't a steal or a block: he stayed in front and the handler gave it up (stop), or he got beaten (beat)
+  MP._defCredit = function (d, what, H) {
+    var m = this; if (!d || !d.line) return;
+    if (what === 'stop') {
+      if (m.time - (d.stopT || -9) < 1.5) return;
+      d.stopT = m.time; d.line.dstop++;
+      m._ev('stop', { by: d.name, on: H && H.name, team: d.team, me: d.isMe });
+      if (m.R() < (d.isMe ? 0.85 : 0.14)) m._feed((d.isMe ? 'You stay ' : d.name + ' stays ') + 'in front of ' + (H.isMe ? 'you' : H.name) + (H.isMe ? ': nothing there.' : ': he has to give it up.'), d.team);
+    } else if (what === 'beat') { d.line.dbeat++; m._ev('beat', { by: H && H.name, on: d.name, team: H ? H.team : 1 - d.team }); }
+  };
+  MP._boxOut = function (d, a, hx) {
+    var m = this, b = m.ball;
+    if (b.st === 'loose') { var L = m._landing(); if (dist(d, L) < 3.2) { setT(d, L.x, L.z, 'sprint'); return; } }
+    var vx = hx - a.x, vz = -a.z, l = hyp(vx, vz) || 1;
+    setT(d, a.x + vx / l * 0.7, a.z + vz / l * 0.7, 'run'); d.lookAt = { x: hx, z: 0 };
+  };
+  MP._landing = function () {     // where the loose ball comes down to grabbing height
+    var b = this.ball, vy = b.vy, y = b.y, t = 0, yr = 2.4;
+    if (y > yr || vy > 0) { var disc = vy * vy + 2 * 9.8 * (y - yr); t = disc > 0 ? (vy + Math.sqrt(disc)) / 9.8 : 0; }
+    return { x: clamp(b.x + b.vx * t, -BASE, BASE), z: clamp(b.z + b.vz * t, -SIDE, SIDE) };
+  };
+
+  // ------------------------------------------------------------------ the ball
+  MP._ballTick = function (dt) {
+    var m = this, b = m.ball, H = b.holder;
+    if (m._pendingInbound && m.time >= m._pendingInbound.at) { var pi = m._pendingInbound; m._pendingInbound = null; m._inbound(pi.team, 'base'); return; }
+    if (H) {
+      b.st = 'held';
+      b.x = H.x + H.fx * 0.25; b.z = H.z + H.fz * 0.25; b.y = H.y + (H.pose === 'dribble' || H.pose === 'dribwalk' || H.pose === 'dribrun' ? 0.6 : 1.0);
+      if (H.pose === 'handle' && H.hdl && H.hd) { var Q = H.hdl, PB = H.hd.B; b.x = H.x + (PB.rx * Q.bl + PB.fx * Q.bf) * 0.5; b.z = H.z + (PB.rz * Q.bl + PB.fz * Q.bf) * 0.5; b.y = 0.14 + Q.bh * 0.7; }
+      return;
+    }
+    if (b.st === 'ref' && b.ref) {   // v11.5 a ref has it
+      var rf = b.ref; b.x = rf.x + rf.fx * 0.3; b.z = rf.z + rf.fz * 0.3; b.y = rf.pose === 'give' ? 0.95 : 1.1; b.vx = b.vy = b.vz = 0; return;
+    }
+    if (b.st === 'refpass' && b.rp) {   // v11.5 the ref's bounce pass (or a short toss on the sideline)
+      var RP = b.rp; RP.t += dt;
+      var e0 = clamp(RP.t / RP.T, 0, 1), tx0 = RP.to.x + RP.to.fx * 0.25, tz0 = RP.to.z + RP.to.fz * 0.25;
+      b.x = lerp(RP.ax, tx0, e0); b.z = lerp(RP.az, tz0, e0);
+      if (RP.bounce) { var k0 = 0.55; b.y = e0 < k0 ? lerp(RP.ay, 0.12, e0 / k0) : 0.12 + (1.0 - 0.12) * Math.sin((e0 - k0) / (1 - k0) * Math.PI / 2); }
+      else b.y = lerp(RP.ay, 1.1, e0) + 4 * e0 * (1 - e0) * (RP.h || 0.35);
+      if (e0 >= 1) { b.rp = null; b.holder = RP.to; b.st = 'held'; b.last = RP.to; RP.to.hold = 0; RP.to.dribT = 0; }
+      return;
+    }
+    if (b.st === 'pass' && b.pass) {
+      var P = b.pass; P.t += dt;
+      var e = clamp(P.t / P.T, 0, 1);
+      // the receiver keeps moving: aim at where he is now as the pass arrives
+      var tx = lerp(P.bx, P.to.x, e), tz = lerp(P.bz, P.to.z, e);
+      b.x = lerp(P.ax, tx, e); b.z = lerp(P.az, tz, e);
+      b.y = lerp(P.ay, 1.15, e) + 4 * e * (1 - e) * Math.max(0, P.apex - 1.15);
+      if (P.pick && e > 0.55) {
+        var o = P.pick; b.pass = null; o.line.stl++; P.from.line.tov++;
+        b.holder = o; b.st = 'held'; b.last = o;
+        m._feed((o.isMe ? 'You jump ' : o.name + ' jumps ') + 'the passing lane — steal!', o.team);
+        m._ev('steal', { by: o.name, team: o.team, me: o.isMe });
+        m.shot = 24; m.lastPass = null; return;
+      }
+      if (e >= 1) {
+        b.pass = null; b.holder = P.to; b.st = 'held'; b.last = P.to; P.to.want = false;
+        if (P.from && P.from.team === P.to.team && P.kind !== 'inbound' && P.kind !== 'tip') m.lastPass = { from: P.from, to: P.to, t: m.time };
+        else m.lastPass = null;
+        P.to.hold = 0; P.to.dribT = 0; P.to.think = 0.25 + m.R() * 0.3; P.to.aiN = 0; P.to.aiCool = 0;
+        // v15.1: a shooter who catches it with room lets it go before the closeout gets there (that open look is what the
+        // pass was for; hesitating is how the ball ended up going back and forth)
+        if (P.to.team === m.off.team && P.kind !== 'inbound' && P.kind !== 'tip' && !(P.to.isMe && !m.autoMe)) {
+          var ce = m._shotEV(P.to, 0.25);
+          if (ce.c < 0.3 && (ce.three ? g(P.to.a, 'three') >= 72 : ce.d > 2.6 && g(P.to.a, 'mid') >= 76)) P.to.think = 0.08 + m.R() * 0.12;
+        }
+        if (P.kind === 'inbound' || P.kind === 'tip') { m.clockOn = true; m.shotOn = true; m.shot = Math.min(24, m.shot); }
+        if (P.to.team !== m.off.team) { m._newPoss(P.to.team, 'advance'); }
+      }
+      return;
+    }
+    if (b.st === 'shot' && b.shot) {
+      var S = b.shot; S.t += dt;
+      var T = m.teams[S.by.team], hx = T.s * HX, e2 = clamp(S.t / S.T, 0, 1);
+      var ex = hx - T.s * 0.05, ez = 0, ey = RIM + 0.12;
+      b.x = lerp(S.ax, ex, e2); b.z = lerp(S.az, ez, e2);
+      b.y = lerp(S.ay, ey, e2) + 4 * e2 * (1 - e2) * Math.max(0, S.apex - (S.ay + ey) / 2);
+      if (e2 >= 1) { if (S.ft) m._ftLands(); else m._shotLands(); }
+      return;
+    }
+    if (b.st === 'loose' || b.st === 'dead' || b.st === 'free') {
+      b.vy -= 9.8 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      if (b.y < 0.12) { b.y = 0.12; b.vy = Math.abs(b.vy) * 0.55; b.vx *= 0.82; b.vz *= 0.82; if (b.vy < 0.6) b.vy = 0; }
+      if (b.st === 'dead') return;
+      // out of bounds
+      if (Math.abs(b.x) > BASE + 0.1 || Math.abs(b.z) > SIDE + 0.1) {
+        var lt = b.last ? b.last.team : m.off.team;
+        m._feed('Out of bounds — ' + (1 - lt === 0 ? 'home' : 'visitors') + ' ball.', 1 - lt);
+        b.x = clamp(b.x, -BASE + 1, BASE - 1); b.z = clamp(b.z, -SIDE, SIDE);
+        m._inbound(1 - lt, 'side'); return;
+      }
+      // rebounders go up for it
+      var L = m._landing();
+      m.all.forEach(function (p) { if (!p.act && p.crash !== false && dist(p, L) < 4.5 && !(p.team === m.off.team && !p.big && dHoop(p, m.teams[m.off.team].s * HX) > 6)) setT(p, L.x, L.z, 'sprint'); });
+      var cand = [];
+      m.all.forEach(function (p) {
+        var hd = hyp(p.x - b.x, p.z - b.z), reachY = p.h + 0.45 + p.y + 0.5;
+        if (hd < 0.95 && b.y < reachY) cand.push(p);
+      });
+      if (cand.length) {
+        var tot = 0, w = cand.map(function (p) { var v = Math.pow(g(p.a, 'reb') / 60, 2) * (p.h / 2) * (0.7 + trait(p.pl, 'hustle') / 160) * (p.team === m.off.team ? 0.75 : 1) * (0.75 + (p.str || 50) / 200); tot += v; return v; });
+        var r = m.R() * tot, win = cand[0];
+        for (var i = 0; i < cand.length; i++) { r -= w[i]; if (r <= 0) { win = cand[i]; break; } }
+        if (b.y > 1.4) { win.vy = 4.5; win.act = { type: 'pose', pose: 'reach', t: 0, T: 0.5, frame: 1 }; }
+        b.holder = win; b.st = 'held'; b.last = win;
+        var offR = win.team === m.off.team;
+        win.line.reb++; if (offR) win.line.oreb++;
+        if (m.ftS) m.ftS = null;
+        if (offR) { m.shot = Math.max(m.shot, 14); m.shotOn = true; m.off.stage = 'action'; win.think = 0.4; m._feed((win.isMe ? 'You grab ' : win.name + ' grabs ') + 'the offensive board.', win.team); }
+        else { m.shot = 24; m.shotOn = true; m._feed((win.isMe ? 'You pull ' : win.name + ' pulls ') + 'down the rebound.', win.team); }
+        m._ev('rebound', { team: win.team, who: win.name, off: offR, me: win.isMe });
+        m.lastPass = null;
+        if (b.st === 'held' && m.phase !== 'live') m.phase = 'live';
+      }
+    }
+  };
+
+  // ------------------------------------------------------------------ you
+  // what you can do right now: 'ball' (your ball: the dribble circle), 'drive' (you left the circle), 'off' (a teammate
+  // has it and you're in the play), 'def' (your man is in the play), 'shot' (your meter), 'ft', 'busy', 'sim' (the game is
+  // playing itself until it needs you), 'none'
+  MP.userState = function () {
+    var m = this, me = m.me, b = m.ball;
+    if (!me || m.phase === 'final' || m.done) return 'none';
+    if (me.act && me.act.type === 'shot' && me.act.user && !me.act.rel) return 'shot';
+    if (me.act && me.act.type === 'ft' && me.act.user && !me.act.rel) return 'ft';
+    if (m.phase !== 'live') return m.me && !m.autoMe ? 'sim' : 'none';
+    if (b.holder === me) {
+      if (!m._ctl(me)) return 'sim';                       // the walk-up is simulated
+      if (me.act) return me.act.type === 'stepb' ? 'ball' : 'busy';
+      return me.drive ? 'drive' : 'ball';
+    }
+    if (me.act && me.act.type === 'move') return 'busy';
+    if (!m.fo.on) return 'sim';
+    if (m.off && m.off.team === me.team) return 'off';
+    return 'def';
+  };
+  MP.command = function (cmd, arg) {
+    var m = this, me = m.me; if (!me) return false;
+    var st = m.userState(), T = m.teams[me.team], D = m.teams[1 - me.team];
+    if (st === 'ball' || st === 'drive') {
+      if (me.act && me.act.type === 'stepb') { if (cmd === 'shoot') { me.act.then = 'shoot'; return true; } return false; }
+      if (cmd === 'shoot') {
+        var e = m._shotEV(me, me.hold < 0.6 ? 0.3 : 0), run = !!me.drive, kind = e.d < 1.7 || (run && e.d < 3.4) ? 'layup' : 'jumper';
+        if (kind === 'layup' && me.canDunk && e.d < 2.7 && (g(me.a, 'dunk') - 40) / 60 + (run ? 0.1 : -0.1) > m.R()) kind = 'dunk';
+        if (run) me.src = kind === 'jumper' ? 'pullup' : 'drive'; else if (me.dribT) me.src = 'offdrib';
+        me.drive = null; m._shoot(me, e, kind); return true;
+      }
+      if (cmd === 'drive' && st === 'ball') { m._hdlCommit(T, me, m._defOf(me), { dir: [0, 1] }); return true; }
+      if (cmd === 'pass') { var to = T.p[arg]; if (to && to !== me) { var kick = !!me.drive; me.drive = null; m._passTo(me, to, kick ? 'kick' : 'pass'); return true; } }
+    }
+    if (st === 'off' && cmd === 'call') { m.user.call = 3; m._ev('call4ball', {}); var H = m.ball.holder; if (H && !H.isMe && m._laneClear(H, me) && m.R() < 0.75) H.think = Math.min(H.think, 0.05); return true; }
+    if (st === 'off' && cmd === 'cut') {   // v13: go to the rim now; the handler looks for the cutter
+      if (me.cutT > 0 || me.act) return false;
+      me.cutT = 1.7; m.user.call = Math.max(m.user.call, 1.7);
+      var H2 = m.ball.holder; if (H2 && !H2.isMe) H2.think = Math.min(H2.think, 0.25);
+      return true;
+    }
+    if (st === 'def' && cmd === 'steal') { m.user.cmd = 'steal'; return true; }
+    if (st === 'def' && cmd === 'press') { m.user.tight = !m.user.tight; return true; }
+    if (st === 'def' && cmd === 'contest') {
+      if (!me.act) me.act = { type: 'contest', pose: 'reach', t: 0, T: 0.7, frame: 0, jumpAt: 0.05 };
+      void D; return true;
+    }
+    return false;
+  };
+  // your player while you hold the ball: AI runs your legs only when you aren't steering
+  MP._meTick = function () {};
+  // the open look for each teammate (for the pass buttons)
+  MP.passTargets = function () {
+    var m = this, me = m.me; if (!me) return [];
+    return m.teams[me.team].p.map(function (p, i) {
+      if (p === me) return null;
+      var od = 9; m._opp(p).p.forEach(function (o) { od = Math.min(od, dist(o, p)); });
+      return { i: i, name: p.name, open: od, lane: m._laneClear(me, p), pos: p.pos };
+    }).filter(Boolean);
+  };
+
+
+  // ------------------------------------------------------------------ v13 your hands on the ball (Shine's dribble circle)
+  // The finger in the grey circle is read by HR.Dribble (dribble.js). Here that becomes basketball:
+  //   inside the circle  -> your weight and the ball follow the finger (hd.lat / hd.fwd, the ball out on that side)
+  //   a change of direction -> a move (crossover, between the legs, behind the back, in-and-out, hesitation, snatch back)
+  //   out of the circle  -> a committed drive the way the finger left (straight back = a step-back)
+  //   lifting inside     -> a stationary dribble; you keep the ball and can start again
+  // The defender reads every shift of weight exactly the way he reads an AI dribble move (_move3): he bites or he
+  // doesn't, from your handle against his perimeter defence and composure, how tight he is and how often he has seen it.
+  // If he bit and you go the other way he is wrong-footed (late, sometimes on the floor); if he didn't, he is still there.
+  MP._ctl = function (p) {     // are you steering the ball right now?
+    var m = this, off = m.off;
+    return !!(p && p.isMe && !m.autoMe && m.padI && m.ball.holder === p && m.phase === 'live' && off && off.team === p.team && (off.stage === 'set' || off.stage === 'action'));
+  };
+  function unit2(x, z) { var l = hyp(x, z); return l > 1e-6 ? [x / l, z / l] : [0, 0]; }
+  MP._basis = function () {    // screen right / screen up on the floor (from the camera); straight at the rim without one
+    var m = this, B = m.padB; if (B) return B;
+    var s = m.me ? m.teams[m.me.team].s : 1; return { rx: 0, rz: s, fx: s, fz: 0 };
+  };
+  // v14: a computer-controlled handler's circle points at the rim: x = his right, y = toward the basket
+  MP._rimBasis = function (H, x, z) {
+    var s = this.teams[H.team].s, f = unit2(s * HX - x, -z); if (!f[0] && !f[1]) f = [s, 0];
+    return { rx: -f[1], rz: f[0], fx: f[0], fz: f[1] };
+  };
+  // the finger: kind 'down' | 'move' | 'up', sx / sy in circle radii (right / up on the screen), B the camera basis
+  MP.pad = function (kind, sx, sy, B) {
+    var m = this, me = m.me, I = m.padI; if (!me || !I) return false;
+    if (B && isFinite(B.rx + B.rz + B.fx + B.fz)) m.padB = B;
+    if (kind === 'up') { I.up(); return true; }
+    if (!m._ctl(me) || (me.act && me.act.type !== 'stepb')) return false;
+    if (kind === 'down' || I.st === 'idle') return I.down(sx, sy);
+    I.move(sx, sy); return true;
+  };
+  MP.padState = function () {  // for the circle on screen
+    var m = this, I = m.padI, hd = m.hd; if (!I) return null;
+    return { st: I.st, x: I.x, y: I.y, side: I.side, move: hd && hd.mv && m.time - hd.mv.t < 0.7 ? hd.mv.id : null, label: hd && hd.mv && m.time - hd.mv.t < 0.7 ? hd.mv.label : '', mt: hd && hd.mv ? hd.mv.t : 0 };
+  };
+  // v14 (Shine): every player's handle is the same machine. H.hd is one spell with the ball: its own circle (hd.I, read by
+  // HR.Dribble), its own idea of right and forward (hd.B: your screen, or the rim for a computer player) and the body and
+  // ball worked out from them. Yours is fed by your thumb; theirs by HR.DribbleAI (see _aiTick below).
+  MP._hdlOn = function (p) {
+    var hd = p.hd; return !!(hd && this.ball.holder === p && this.time - hd.last < 0.12 && (!hd.user || this._ctl(p)));
+  };
+  MP._hdlStart = function (H, user) {
+    var m = this, I = user ? m.padI : (H.padI || (H.padI = DRB.create())), sp = hyp(H.vx, H.vz), T = m.teams[H.team], hx = T.s * HX;
+    I.reset(H.hand < 0 ? -1 : H.hand > 0 ? 1 : (!user && H.tn && H.tn.side < 50 ? -1 : 1));   // v26: a fresh catch goes to his strong hand (lefties too)
+    var ax = H.x + H.vx * 0.18, az = H.z + H.vz * 0.18;
+    var hd = H.hd = { I: I, user: !!user, B: user ? m._basis() : m._rimBasis(H, ax, az), last: m.time, on: false, lat: 0, fwd: 0, hl: 0, bl: 0.36 * I.side, bf: 0.15, bh: 1, ph: 0, dep: 1, depT: 0, low: 0.28, rise: 0,
+      snap: 0, push: 0, st: 0, sv: 0, ax: ax, az: az, creep: 0, spam: 0, mv: null, fakeT: -9, fakeDir: null, crossT: -9, crossDep: 1, loose: -9, goEnd: null,
+      sell: clamp((g(H.a, 'dribble') - 55) / 45, 0, 1.1) };
+    if (user) {
+      m.hd = hd; H.drive = null; H.ai = null;
+      // the ball found you on the move (a break, a catch on the run): you're already attacking, the circle can take over
+      var dh = dHoop(H, hx);
+      if (sp > 3.4 && dh > 2.6 && (H.vx * (hx - H.x) + H.vz * -H.z) / (sp * (dh || 1)) > 0.5) H.drive = { t: 0.3, user: true, dir: [H.vx / sp, H.vz / sp], held: false, steer: null, auto: true };
+    }
+    H.hdl = m._hdlOut(H, 0);
+    return hd;
+  };
+  MP._hdlTick = function (T, D, H, dt) {
+    var m = this, I = m.padI, hd = H.hd, hx = T.s * HX, d0 = m._defOf(H);
+    if (!I) return;
+    if (!hd || !hd.user || m.time - hd.last > 0.12) hd = m._hdlStart(H, true);          // a new spell with the ball
+    hd.last = m.time; m.hd = hd;
+    var B = hd.B = m._basis();
+    if (H.act) { H.hdl = m._hdlOut(H, dt); return; }
+    H.lookAt = { x: hx, z: 0 }; H.faceLook = true;
+    var evs = I.tick(dt), i, e;
+    for (i = 0; i < evs.length; i++) {
+      e = evs[i];
+      if (e.type === 'in') { hd.on = true; H.dribT = 1; }
+      else if (e.type === 'move') { if (m._hdlMove(H, d0, e, B) === false) return; }
+      else if (e.type === 'commit') { m._hdlCommit(T, H, d0, e); if (H.act) { H.hdl = m._hdlOut(H, dt); return; } }
+      else if (e.type === 'back') { if (H.drive) m._hdlStop(H); hd.on = true; }
+      else if (e.type === 'hold') { hd.on = false; hd.ax = clamp(H.x + H.vx * 0.12, -BASE + 0.8, BASE - 0.8); hd.az = clamp(H.z + H.vz * 0.12, -SIDE + 0.6, SIDE - 0.6); hd.creep = 0; }   // you let go: he settles where he is
+      else if (e.type === 'drop') { if (H.drive) H.drive.held = false; }
+    }
+    if (m.ball.holder !== H) return;
+    hd.spam = Math.max(0, hd.spam - dt / 3);
+    if (H.drive) {
+      if (I.st === 'out') { H.drive.held = true; H.drive.steer = unit2(B.rx * I.x + B.fx * I.y, B.rz * I.x + B.fz * I.y); }
+      else { H.drive.steer = null; if (I.st === 'idle') H.drive.held = false; }
+      m._userDrive(T, D, H, dt);
+      if (m.ball.holder === H && !H.act) H.hdl = m._hdlOut(H, dt);
+      return;
+    }
+    m._hdlBody(H, hd, dt, true);
+    // a defender who bit sorts himself out if you just stay there
+    if (d0 && d0.bite && d0.bite.usr && d0.bite.on && m.time - d0.bite.t > 0.8) d0.bite = null;
+    H.hdl = m._hdlOut(H, dt);
+  };
+  // handling: the weight goes where the finger is. Shoulders first, hips a beat later, and (feet) the feet take a real
+  // step once the lean is more than a shift of weight (the plant-and-brake movement does the rest)
+  MP._hdlBody = function (H, hd, dt, feet) {
+    var I = hd.I, B = hd.B, on = I.st === 'in', sx = on ? I.x : 0, sy = on ? I.y : 0, mag = hyp(sx, sy);
+    hd.lat += (sx - hd.lat) * (1 - Math.exp(-dt * 20)); hd.fwd += (sy - hd.fwd) * (1 - Math.exp(-dt * 20));
+    hd.hl += (sx - hd.hl) * (1 - Math.exp(-dt * 9));
+    hd.low += ((on ? 0.62 + 0.38 * Math.min(1, mag) : 0.28) - hd.low) * (1 - Math.exp(-dt * 8));
+    if (!feet) return;
+    if (hd.jx || hd.jz) {                                                // v15 the step that goes with a move
+      var kj = 1 - Math.exp(-dt * 7), sx2 = (hd.jx || 0) * kj, sz2 = (hd.jz || 0) * kj;
+      hd.ax = clamp(hd.ax + sx2, -BASE + 0.8, BASE - 0.8); hd.az = clamp(hd.az + sz2, -SIDE + 0.6, SIDE - 0.6);
+      hd.jx -= sx2; hd.jz -= sz2; if (Math.abs(hd.jx) + Math.abs(hd.jz) < 0.01) hd.jx = hd.jz = 0;
+    }
+    var reach = 0.35 + hd.sell * 0.5;                                   // how far a lean carries him: the handle
+    if (on && mag > 0.74) hd.creep = Math.min(1, hd.creep + dt * 2.2); else hd.creep = Math.max(0, hd.creep - dt * 5);
+    if (hd.creep > 0.5 && mag > 0.01) {                                 // a lean held right out: he works his way over, dribble by dribble
+      var cs = 1.25 * (hd.creep - 0.5) * 2 * dt;
+      hd.ax = clamp(hd.ax + (B.rx * sx + B.fx * sy) / mag * cs, -BASE + 0.8, BASE - 0.8); hd.az = clamp(hd.az + (B.rz * sx + B.fz * sy) / mag * cs, -SIDE + 0.6, SIDE - 0.6);
+    }
+    setT(H, clamp(hd.ax + (B.rx * hd.lat + B.fx * hd.fwd) * reach, -BASE + 0.4, BASE - 0.4), clamp(hd.az + (B.rz * hd.lat + B.fz * hd.fwd) * reach, -SIDE + 0.4, SIDE - 0.4), 'run');
+  };
+  // the ball and the numbers the sprite is drawn from (scene.js hands p.hdl to HR.Sprites.handle)
+  MP._hdlOut = function (H, dt) {
+    var m = this, hd = H.hd, I = hd.I, B = hd.B, sp = hyp(H.vx, H.vz), dr = H.drive;
+    var on = I.st === 'in', q = H.hdl || (H.hdl = {});
+    hd.snap *= Math.exp(-dt * 7); hd.push = Math.max(0, hd.push - dt * 3.2); hd.rise = Math.max(0, hd.rise - dt * 2.6);
+    hd.st = (hd.st + sp * dt / 0.95) % 1; hd.sv += (clamp(sp / 1.6, 0, 1) - hd.sv) * (1 - Math.exp(-dt * 10));
+    var lat = hd.lat, fwd = hd.fwd, tb, tf;
+    if (dr) {                 // the launch: everything goes with the first step
+      var dx = dr.dir[0] * B.rx + dr.dir[1] * B.rz, dy = dr.dir[0] * B.fx + dr.dir[1] * B.fz, k = 1 - Math.exp(-dt * 16);
+      hd.lat += (dx * 1.15 - hd.lat) * k; hd.fwd += (dy * 1.1 - hd.fwd) * k; hd.hl += (dx - hd.hl) * (1 - Math.exp(-dt * 10));
+      hd.low += (1 - hd.low) * k; lat = hd.lat; fwd = hd.fwd;
+      tb = Math.abs(dx) > 0.3 ? dx * 1.1 : I.side * 0.42; tf = 0.3 + dy * 0.5;
+    } else {
+      var sx = on ? I.x : 0, sy = on ? I.y : 0, tx = sx * 1.1;
+      if (Math.abs(tx) < 0.36 && Math.abs(I.vx) < 1.2) tx = I.side * 0.36;      // at rest the ball sits in his hand by the hip
+      tb = tx; tf = on ? sy * 0.8 : 0.15;
+    }
+    var kb = 1 - Math.exp(-dt * (16 + hd.sell * 12));
+    hd.bl += (tb - hd.bl) * kb; hd.bf += (tf - hd.bf) * kb;
+    // the bounce: quicker and lower the harder he's working it; through the middle the ball is down by the floor
+    var fq = dr ? 3.2 : on ? 2.3 + Math.min(1.5, I.speed * 0.22) + Math.min(1, hyp(lat, fwd)) * 0.4 : 1.75;
+    if (hd.rise > 0.35) hd.ph = 0;            // the hesitation holds it up top for a beat
+    else hd.ph = (hd.ph + dt * fq) % 1;
+    var bh = Math.pow(0.5 + 0.5 * Math.cos(hd.ph * Math.PI * 2), 0.8), ab = Math.abs(hd.bl), tmid = clamp((ab - 0.08) / 0.42, 0, 1);
+    bh = Math.min(bh, 0.12 + 0.88 * tmid * tmid * (3 - 2 * tmid));
+    hd.bh = bh;
+    if (m.time > hd.depT) hd.dep = 1;
+    q.lat = lat; q.fwd = fwd; q.hl = hd.hl; q.bl = hd.bl; q.bf = hd.bf; q.bh = bh; q.dep = hd.dep; q.low = hd.low; q.rise = hd.rise;
+    q.snap = Math.min(1, hd.snap); q.push = hd.push; q.st = hd.st; q.sv = hd.sv; q.side = I.side;
+    // whose right and forward these numbers are in: null = already the screen's (yours); the scene turns the others
+    q.B = hd.user ? null : B;
+    return q;
+  };
+  // how easy the ball is to reach for: out in front of him toward the defender is easy, on the far hip or behind is not
+  MP._exposed = function (H, d) {
+    var hd = H.hd, B = hd.B, bx = B.rx * hd.bl + B.fx * hd.bf, bz = B.rz * hd.bl + B.fz * hd.bf;
+    var u = unit2(d.x - H.x, d.z - H.z), toward = bx * u[0] + bz * u[1];
+    return clamp(0.85 + toward * 0.55 - (hd.dep < 1 ? 0.3 : 0), 0.35, 1.4);
+  };
+  // a move the circle recognised. Returns false if it cost him the ball.
+  MP._hdlMove = function (H, d, e, B) {
+    var m = this, hd = H.hd, M = DRB.MOVES[e.id]; if (!M) return;
+    var w = unit2(B.rx * e.dir[0] + B.fx * e.dir[1], B.rz * e.dir[0] + B.fz * e.dir[1]);
+    var soft = !!e.soft, lab = soft ? '' : M.label;
+    if (lab || !(hd.mv && hd.mv.label && m.time - hd.mv.t < 0.7)) hd.mv = { id: e.id, label: lab, t: m.time };   // a lean doesn't wipe the name of the move just made
+    if (M.on === 'cross') {            // the ball changes hands: it has to come through low, and the body drops with it
+      hd.ph = 0.42; hd.snap = Math.max(hd.snap, soft ? 0.25 : 0.4 + 0.6 * e.q); hd.dep = soft ? 1 : M.dep; hd.depT = m.time + 0.26; H.hand = e.side;
+      hd.crossT = m.time; hd.crossDep = soft ? 1 : M.dep;
+    }
+    if (soft) { m._hdlFake(H, d, w, DRB.MOVES.lean, e.q * 0.6, e.amp); return; }   // just changing hands
+    if (M.fake === 'freeze') hd.rise = 1;
+    if (lab) m._ev('move', { who: H.name, move: e.id, label: lab, team: H.team, me: !!hd.user, q: e.q });
+    // a loose handle under pressure can cost the ball: a move his rating isn't up to, a reach timed because the
+    // defender has seen the same thing three times running
+    if (M.on === 'cross' || M.on === 'turn') {
+      hd.spam = Math.min(4, hd.spam + 1);
+      if (d) {
+        var drb = g(H.a, 'dribble'), tight = clamp((1.7 - dist(H, d)) / 1.0, 0, 1), bit = d.bite && d.bite.on;
+        var fumble = (Math.max(0, M.need - drb) * 0.005 + Math.max(0, 62 - drb) * 0.003) * tight;
+        if (fumble > 0 && m.R() < fumble * 2.2) hd.loose = m.time;                // it got away from him for a beat: there to be taken
+        var lose = fumble + ((d.isMe && !m.autoMe) || bit || d.stun > 0 ? 0 : (0.016 + Math.max(0, hd.spam - 1) * 0.008) * Math.pow(g(d.a, 'steal') / 70, 2) * (1 - M.safe)) * tight;
+        if (m.R() < lose) { m._steal(d, H); return false; }
+      }
+    }
+    // v15 (Shine: "they shouldn't be stationary... each move should be feinting in a direction"): a computer player's
+    // move carries his feet with it: a hard step the way the ball went and at his man, a stutter forward on the
+    // hesitation, a real step back on the snatch-back. (Never into his man's chest.)
+    if (!hd.user) {
+      var Tm = m.teams[H.team], ff = unit2(Tm.s * HX - hd.ax, -hd.az), PJ = m._dribP(H), kj = 0.55 + 0.4 * PJ.t.agi, jx, jz;
+      if (M.fake === 'freeze') { jx = ff[0] * 0.65 * kj; jz = ff[1] * 0.65 * kj; }
+      else if (M.fake === 'pull') { jx = w[0] * 0.95 * kj; jz = w[1] * 0.95 * kj; }
+      else { jx = (w[0] * 0.9 + ff[0] * 0.4) * kj; jz = (w[1] * 0.9 + ff[1] * 0.4) * kj; }
+      if (d && hyp(d.x - (hd.ax + jx), d.z - (hd.az + jz)) < 1.05) {
+        if (M.fake === 'freeze') jx = jz = 0; else if (M.fake !== 'pull') { jx = w[0] * 0.9 * kj; jz = w[1] * 0.9 * kj; }
+      }
+      hd.jx = (hd.jx || 0) + jx; hd.jz = (hd.jz || 0) + jz;
+    }
+    m._hdlFake(H, d, w, M, e.q, e.amp);
+  };
+  // ---- v14 (Shine): the defender's read of a shift of weight. He sees what the handler has just done (never what is
+  // coming) and decides whether it is real. P DEF is that judgement: a good perimeter defender buys fewer fakes, commits
+  // less of his weight when he does, learns what this man likes faster and, once he has seen the same change of hands
+  // from him a couple of times, is waiting for it. Nobody is immune: an elite handle selling it well still gets its bites.
+  MP._guard = function (d) {
+    return d.G || (d.G = { pd: clamp((g(d.a, 'perD') - 50) / 45, -0.25, 1), id: clamp((g(d.a, 'intD') - 50) / 45, -0.25, 1),
+      st: clamp((g(d.a, 'steal') - 50) / 45, 0, 1), bk: clamp((g(d.a, 'block') - 50) / 45, -0.25, 1), comp: (trait(d.pl, 'composure') - 50) / 50 });
+  };
+  MP._hdlFake = function (H, d, w, M, q, amp) {
+    var m = this, hd = H.hd; if (!d || d.stun > 0) return;
+    var T = m.teams[H.team], hx = T.s * HX, f = unit2(hx - H.x, -H.z), old = d.bite && d.bite.on && d.bite.usr ? d.bite : null, G = m._guard(d);
+    if (old) {
+      // he was already leaning somewhere. Same way: nothing new to read. Another way: he's been had
+      if (old.kind === 'side' && M.fake === 'side' && w[0] * old.dir[0] + w[1] * old.dir[1] > 0.3) { old.t = m.time; return; }
+      m._wrongFoot(d, H, old);
+    }
+    if (hd.fakeDir && m.time - hd.fakeT < 0.18 && w[0] * hd.fakeDir[0] + w[1] * hd.fakeDir[1] > 0.6) return;   // the same shift, already read
+    hd.fakeT = m.time; hd.fakeDir = w;
+    var lr = w[0] * -f[1] + w[1] * f[0], fb = w[0] * f[0] + w[1] * f[1];
+    var key = H.id + ':' + M.id + (Math.abs(lr) > Math.abs(fb) ? (lr > 0 ? 'r' : 'l') : (fb > 0 ? 'f' : 'b'));
+    // what he remembers of this man doing this: it fades, and a sharper defender takes more from each look
+    var S = d.seenU || (d.seenU = {}), s0 = S[key], seen = s0 ? Math.max(0, s0.n - (m.time - s0.t) / 6) : 0;
+    S[key] = { n: Math.min(4, seen + 0.55 + 0.9 * Math.max(0, G.pd)), t: m.time };
+    var sell = hd.sell * M.sell * (0.55 + 0.45 * clamp(q, 0, 1));
+    var tight = clamp((1.8 - dist(H, d)) / 1.2, 0, 1);
+    var pb = clamp(0.2 + sell * 0.55 - (G.pd - 0.11) * 0.42 - G.comp * 0.05 + tight * 0.15 - seen * 0.12 + (m.R() - 0.5) * 0.2, 0.02 + sell * 0.05, 0.85);
+    var gd = d.gd;
+    if (m.R() >= pb) {
+      if (!(d.biteRec > 0)) d.bite = null;
+      // he didn't buy it, and if he has seen this change of hands from him before he is already going there with it
+      if (gd && M.on === 'cross' && seen >= 1.5 && G.pd > 0.3 && m.R() < 0.25 + 0.5 * G.pd) gd.jump = { x: w[0] * 0.42, z: w[1] * 0.42, until: m.time + 0.5 };
+      return;
+    }
+    // he bites: his weight goes where the fake said (a disciplined man less far)
+    var far = (0.9 + hd.sell * 0.6) * clamp(amp || 1, 0.6, 1) * (1.08 - 0.33 * Math.max(0, G.pd)), bt = { on: true, usr: true, kind: M.fake, dir: w, t: m.time };
+    if (M.fake === 'freeze') { bt.x = -f[0] * 0.6; bt.z = -f[1] * 0.6; bt.relax = true; }        // he stands up / steps in
+    else if (M.fake === 'pull') { bt.x = -f[0] * 0.9; bt.z = -f[1] * 0.9; }                      // he comes out after him
+    else { bt.x = w[0] * far; bt.z = w[1] * far; }
+    d.bite = bt; if (gd) gd.jump = null;
+  };
+  MP._wrongFoot = function (d, H, bite) {
+    var m = this;
+    bite.on = false;
+    if (!(d.biteRec > 0)) d.react += 0.22;
+    d.biteRec = 0.5;
+    // bit hard and moving fast the wrong way: now and then his feet go (physics, not a rating; and not every time)
+    var vt = d.vx * bite.dir[0] + d.vz * bite.dir[1];
+    if (bite.kind === 'side' && vt > 2.5 && m.R() < clamp((g(H.a, 'dribble') - g(d.a, 'perD')) / 130 + 0.04, 0, 0.26)) { d.stun = 0.8; m._ev('ankles', { who: d.name, by: H.name, team: H.team }); }
+  };
+  // the finger left the circle: go. Straight back out of it is the step-back.
+  MP._hdlCommit = function (T, H, d, e) {
+    var m = this, hd = H.hd && m.time - H.hd.last < 0.3 ? H.hd : m._hdlStart(H, H.isMe && !m.autoMe), B = hd.B, hx = T.s * HX;
+    var w = unit2(B.rx * e.dir[0] + B.fx * e.dir[1], B.rz * e.dir[0] + B.fz * e.dir[1]), f = unit2(hx - H.x, -H.z), cf = w[0] * f[0] + w[1] * f[1];
+    var bite = d && d.bite && d.bite.on && d.bite.usr ? d.bite : null;
+    if (bite) { if (bite.kind !== 'side' || w[0] * bite.dir[0] + w[1] * bite.dir[1] < 0.35) m._wrongFoot(d, H, bite); else bite.on = false; }
+    hd.push = 1; hd.on = true; hd.creep = 0; H.dribT = 1; hd.mv = null;
+    // which way he went, for the man guarding him to remember
+    if (d) { var lr = w[0] * -f[1] + w[1] * f[0], mem = d.mem || (d.mem = {}), mm = mem[H.id] || (mem[H.id] = { side: 0, n: 0 }); mm.side += ((lr > 0.2 ? 1 : lr < -0.2 ? -1 : 0) - mm.side) * 0.45; mm.n++; }
+    if (!hd.user) {            // a computer player: his legs take it from here (_drive), the handle stays his body through the first step
+      H.drive = { t: 0, ai: true, dir: w, end: hd.goEnd || 'rim', mode: hd.goMode || 'full', then: hd.goThen || null, tp: 0.45 + 0.3 * m.R(), xc: 0 }; H.burst = 0.34;
+      hd.goMode = hd.goThen = null;
+      setT(H, clamp(H.x + w[0] * 3, -BASE + 0.4, BASE - 0.4), clamp(H.z + w[1] * 3, -SIDE + 0.4, SIDE - 0.4), 'sprint');
+      m._ev('drive', { me: false, team: H.team, who: H.name, end: H.drive.end });
+      return;
+    }
+    // straight back out of the bottom of the circle (as you see it) is the step-back, whatever the camera angle
+    if (e.dir[1] < -0.62 && cf < 0.2) {
+      H.act = { type: 'stepb', pose: 'stepback', t: 0, T: 0.44, frame: 0, dir: w, user: true }; H.burst = 0.25;
+      H.vx = H.vx * 0.3 + w[0] * 2.4; H.vz = H.vz * 0.3 + w[1] * 2.4;          // v14: the push off the front foot (the hop covers real ground)
+      if (d) d.hopSee = m.time + 0.1 + 0.3 * (1 - Math.max(0, m._guard(d).pd)) + (d.biteRec > 0 || (d.bite && d.bite.on) ? 0.14 : 0);
+      m._ev('move', { who: H.name, move: 'step', label: 'STEP-BACK', team: H.team, me: true });
+      return;
+    }
+    H.drive = { t: 0, user: true, dir: w, held: true, steer: null };
+    H.burst = 0.34;
+    m._ev('drive', { me: true, team: H.team });
+  };
+  MP._hdlStop = function (H) {      // the drive is over (you came back into the circle, got cut off, ran out of floor)
+    var hd = H.hd, dr = H.drive;
+    H.drive = null; if (!hd) return;
+    var B = hd.B;
+    hd.ax = clamp(H.x + H.vx * 0.2, -BASE + 0.8, BASE - 0.8); hd.az = clamp(H.z + H.vz * 0.2, -SIDE + 0.6, SIDE - 0.6); hd.creep = 0;
+    if (dr) { hd.lat = clamp(dr.dir[0] * B.rx + dr.dir[1] * B.rz, -1, 1); hd.fwd = clamp(dr.dir[0] * B.fx + dr.dir[1] * B.fz, -1, 1); hd.hl = hd.lat; }
+  };
+
+  // ------------------------------------------------------------------ v14 the computer's hands on the ball (Shine)
+  // A computer-controlled handler works the same circle you do. HR.DribbleAI gives him a profile (who he is with the
+  // ball, from his ratings, build and the coach's read of him) and, for each spell, a brain that moves a finger: sizing
+  // his man up, a move that answers what the defender is doing, then the drive, the rise, a hop back for space, or
+  // giving it up. Everything the finger does goes through HR.Dribble and the code above, so the body, the ball, the
+  // fakes and the defender's read are exactly yours.
+  MP._aiCtl = function (H) { return !!(H && DRB && DAI && (!H.isMe || this.autoMe)); };
+  MP._dribP = function (H) {
+    if (H.dp) return H.dp;
+    var T = this.teams[H.team], info = T.plan && T.plan.info && T.plan.info[H.id], ty = info && info.ty && info.ty.type;
+    return (H.dp = DAI.profile({ id: H.id, a: H.a, spd: H.spd, hIn: H.hIn, pos: H.pos, big: H.big, canDunk: H.canDunk, type: ty, composure: trait(H.pl, 'composure'), tn: H.tn }));
+  };
+  // may he go to work on his man right now? (not straight after giving it up, and only so many times a touch)
+  MP._aiMay = function (H, hot) {
+    var m = this, off = m.off; if (!m._aiCtl(H)) return false;
+    if (hot) return true;
+    var lead = off && (off.iso || off.attack === H || off.target === H), P = m._dribP(H);
+    return m.time >= (H.aiCool || 0) && (H.aiN || 0) < (lead ? 3 : P.t.hnd > 0.55 ? 2 : 1);
+  };
+  MP._aiStart = function (H, hot) {
+    var m = this; if (!m._aiCtl(H)) return false;
+    var hd = H.hd, fresh = hd && !hd.user && m.time - hd.last < 0.12;
+    if (!fresh) hd = m._hdlStart(H, false);
+    hd.ax = clamp(H.x + H.vx * 0.18, -BASE + 0.8, BASE - 0.8); hd.az = clamp(H.z + H.vz * 0.18, -SIDE + 0.6, SIDE - 0.6);
+    hd.B = m._rimBasis(H, hd.ax, hd.az); hd.creep = 0; hd.jx = hd.jz = 0; hd.goEnd = hd.goMode = hd.goThen = null; hd.last = m.time;
+    var P = m._dribP(H), B = DAI.create(P, m.R);
+    H.ai = { B: B, t: 0, last: m.time, evs: null, hot: !!hot, hops: 0, passT: 0.35 };
+    H.dribT = 1; H.drive = null; H.aiN = (H.aiN || 0) + 1; H.seqB = B;
+    B.start(m._aiView(H));
+    B.x = hd.I.st === 'in' ? hd.I.x : 0; B.y = hd.I.st === 'in' ? hd.I.y : 0;
+    m._ev('spell', { who: H.name, team: H.team, style: P.style, hot: !!hot });
+    return true;
+  };
+  // what he can see: his man (where he is, which way his weight is going, whether he just reached), the shot he has from
+  // here, the lane, the sideline, the clock. All of it in his own frame: x = his right, y = toward the rim.
+  MP._aiView = function (H) {
+    var m = this, T = m.teams[H.team], hx = T.s * HX, hd = H.hd, ai = H.ai, d = m._defOf(H), f = unit2(hx - H.x, -H.z), r = [-f[1], f[0]];
+    var V = { side: hd.I.side, d: null, clock: m.shot, hot: !!(ai && ai.hot), stage: H.drive ? 'out' : 'in', events: ai ? ai.evs : null, wall: 0, edge: 0, lane: m._driveLane(H, hx), hopped: !!(ai && ai.hops) };
+    if (d) {
+      var rx = d.x - H.x, rz = d.z - H.z, dd = hyp(rx, rz);
+      if (dd < 4.2) {
+        V.d = { x: rx * r[0] + rz * r[1], y: rx * f[0] + rz * f[1], vx: d.vx * r[0] + d.vz * r[1], vy: d.vx * f[0] + d.vz * f[1], dist: dd,
+          off: d.stun > 0 ? 1 : d.biteRec > 0 ? 0.55 : 0, lunge: !!(d.gd && m.time - d.gd.lungeT < 0.5), froze: !!(d.bite && d.bite.on && d.bite.relax) };
+        V.edge = H.top - d.top;
+      }
+    }
+    var e = m._shotEV(H, 0);
+    V.shot = { ev: e.ev - (e.three ? Math.max(0, 72 - g(H.a, 'three')) * 0.012 : 0), c: e.c, three: e.three, d: e.d };
+    if (Math.abs(H.z + r[1] * 1.7) > SIDE - 0.7 || Math.abs(H.x + r[0] * 1.7) > BASE - 0.7) V.wall = 1;
+    else if (Math.abs(H.z - r[1] * 1.7) > SIDE - 0.7 || Math.abs(H.x - r[0] * 1.7) > BASE - 0.7) V.wall = -1;
+    return V;
+  };
+  MP._aiTick = function (T, D, H, dt) {
+    var m = this, ai = H.ai, hd = H.hd, d0 = m._defOf(H), off = m.off;
+    if (!hd || hd.user) { H.ai = null; return; }
+    ai.t += dt; ai.last = m.time; hd.last = m.time;
+    var I = hd.I, B = hd.B, V = m._aiView(H), out = ai.B.tick(dt, V), a = out.act, i, e;
+    // eyes up: a man clearly open (a cutter, the roll man, you calling for it) gets the ball; he isn't dribbling for its own sake
+    ai.passT -= dt;
+    if (!a && ai.passT <= 0 && ai.B.phase !== 'gone') {
+      ai.passT = 0.3;
+      var bp = m._bestPass(T, H), passer = (g(H.a, 'pass') - 60) / 100;
+      if (bp.p && bp.ev > (m.shot < 9 ? 1.08 : 1.24) - passer * 0.25 - 0.12 * tk(H, 'share') + 0.06 * Math.max(0, tk(H, 'iso'))) { m._aiEnd(H); m._passTo(H, bp.p, 'pass'); return; }
+    }
+    if ((ai.t > 6 || ai.B.t > 4.5 + 5 * ai.B.P.t.hnd) && !a) a = { type: 'reset' };
+    if (a) {
+      if (a.type === 'shoot') { var e0 = m._shotEV(H, 0); m._aiEnd(H); H.src = 'offdrib'; m._shoot(H, e0); return; }
+      if (a.type === 'reset') { m._aiEnd(H, 'reset'); return; }
+      if (a.type === 'hop') { m._aiHop(H, a.dir); return; }
+      if (a.type === 'go') { hd.goEnd = a.end; hd.goMode = a.mode; hd.goThen = a.then; }
+    }
+    if (out.down) { if (I.st === 'idle') I.down(clamp(out.x, -0.7, 0.7), clamp(out.y, -0.7, 0.7)); else I.move(out.x, out.y); }
+    else if (I.st !== 'idle') I.up();
+    var evs = ai.evs = I.tick(dt);
+    for (i = 0; i < evs.length; i++) {
+      e = evs[i];
+      if (e.type === 'in') { hd.on = true; H.dribT = 1; }
+      else if (e.type === 'move') { if (m._hdlMove(H, d0, e, B) === false) { H.ai = null; return; } }
+      else if (e.type === 'commit') { m._hdlCommit(T, H, d0, e); m._aiEnd(H, 'go'); return; }
+      else if (e.type === 'hold') { hd.on = false; hd.creep = 0; }
+    }
+    if (m.ball.holder !== H) { H.ai = null; return; }
+    hd.spam = Math.max(0, hd.spam - dt / 3);
+    m._hdlBody(H, hd, dt, true);
+    if (d0 && d0.bite && d0.bite.usr && d0.bite.on && m.time - d0.bite.t > 0.8) d0.bite = null;
+    H.hdl = m._hdlOut(H, dt);
+    void off;
+  };
+  MP._aiEnd = function (H, why) {
+    var m = this, ai = H.ai; H.ai = null; if (why !== 'go') H.seqB = null; if (!ai) return;
+    if (why === 'reset') {
+      var T = m.teams[H.team], d = m._defOf(H), lead = m.off && (m.off.iso || m.off.attack === H);
+      H.think = 0.1 + m.R() * 0.2; H.aiCool = m.time + (lead ? 1.3 : 2.4);
+      if (H.hd && H.hd.I.st !== 'idle') H.hd.I.up();
+      // he tried his man and got nowhere: that's a stop for the defender
+      if (d && ai.B.n >= 1 && !m._beaten(H, d, T.s * HX)) m._defCredit(d, 'stop', H);
+      m._ev('spellend', { who: H.name, team: H.team, why: 'reset', n: ai.B.n, moves: ai.B.moves.slice() });
+    } else m._ev('spellend', { who: H.name, team: H.team, why: why || 'end', n: ai.B.n, moves: ai.B.moves.slice(), end: H.drive && H.drive.end });
+  };
+  // the hop back (or to the side) for a jumper: the same step-back you have
+  MP._aiHop = function (H, dir, how, want) {
+    var m = this, hd = H.hd, live = hd && !hd.user && m.time - hd.last < 0.3, B = live ? hd.B : m._rimBasis(H, H.x, H.z), d = m._defOf(H);
+    var w = unit2(B.rx * dir[0] + B.fx * dir[1], B.rz * dir[0] + B.fz * dir[1]), side = Math.abs(dir[0]) > 0.6;
+    var bite = d && d.bite && d.bite.on && d.bite.usr ? d.bite : null;
+    if (bite) { if (bite.kind !== 'side' || w[0] * bite.dir[0] + w[1] * bite.dir[1] < 0.35) m._wrongFoot(d, H, bite); else bite.on = false; }
+    H.drive = null; H.dribT = 1;
+    if (live) { hd.push = 1; hd.mv = null; }
+    H.act = { type: 'stepb', pose: 'stepback', t: 0, T: side ? 0.4 : 0.44, frame: 0, dir: w, ai: true, how: how || (side ? 'side' : 'step'), want: want || null }; H.burst = 0.25;
+    H.vx = H.vx * 0.3 + w[0] * 2.4; H.vz = H.vz * 0.3 + w[1] * 2.4;          // the push off the front foot
+    if (d) d.hopSee = m.time + 0.1 + 0.3 * (1 - Math.max(0, m._guard(d).pd)) + (d.biteRec > 0 || (d.bite && d.bite.on) ? 0.14 : 0);   // when his man recognises it
+    if (H.ai) H.ai.hops++; else if (H.seqB) H.seqB.moves.push('snatch');
+    m._ev('move', { who: H.name, move: side ? 'side' : how === 'snatch' ? 'snatch' : 'step', label: side ? 'SIDE-STEP' : 'STEP-BACK', team: H.team, me: false });
+  };
+  // he has landed: if the hop made the space, he rises; if his man stayed with him, there's no shot there
+  MP._aiAfterHop = function (H, A) {
+    var m = this, e = m._shotEV(H, 0), ai = H.ai, P = m._dribP(H), want = A && A.want, late = m.shot < 4 && e.c < 0.7;
+    if (ai) {
+      ai.last = m.time;
+      if (e.c < 0.33 || late) { m._aiEnd(H, 'shot'); H.src = 'stepback'; m._shoot(H, e, 'jumper'); return; }
+      ai.B.phase = 'read'; ai.B.wait = P.read; ai.B.n += 1; ai.B.x = 0; ai.B.y = 0; ai.B.q.length = 0; return;
+    }
+    // v15: a snatch-back out of a drive. If the jumper was the point of it (and it's there) he rises; if it was to
+    // set up the next part of his combo, he goes straight back to work on his man
+    var aff = e.three ? P.pull3 : P.pullMid, lim = want ? 0.36 + 0.12 * clamp((aff - 0.5) / 0.45, 0, 1) : 0.16;
+    if (late || (e.d > 2.6 && e.c < lim && (want || aff > 0.55))) { H.seqB = null; H.src = 'stepback'; m._shoot(H, e, 'jumper'); return; }
+    if (m._aiResume(H, 'snatch')) return;
+    H.seqB = null; H.think = 0.2;
+    var d = m._defOf(H); if (d) m._defCredit(d, 'stop', H);
+  };
+  // v15 (Shine: "size up drive snatch back into a double crossover"): the drive came back out and he still has moves
+  // in him: the same brain picks the sequence up where it left off
+  MP._aiResume = function (H, how) {
+    var m = this, B = H.seqB; if (!B || !m._aiCtl(H) || m.ball.holder !== H) return false;
+    var P = B.P, hd = H.hd;
+    if (m.shot < 6 || B.n >= P.chain + 1 || B.t > 4 + 5 * P.t.hnd) { H.seqB = null; return false; }
+    if (hd && !hd.user && m.time - hd.last < 0.3) { hd.I.reset(H.hand < 0 ? -1 : 1); hd.mv = null; hd.on = false; }
+    else hd = m._hdlStart(H, false);
+    hd.ax = clamp(H.x + H.vx * 0.18, -BASE + 0.8, BASE - 0.8); hd.az = clamp(H.z + H.vz * 0.18, -SIDE + 0.6, SIDE - 0.6);
+    hd.B = m._rimBasis(H, hd.ax, hd.az); hd.creep = 0; hd.jx = hd.jz = 0; hd.goEnd = hd.goMode = hd.goThen = null; hd.last = m.time;
+    H.ai = { B: B, t: 0, last: m.time, evs: null, hot: false, hops: 0, passT: 0.25 };
+    H.dribT = 1; H.drive = null; H.think = 0;
+    B.resume(m._aiView(H), how);
+    m._ev('spell', { who: H.name, team: H.team, style: P.style, resume: how });
+    return true;
+  };
+  // v15 (Shine: "slashers should size up, hesi, drive and cross if defenders over commit on the cutoff"): his man has got
+  // in front of the drive, so he plants and takes it back across. Whether the defender goes with it is the defender's
+  // P DEF against how hard he was moving to cut the drive off.
+  MP._aiCounter = function (T, H, d, cs, over) {
+    var m = this, hx = T.s * HX, dh = dHoop(H, hx) || 1, ux = (hx - H.x) / dh, uz = -H.z / dh, dr = H.drive, hd = H.hd;
+    var w = unit2(ux * 0.6 + uz * cs, uz * 0.6 - ux * cs), old = [-uz * cs, ux * cs];
+    dr.dir = w; dr.t = 0; dr.xc = (dr.xc || 0) + 1; dr.hit = false; dr.brush = null;
+    H.vx *= 0.45; H.vz *= 0.45; H.burst = 0.3; H.hand = H.hand < 0 ? 1 : -1; H.wasH = true;
+    if (hd) { hd.snap = 1; hd.ph = 0.42; hd.dep = 1; hd.crossT = m.time; hd.crossDep = 1; hd.push = 1; hd.mv = { id: 'cross', label: 'CROSSOVER', t: m.time }; hd.I.reset(H.hand < 0 ? -1 : 1); }
+    if (H.seqB) { H.seqB.moves.push('xcut'); H.seqB.n += 1; }
+    m._ev('move', { who: H.name, move: 'cross', label: 'CROSSOVER', team: H.team, me: false, drive: true });
+    if (!d || d.stun > 0) return;
+    var G = m._guard(d), sell = hd ? hd.sell : 0.5;
+    var pb = clamp(0.28 + sell * 0.35 + over * 0.3 - (G.pd - 0.11) * 0.45 - G.comp * 0.05 + (m.R() - 0.5) * 0.2, 0.05, 0.85);
+    if (m.R() < pb) m._wrongFoot(d, H, { on: true, usr: true, kind: 'side', dir: old, t: m.time });
+  };
+  // standing with it, not attacking anybody: the same live handle at rest (or rocking, while he sizes his man up)
+  MP._aiIdle = function (H, dt) {
+    var m = this, sp = hyp(H.vx, H.vz), hd = H.hd, fresh = !!(hd && !hd.user && m.time - hd.last < 0.12);
+    if (H.act) return;     // v14.1 (Shine: "bring my size up animation back"): a size-up plays Shine's posed sizeup frames
+    if (sp > (fresh ? 1.9 : 1.2) || (H.hold < 0.35 && !H.dribT)) return;      // on the move it's the ordinary dribble strides
+    if (!fresh) hd = m._hdlStart(H, false);
+    hd.last = m.time; hd.B = m._rimBasis(H, H.x, H.z);
+    var I = hd.I;
+    if (I.st !== 'idle') I.up();
+    I.tick(dt);
+    m._hdlBody(H, hd, dt, false);
+    H.hdl = m._hdlOut(H, dt);
+  };
+  function turnTo(dir, to, max) {   // rotate a unit vector toward another by at most max radians
+    var a = Math.atan2(dir[1], dir[0]), b = Math.atan2(to[1], to[0]), da = b - a;
+    while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    a += clamp(da, -max, max); return [Math.cos(a), Math.sin(a)];
+  }
+  // your drive. It goes the way you left the circle, turns the corner for the rim once the first steps are down, and
+  // ends in a finish at the rim, in contact, or back in your hands when you bring the finger back inside.
+  MP._userDrive = function (T, D, H, dt) {
+    var m = this, hx = T.s * HX, dr = H.drive; dr.t += dt;
+    var dh = dHoop(H, hx), f = [(hx - H.x) / (dh || 1), -H.z / (dh || 1)], sp = hyp(H.vx, H.vz);
+    if (dr.steer) dr.dir = turnTo(dr.dir, dr.steer, 2.6 * dt);                           // finger still out there: it can bend the line, not redraw it
+    else if (dr.t > 0.3 && dr.dir[0] * f[0] + dr.dir[1] * f[1] > -0.35) dr.dir = turnTo(dr.dir, f, 2.3 * dt);   // turn the corner
+    var dir = dr.dir, cf = dir[0] * f[0] + dir[1] * f[1];
+    // a defender square in the way: that's contact, and what comes of it (the same odds as an AI drive)
+    var wall = null, wd = 9;
+    D.p.forEach(function (d) {
+      var rx = d.x - H.x, rz = d.z - H.z, fw = rx * dir[0] + rz * dir[1], lat = rx * dir[1] - rz * dir[0];
+      if (fw > 0 && fw < 1.2 && Math.abs(lat) < 0.6 && d.stun <= 0 && fw < wd) { wd = fw; wall = d; }
+    });
+    if (wall && wd < 0.62 && !dr.hit && dr.t > 0.12) {
+      dr.hit = true; dr.hitT = dr.t;
+      var dsp = hyp(wall.vx, wall.vz), sEdge = clamp(((H.str || 60) - (wall.str || 60)) / 100, -0.2, 0.3);
+      H.vx *= 0.35 + sEdge; H.vz *= 0.35 + sEdge;
+      if (dsp < 1.0 && sp > 4 && m.R() < 0.035) { m._offFoul(H, wall); return; }                                   // he was set: charge
+      if (dsp >= 1.4 && m.R() < 0.14) { m._foul(wall, H, m.fouls[wall.team] >= 4 ? 2 : 0); return; }              // still moving: blocking foul
+      if (m.R() < (0.035 + Math.max(0, 70 - g(H.a, 'dribble')) * 0.002) * (1 - sEdge)) { m._steal(wall, H); return; }   // stripped in traffic
+    }
+    if (dr.hit && dr.t - dr.hitT > 0.5) dr.hit = false;
+    setT(H, clamp(H.x + dir[0] * 3, -BASE + 0.4, BASE - 0.4), clamp(H.z + dir[1] * 3, -SIDE + 0.4, SIDE - 0.4), 'sprint');
+    // at the rim: finish (your meter rides the jump as always)
+    if (dh < (H.canDunk && g(H.a, 'dunk') >= 60 ? 2.3 : 2.0) && cf > 0.2) {
+      var help = null;
+      D.p.forEach(function (d) { if (d !== m._defOf(H) && dist(d, H) < 1.6) help = d; });
+      var dunk = H.canDunk && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) > m.R();
+      H.drive = null; H.src = 'drive'; m._shoot(H, m._shotEV(H, 0), dunk ? 'dunk' : 'layup');
+      return;
+    }
+    // it ends when there's no floor left, when he's been stood up, or when a drive nobody is steering has gone nowhere
+    var edge = (Math.abs(H.x + dir[0] * 0.9) > BASE - 0.5 && dir[0] * H.x > 0) || (Math.abs(H.z + dir[1] * 0.9) > SIDE - 0.5 && dir[1] * H.z > 0);
+    if (edge || (dr.t > 0.7 && sp < 0.9) || (!dr.held && cf < 0.3 && dr.t > 0.9) || dr.t > 5) m._hdlStop(H);
+  };
+
+  // ------------------------------------------------------------------ v13 does the game need you? (Shine's possession sim)
+  // The engine always plays every second of the game. What changes is whether you are in it: when none of these is true
+  // the UI runs the clock fast and you watch; the moment one becomes true it drops to real time and hands you the controls.
+  MP._openness = function (p) { var od = 9; this._opp(p).p.forEach(function (o) { od = Math.min(od, dist(o, p)); }); return od; };
+  MP._involved = function () {
+    var m = this, me = m.me, b = m.ball, off = m.off; if (!me || m.autoMe) return '';
+    if (me.act && (me.act.type === 'shot' || me.act.type === 'ft') && me.act.user) return 'shot';
+    if (m.phase === 'ft') return m.ftS && m.ftS.by === me && b.holder === me ? 'ft' : '';
+    if (m.phase !== 'live' || !off || m._pendingInbound) return '';
+    var H = b.holder, live = off.stage === 'set' || off.stage === 'action', hx, P = b.pass;
+    if (off.team === me.team) {
+      hx = m.teams[me.team].s * HX;
+      if (H === me) return live ? 'ball' : '';
+      if (b.st === 'pass' && P && P.to === me) return !live && (P.kind === 'inbound' || P.kind === 'outlet' || P.kind === 'tip') ? '' : 'pass';
+      if (b.st === 'shot') return (b.shot && b.shot.by === me) ? 'shot' : dHoop(me, hx) < 4.6 ? 'board' : '';
+      if (b.st === 'loose') return dist(me, m._landing()) < 3.6 ? 'board' : '';
+      if (!live) return '';
+      if (off.target === me) return 'play';                                   // the play is for you
+      if (off.cutter === me || me.cutT > 0) return 'cut';
+      if (off.screen && off.screen.by === me) return 'screen';                // you're in the two-man game
+      if (off.rollTo === me && m.time < off.rollUntil) return 'roll';
+      if (me.post) return 'post';
+      if (m.user.call > 0) return 'call';
+      if (H && H.drive) { var md = m._defOf(me); if (md && dist(md, H) < 2.8) return 'kick'; }   // your man went to help: the kick-out is yours
+      if (H && !H.act && dist(H, me) < 7.5 && dHoop(me, hx) < 8.8 && m._openness(me) > 2.5 && m._laneClear(H, me)) return 'open';
+      return '';
+    }
+    var a = m._manOf(me); hx = m.teams[1 - me.team].s * HX;
+    if (!a) return '';
+    if (b.st === 'shot') return (b.shot && b.shot.by === a) || dHoop(me, hx) < 4.6 ? 'board' : '';
+    if (b.st === 'loose') return dist(me, m._landing()) < 3.6 || dHoop(me, hx) < 4 ? 'board' : '';
+    if (H === a) return live || dHoop(a, hx) < 10.6 ? 'man' : '';              // your man has it (once he's brought it into range)
+    if (!live) return '';
+    if (b.st === 'pass' && P && P.to === a) return 'man';
+    if (off.target === a || off.cutter === a || a.cutT > 0 || a.post || (off.screen && off.screen.by === a)) return 'manplay';
+    if (H && H.drive && dist(me, H) < 3.4 && dHoop(me, hx) < dHoop(H, hx) + 1) return 'help';   // the drive is coming at you
+    if (b.st === 'pass' && P) { var t = segT(me.x, me.z, b.x, b.z, P.bx, P.bz); if (t.d < 1.3) return 'lane'; }
+    return '';
+  };
+  MP._focusTick = function (dt) {
+    var m = this, fo = m.fo, why = m._involved();
+    if (why) {
+      if (!fo.on || fo.why !== why) { var was = fo.on; fo.on = true; if (!was) fo.since = m.time; fo.why = why; m._ev('focus', { on: true, why: why, fresh: !was }); }
+      fo.cool = why === 'shot' || why === 'board' ? 0.5 : 0.9;
+    } else if (fo.on) {
+      fo.cool -= dt;
+      if (fo.cool <= 0 || m.phase !== 'live') { fo.on = false; fo.why = ''; m._ev('focus', { on: false }); }
+    }
+  };
+  MP.focus = function () { return this.fo; };
+
+  // ------------------------------------------------------------------ results
+  MP.result = function () {
+    var m = this;
+    return { us: m.score[0], them: m.score[1], ot: m.ot, players: m.all.map(function (p) { return { id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line }; }) };
+  };
+  MP.view = function () {
+    var m = this;
+    return { quarter: m.quarter, clock: m.clock, shot: m.shot, shotOn: m.shotOn && m.clock > m.shot, score: m.score.slice(), poss: m.off ? m.off.team : null, phase: m.phase, ot: m.ot };
+  };
+  // write the finished game into the career's GameSession and let it book the result (save format unchanged)
+  MP.applyTo = function (s) {
+    var m = this;
+    s.press = m.press ? Object.assign({}, m.press) : null;
+    s.live = true; s.gradeK = m.gradeK || Math.max(1, Math.min(6, 720 / m.qlen)); s.score = { us: m.score[0], them: m.score[1] }; s._ot = m.ot; s.quarter = Math.min(4, m.quarter); s.clock = '0:00';
+    var L = s.myLine || (s.myLine = {}), me = m.me;
+    if (me) ['pts', 'reb', 'oreb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'dstop', 'dbeat', 'dfga', 'dfgm'].forEach(function (k) { L[k] = me.line[k] || 0; });   // v14: the last four are your defence beyond steals and blocks (the grade reads them; they are not saved)
+    s.box = {};
+    m.all.forEach(function (p) { if (!p.isMe && p.line.pts > 0 && s._credit) s._credit(p.pl, p.line.pts); });
+    s.pending = null;
+    return s._finish();
+  };
+  MP.ballInSprite = function (p) { return !!BALL_IN_SPRITE[p.pose]; };
+
+  // after a made basket the live tick keeps players moving until the inbound starts
+  var _lt = MP._liveTick;
+  MP._liveTick = function (dt) {
+    if (this._pendingInbound) {   // trot back the other way
+      var m = this, scorer = m.teams[1 - m._pendingInbound.team];
+      scorer.p.forEach(function (p) { setT(p, lerp(p.x, -scorer.s * HX * 0.5, 0.5), p.z * 0.7, 'jog'); p.lookAt = { x: m.ball.x, z: m.ball.z }; });
+      m.teams[m._pendingInbound.team].p.forEach(function (p) { p.lookAt = { x: m.ball.x, z: m.ball.z }; });
+      return;
+    }
+    _lt.call(this, dt);
+  };
+
+
+  // ------------------------------------------------------------------ v48 (Shine): STREET 1v1
+  // "1v1ing your teammate will make it a actual 1v1 on a concrete court with a crowd around you guys". new Match({ us: [you],
+  // them: [him], street: { to: 11, loser: false } }) plays a real 1v1 with everything the live game has (the dribble circle,
+  // the size-up, his DribbleAI, the shot meter, contests, blocks, boards), under street rules:
+  //   one hoop: every possession starts with a check at the top of the key, both players square, the defender hands it over.
+  //   1s and 2s (a shot from behind the arc is worth 2), make it take it (or loser's ball with street.loser), first to `to`.
+  //   a defensive board or a steal is "take it back": play stops and the new offense checks it up top.
+  //   a foul is called by the man who got hit: his ball. Out of bounds or the shot clock (14 s): the other man's ball.
+  // The street court only has the one rim, so each check turns both teams round (T.s) to attack +HX. Nobody is moving
+  // and the ball is dead at that moment, so the engine never sees the switch; the scene cuts on the 'check' event.
+  var ST_SC = 14;
+  MP._check = function (team, why) {
+    var m = this, T = m.teams[team], D = m.teams[1 - team], b = m.ball;
+    T.s = 1; D.s = -1;
+    m.phase = 'check'; m.pt = 0; m.clockOn = false; m.shotOn = false; m.shot = ST_SC; m._pendingInbound = null; m._stCheck = null; m.endAfterShot = false;
+    b.pass = null; b.shot = null; b.shotUp = false; b.vx = b.vy = b.vz = 0;
+    m.all.forEach(function (p) { p.act = null; p.drive = null; p.bite = null; p.ai = null; p.seqB = null; p.stun = 0; p.vx = p.vz = p.vy = 0; p.y = 0; p.hold = 0; p.oob = false; p.burst = 0; p.crash = false; p.want = false; });
+    if (m.padI && m.padI.up) { try { m.padI.up(); } catch (e) {} }
+    m.hd = null;
+    var O = T.p[0], d = D.p[0], z0 = (m.R() - 0.5) * 1.4;
+    O.x = HX - 8.5; O.z = z0; d.x = HX - 6.95; d.z = z0 * 0.7;
+    setT(O, O.x, O.z, 'walk'); setT(d, d.x, d.z, 'walk');
+    O.fx = 1; O.fz = 0; d.fx = -1; d.fz = 0; O.lookAt = d; d.lookAt = O;
+    m._newPoss(team, 'check'); m.off.stage = 'set'; m.off.t = 0; m.off.iso = true;
+    b.holder = d; b.st = 'held'; b.last = d; b.x = d.x - 0.3; b.z = d.z; b.y = 1.0;
+    m.lastPass = null;
+    m._ev('check', { team: team, why: why || '', me: !!O.isMe });
+  };
+  MP._checkTick = function () {
+    var m = this, off = m.off; if (!off) return;
+    var O = m.teams[off.team].p[0], d = m.teams[1 - off.team].p[0];
+    O.lookAt = d; d.lookAt = O;
+    if (m.pt > 1.05 && m.ball.holder === d) {   // "check": he bounces it over, it's live the moment it's in your hands
+      m._passTo(d, O, 'check');
+      m.phase = 'live'; m.clockOn = true; m.shotOn = true; m.shot = ST_SC; m.clock = 99999;
+      O.think = 0.5 + m.R() * 0.4;
+    }
+  };
+  // play stops; the new offense checks it up top in a moment
+  MP._stTake = function (team, why) {
+    var m = this;
+    m._stCheck = { team: team, at: m.time + (why === 'make' ? 1.35 : 1.0), why: why };
+    m.clockOn = false; m.shotOn = false;
+    m.all.forEach(function (p) { p.act = null; p.drive = null; p.ai = null; p.bite = null; setT(p, p.x + p.vx * 0.2, p.z + p.vz * 0.2, 'walk'); p.lookAt = { x: m.ball.x, z: m.ball.z }; });
+    m._ev('stop', { team: team, why: why });
+  };
+  MP._stFinal = function (team) {
+    var m = this, W = m.teams[team].p[0];
+    m.phase = 'final'; m.pt = 0; m.clockOn = false; m.shotOn = false; m._stCheck = null;
+    m._feed((W.isMe ? 'You win it ' : W.name + ' wins it ') + m.score[team] + '-' + m.score[1 - team] + '.', team);
+    m._ev('buzzer', { final: true, street: true, team: team });
+    m.all.forEach(function (p) { p.act = p === W ? { type: 'pose', pose: 'celebrate', t: 0, T: 2.4, frame: 0 } : null; p.drive = null; p.ai = null; });
+  };
+  var stTick0 = MP.tick;
+  MP.tick = function (dt) {
+    var m = this;
+    if (m.street && !m.done) {
+      if (m.phase === 'check') m._checkTick(dt);
+      if (m._stCheck && m.time >= m._stCheck.at) { var c = m._stCheck; m._stCheck = null; m._check(c.team, c.why); }
+    }
+    stTick0.call(this, dt);
+  };
+  var stJump0 = MP._setupJump;
+  MP._setupJump = function () { if (this.street) { this._check(this.street.first != null ? this.street.first : (this.R() < 0.5 ? 0 : 1), 'start'); return; } stJump0.call(this); };
+  var stLive0 = MP._liveTick;
+  MP._liveTick = function (dt) {
+    var m = this;
+    if (m.street) {
+      if (m._stCheck || m.phase !== 'live') return;
+      var off = m.off, b = m.ball, H = b.holder;
+      if (off && H && H.team !== off.team) { m._feed(H.isMe ? 'Your ball. Take it back.' : H.name + "'s ball.", H.team); m._stTake(H.team, 'stop'); return; }
+      if (off && (b.st === 'loose' || b.st === 'free') && b.x < -0.4) { var lt = b.last ? b.last.team : off.team; m._feed('Out. ' + (m.teams[1 - lt].p[0].isMe ? 'Your' : m.teams[1 - lt].p[0].name + "'s") + ' ball.', 1 - lt); m._stTake(1 - lt, 'out'); return; }
+    }
+    stLive0.call(this, dt);
+    // one on one there is nobody else to clean up a long board: once it has come off the rim, both of you go and get it
+    if (m.street && m.phase === 'live' && !m._stCheck) {
+      var bl = m.ball;
+      if ((bl.st === 'loose' || bl.st === 'free') && m.time - (m.ballFreeAt || 0) > 0.45) {
+        var Lb = bl.y > 1.2 ? m._landing() : { x: bl.x + bl.vx * 0.3, z: bl.z + bl.vz * 0.3 };
+        m.all.forEach(function (p) { if (!p.act) { setT(p, Lb.x, Lb.z, 'sprint'); p.lookAt = bl; } });
+      }
+    }
+  };
+  var stLand0 = MP._shotLands;
+  MP._shotLands = function () {
+    var m = this; if (!m.street) return stLand0.call(m);
+    var S = m.ball.shot, p = S.by, fouled = S.foul, fouler = S.fouler;
+    S.pts = S.three ? 2 : 1; S.foul = false;
+    stLand0.call(m);
+    if (S.make) {
+      m._pendingInbound = null; m.shotOn = false;
+      if (m.score[p.team] >= m.street.to) { m._stFinal(p.team); return; }
+      m._stTake(m.street.loser ? 1 - p.team : p.team, 'make');
+      p.lookAt = m.teams[1 - p.team].p[0];
+      return;
+    }
+    if (fouled) {
+      if (fouler) fouler.line.pf++;
+      m.ball.st = 'dead';
+      m._feed((p.isMe ? 'You call' : p.name + ' calls') + ' the foul. ' + (p.isMe ? 'Your' : 'His') + ' ball.', p.team);
+      m._ev('foul', { by: fouler ? fouler.name : '', on: p.name, shots: 0, street: true });
+      m._stTake(p.team, 'foul');
+    }
+  };
+  var stInb0 = MP._inbound;
+  MP._inbound = function (team, where) { if (this.street) { this._stTake(team, where === 'side' ? 'out' : 'make'); return; } stInb0.call(this, team, where); };
+  var stFoul0 = MP._foul;
+  MP._foul = function (by, on, shots) {
+    var m = this; if (!m.street) return stFoul0.call(m, by, on, shots);
+    if (by) by.line.pf++;
+    m._deadBall(1);
+    m._feed((on.isMe ? 'You call' : on.name + ' calls') + ' the foul. ' + (on.isMe ? 'Your' : 'His') + ' ball.', on.team);
+    m._ev('foul', { by: by ? by.name : '', on: on.name, shots: 0, street: true });
+    m._stTake(on.team, 'foul');
+  };
+  var stViol0 = MP._violation;
+  MP._violation = function () {
+    var m = this; if (!m.street) return stViol0.call(m);
+    var T = m.teams[m.off.team], H = m.ball.holder; if (H) H.line.tov++;
+    m._feed('Shot clock. ' + (m.teams[1 - T.t].p[0].isMe ? 'Your' : m.teams[1 - T.t].p[0].name + "'s") + ' ball.', 1 - T.t);
+    m._ev('violation', { team: T.t, street: true });
+    m._stTake(1 - T.t, 'clock');
+  };
+  var stMove0 = MP._move;
+  MP._move = function (p, dt) {
+    stMove0.call(this, p, dt);
+    if (this.street) {   // the fence: half court, a step past the lines
+      if (p.x < -0.8) { p.x = -0.8; if (p.vx < 0) p.vx = 0; }
+      if (p.x > BASE + 0.9) { p.x = BASE + 0.9; if (p.vx > 0) p.vx = 0; }
+      if (Math.abs(p.z) > SIDE + 1.1) { p.z = (SIDE + 1.1) * (p.z < 0 ? -1 : 1); p.vz = 0; }
+    }
+  };
+
+  Match.NF = NF; Match.HX = HX;
+  HR.Match = Match;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Match;
+})();
