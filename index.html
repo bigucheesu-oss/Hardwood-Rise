@@ -67,6 +67,47 @@
 <script src="actscene.js"></script>
 <script src="offday.js"></script>
 <script src="ui.js"></script>
-<script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}})}</script>
+<script>
+/* v53 offline app updates: check for a new version at launch and whenever the app comes back to the screen.
+   A new version downloads in the background; right after launch it switches straight away, later it shows a
+   "tap to update" banner so a game in progress is never reloaded under you. */
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  var t0 = Date.now(), reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (reloading || !window.__hrSwitch) return; reloading = true; location.reload();
+  });
+  function go(w) { window.__hrSwitch = 1; w.postMessage('hr-skip-waiting'); }
+  function banner(w) {
+    if (document.getElementById('hr-upd')) return;
+    var b = document.createElement('button'); b.id = 'hr-upd'; b.type = 'button';
+    b.textContent = 'NEW VERSION READY \u00b7 TAP TO UPDATE';
+    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;' +
+      'min-height:44px;padding:0 14px;border:3px solid #0b0a1c;background:#ffd23f;color:#14122b;font:10px "Press Start 2P",monospace;' +
+      'box-shadow:0 4px 0 #0b0a1c;cursor:pointer;max-width:calc(100% - 24px)';
+    b.onclick = function () { b.textContent = 'UPDATING\u2026'; go(w); };
+    document.body.appendChild(b);
+  }
+  function ready(w) {
+    if (!w || !navigator.serviceWorker.controller) return;   // first install: nothing to replace
+    if (Date.now() - t0 < 6000) go(w); else banner(w);
+  }
+  addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      if (reg.waiting) ready(reg.waiting);
+      reg.addEventListener('updatefound', function () {
+        var n = reg.installing; if (!n) return;
+        n.addEventListener('statechange', function () { if (n.state === 'installed') ready(reg.waiting || n); });
+      });
+      var last = 0;
+      function check() { if (Date.now() - last < 15000) return; last = Date.now(); reg.update().catch(function () {}); }
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+      addEventListener('pageshow', check); addEventListener('online', check);
+      setInterval(check, 20 * 60 * 1000);
+    }).catch(function () {});
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  });
+})();
+</script>
 </body>
 </html>
