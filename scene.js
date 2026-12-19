@@ -377,7 +377,7 @@ window.HR = window.HR || {};
     if (!SIDE_OK) { var s = S(); SIDE_OK = {}; ((s && s.SIDE_POSES) || []).forEach(function (k) { SIDE_OK[k] = 1; }); }
     return !!SIDE_OK[p];
   }
-  var DRV_FLIP = { slide: 1, cross: 1, drive: 1, stumble: 1, fall: 1, unc_wind: 1, unc_shove: 1, unc_miss: 1, unc_down: 1, shoved: 1, tumble: 1 };   // v19: the La Liga flashback's own poses
+  var DRV_FLIP = { slide: 1, cross: 1, drive: 1, stumble: 1, fall: 1, frozen: 1, unc_wind: 1, unc_shove: 1, unc_miss: 1, unc_down: 1, shoved: 1, tumble: 1 };   // v19: the La Liga flashback's own poses
   Actor.prototype.updDrv = function (dt) {
     var D = this.drv, cd = this.rm.camDir, cr = this.rm.camRight;
     this.x = this.tx = D.x; this.z = this.tz = D.z; this.y = D.y; this.vy = 0;
@@ -1700,6 +1700,10 @@ window.HR = window.HR || {};
     mk1.renderOrder = 10; rm.bbs.push(mk1);
     var ring = rm.ring = add(rm, new T.Mesh(new T.RingGeometry(0.42, 0.52, 16), basic({ color: 0xffd23f, transparent: true, opacity: 0.7, depthWrite: false })));
     ring.rotation.x = -Math.PI / 2; ring.renderOrder = 3;
+    // v50 MyCareer play: the man you're guarding (a red ring), and the flames when you're on fire
+    var mring = rm.manRing = add(rm, new T.Mesh(new T.RingGeometry(0.4, 0.5, 16), basic({ color: 0xff5a4e, transparent: true, opacity: 0.6, depthWrite: false })));
+    mring.rotation.x = -Math.PI / 2; mring.renderOrder = 3; mring.visible = false;
+    var fireG = rm.fireGlow = glow(rm, '#ff7a1a', 1.6, 0, 0.6, 0, 0); fireG.visible = false;
     // per-frame arena life
     rm.jobs = [];
     rm.tickers.push(function (dt) {
@@ -1776,6 +1780,13 @@ window.HR = window.HR || {};
       mk1.visible = ring.visible = !rm.noMe && !rm.hideMark;
       mk1.position.set(you.x, you.y, you.z).addScaledVector(rm.camUp, you.h + 0.3 + Math.abs(Math.sin(now * 4)) * 0.12);
       ring.position.set(you.x, 0.02, you.z); ring.material.opacity = 0.45 + Math.sin(now * 5) * 0.2;
+      var MC = rm.match && rm.match.mc ? rm.match.mcView() : null, onF = !!(MC && MC.on);
+      ring.material.color.setHex(onF ? 0xff6a1a : 0xffd23f);
+      if (onF) { var fs = 1.5 + Math.sin(now * 9) * 0.18 + Math.sin(now * 23) * 0.08; fireG.position.set(you.x, 0.75 + you.y, you.z); fireG.scale.set(fs, fs * 1.5, 1); fireG.material.opacity = 0.42 + Math.sin(now * 13) * 0.1; }
+      fireG.visible = onF && !rm.hideMark;
+      var mm = MC && MC.man && rm.match.off && rm.match.off.team !== rm.match.me.team && (rm.match.phase === 'live' || rm.match.phase === 'inbound') ? MC.man : null;
+      mring.visible = !!mm && !rm.hideMark;
+      if (mm) { mring.position.set(mm.x, 0.021, mm.z); mring.material.opacity = 0.4 + Math.sin(now * 6) * 0.15; }
     });
     if (opts.gym) gymDress(rm, floor);   // v19: the La Liga flashback's school gym
     if (opts.street) { try { streetDress(rm, floor); } catch (e) { if (window.console) console.warn('HR.Scene street', e); } }   // v48: the 1v1 at the park
@@ -1867,15 +1878,21 @@ window.HR = window.HR || {};
     var s = M.off ? M.teams[M.off.team].s : 1, fx = h ? h.x : mb.x, fz = h ? h.z : mb.z;
     if (ph === 'inbound' && M.inb) { s = M.teams[M.off.team].s; fx = M.inb.to.x; fz = M.inb.to.z; }
     rm.atk = s;
+    // v50 MyCareer play: you are always in the picture. The camera looks between the ball and you, and backs off as you
+    // get further apart
+    var sep = 0, me_ = M.mc && M.me && !M.autoMe && (ph === 'live' || ph === 'inbound') ? M.me : null;
+    if (me_ && h !== me_) { sep = Math.sqrt((me_.x - fx) * (me_.x - fx) + (me_.z - fz) * (me_.z - fz)); var wm = clamp(sep / 14, 0, 0.42); fx = lerp(fx, me_.x, wm); fz = lerp(fz, me_.z, wm); }
     var hx = s * HX, vx = fx - hx, vz = fz, dist = Math.sqrt(vx * vx + vz * vz) || 1;
-    if (rm.camMode !== 'behind') { setCam(rm, lerp(fx, hx, 0.3), 1.2, fz * 0.4, 11.2, 4.0, -s * 0.22, snap); rm.camK = 2.4; return; }
+    if (rm.camMode !== 'behind') { setCam(rm, lerp(fx, hx, 0.3), 1.2, fz * 0.4, 11.2 + clamp(sep - 6, 0, 8) * 0.25, 4.0, -s * 0.22, snap); rm.camK = 2.4; return; }
     var ux = vx / dist * 0.45 - s * 0.55, uz = vz / dist * 0.45 + 0.18, ul = Math.sqrt(ux * ux + uz * uz) || 1;
     ux /= ul; uz /= ul;
     var la = clamp(dist * 0.42, 1.6, 4.4), tx = fx - ux * la, tz = fz - uz * la;
     // v13: while the game plays itself the camera sits higher and wider (a broadcast look that doesn't lurch at speed);
     // when the play comes to you it pushes back in behind the ball
     var zk = rm.simK || 0;
-    setCam(rm, tx, 1.5, tz, 7.6 + la * 0.55 + zk * 4.2, 3.6 + zk * 2.4, Math.atan2(ux, uz), snap);
+    var sk = clamp(sep - 5, 0, 9) * 0.32, mcK = M.mc ? 1 : 0;   // v50: room for you too, and a steeper look so the full-screen court is floor, not stands
+    if (mcK) { tx += ux * 0.8; tz += uz * 0.8; }   // closer in and a little higher: bigger players, more floor
+    setCam(rm, tx, 1.5 - mcK * 0.3, tz, 7.6 + la * 0.55 + zk * 4.2 + sk - mcK * 1.8, 3.6 + zk * 2.4 + sk * 0.35 + mcK * 1.5, Math.atan2(ux, uz), snap);
     rm.camK = (mb.st === 'loose' ? 2.2 : 2.8) * (1 + zk * 0.8);
   }
   function followGoal(rm, snap) {
@@ -2375,7 +2392,7 @@ window.HR = window.HR || {};
     var cur = R.getSize(new T.Vector2());
     var resized = cur.x !== iw || cur.y !== ih;
     if (resized) R.setSize(iw, ih, false);
-    aspect = iw / ih; applyFov();
+    aspect = iw / ih; if (room) room._vs = null; applyFov();
     if (resized && room && cam) { try { R.render(room.scene, cam); } catch (e) {} }   // v19: resizing clears the picture, so draw it again at once (the stage changing height used to flash black)
   }
   function applyFov() {
@@ -2396,6 +2413,10 @@ window.HR = window.HR || {};
     var j = sh * sh * 0.9;
     cam.position.set(px + rnd(-j, j), py + rnd(-j, j), pz);
     cam.lookAt(c.x + rnd(-j, j) * 0.5, c.y, c.z);
+    // v50 MyCareer play: the controls cover the bottom of the full-screen court, so the picture is lifted to keep the
+    // play in the open part of the screen
+    var vs = rm.match && rm.match.mc ? 0.06 : 0;
+    if (vs !== rm._vs) { rm._vs = vs; var vz2 = R.getSize(new T.Vector2()); if (vs) cam.setViewOffset(vz2.x, vz2.y, 0, Math.round(vz2.y * vs), vz2.x, vz2.y); else cam.clearViewOffset(); }
     rm.camYaw = Math.atan2(px - c.x, pz - c.z);
     rm.camDir.set(Math.sin(rm.camYaw), 0, Math.cos(rm.camYaw));
     rm.camRight.set(Math.cos(rm.camYaw), 0, -Math.sin(rm.camYaw));
@@ -2696,7 +2717,7 @@ window.HR = window.HR || {};
     if (rm.street) {   // v48 the park reacts
       var K = rm.street;
       if (type === 'score') K.burst = Math.max(K.burst, o.kind === 'dunk' ? 1.6 : o.three ? 1.3 : 0.9);
-      else if (type === 'ankles' || type === 'block') K.burst = Math.max(K.burst, 1.4);
+      else if (type === 'ankles' || type === 'block') K.burst = Math.max(K.burst, type === 'ankles' && !o.fall ? 0.6 : 1.4);
       else if (type === 'steal') K.burst = Math.max(K.burst, 1.0);
       else if (type === 'beat') K.burst = Math.max(K.burst, 0.5);
       else if (type === 'buzzer' && o.final) K.burst = 3.0;
@@ -2708,7 +2729,8 @@ window.HR = window.HR || {};
       else if (o.three || o.and1) flash(rm, o.team === 0 ? 0.7 : 0.3);
       else flash(rm, o.team === 0 ? 0.35 : 0.12);
     } else if (type === 'miss') { var h2 = rm.hoops[side(o.team)]; if (h2) { h2.wbT = now; h2.wbA = 0.12; } }
-    else if (type === 'block' || type === 'ankles') { shake(rm, 0.3); flash(rm, 0.4); }
+    else if (type === 'block') { shake(rm, 0.3); flash(rm, 0.4); }
+    else if (type === 'ankles') { if (o.fall) { shake(rm, 0.4); flash(rm, o.team === 0 ? 0.5 : 0.25); } else if (o.byMe) shake(rm, 0.12); }   // v51
     else if (type === 'buzzer') flash(rm, 0.5);
   };
   Scene._debug = function () { return { room: room, cam: cam, R: R, now: now }; };

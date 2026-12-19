@@ -3860,7 +3860,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       L.reb += Math.max(0, Math.round((pos === 'C' ? 3 : pos === 'PF' ? 2.5 : pos === 'SF' ? 2 : 1.6) + gauss(st) * 0.8 + (a.reb - 55) / 22 + (trait(p, 'hustle') - 50) / 25));
       L.ast += Math.max(0, Math.round((pos === 'PG' ? 2 : pos === 'SG' ? 0.8 : 0.4) + gauss(st) * 0.7 + (a.pass - 55) / 25));
     }
-    var grade = s.sat ? '-' : gradeOf(L, win, s.live ? s.gradeK : 1);
+    // v50 (Shine): a MyCareer game is graded like 2K, by the teammate grade you earned play by play
+    var grade = s.sat ? '-' : s.live && s.tg && s.tg.letter ? s.tg.letter : gradeOf(L, win, s.live ? s.gradeK : 1);
     var topO = s._top('them'), topU = s._top('us');
     var oppStar = topO ? topO.pl : op.roster[0], oppTop = topO ? topO.pts : 0;
     var mvp = !s.sat && win && (L.pts >= oppTop || grade === 'A+' || grade === 'A');
