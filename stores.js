@@ -525,6 +525,7 @@
         var shown = items.filter(function (it) { return S0.cat === 'all' || catsOf(it).indexOf(S0.cat) >= 0; });
         body = '<div class="st-intro"><small>' + esc(D.label) + '</small><b>' + esc(D.name) + '</b><p>' + esc(D.intro) + '</p></div>' +
           (cats.length > 1 ? '<div class="st-cats">' + ['all'].concat(cats).map(function (c) { return '<button data-cat="' + esc(c) + '" class="' + (S0.cat === c ? 'on' : '') + '">' + esc(c === 'all' ? 'ALL' : c.toUpperCase()) + '</button>'; }).join('') + '</div>' : '') +
+          (kind === 'shoes' ? signedPanel(st, S0.cat, esc) : '') +
           (shown.length ? '<div class="st-grid ' + (kind === 'homes' ? 'one' : '') + '">' + shown.map(function (it) { return card(kind, it, st, M, S0, cash); }).join('') + '</div>'
             : '<div class="st-empty"><div class="st-shelf"><i></i><i></i><i></i></div><b>COMING SOON</b><p>' + esc(D.empty) + '</p></div>');
       } else {
@@ -542,6 +543,15 @@
       }
       return tabs + '<div class="cy-pscroll">' + body + '<button class="cy-done" data-go="done">DONE</button></div>';
     };
+  }
+  // v52 (Shine): pick a brand at Kick Vault and it tells you who's signed to it (the league's real shoe deals)
+  function signedPanel(st, cat, esc) {
+    var KX = window.HR.Kicks, b = KX && KX.catBrand ? KX.catBrand(cat) : null; if (!b) return '';
+    var S = KX.signed(st, b), rows = [];
+    if (S.you) rows.push('<li class="me"><b>' + esc(st.player.name || 'You') + '</b><small>YOU</small></li>');
+    S.list.forEach(function (a) { rows.push('<li><b>' + esc(a.name) + (a.sig ? ' <i>★</i>' : '') + '</b><small>' + esc([a.abbr, a.ovr ? a.ovr + ' OVR' : ''].filter(Boolean).join(' · ')) + '</small></li>'); });
+    return '<div class="st-signed"><small>SIGNED TO ' + esc(KX.BRAND[b]) + ' · ' + rows.length + (rows.length === 1 ? ' PLAYER' : ' PLAYERS') + '</small>'
+      + (rows.length ? '<ul>' + rows.join('') + '</ul>' + (S.list.some(function (a) { return a.sig; }) ? '<p>★ has his own signature shoe</p>' : '') : '<p>Nobody in the league wears them right now.</p>') + '</div>';
   }
   // v37: Kick Vault's wall comes from kicks.js (Shine's shoe designs and the signature colorways)
   // v39: Aurelia's cases come from jewels.js (chains, necklaces, earrings and rings drawn on the player)
@@ -842,6 +852,10 @@
       '.cy.store.jw .st-intro b{font:400 30px/1.1 Georgia,serif;letter-spacing:.14em;color:#f2d2c0}.cy.store.ds .st-intro b{font:400 30px/1.1 "Didot","Bodoni 72",Georgia,serif;letter-spacing:.12em}.cy.store.ds .st-intro small{color:#8a7a5a}',
       '.st-cats{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px;-webkit-overflow-scrolling:touch}.st-cats button{flex:none;padding:7px 12px;border-radius:99px;border:1.5px solid var(--line);background:none;color:var(--ink);font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.06em;cursor:pointer}.st-cats button.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}',
       '.st-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.st-grid.one{grid-template-columns:1fr}',
+      '.st-signed{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:0 0 12px}.st-signed>small{display:block;font:700 8px "Press Start 2P",monospace;color:var(--acc);letter-spacing:.08em;margin-bottom:8px}',
+      '.st-signed ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;max-height:190px;overflow-y:auto;-webkit-overflow-scrolling:touch}.st-signed li{display:flex;flex-direction:column;min-width:0}',
+      '.st-signed li b{font:700 15px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.st-signed li b i{font-style:normal;color:var(--acc)}.st-signed li small{font:500 11px "Pixelify Sans",sans-serif;color:var(--dim)}',
+      '.st-signed li.me b,.st-signed li.me small{color:var(--acc)}.st-signed p{margin:8px 0 0;font:500 11px "Pixelify Sans",sans-serif;color:var(--dim)}',
       '.st-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:5px}.st-card.own{border-color:var(--acc)}',
       '.st-pic{aspect-ratio:4/3;border-radius:10px;background:radial-gradient(90% 90% at 50% 40%,color-mix(in srgb,var(--acc) 18%,transparent),transparent);display:flex;align-items:center;justify-content:center;overflow:hidden}.st-grid.one .st-pic{aspect-ratio:16/9}',
       '.st-pic img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.st-grid.one .st-pic img{object-fit:cover}',

@@ -1730,8 +1730,11 @@
     return null;
   }
   var SHOE_TAG = { swish: 'BE SEEN', vest: 'WEAR THE WORK', boxis: 'SINCE 1964' };
-  function brandAd(C, B, pid) { return B ? pic(C, 'ad', pid, { c1: B.c1, c2: B.c2, c3: B.c3, bn: B.name, tag: SHOE_TAG[B.id] || '' }) : null; }
-  function shoePic(C, B, name) { return B ? pic(C, 'shoe', null, { c1: B.c1, c2: B.c2, c3: B.c3, bn: B.name, n: name || '' }) : null; }
+  // v52 (Shine): the pictures show the brands' real shoes (kicks.js): kb = whose shoe it is, kc = the colorway. A signature
+  // shoe is his own colorway on his brand's shoe (who = the player, tm = his team); otherwise the brand's own shoe.
+  function kickFor(B, who, tm) { var KX = typeof window !== 'undefined' && window.HR && window.HR.Kicks; if (!KX || !KX.shoeFor || !B) return {}; try { var k = KX.shoeFor(B.id, who || null, tm || null); return { kb: k.base, kc: k.cfg || null }; } catch (e) { return {}; } }
+  function brandAd(C, B, pid) { return B ? pic(C, 'ad', pid, Object.assign({ c1: B.c1, c2: B.c2, c3: B.c3, bn: B.name, tag: SHOE_TAG[B.id] || '' }, kickFor(B))) : null; }
+  function shoePic(C, B, name, who, tm) { return B ? pic(C, 'shoe', null, Object.assign({ c1: B.c1, c2: B.c2, c3: B.c3, bn: B.name, n: name || '' }, kickFor(B, name ? who : null, tm))) : null; }
   function billPic(C, co, pid) { return co ? pic(C, 'bill', pid, { co: co.name, c1: co.c1 || '#c8302a', c2: co.c2 || '#ffffff', tag: String(co.product || '').split(/[:,]/)[0] }) : null; }
 
   // ------------------------------------------------------------------ v32 EVERY TEAM HAS A SOCIAL TEAM (Shine)
@@ -2447,7 +2450,7 @@
         return;
       case 'sig': {
         M.name = e.name; M.short = e.short; M.thename = /^The /.test(e.name || '') ? e.name : 'the ' + e.name;
-        post(C, EN_HANDLE[e.b], 'news', line(C, EN_HANDLE[e.b], ['Introducing {thename}. 👟 {P}\'s first signature shoe.', 'It\'s official: {thename}. 👟'], M), o(5, { k: 'team', img: shoePic(C, B, e.name), ab: me, g: me, ct: { k: 'sig', n: e.name, c1: B.c1, sub: P.name + ' · ' + B.full }, mag: 2.2, bk: 1 }));
+        post(C, EN_HANDLE[e.b], 'news', line(C, EN_HANDLE[e.b], ['Introducing {thename}. 👟 {P}\'s first signature shoe.', 'It\'s official: {thename}. 👟'], M), o(5, { k: 'team', img: shoePic(C, B, e.name, P, T), ab: me, g: me, ct: { k: 'sig', n: e.name, c1: B.c1, sub: P.name + ' · ' + B.full }, mag: 2.2, bk: 1 }));
         post(C, 'kaplan', 'news', fill('{P} is getting a signature shoe from {B}: {thename}. Only a handful of players in the league have one.', M), o(20, { k: 'report', ab: me, g: me, mag: 1.8 }));
         post(C, 'tripp', 'ana', line(C, 'tripp', ['a signature shoe is a participation trophy you wear on your feet. congrats {S}', 'the {short} is ugly and i want three pairs. i contain multitudes'], M), o(100, { k: 'take', ab: me, g: ['#TrippsTake'] }));
         if (C.R.chance(0.7)) post(C, 'duke', 'ana', dukeSay(C, ['They named a shoe after {S}. They named a sandwich after me once', 'Signature shoe for {S}. That\'s a big deal, young fella'], Object.assign({ city: T.city }, M)), o(150, { k: 'take', ab: me }));
@@ -2455,7 +2458,7 @@
         return;
       }
       case 'model':
-        if (B) post(C, EN_HANDLE[e.b], 'news', fill((/^The /i.test(e.name || '') ? e.name : 'The ' + (e.name || 'new model')) + ' drops this week. 👟', M), o(10, { k: 'team', img: shoePic(C, B, e.name), ab: me }));
+        if (B) post(C, EN_HANDLE[e.b], 'news', fill((/^The /i.test(e.name || '') ? e.name : 'The ' + (e.name || 'new model')) + ' drops this week. 👟', M), o(10, { k: 'team', img: shoePic(C, B, e.name, P, T), ab: me }));
         return;
       case 'promo': {
         var pk = e.pk || 'commercial';
@@ -2536,8 +2539,8 @@
       case 'sig':
         if (!B) return;
         M.thename = /^The /.test(e.name || '') ? e.name : 'the ' + e.name; M.SHORT = e.short;
-        post(C, EN_HANDLE[e.b], 'news', line(C, EN_HANDLE[e.b] + ':lgsig', ['Introducing {thename}. 👟 {P}\'s first signature shoe.', 'It\'s official: {thename}. 👟'], M), o(5, { k: 'team', img: shoePic(C, B, e.name), ab: ab, ct: { k: 'sig', n: e.name, c1: B.c1, sub: p.name + ' · ' + B.full }, mag: 1.8, bk: 1 }));
-        own(LG_ME.sig, C.R.int(30, 90), shoePic(C, B, e.name));
+        post(C, EN_HANDLE[e.b], 'news', line(C, EN_HANDLE[e.b] + ':lgsig', ['Introducing {thename}. 👟 {P}\'s first signature shoe.', 'It\'s official: {thename}. 👟'], M), o(5, { k: 'team', img: shoePic(C, B, e.name, p, T), ab: ab, ct: { k: 'sig', n: e.name, c1: B.c1, sub: p.name + ' · ' + B.full }, mag: 1.8, bk: 1 }));
+        own(LG_ME.sig, C.R.int(30, 90), shoePic(C, B, e.name, p, T));
         if (C.R.chance(0.5)) post(C, 'tripp', 'ana', line(C, 'tripp:lgsig', ['a signature shoe is a participation trophy you wear on your feet. congrats {S}', 'the {SHORT} is ugly and i want three pairs. i contain multitudes'], M), o(120, { k: 'take', ab: ab, g: ['#TrippsTake'] }));
         return;
       case 'end':

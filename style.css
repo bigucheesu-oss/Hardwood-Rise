@@ -3201,6 +3201,17 @@ body.dyn-on #stage { visibility: hidden; }
 .en-cod { flex-basis: 100%; font-size: 13px; color: #d8d2ff; display: grid; gap: 4px; padding-top: 6px; border-top: 2px dashed rgba(255,255,255,.08); }
 .en-brand > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .en-brand b { font: italic 800 20px/1 "Barlow Condensed", "Arial Narrow", Arial, sans-serif; letter-spacing: 1px; }
 .en-brand small { font-size: 11px; color: var(--dim); } .en-brand span { font-size: 13px; } .en-brand em { font-style: normal; font-size: 12px; color: #b8b2e0; }
+/* v52: tap a shoe brand to see everyone signed to it */
+.en-brand { flex-wrap: wrap; cursor: pointer; } .en-brand .en-tapr { font-style: normal; font: 700 11px/1 "Barlow Condensed", "Arial Narrow", Arial, sans-serif; letter-spacing: 1px; color: var(--gold, #ffd23f); margin-top: 3px; }
+.en-roster { flex-basis: 100%; padding-top: 8px; margin-top: 4px; border-top: 2px dashed rgba(255,255,255,.08); text-align: left; }
+.en-roster > small { display: block; font: 700 11px/1 "Barlow Condensed", "Arial Narrow", Arial, sans-serif; letter-spacing: 1.5px; color: var(--dim); margin-bottom: 6px; }
+.en-roster ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 300px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.en-roster li { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: baseline; padding: 5px 6px; background: rgba(0,0,0,.18); border-radius: 4px; }
+.en-roster li b { font: 700 14px/1.15 var(--bd, inherit); letter-spacing: 0; color: var(--ink); } .en-roster li b small { font-size: 11px; color: #b8b2e0; }
+.en-roster li > small { font-size: 11px; color: var(--dim); text-align: right; white-space: nowrap; }
+.en-roster li em { grid-column: 1 / -1; font-style: normal; font-size: 11px; color: #ffd23f; }
+.en-roster li.me { background: rgba(255,210,63,.14); } .en-roster li.me > small { color: #ffd23f; font-weight: 700; }
+.en-roster p { font-size: 12px; color: var(--dim); margin: 0; }
 .en-rel { font: 7px/1.4 var(--hd); text-align: center; padding: 5px 6px; background: #2a2650; border: 2px solid #050412; white-space: nowrap; display: flex; flex-direction: column; gap: 3px; }
 .en-rel small { font: 9px/1 var(--bd); color: #ffb3ab; } .en-rel.r-family, .en-rel.r-warm { background: #1f7a4a; } .en-rel.r-cool, .en-rel.r-frosty { background: #6b2430; }
 .en-hist p, .en-legacy p { font-size: 13px; color: #d8d2ff; margin: 0 2px 5px; } .en-hist small { font: 7px/1 var(--hd); color: var(--dim); margin-right: 8px; }
