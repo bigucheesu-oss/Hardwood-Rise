@@ -3450,3 +3450,6 @@ body.mode-game.mc-on { --stage-h: 100%; }
   .mcb.main { width: 84px; height: 84px; } .mcb.sec { right: 90px; width: 60px; height: 60px; } .mcb.sm { bottom: 100px; width: 54px; height: 54px; }
   .mc-feed { bottom: calc(var(--sab) + 172px); } .scr.mcg .cue { bottom: calc(var(--sab) + 196px); }
 }
+/* v54 the park 1v1 with the MyCareer controls: no grade (no teammates), just the fire meter */
+.mc-tg.st { width: 76px; padding: 4px 5px; }
+.sb.live.street.mc .sb-mid b { white-space: nowrap; font-size: 7px; }

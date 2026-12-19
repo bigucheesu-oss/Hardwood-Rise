@@ -1704,6 +1704,18 @@ window.HR = window.HR || {};
     var mring = rm.manRing = add(rm, new T.Mesh(new T.RingGeometry(0.4, 0.5, 16), basic({ color: 0xff5a4e, transparent: true, opacity: 0.6, depthWrite: false })));
     mring.rotation.x = -Math.PI / 2; mring.renderOrder = 3; mring.visible = false;
     var fireG = rm.fireGlow = glow(rm, '#ff7a1a', 1.6, 0, 0.6, 0, 0); fireG.visible = false;
+    // v54 the play: an arrow on the floor from you to where the play wants you, and a circle on the spot
+    var PG_C = 0x3ff0dc, pgMat = basic({ color: PG_C, transparent: true, opacity: 0.95, depthWrite: false }), pgOut = basic({ color: 0x0a0918, transparent: true, opacity: 0.75, depthWrite: false });
+    var pga = rm.playArrow = new T.Group(); add(rm, pga); pga.visible = false;
+    var pgPart = function (geo, mat, ro) { var me = new T.Mesh(geo, mat); me.renderOrder = ro; pga.add(me); return me; };
+    var shaftG = function (w) { var q = new T.PlaneGeometry(1, w); q.rotateX(-Math.PI / 2); q.translate(0.5, 0, 0); return q; };
+    var headG = function (L, w, o) { var hs = new T.Shape(); hs.moveTo(-o, w + o); hs.lineTo(L + o * 1.6, 0); hs.lineTo(-o, -w - o); hs.lineTo(-o, w + o); var q = new T.ShapeGeometry(hs); q.rotateX(-Math.PI / 2); return q; };
+    var pgSo = pgPart(shaftG(0.46), pgOut, 4), pgHo = pgPart(headG(1, 0.62, 0.1), pgOut, 4);   // a dark edge so it reads on any floor
+    var pgS = pgPart(shaftG(0.3), pgMat, 5), pgH = pgPart(headG(1, 0.62, 0), pgMat, 5);
+    var pgr = rm.playRing = add(rm, new T.Mesh(new T.RingGeometry(0.6, 0.86, 28), basic({ color: PG_C, transparent: true, opacity: 0.9, depthWrite: false })));
+    pgr.rotation.x = -Math.PI / 2; pgr.renderOrder = 5; pgr.visible = false;
+    var pgd = add(rm, new T.Mesh(new T.CircleGeometry(0.95, 28), basic({ color: 0x0a0918, transparent: true, opacity: 0.45, depthWrite: false })));
+    pgd.rotation.x = -Math.PI / 2; pgd.renderOrder = 3; pgd.visible = false;
     // per-frame arena life
     rm.jobs = [];
     rm.tickers.push(function (dt) {
@@ -1787,6 +1799,18 @@ window.HR = window.HR || {};
       var mm = MC && MC.man && rm.match.off && rm.match.off.team !== rm.match.me.team && (rm.match.phase === 'live' || rm.match.phase === 'inbound') ? MC.man : null;
       mring.visible = !!mm && !rm.hideMark;
       if (mm) { mring.position.set(mm.x, 0.021, mm.z); mring.material.opacity = 0.4 + Math.sin(now * 6) * 0.15; }
+      var PG = MC && rm.match.playGuide && !rm.hideMark ? rm.match.playGuide() : null;
+      pga.visible = pgr.visible = pgd.visible = !!PG;
+      if (PG) {
+        var pdx = PG.x - you.x, pdz = PG.z - you.z, pL = Math.sqrt(pdx * pdx + pdz * pdz) || 1, gap = 0.62, end = Math.max(gap + 0.1, pL - 0.7);
+        pga.position.set(you.x, 0.03, you.z); pga.rotation.y = Math.atan2(-pdz, pdx);
+        var hl = Math.min(0.95, (end - gap) * 0.6), sl = Math.max(0.01, end - gap - hl);
+        pgS.position.x = pgSo.position.x = gap; pgS.scale.x = sl; pgSo.scale.x = sl + 0.05;
+        pgH.position.x = pgHo.position.x = end - hl; pgH.scale.set(hl, 1, Math.min(1, hl / 0.6)); pgHo.scale.copy(pgH.scale);
+        var pulse = 1 + Math.sin(now * 6) * 0.08;
+        pgr.position.set(PG.x, 0.031, PG.z); pgr.scale.set(pulse, pulse, 1); pgd.position.set(PG.x, 0.029, PG.z);
+        pgMat.opacity = 0.7 + Math.sin(now * 6) * 0.15;
+      }
     });
     if (opts.gym) gymDress(rm, floor);   // v19: the La Liga flashback's school gym
     if (opts.street) { try { streetDress(rm, floor); } catch (e) { if (window.console) console.warn('HR.Scene street', e); } }   // v48: the 1v1 at the park

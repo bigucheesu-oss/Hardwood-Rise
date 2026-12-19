@@ -2915,7 +2915,7 @@ window.HR = window.HR || {};
     const s = g.s;
     let M = null;
     try {
-      g.mc = !g.exh && !g.tut && !g.street && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked
+      g.mc = !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too)
       M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: qlenMin() * 60, street: g.street ? { to: g.street.to } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o) });
     } catch (e) { console.warn('HR.Match', e); return false; }
     if (g.tut && g.tut.prep) g.tut.prep(M);   // v18: the tutorial flashback puts the game where the memory starts
@@ -3018,6 +3018,11 @@ window.HR = window.HR || {};
   }
   function mcBtns(g, side) {
     const b = (arg, label, cls, small) => `<button class="mcb ${cls}" data-mc="${arg}"><b>${label}</b>${small ? `<small>${small}</small>` : ''}</button>`;
+    if (g.street) {   // v54 one on one: nobody to pass to or screen for
+      if (side === 'ball' || side === 'drive') return `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>${side === 'drive' ? 'FINISH' : 'SHOOT'}</b><small>HOLD · LET GO</small></button>`;
+      if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'REACH')}`;
+      return '';
+    }
     if (side === 'ball' || side === 'drive') return `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>${side === 'drive' ? 'FINISH' : 'SHOOT'}</b><small>HOLD · LET GO</small></button>
       ${b('pass', side === 'drive' ? 'KICK' : 'PASS', 'sec teal', 'OPEN MAN')}${b('callscreen', 'SCREEN', 'sm', 'CALL ONE')}`;
     if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'REACH')}`;
@@ -3080,7 +3085,11 @@ window.HR = window.HR || {};
       if (V.letter !== g.tgL) mcGrade(g, V.letter);
     }
     mcBubbles(g, (st === 'ball' || st === 'drive') && M.ball.holder === me);
+    // v54 the play: the arrow and the circle are on the floor (scene); the call says what your job is
+    const PG = M.playGuide ? M.playGuide() : null, P = M.mc && M.mc.play;
+    if (PG && P && g.pgAt !== P.at) { g.pgAt = P.at; mcCue(g, (PG.name ? String(PG.name).toUpperCase() + ' · ' : '') + (PG_JOB[PG.job] || 'YOUR SPOT'), false); }
   }
+  const PG_JOB = { spot: 'GET TO YOUR SPOT', target: "IT'S FOR YOU · GET OPEN", cut: 'CUT TO THE RIM', screen: 'SET THE SCREEN', post: 'POST UP' };
   function mcGrade(g, L) {
     const up = TGO.indexOf(L) > TGO.indexOf(g.tgL); g.tgL = L;
     const t = $('#mc-tg', ui), b = $('#tg-l', ui); if (!t || !b) return;
@@ -3090,7 +3099,7 @@ window.HR = window.HR || {};
   const TGO = ['D', 'C', 'C+', 'B', 'B+', 'A', 'A+'];
   // a bubble over each teammate's head while the ball is yours: tap it to pass to him
   function mcBubbles(g, on) {
-    const box = $('#mc-bub', ui); if (!box) return;
+    const box = $('#mc-bub', ui); if (!box || g.street) return;
     if (!on) { if (box.childElementCount) box.innerHTML = ''; return; }
     const M = g.M, me = M.me, T = M.teams[me.team], tgs = M.passTargets(), best = M.bestPass();
     if (!box.childElementCount) box.innerHTML = tgs.map(t => `<button class="mcbub" data-bub="${t.i}"><b>${esc(t.pos || '')}</b><small>${esc(String(t.name || '').slice(0, 9))}</small></button>`).join('');
@@ -3203,6 +3212,32 @@ window.HR = window.HR || {};
   // v48 the 1v1's own top bar and buttons (the same ids, so liveTick drives it like any live game)
   function renderStreet(g) {
     const s = g.s, nm = (t, side) => `<span class="sb-abbr" style="background:${t.primary};color:${onColor(t.primary)}">${esc(t.abbr)}</span>`;
+    if (g.mc) {   // v54 (Shine: "make the new game mechanics in 1v1 in the park"): the MyCareer controls on the full-screen court
+      show(`<div class="sb live street mc"><div class="sb-side">${nm(s.my)}<b class="sb-score" id="sc-us">0</b><i class="poss" id="po-us"></i></div>
+          <div class="sb-mid"><b>FIRST TO ${g.street.to}</b><span>1s &amp; 2s</span></div>
+          <div class="sb-side r"><i class="poss" id="po-them"></i><b class="sb-score" id="sc-them">0</b>${nm(s.opp)}</div>
+          <div class="shotclk" id="shotclk">14</div></div>
+        <button class="mc-pz" data-act="pause" aria-label="Pause"><i></i><i></i></button>
+        <div class="mc-tg st" id="mc-tg"><span class="mc-fb" id="mc-fb"><i id="mc-ff"></i><em>ON FIRE</em></span></div>
+        <div class="mc-line" id="ml"></div>
+        <div class="bhc" id="bhc"></div>
+        <div class="pflash" id="pflash"></div>
+        <div class="cue" id="cue"></div>
+        <div class="smeter" id="smeter"></div>
+        <div class="mc-feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it.')}</div></div>
+        <div class="gpanel live mc handling" id="gpl">
+          <div class="dz" id="dz">
+            <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
+              <div class="dcirc stick" id="dcirc"><canvas id="dz-tr" width="200" height="200"></canvas><i class="dc-mid"></i><i class="dc-knob" id="dc-knob"></i>
+                <b class="dc-a u">DRIVE</b><b class="dc-a l"></b><b class="dc-a r"></b><b class="dc-a d"></b></div>
+              <div class="dz-tip" id="dz-tip"></div></div>
+            <div class="dz-r mc-r" id="dz-r"></div></div>
+        </div>
+        <div class="sheet" id="sheet"></div>`, 'game mcg');
+      g.dzMode = 'stick'; g.dzKey = null; g.tgL = '';
+      setLine(g.M.me ? g.M.me.line : s.myLine);
+      return;
+    }
     show(`<div class="sb live street"><div class="sb-side">${nm(s.my)}<b class="sb-score" id="sc-us">0</b><i class="poss" id="po-us"></i></div>
         <div class="sb-mid"><b>FIRST TO ${g.street.to}</b><span>1s &amp; 2s</span></div>
         <div class="sb-side r"><i class="poss" id="po-them"></i><b class="sb-score" id="sc-them">0</b>${nm(s.opp)}</div>
