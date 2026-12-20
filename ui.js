@@ -3569,7 +3569,7 @@ window.HR = window.HR || {};
   }
   function flashFor(g, t, o) {
     const nm = n => n ? String(n).toUpperCase() : '';
-    if (t === 'release') playFlash(g, 'shot', o.kind === 'dunk' ? 'DUNK ATTEMPT' : o.kind === 'layup' ? 'LAYUP' : o.three ? '3PT SHOT' : 'JUMP SHOT', nm(o.who), o.team);
+    if (t === 'release') playFlash(g, 'shot', o.kind === 'dunk' ? 'DUNK ATTEMPT' : o.kind === 'layup' ? 'LAYUP' : o.three ? '3PT SHOT' : 'JUMP SHOT', nm(o.who) + (o.look ? ' · ' + o.look : ''), o.team);   // v58 how contested it was
     else if (t === 'score' && o.kind !== 'ft') playFlash(g, 'made', (o.kind === 'dunk' ? 'SLAM' : o.three ? 'SPLASH' : 'GOOD') + ' +' + o.pts, nm(o.who) + (o.and1 ? ' · AND ONE' : ''), o.team);
     else if (t === 'score') playFlash(g, 'made', 'FREE THROW +1', nm(o.who), o.team);
     else if (t === 'miss') playFlash(g, 'miss', 'MISS', 'NO GOOD', o.team);

@@ -25,6 +25,8 @@
   // frames per animation (must match sprites.js POSES)
   var NF = { idle: 4, walk: 8, run: 8, sprint: 8, slide: 4, stance: 2, dribble: 4, dribwalk: 8, dribrun: 8, signal: 4, sizeup: 6,
     triple: 2, post: 4, fade: 4, screen: 2, cross: 4, drive: 6, drivef: 8, hesi: 4, stepback: 4, shoot: 4, layup: 4, dunk: 4, dunkweak: 4, pass: 2, reach: 2, swipe: 3, stumble: 2, fall: 6, getup: 4, celebrate: 4, defend: 2, handle: 1 };
+  // v58 (Shine): how contested a shot was, in words
+  function contestLabel(c) { return c < 0.06 ? 'WIDE OPEN' : c < 0.16 ? 'OPEN' : c < 0.28 ? 'SLIGHTLY CONTESTED' : c < 0.45 ? 'CONTESTED' : c < 0.7 ? 'HEAVILY CONTESTED' : 'SMOTHERED'; }
   var TIGHT = 0.45;   // v11.8 a contest this heavy (a hand right there) is no shot unless the clock says so
   var STRIDE = { walk: 1.55, dribwalk: 1.5, run: 2.3, dribrun: 2.2, drive: 1.9, drivef: 2.4, sprint: 3.0, slide: 1.0 };
   var BALL_IN_SPRITE = { dribble: 1, dribwalk: 1, dribrun: 1, signal: 1, sizeup: 1, triple: 1, post: 1, cross: 1, drive: 1, drivef: 1, hesi: 1, stepback: 1, shoot: 1, fade: 1, layup: 1, dunk: 1, dunkweak: 1, pass: 1, handle: 1 };
@@ -639,8 +641,16 @@
     // v26: how much a hand bothers his decision is his "contested shots" tendency (a tough-shot maker lives with more)
     if (!forced && me.d > 2.2) mev -= me.c * (me.three ? 0.55 : 0.4) * (sc > 8 ? 1 : 0.5) * tm(H, 'contested', 1.4, 0.5);
     if (!forced && me.d > 2.2 && me.c >= Math.min(0.6, TIGHT * tm(H, 'contested', 0.82, 1.3))) mev = -1;   // heavily contested: he doesn't take it. That simple.
+    // v58 (Shine: "even if people have nasty three ball they still shouldn't shoot when contested or overall not open"):
+    // a jumper is only a shot when he's open; the tendency to hunt threes only counts when the look is clean
+    if (!forced && !m._jumperOK(H, me, me.d < 1.7 ? 'layup' : 'jumper')) mev = -1;
+    var open3 = me.three && me.c < 0.1, wide = me.c < 0.06;
     // v26 shot diet: the threes he hunts, the mid-range he likes
-    if (me.three) mev += 0.07 * tk(H, 'shoot3'); else if (me.d > 2.6) mev += 0.07 * tk(H, 'shootMid');
+    // (a slasher's three tendency counts for less: his first step is the weapon, the three is what the defence gives him)
+    var sl0 = m._slashOf(H);
+    if (me.three) mev += 0.07 * tk(H, 'shoot3') * (open3 ? 1 : 0.3) * (1 - 0.6 * sl0); else if (me.d > 2.6) mev += 0.07 * tk(H, 'shootMid') * (me.c < 0.16 ? 1 : 0.4);
+    // given room by a man sagging off him: a shooter takes it
+    if (me.three && wide && g(H.a, 'three') >= 75 && mev > -1) mev += (0.1 + 0.04 * Math.max(0, tk(H, 'shoot3'))) * (1 - 0.5 * sl0);
     // shot diet: a non-shooter doesn't hunt threes, the play's target looks for his own, a willing passer for others
     if (me.three) mev -= Math.max(0, 72 - g(H.a, 'three')) * 0.012;
     // v11.2 shot discipline (Shine): a good shooter doesn't just walk it up, pause and launch. A three off his own dribble,
@@ -656,7 +666,7 @@
       // and whether he's in a pull-up mood this trip is decided once: most trips he runs the offence first
       if (early) {
         if (off.pull3 === undefined || off.pull3by !== H) { off.pull3by = H; off.pull3 = m.R() < (0.1 + pullUp * 0.3) * tm(H, 'pullup', 0.35, 1.9); }
-        if (!off.pull3) mev = -1;
+        if (!off.pull3 && !(wide && g(H.a, 'three') >= 75)) mev = -1;   // v58 wide open is still a shot
       }
     }
     mev += off.target === H ? 0.06 : -0.03;
@@ -672,12 +682,19 @@
     var dev = 2 * clamp(0.56 + (fin - 60) * 0.0075, 0.3, 0.88) * (1 - 0.32 * Math.min(1.2, expC)) + 0.1 - (dh > 9 ? 0.08 : 0);
     if (H.big && dh > 6) dev -= 0.15;
     dev += 0.09 * tk(H, 'drive');                                               // v26: he likes going downhill (or doesn't)
+    // v58 (Shine: "the quickest first step in the league ... should be trying to dribble and size up to get more space for a
+    // better shot and to get to the rim"): a handle and a first step against the man in front of him, and who's at the rim
+    var slash = m._slashOf(H), edgeM = m._edgeOn(H, d0), rimP = m._rimGuard(D, hx);
+    dev += 0.12 * slash + 0.15 * edgeM - Math.max(0, rimP - fin) / 220;
+    if (me.three) mev -= (open3 ? (wide ? 0.04 : 0.1) : 0.16) * slash + 0.08 * Math.max(0, edgeM);
     // best pass
     var bp = m._bestPass(T, H), best = bp.p, bev = bp.ev;
     var passer = (g(H.a, 'pass') - 60) / 100 + clamp((trait(H.pl, 'compassion') - 55) / 200, -0.1, 0.15);
     bev += passer * 0.15 + 0.1 * tk(H, 'share');
     var nz = function () { return (m.R() - 0.5) * 0.14; };
-    var opts = [['shoot', mev + nz()], ['drive', lane || beaten ? dev + nz() : -1], ['pass', best ? bev + nz() : -1]];
+    // v58 work his man: a handle sizes him up for a better shot or a way to the rim (more against a weak defender)
+    var wv = !lane && !beaten && !H.post && m._aiCtl(H) && m._aiMay(H) && slash > 0.15 ? 0.78 + 0.32 * slash + 0.22 * edgeM + 0.08 * tk(H, 'iso') + (sc > 10 ? 0.05 : -0.1) : -1;
+    var opts = [['shoot', mev + nz()], ['drive', lane || beaten ? dev + nz() : -1], ['pass', best ? bev + nz() : -1], ['work', wv > 0 ? wv + nz() : -1]];
     opts.sort(function (a, b) { return b[1] - a[1]; });
     var pick = opts[0];
     if (forced) { if (best && bev > mev + 0.2 && m.shot > 2.0) m._passTo(H, best, 'pass'); else m._shoot(H, me); return; }
@@ -694,6 +711,7 @@
         if (m._aiMay(H)) { m._aiStart(H, false); return; }
       }
       if (pick[0] === 'pass') { m._passTo(H, best, 'pass'); return; }
+      if (pick[0] === 'work') { m._aiStart(H, false); return; }
     }
     // v11.10 (Shine): the play's dead (it's run its course and nobody's open): react by role
     // v15.2 (Shine: "when a play fails and a loop's about to begin instead they run a different play... or get the bucket
@@ -724,6 +742,7 @@
         (p === off.target && off.touches < 2 ? 0.12 : 0) + (p.cutT > 0 ? 0.12 : 0) + (p.isMe && m.user.call > 0 ? 0.25 : 0) +
         (off.rollTo === p && m.time < off.rollUntil ? 0.22 : 0);
       if (p.post) e = Math.max(e, 0.95 + (g(p.a, 'inside') - 70) / 100);
+      if (pe.three && pe.c < 0.1 && g(p.a, 'three') >= 74) e += 0.1 + (pe.c < 0.05 ? 0.06 : 0);   // v58 the open shooter gets it
       // v15.1 (Shine): the man who just passed it looks open because his defender relaxed the moment he gave it up. That
       // isn't an open shot, it's the same look they just turned down: straight back is worth less, and less again each
       // time these two swap it. (Not you when you call for it.)
@@ -988,7 +1007,7 @@
     if (cd) {
       var rimShot = d < 2.2, pw = clamp((d - 2.2) / 2.4, 0, 1), skill = lerp(g(cd.a, 'intD'), g(cd.a, 'perD'), pw);
       prox = clamp((2.1 - cdd) / 1.5, 0, 1);
-      c = prox * clamp(0.75 + (cd.h - p.h) * 1.4 + (skill - 60) / 110, 0.4, 1.4);
+      c = prox * clamp(0.7 + (cd.h - p.h) * 1.2 + (skill - 60) / 70, 0.3, 1.45);   // v58 (Shine): P DEF / I DEF decide how much a contest is worth
       if (cd.stun > 0 || (cd.act && cd.act.type === 'ankle')) c *= cd.act && cd.act.kind === 'fall' ? 0.05 : 0.2;
       else if (cd.biteRec > 0) c *= 0.75;                                                // wrong-footed: he's there, but late and off balance
       // chasing from behind is not a contest: he has to be between the shooter and the rim to bother it properly
@@ -1073,7 +1092,7 @@
       blk.line.blk++; m._ev('block', { by: blk.name, on: p.name, team: blk.team }); m._feed((blk.isMe ? 'You swat ' : blk.name + ' swats ') + (p.isMe ? 'you' : p.name) + '!', blk.team);
       m.ballFreeAt = m.time;
     }
-    m._ev('release', { team: p.team, who: p.name, three: e.three, make: make, kind: A.kind, c: e.c, p: pr, d: e.d, src: p.src || (p.post ? 'post' : p.cutT > 0 ? 'cut' : 'set') });
+    m._ev('release', { team: p.team, who: p.name, me: p.isMe && !m.autoMe, look: contestLabel(e.c), three: e.three, make: make, kind: A.kind, c: e.c, p: pr, d: e.d, src: p.src || (p.post ? 'post' : p.cutT > 0 ? 'cut' : 'set') });
     p.src = null;
   };
   MP._assister = function (p) {
@@ -2199,7 +2218,7 @@
       }
     }
     var e = m._shotEV(H, 0);
-    V.shot = { ev: e.ev - (e.three ? Math.max(0, 72 - g(H.a, 'three')) * 0.012 : 0), c: e.c, three: e.three, d: e.d };
+    V.shot = { ev: e.ev - (e.three ? Math.max(0, 72 - g(H.a, 'three')) * 0.012 : 0) - (m._jumperOK && !m._jumperOK(H, e, e.d < 1.7 ? 'layup' : 'jumper') ? 0.8 : 0) - (m._slashOf && e.three && e.c > 0.05 ? 0.15 * m._slashOf(H) : 0), c: e.c, three: e.three, d: e.d };
     if (Math.abs(H.z + r[1] * 1.7) > SIDE - 0.7 || Math.abs(H.x + r[0] * 1.7) > BASE - 0.7) V.wall = 1;
     else if (Math.abs(H.z - r[1] * 1.7) > SIDE - 0.7 || Math.abs(H.x - r[0] * 1.7) > BASE - 0.7) V.wall = -1;
     return V;
@@ -3437,7 +3456,52 @@
     return clamp(w, 0.025, 0.22);
   };
 
-  Match.NF = NF; Match.HX = HX;
+  // ------------------------------------------------------------------ v58 (Shine): shot selection
+  // "even if people have nasty three ball they still shouldn't shoot when contested or overall not open ... if a player is
+  // wide open or someone is giving them too much space they should take the three or get passed the ball ... it's an
+  // overall tendency problem". One gate for every computer jumper, whatever path it comes from: the most contest he'll
+  // rise into (a tough-shot maker a little more), unless the clock says shoot. Shots in the paint live with bodies.
+  MP._lateClock = function () { var m = this; return (m.shot < 4 && m.clock > m.shot) || m.clock < 4; };
+  MP._openLim = function (H, e) { var tc = Math.max(0, tk(H, 'contested')); return e.three ? 0.22 + 0.06 * tc : 0.32 + 0.08 * tc; };
+  MP._jumperOK = function (H, e, kind) {
+    if (kind && kind !== 'jumper') return true;
+    if (!e || e.d < 4.2 || H.postUp || H.post) return true;
+    if (this._lateClock()) return true;
+    return e.c <= this._openLim(H, e);
+  };
+  // how much of a slasher he is (0..1): the drive tendency, the handle, the first step
+  MP._slashOf = function (H) { return clamp(0.45 * Math.max(0, tk(H, 'drive')) + (g(H.a, 'dribble') - 72) / 45 + ((H.spd || 70) - 75) / 60, 0, 1); };
+  // his handle and first step against the man on him (-0.6 .. 0.8): break down the weak defender, move it off the stopper
+  MP._edgeOn = function (H, d) { if (!d) return 0.5; return clamp((g(H.a, 'dribble') * 0.55 + (H.spd || 70) * 0.45 - g(d.a, 'perD')) / 40, -0.6, 0.8); };
+  // the best rim protector between him and the basket
+  MP._rimGuard = function (D, hx) { var b = 0; D.p.forEach(function (q) { if (dHoop(q, hx) < 3.2) b = Math.max(b, g(q.a, 'intD') + (q.big ? 5 : 0)); }); return b; };
+  // a computer shooter who isn't open doesn't take it: he goes, moves it, or works his man for a better one
+  var c58Shoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this;
+    if (!(p.isMe && !m.autoMe) && m.ball.holder === p && m.phase === 'live' && e) {
+      var k0 = kind || (e.d < 1.6 ? 'layup' : 'jumper');
+      if (k0 === 'jumper' && !m._jumperOK(p, e, k0) && m._noShot(p, e)) return;
+    }
+    return c58Shoot.call(this, p, e, kind);
+  };
+  MP._noShot = function (H, e) {
+    var m = this, T = m.teams[H.team], hx = T.s * HX, again = m.time - (H.noShotT || -9) < 1.5;
+    if (H.ai) m._aiEnd(H, 'reset');
+    H.drive = null; H.seqB = null; H.noShotT = m.time;
+    var lane = m._driveLane(H, hx), slash = m._slashOf(H);
+    if (lane && (slash > 0.1 || g(H.a, 'layup') >= 70) && m.R() < 0.5 + 0.4 * slash) {
+      if (m._aiCtl(H) && !again) m._aiStart(H, true); else m._startDrive(T, H);
+      return true;
+    }
+    var bp = m._bestPass(T, H);
+    if (bp.p && (bp.ev > 0.85 || again) && m.R() < 0.85) { m._passTo(H, bp.p, 'pass'); return true; }
+    if (!again && slash > 0.2 && m._aiCtl(H) && m._aiMay(H)) { m._aiStart(H, false); return true; }
+    if (bp.p && m.R() < 0.7) { m._passTo(H, bp.p, 'pass'); return true; }
+    H.think = Math.max(H.think || 0, 0.3); return true;
+  };
+
+  Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
   HR.Match = Match;
   if (typeof module !== 'undefined' && module.exports) module.exports = Match;
 })();
