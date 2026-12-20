@@ -64,3 +64,19 @@ believable a fake is, so whether the defender bites; he gets crossed up only if 
 - Handle still feeds the sell: fake distance, bite chance, the drive hesi catching him. That's the believability.
 Measured (16 AI games), freezes + falls per 100 moves by handle: before 4.2 / 6.1 / 8.8 / 11.9 (<65 / 65-74 / 75-84 / 85+);
 after 5.6 / 7.8 / 7.4 / 8.0. Generated league 8 seasons on: 7.4 / 3.0 / 7.8 / 7.5.
+
+## v62.2 What a higher Dribble does: bigger, quicker, chainable moves (still no ankle bonus)
+Shine: "all a higher dribble should do is change the reach and distance of the dribble moves ... the moves inside the
+grey circle go even farther like a real drive ... make higher dribbling make dribbling slightly faster ... slow down lower
+attributes ... not too much ... guarding someone who has a high dribble [should] be actually scary ... bake you with combos".
+Everything runs off the handle's sell, (Dribble - 55) / 45, the same for you and for computer handlers:
+- Reach: a move/lean carries the body 0.3 m (loose handle) to about 1.2 m (elite), was 0.35 to 0.9. A held lean works
+  over 1.0 to 1.55 m/s. Computer handlers' move steps are 0.8x to 1.3x.
+- The defender who bites goes as far as the fake did: 0.8 to 1.7 m (was 0.9 to 1.5). Further gone = more freezes and
+  falls, through _ankle's commitment terms only.
+- Quickness: weight shift 15 to 24 /s (was a flat 20), the step with a move 5.5 to 9 /s (was 7), the legacy cross 12% slower
+  to 18% quicker. About plus or minus 20%.
+- Combos: the extra reach chance a defender gets on repeated changes of hand starts after the 2nd for a loose handle and
+  after the 3rd or 4th for an elite one. Fumbles below a move's minimum are unchanged.
+Measured (16 AI games): freezes + falls per 100 moves 5.4 / 5.7 / 8.7 / 8.5 (<65 / 65-74 / 75-84 / 85+); steals 9.3 -> 7.6 a
+game; scoring 85.5 -> 88.5. Bite rate on fakes 27% (<70) to 48% (85+).

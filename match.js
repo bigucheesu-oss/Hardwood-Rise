@@ -1449,8 +1449,8 @@
   MP._moveTick = function (H, dt) {
     var m = this, A = H.act, M = MOVES[A.mv], d = A.def, T = m.teams[H.team], hx = T.s * HX;
     A.t += dt;
-    var fake = M.fake * (1.05 - A.sell * 0.2), crossT = M.cross, goT = M.go;
-    var reach = 0.35 + A.sell * 0.5;                                   // how far the fake goes (handle = bigger, more believable)
+    var fake = M.fake * (1.12 - A.sell * 0.3), crossT = M.cross * (1.08 - 0.16 * Math.min(1, A.sell)), goT = M.go;   // v62.2 quicker with a handle
+    var reach = 0.3 + A.sell * 0.85;                                   // how far the fake goes (handle = bigger, more believable)
     var n = NF[M.pose];
     if (A.ph === 0) {                       // the fake
       if (A.mv === 'cross') {
@@ -1464,7 +1464,7 @@
       if (A.mv !== 'cross') A.frame = Math.min(1, Math.floor(A.t / fake * 2));
       if (d && A.bit && !(d.isMe && !m.autoMe)) {
         // he bites: his weight goes the way of the fake
-        if (A.mv === 'cross') d.bite = { on: true, x: A.lat[0] * (0.9 + A.sell * 0.6), z: A.lat[1] * (0.9 + A.sell * 0.6), x0: d.x, z0: d.z };
+        if (A.mv === 'cross') d.bite = { on: true, x: A.lat[0] * (0.8 + A.sell * 0.85), z: A.lat[1] * (0.8 + A.sell * 0.85), x0: d.x, z0: d.z };
         else if (A.mv === 'hesi') d.bite = { on: true, x: -A.fwd[0] * 0.6, z: -A.fwd[1] * 0.6, relax: true };   // he stands up / steps in
         else d.bite = { on: true, x: A.fwd[0] * 1.4, z: A.fwd[1] * 1.4 };                                   // he backs off the drive
       }
@@ -2035,19 +2035,24 @@
   // step once the lean is more than a shift of weight (the plant-and-brake movement does the rest)
   MP._hdlBody = function (H, hd, dt, feet) {
     var I = hd.I, B = hd.B, on = I.st === 'in', sx = on ? I.x : 0, sy = on ? I.y : 0, mag = hyp(sx, sy);
-    hd.lat += (sx - hd.lat) * (1 - Math.exp(-dt * 20)); hd.fwd += (sy - hd.fwd) * (1 - Math.exp(-dt * 20));
-    hd.hl += (sx - hd.hl) * (1 - Math.exp(-dt * 9));
+    // v62.2 (Shine: "make higher dribbling make dribbling slightly faster ... slow down lower attributes ... not too much"):
+    // the weight gets there a touch quicker with a real handle and a touch slower with a loose one (about +-20%)
+    var qk = 15 + 9 * Math.min(1, hd.sell || 0);
+    hd.lat += (sx - hd.lat) * (1 - Math.exp(-dt * qk)); hd.fwd += (sy - hd.fwd) * (1 - Math.exp(-dt * qk));
+    hd.hl += (sx - hd.hl) * (1 - Math.exp(-dt * (7 + 4 * Math.min(1, hd.sell || 0))));
     hd.low += ((on ? 0.62 + 0.38 * Math.min(1, mag) : 0.28) - hd.low) * (1 - Math.exp(-dt * 8));
     if (!feet) return;
     if (hd.jx || hd.jz) {                                                // v15 the step that goes with a move
-      var kj = 1 - Math.exp(-dt * 7), sx2 = (hd.jx || 0) * kj, sz2 = (hd.jz || 0) * kj;
+      var kj = 1 - Math.exp(-dt * (5.5 + 3.5 * Math.min(1, hd.sell || 0))), sx2 = (hd.jx || 0) * kj, sz2 = (hd.jz || 0) * kj;
       hd.ax = clamp(hd.ax + sx2, -BASE + 0.8, BASE - 0.8); hd.az = clamp(hd.az + sz2, -SIDE + 0.6, SIDE - 0.6);
       hd.jx -= sx2; hd.jz -= sz2; if (Math.abs(hd.jx) + Math.abs(hd.jz) < 0.01) hd.jx = hd.jz = 0;
     }
-    var reach = 0.35 + hd.sell * 0.5;                                   // how far a lean carries him: the handle
+    // how far a lean carries him: the handle. v62.2 (Shine: "the moves inside the grey circle go even farther like a real
+    // drive"): an elite handle's move is a real attack the way it goes (about 1.2 m), a loose one a shift of weight (0.3 m)
+    var reach = 0.3 + hd.sell * 0.85;
     if (on && mag > 0.74) hd.creep = Math.min(1, hd.creep + dt * 2.2); else hd.creep = Math.max(0, hd.creep - dt * 5);
     if (hd.creep > 0.5 && mag > 0.01) {                                 // a lean held right out: he works his way over, dribble by dribble
-      var cs = 1.25 * (hd.creep - 0.5) * 2 * dt;
+      var cs = (1.0 + 0.55 * hd.sell) * (hd.creep - 0.5) * 2 * dt;
       hd.ax = clamp(hd.ax + (B.rx * sx + B.fx * sy) / mag * cs, -BASE + 0.8, BASE - 0.8); hd.az = clamp(hd.az + (B.rz * sx + B.fz * sy) / mag * cs, -SIDE + 0.6, SIDE - 0.6);
     }
     setT(H, clamp(hd.ax + (B.rx * hd.lat + B.fx * hd.fwd) * reach, -BASE + 0.4, BASE - 0.4), clamp(hd.az + (B.rz * hd.lat + B.fz * hd.fwd) * reach, -SIDE + 0.4, SIDE - 0.4), 'run');
@@ -2112,7 +2117,7 @@
         var drb = g(H.a, 'dribble'), tight = clamp((1.7 - dist(H, d)) / 1.0, 0, 1), bit = d.bite && d.bite.on;
         var fumble = (Math.max(0, M.need - drb) * 0.005 + Math.max(0, 62 - drb) * 0.003) * tight;
         if (fumble > 0 && m.R() < fumble * 2.2) hd.loose = m.time;                // it got away from him for a beat: there to be taken
-        var lose = fumble + ((d.isMe && !m.autoMe) || bit || d.stun > 0 ? 0 : (0.016 + Math.max(0, hd.spam - 1) * 0.008) * Math.pow(g(d.a, 'steal') / 70, 2) * (1 - M.safe)) * tight;
+        var lose = fumble + ((d.isMe && !m.autoMe) || bit || d.stun > 0 ? 0 : (0.016 + Math.max(0, hd.spam - 1 - 1.5 * Math.min(1, hd.sell || 0)) * 0.008) * Math.pow(g(d.a, 'steal') / 70, 2) * (1 - M.safe)) * tight;
         if (m.R() < lose) { m._steal(d, H); return false; }
       }
     }
@@ -2120,7 +2125,7 @@
     // move carries his feet with it: a hard step the way the ball went and at his man, a stutter forward on the
     // hesitation, a real step back on the snatch-back. (Never into his man's chest.)
     if (!hd.user) {
-      var Tm = m.teams[H.team], ff = unit2(Tm.s * HX - hd.ax, -hd.az), PJ = m._dribP(H), kj = 0.55 + 0.4 * PJ.t.agi, jx, jz;
+      var Tm = m.teams[H.team], ff = unit2(Tm.s * HX - hd.ax, -hd.az), PJ = m._dribP(H), kj = (0.55 + 0.4 * PJ.t.agi) * (0.8 + 0.45 * Math.min(1.1, hd.sell || 0)), jx, jz;   // v62.2 the handle carries it further
       if (M.fake === 'freeze') { jx = ff[0] * 0.65 * kj; jz = ff[1] * 0.65 * kj; }
       else if (M.fake === 'pull') { jx = w[0] * 0.95 * kj; jz = w[1] * 0.95 * kj; }
       else { jx = (w[0] * 0.9 + ff[0] * 0.4) * kj; jz = (w[1] * 0.9 + ff[1] * 0.4) * kj; }
@@ -2171,7 +2176,7 @@
       return;
     }
     // he bites: his weight goes where the fake said (a disciplined man less far)
-    var far = (0.9 + hd.sell * 0.6) * clamp(amp || 1, 0.6, 1) * (1.08 - 0.33 * Math.max(0, G.pd)), bt = { on: true, usr: true, kind: M.fake, dir: w, t: m.time, x0: d.x, z0: d.z };
+    var far = (0.8 + hd.sell * 0.85) * clamp(amp || 1, 0.6, 1) * (1.08 - 0.33 * Math.max(0, G.pd)), bt = { on: true, usr: true, kind: M.fake, dir: w, t: m.time, x0: d.x, z0: d.z };
     if (M.fake === 'freeze') { bt.x = -f[0] * 0.6; bt.z = -f[1] * 0.6; bt.relax = true; }        // he stands up / steps in
     else if (M.fake === 'pull') { bt.x = -f[0] * 0.9; bt.z = -f[1] * 0.9; }                      // he comes out after him
     else { bt.x = w[0] * far; bt.z = w[1] * far; }
