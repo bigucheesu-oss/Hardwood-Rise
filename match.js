@@ -1943,6 +1943,7 @@
       else if (e.type === 'back') { if (H.drive) m._hdlStop(H); hd.on = true; }
       else if (e.type === 'hold') { hd.on = false; hd.ax = clamp(H.x + H.vx * 0.12, -BASE + 0.8, BASE - 0.8); hd.az = clamp(H.z + H.vz * 0.12, -SIDE + 0.6, SIDE - 0.6); hd.creep = 0; }   // you let go: he settles where he is
       else if (e.type === 'drop') { if (H.drive) H.drive.held = false; }
+      else if (e.type === 'spin' && m._spinMove && m._spinMove(H, m._spinSide(H, e, B), false)) { H.hdl = m._hdlOut(H, dt); return; }   // v55.1 drawn
     }
     if (m.ball.holder !== H) return;
     hd.spam = Math.max(0, hd.spam - dt / 3);
@@ -3038,6 +3039,11 @@
       if (m.ball.holder === H && H.drive === dr && !H.act && dHoop(H, T.s * HX) > 2.6 && m.R() < 0.6 * clamp((g(H.a, 'dribble') - 56) / 30, 0, 1.2)) m._spinMove(H, 0, false);
     }
   };
+  // which way a drawn loop spins him: anticlockwise on the thumb turns him off to his left as the camera sees it
+  MP._spinSide = function (H, e, B) {
+    var f = this._toRim(H), r = rightOf(f), wx = B.rx * -e.turn, wz = B.rz * -e.turn, s = wx * r[0] + wz * r[1];
+    return s > 0.05 ? 1 : s < -0.05 ? -1 : 0;
+  };
   MP._aiBtb = function (T, H, hp) {
     var m = this, dr = H.drive, hd = H.hd, d = m._defOf(H), f = m._toRim(H), r = rightOf(f);
     var away = (hp.n[0] * r[0] + hp.n[1] * r[1]) > 0 ? -1 : 1;
@@ -3162,6 +3168,7 @@
     var evs = I.tick(dt);
     for (var i = 0; i < evs.length; i++) {
       var e = evs[i];
+      if (e.type === 'spin') { if (m._spinMove(H, m._spinSide(H, e, B), true)) { H.hdl = m._hdlOut(H, dt); return; } continue; }
       if (e.type === 'commit') {
         var w = unit2(B.rx * e.dir[0] + B.fx * e.dir[1], B.rz * e.dir[0] + B.fz * e.dir[1]), fw = w[0] * f[0] + w[1] * f[1], lw = w[0] * r[0] + w[1] * r[1];
         if (fw > 0.2 && Math.abs(lw) > 0.25) { m._dropStep(H, lw > 0 ? 1 : -1); return; }   // out of the circle toward the rim on one side: drop step
@@ -3194,8 +3201,21 @@
   var c55Move = MP._move;
   MP._move = function (p, dt) {
     var A = p.act;
+    // v55.1 (Shine: "it stops me and then makes me shoot going in a direction, it should be fluid"): a running jumper
+    // keeps his feet moving through the gather, takes that speed up with him and floats on through the release
+    if (A && A.type === 'shot' && A.dv && p.y <= 0.02 && !A.jumped) {
+      var kg = Math.exp(-dt * (A.fade ? 7 : A.mom ? 2.2 : 5));
+      p.vx *= kg; p.vz *= kg;
+      p.x += p.vx * dt; p.z += p.vz * dt;
+      p.x = clamp(p.x, -BASE + 0.25, BASE - 0.25); p.z = clamp(p.z, -SIDE + 0.25, SIDE - 0.25);
+      setT(p, p.x, p.z, 'walk');
+      if (A.face) { var kf = 1 - Math.exp(-dt * 14); p.fx += (A.face[0] - p.fx) * kf; p.fz += (A.face[1] - p.fz) * kf; var fl = hyp(p.fx, p.fz) || 1; p.fx /= fl; p.fz /= fl; }
+      p.hist.push(p.x, p.z); if (p.hist.length > 80) p.hist.splice(0, 2);
+      return;
+    }
     if (A && A.type === 'shot' && A.dv && p.y > 0.02) {   // in the air: the drift carries him (no feet on the floor to stop it)
-      var k = Math.exp(-A.t * 2.2);
+      if (A.tAir == null) { A.tAir = A.t; if (A.mom) A.dv = [p.vx * 0.95, p.vz * 0.95]; }   // what he still had at the jump
+      var k = Math.exp(-(A.t - A.tAir) * (A.mom ? 1.8 : 2.2));
       p.vx = A.dv[0] * k; p.vz = A.dv[1] * k;
       p.x += p.vx * dt; p.z += p.vz * dt;
       p.x = clamp(p.x, -BASE + 0.25, BASE - 0.25); p.z = clamp(p.z, -SIDE + 0.25, SIDE - 0.25);
@@ -3232,10 +3252,10 @@
       if (fade) {
         A.fade = true; A.pose = 'fade';
         var r = rightOf(f), lat = v[0] * r[0] + v[1] * r[1];
-        A.dv = [-f[0] * 3.6 + r[0] * lat * 0.3, -f[1] * 3.6 + r[1] * lat * 0.3];
+        A.dv = [-f[0] * 2.8 + r[0] * lat * 0.3, -f[1] * 2.8 + r[1] * lat * 0.3];
       } else if (hook || wasPost) { A.hook = true; A.pose = 'layup'; A.dv = [f[0] * 0.5, f[1] * 0.5]; }
-      else if (sp > 1.2) { A.dv = [v[0] * 0.48, v[1] * 0.48]; A.mom = sp; }
-      if (A.dv) p.vx = p.vz = 0;
+      else if (sp > 1.2) { A.dv = [v[0], v[1]]; A.mom = sp; }
+      if (A.dv) { p.vx = v[0]; p.vz = v[1]; }   // no dead stop: the gather eats the speed (a fade's quickly, a runner's hardly)
     }
   };
   var c55EV = MP._shotEV;

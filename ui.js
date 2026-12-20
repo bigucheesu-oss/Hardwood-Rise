@@ -3022,15 +3022,16 @@ window.HR = window.HR || {};
     // v55 the moves: POST UP, SPIN, BEHIND THE BACK. Pull the circle back while you shoot for a fadeaway
     const shoot = side === 'ballp' ? `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>HOOK</b><small>PULL BACK = FADE</small></button>`
       : `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>${side === 'drive' ? 'FINISH' : 'SHOOT'}</b><small>${side === 'drive' ? 'HOLD · LET GO' : 'PULL BACK = FADE'}</small></button>`;
-    const moves = side === 'ballp' ? `${b('post', 'FACE UP', 'xs xp on')}${b('spin', 'POST SPIN', 'xs xs1' + (g.street ? ' xst' : ''))}`
-      : `${b('post', 'POST UP', 'xs xp')}${b('spin', 'SPIN', 'xs xs1' + (g.street ? ' xst' : ''))}${b('btb', 'BEHIND BACK', 'xs xs2')}`;
+    // v55.1 (Shine): no SPIN button: draw a circle inside the dribble circle to spin, in the post too
+    const moves = side === 'ballp' ? `${b('post', 'FACE UP', 'xs xp on')}`
+      : `${b('post', 'POST UP', 'xs xp')}${b('btb', 'BEHIND BACK', 'xs xs2')}`;
     if (g.street) {   // v54 one on one: nobody to pass to or screen for
       if (side === 'ball' || side === 'drive' || side === 'ballp') return shoot + moves;
       if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'REACH')}`;
       return '';
     }
     if (side === 'ball' || side === 'drive' || side === 'ballp') return `${shoot}
-      ${b('pass', side === 'drive' ? 'KICK' : 'PASS', 'sec teal', 'OPEN MAN')}${side === 'ballp' ? '' : b('callscreen', 'SCREEN', 'xs xsc')}${moves}`;
+      ${b('pass', side === 'drive' ? 'KICK' : 'PASS', 'sec teal', 'OPEN MAN')}${side === 'ballp' ? '' : b('callscreen', 'SCREEN', 'xs xs1')}${moves}`;
     if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'REACH')}`;
     return `${b('call', 'CALL', 'main teal', "I'M OPEN")}${b('screen', 'SCREEN', 'sec', 'SET ONE')}${b('cut', 'CUT', 'sm', 'TO THE RIM')}`;
   }
@@ -3135,6 +3136,7 @@ window.HR = window.HR || {};
     if (a === 'pass') { const i = M.bestPass(); ok = i >= 0 && M.command('pass', i); }
     else ok = M.command(a);
     retrigger(btn, ok ? 'hit' : 'no');
+    if (!ok && a === 'post' && M.me && M.ball.holder === M.me) mcCue(g, 'GET CLOSER TO POST UP', true);
     if (ok) { Snd.play('tap'); if (a === 'call') mcCue(g, 'CALLING FOR IT', false); else if (a === 'cut') mcCue(g, 'CUTTING', false); }
     if (!g.mcUsed) { g.mcUsed = true; store.set('hr_mctip', String((+store.get('hr_mctip') || 0) + 1)); }
   }
@@ -3340,7 +3342,7 @@ window.HR = window.HR || {};
     const dp = g.dp; dp.down = true; dp.id = e.pointerId; dp.x = pt.x; dp.y = pt.y; dp.trail.length = 0;
     try { c.setPointerCapture(e.pointerId); } catch (err) { /* older browsers: window listeners still get it */ }
     dzSend(g, 'down');
-    if (!dp.used) { dp.used = true; store.set('hr_dztip', String((+store.get('hr_dztip') || 0) + 1)); }
+    if (!dp.used) { dp.used = true; store.set('hr_dztip', String((+store.get('hr_dztip') || 0) + 1)); store.set('hr_v55tip', String((+store.get('hr_v55tip') || 0) + 1)); }
   }
   function dzMove(e) {
     const g = G; if (!g || !g.live || !g.dp || !g.dp.down || e.pointerId !== g.dp.id) return;
@@ -3356,7 +3358,8 @@ window.HR = window.HR || {};
     g.dp.down = false; g.dp.id = null;
     if (g.live && !g.ended) dzSend(g, 'up');
   }
-  const DZ_TIPS = ['DRAG INSIDE THE CIRCLE TO DRIBBLE', 'CHANGE DIRECTION TO CROSS OVER', 'DRAG OUT OF THE CIRCLE TO DRIVE', 'LIFT YOUR FINGER TO HOLD', 'HOLD SHOOT, LET GO AT THE TOP', 'PULL BACK + SHOOT = FADEAWAY', 'SPIN · BEHIND BACK · POST UP: THE SMALL BUTTONS'];
+  const V55_TIPS = ['NEW: DRAW A CIRCLE INSIDE = SPIN MOVE', 'NEW: PULL BACK + SHOOT = FADEAWAY'];   // v55.1 for players past the first tips
+  const DZ_TIPS = ['DRAG INSIDE THE CIRCLE TO DRIBBLE', 'CHANGE DIRECTION TO CROSS OVER', 'DRAG OUT OF THE CIRCLE TO DRIVE', 'LIFT YOUR FINGER TO HOLD', 'HOLD SHOOT, LET GO AT THE TOP', 'PULL BACK + SHOOT = FADEAWAY', 'DRAW A CIRCLE INSIDE = SPIN MOVE'];
   function dzDraw(g, st) {
     const M = g.M, P = M.padState && M.padState(), c = $('#dcirc', ui), kn = $('#dc-knob', ui); if (!P || !c || !kn) return;
     const dp = g.dp, R = c.clientWidth / 2 || 70, now = performance.now();
@@ -3385,7 +3388,7 @@ window.HR = window.HR || {};
       if (mv.dataset.k !== lab + '|' + (out ? 0 : P.mt)) { mv.dataset.k = lab + '|' + (out ? 0 : P.mt); mv.textContent = lab; mv.className = 'dz-mv' + (lab ? ' on' : '') + (out ? ' drv' : ''); if (lab) retrigger(mv, 'pop'); }
     }
     const tip = $('#dz-tip', ui);
-    if (tip) { const n = +store.get('hr_dztip') || 0, t = st === 'shot' ? 'LET GO AT THE TOP OF YOUR JUMP' : g.M.me && g.M.me.postUp ? 'UP = BACK DOWN · FLICK = DROP STEP' : n < 6 ? (out ? 'SLIDE BACK INSIDE TO PULL UP' : DZ_TIPS[Math.floor(now / 2200) % DZ_TIPS.length]) : ''; if (tip.textContent !== t) tip.textContent = t; }
+    if (tip) { const n = +store.get('hr_dztip') || 0, t = st === 'shot' ? 'LET GO AT THE TOP OF YOUR JUMP' : g.M.me && g.M.me.postUp ? 'UP = BACK DOWN · FLICK = DROP STEP · CIRCLE = SPIN' : n < 6 ? (out ? 'SLIDE BACK INSIDE TO PULL UP' : DZ_TIPS[Math.floor(now / 2200) % DZ_TIPS.length]) : (+store.get('hr_v55tip') || 0) < 5 ? (out ? '' : V55_TIPS[Math.floor(now / 2600) % V55_TIPS.length]) : ''; if (tip.textContent !== t) tip.textContent = t; }
   }
   // what just pulled you into the play
   const CUE = { ball: 'YOUR BALL', pass: 'COMING TO YOU', play: 'PLAY FOR YOU', cut: 'CUT TO THE RIM', screen: "YOU'RE THE SCREENER", roll: 'ROLL TO THE RIM', post: 'POST UP',
