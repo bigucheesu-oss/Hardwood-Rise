@@ -95,7 +95,10 @@
     var o = {
       iso: 0.16 + 0.66 * create + 0.24 * star + 0.1 * cps - 0.26 * pas * (1 - 0.5 * create) - (big && hnd < 0.45 ? 0.15 : 0) + 0.08 * agg,
       share: 0.2 + 0.72 * pas - 0.3 * Math.max(0, create - pas) - 0.12 * star - 0.08 * cps - 0.05 * agg,
-      shoot3: 0.03 + 0.95 * Math.pow(thr, 1.25) - (big ? 0.08 * (1 - thr) : 0),
+      // v58 (Shine: "you need to realistically change the three tendency"): the three is what he can hit AND what else he
+      // has. A shooter who can also beat his man off the bounce and finish hunts it less than one who can't (the three is
+      // what the defence gives him, not the plan), and a lights-out shooter is no longer automatically a 99
+      shoot3: 0.03 + 0.9 * Math.pow(thr, 1.25) - 0.4 * thr * Math.max(0, (0.45 * rim + 0.3 * qk + 0.25 * hnd) - 0.45) - (big ? 0.08 * (1 - thr) : 0),
       shootMid: 0.06 + 0.82 * mid - 0.3 * Math.max(0, thr - mid) - 0.2 * Math.max(0, rim - mid - 0.15),
       pullup: -0.12 + 0.55 * hnd + 0.6 * jump * (0.5 + 0.5 * hnd) - (big ? 0.12 : 0) + 0.06 * flair,
       contested: 0.02 + 0.42 * Math.max(jump, rim * 0.85) + 0.26 * star + 0.1 * cmp + 0.1 * cps + 0.12 * agg,
