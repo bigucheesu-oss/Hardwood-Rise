@@ -1,6 +1,7 @@
 // Hardwood Rise — HR.Tend (contract v26): player tendencies (Shine).
 // "Obviously these tendencies aren't law, in the moment different stuff can happen. It's their tendency, not law."
-// Every player has 34 tendencies (v59: 26 + spins, behind the back, fadeaways, posters, flashy dunks, scoops, reverses, euros), 0..100. They are what he LIKES to do: they weight the choices the game AI already
+// Every player has 39 tendencies (v59: 26 + spins, behind the back, fadeaways, posters, flashy dunks, scoops, reverses, euros;
+// v60: the post game, with hooks, drop steps, post spins, face-ups and post fades), 0..100. They are what he LIKES to do: they weight the choices the game AI already
 // makes (HR.DribbleAI, HR.Match, the box-score sim) and never replace the read of the moment. A pure slasher still
 // crosses back when his man over-commits; a kick-out passer still lays it in when nobody comes.
 //
@@ -38,8 +39,7 @@
     { id: 'shootMid', mid: 35, g: 'play', kind: 'tend', label: 'Mid-range', desc: 'How much he likes the shot inside the arc.' },
     { id: 'pullup', mid: 10, g: 'play', kind: 'tend', label: 'Pull-up jumpers', desc: 'Rising off his own dribble instead of waiting for a catch-and-shoot.' },
     { id: 'contested', mid: 27, g: 'play', kind: 'tend', label: 'Contested shots', desc: 'Lives with a hand in his face. Low: only takes clean looks.' },
-    { id: 'post', mid: 6, g: 'play', kind: 'tend', label: 'Post-ups', desc: 'Wants it on the block with his back to the basket.' },
-    { id: 'fade', mid: 24, g: 'play', kind: 'tend', label: 'Fadeaways', desc: 'Leans away from the contest on his jumper, from the post or off the dribble.' },
+    { id: 'fade', mid: 24, g: 'play', kind: 'tend', label: 'Fadeaways', desc: 'Leans away from the contest on his jumper off the dribble. (From the post, see Post fades.)' },
     // ---- driving
     { id: 'drive', mid: 31, g: 'drive', kind: 'tend', label: 'Attacks the rim', desc: 'Puts it on the floor and goes downhill instead of settling for a jumper.' },
     { id: 'side', mid: 50, g: 'drive', kind: 'slider', label: 'Drive direction', lo: 'LEFT', hi: 'RIGHT', desc: 'Which way he likes to go. Defenders who have seen it start to shade him.' },
@@ -59,8 +59,17 @@
     { id: 'sizeCross', mid: 13, g: 'handle', kind: 'tend', label: 'Size-up into crossover', desc: 'His first move out of the size-up is a crossover.' },
     { id: 'chain', mid: 13, g: 'handle', kind: 'tend', label: 'Dribble chains', desc: 'Strings moves together. Low: one move and gone.' },
     { id: 'stepback', mid: 11, g: 'handle', kind: 'tend', label: 'Step-backs', desc: 'Hops back or to the side to make room for the jumper.' },
-    { id: 'spin', mid: 29, g: 'handle', kind: 'tend', label: 'Spin moves', desc: 'Spins off the man on his hip or the one who cuts him off, on the drive and in the post.' },
+    { id: 'spin', mid: 29, g: 'handle', kind: 'tend', label: 'Spin moves', desc: 'Spins off the man on his hip or the one who cuts him off on the drive. (In the post, see Post spins.)' },
     { id: 'btb', mid: 11, g: 'handle', kind: 'tend', label: 'Behind the back', desc: 'Takes it behind his back away from the defender.' },
+    // ---- the post (v60, Shine: "add those and a post fade, and bigs should post up more obviously"). All of them lean on
+    // his Inside scoring: a good inside scorer wants it on the block and has the moves to use there. The mid of each move
+    // is the median among players who post up (post 30+), since only they use them much
+    { id: 'post', mid: 5, g: 'post', kind: 'tend', label: 'Post-ups', desc: 'Wants it on the block with his back to the basket.' },
+    { id: 'hook', mid: 60, g: 'post', kind: 'tend', label: 'Hook shots', desc: 'From the post: turns his shoulder and floats the hook over the top.' },
+    { id: 'dropstep', mid: 58, g: 'post', kind: 'tend', label: 'Drop steps', desc: 'From the post: one big step past his man\'s hip to the rim.' },
+    { id: 'postSpin', mid: 25, g: 'post', kind: 'tend', label: 'Post spins', desc: 'From the post: spins off the shoulder his man is leaning on.' },
+    { id: 'faceUp', mid: 18, g: 'post', kind: 'tend', label: 'Face-ups', desc: 'From the post: turns to face, then jabs, drives or shoots over him.' },
+    { id: 'postFade', mid: 30, g: 'post', kind: 'tend', label: 'Post fades', desc: 'From the post: turns over his shoulder and fades away from the contest.' },
     // ---- off the ball
     { id: 'cut', mid: 47, g: 'off', kind: 'tend', label: 'Backdoor cuts', desc: 'Catches his man ball-watching and cuts to the rim.' },
     { id: 'crash', mid: 15, g: 'off', kind: 'tend', label: 'Crashes the glass', desc: 'Goes after offensive rebounds instead of getting back.' },
@@ -71,7 +80,7 @@
     { id: 'block', mid: 25, g: 'def', kind: 'tend', label: 'Goes for blocks', desc: 'Leaves his feet for the swat. Low: stays vertical, fewer fouls.' },
     { id: 'help', mid: 27, g: 'def', kind: 'tend', label: 'Help defense', desc: 'Leaves his man to stop the drive. Low: stays home on his man.' }
   ];
-  var GROUPS = [['play', 'SHOT SELECTION'], ['drive', 'DRIVING'], ['handle', 'HANDLES'], ['off', 'OFF THE BALL'], ['def', 'DEFENSE']];
+  var GROUPS = [['play', 'SHOT SELECTION'], ['drive', 'DRIVING'], ['handle', 'HANDLES'], ['post', 'POST GAME'], ['off', 'OFF THE BALL'], ['def', 'DEFENSE']];
   var BY_ID = {}; KEYS.forEach(function (k) { BY_ID[k.id] = k; });
   // how far a player's own twist can move each tendency from where his game puts it (points)
   var TWIST = 11;
@@ -110,7 +119,7 @@
       shootMid: 0.06 + 0.82 * mid - 0.3 * Math.max(0, thr - mid) - 0.2 * Math.max(0, rim - mid - 0.15),
       pullup: -0.12 + 0.55 * hnd + 0.6 * jump * (0.5 + 0.5 * hnd) - (big ? 0.12 : 0) + 0.06 * flair,
       contested: 0.02 + 0.42 * Math.max(jump, rim * 0.85) + 0.26 * star + 0.1 * cmp + 0.1 * cps + 0.12 * agg,
-      post: big ? 0.12 + 0.58 * ins + 0.25 * sg - 0.3 * thr : -0.05 + 0.45 * ins * (0.4 + tall) + 0.15 * sg - 0.2 * hnd,
+      post: big ? 0.08 + 0.7 * ins + 0.22 * sg - 0.28 * thr : -0.08 + 0.55 * ins * (0.4 + tall) + 0.12 * sg - 0.18 * hnd,
       drive: 0.12 + 0.45 * rim + 0.25 * qk + 0.2 * hnd - 0.3 * Math.max(0, jump - rim) - (big ? 0.22 * (1 - hnd) : 0) + 0.07 * agg,
       side: 0.5 + (lefty ? -1 : 1) * (0.06 + 0.3 * hash(id + ':handk')) * (1.2 - 0.7 * hnd),
       straight: 0.32 + 0.38 * qk + 0.22 * rim + 0.1 * sg - 0.48 * hnd - 0.08 * flair,
@@ -126,7 +135,13 @@
       // v59 (Shine: "make sure the tendencies account for these"): the newer moves and finishes
       spin: 0.02 + 0.5 * hnd + 0.2 * qk + 0.15 * sg + 0.12 * flair - (big && hnd < 0.4 ? 0.05 : 0),
       btb: -0.02 + 0.72 * hnd + 0.14 * flair - (big ? 0.12 : 0),
-      fade: -0.02 + 0.55 * mid + 0.2 * ins * tall + 0.1 * star + 0.08 * flair,
+      fade: -0.02 + 0.62 * mid + 0.1 * star + 0.08 * flair,
+      // v60 the post game: Inside scoring first, then what each move needs (touch, strength, feet, a jumper)
+      hook: big ? 0.1 + 0.72 * ins + 0.12 * tall : -0.06 + 0.5 * ins * (0.3 + tall),
+      dropstep: -0.02 + 0.45 * ins + 0.35 * sg + 0.15 * qk + 0.05 * agg + (big ? 0.08 : -0.06),
+      postSpin: -0.04 + 0.42 * ins + 0.3 * hnd + 0.15 * qk + 0.1 * flair,
+      faceUp: 0.0 + 0.25 * ins + 0.28 * hnd + 0.3 * jump + 0.15 * qk - (big && hnd < 0.3 ? 0.08 : 0),
+      postFade: -0.06 + 0.5 * ins + 0.38 * mid + 0.1 * star + 0.08 * flair,
       poster: canDunk ? -0.08 + 0.62 * dk + 0.3 * sg + 0.12 * agg : 0.01,
       flashy: canDunk ? -0.12 + 0.6 * dk + 0.2 * qk + 0.28 * flair : 0.01,
       scoop: 0.06 + 0.45 * lay + 0.3 * hnd - 0.25 * dk + 0.08 * flair - (big ? 0.1 : 0),
@@ -185,7 +200,8 @@
     finish: ['Drive and kick', 'Finishes through contact'], dunk: [null, 'Tries to dunk everything'], driveCross: [null, 'Crosses back when cut off'],
     driveHesi: [null, 'Mid-drive hesitation'], driveSnatch: [null, 'Snatch-back artist'], sizeDrive: [null, 'Sizes up and explodes'], sizeCross: [null, 'Size-up crossover'],
     chain: ['One move and gone', 'Strings moves together'], stepback: [null, 'Step-back shooter'], spin: [null, 'Spin move artist'], btb: [null, 'Behind-the-back handle'],
-    fade: [null, 'Fadeaway shooter'], poster: [null, 'Posterizer'], flashy: [null, 'Flashy dunker'], scoop: [null, 'Underhand finisher'],
+    fade: [null, 'Fadeaway shooter'], hook: [null, 'Hook shot'], dropstep: [null, 'Drop steps'], postSpin: [null, 'Post spins'],
+    faceUp: [null, 'Faces up'], postFade: [null, 'Post fadeaway'], poster: [null, 'Posterizer'], flashy: [null, 'Flashy dunker'], scoop: [null, 'Underhand finisher'],
     reverse: [null, 'Reverse layups'], euro: [null, 'Euro stepper'], cut: [null, 'Backdoor cutter'], crash: [null, 'Crashes the glass'],
     push: [null, 'Pushes the pace'], steal: ['Disciplined on the ball', 'Gambles for steals'], lanes: [null, 'Jumps passing lanes'], block: ['Stays vertical', 'Goes for blocks'],
     help: ['Stays home', 'Help defender']
