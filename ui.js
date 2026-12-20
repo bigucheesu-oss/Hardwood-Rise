@@ -3922,56 +3922,58 @@ window.HR = window.HR || {};
     const V = asView(); if (!V) return;
     modal({ title: 'THREE-POINT CONTEST', cls: 'as-ros', html: `<div class="m-body">Five racks around the arc, corner to corner: four balls worth 1 and a money ball worth 2 on each, one rack of money balls, two deep balls worth 3. 70 seconds. The top three shoot the final.</div><div class="as-col">${V.field.map(p => `<div class="as-pr ${p.me ? 'me' : ''}"><img class="pf" src="${portraitURL(p.look, kitOf(p.team, p.number))}" alt=""><b>${esc(p.me ? 'YOU' : p.name)}</b><small>${esc(p.team ? p.team.abbr : '')}</small><em>3PT ${p.three}</em></div>`).join('')}</div>` });
   }
-  function asBack() { if (CT) { CT.ended = true; CT = null; } document.body.classList.remove('cs-on'); scene('stopMatch'); G = null; goHub('today'); }
+  function asBack() { if (CT) { CT.ended = true; CT = null; } document.body.classList.remove('tp-on'); scene('stopMatch'); G = null; goHub('today'); }
 
   // ---- Saturday: the three-point contest on the arena floor
   let CT = null;
   function startContest() {
     const field = simQ('allStarContestField', state) || [];
     if (field.length < 2 || !window.HR.Contest) { toast('The contest needs the 3D court', 'bad'); return; }
-    const C = new window.HR.Contest({ field, onEvent: (t, o) => csEvent(t, o) });
+    const early = [];   // the first shooter's turn is announced while the contest is still being built
+    const C = new window.HR.Contest({ field, onEvent: (t, o) => { if (CT && CT.C === C) csEvent(t, o); else early.push([t, o]); } });
     const ent = p => ({ id: p.id, name: p.e.name, number: p.e.number, pos: p.e.pos, look: p.e.look, isMe: p.isMe, kit: p.e.team ? { primary: p.e.team.primary, secondary: p.e.team.secondary } : null });
     const host = asHost();
-    G = null; setMode('game');
+    G = null; setMode('game'); houseSync();   // v65: the break is an off day, and the hub's house had put the 3D court to sleep
     const look = state.player.look;
     scene('setCamMode', camMode());
     scene('setScene', 'arena', { look, kit: myKit(), oppKit: kitOf(host, 0), team: host, opp: host, lineups: { us: C.teams[0].p.map(ent), them: C.teams[1].p.map(ent) } });
     CT = { C, ended: false, last: performance.now(), judge: null, asked: {}, s: {} };
     if (!scene('startMatch', C)) { CT = null; toast('The contest needs the 3D court (WebGL)', 'bad'); goHub('today'); return; }
-    scene('setMatchSpeed', 1); document.body.classList.add('cs-on');
+    scene('setMatchSpeed', 1); document.body.classList.add('tp-on');
     csRender();
     Snd.play('whistle'); banner('THREE-POINT CONTEST', 'ALL-STAR SATURDAY');
+    early.forEach(e => { if (e[0] === 'turn') csEvent(e[0], Object.assign({}, e[1], { early: true })); });
     const ct = CT, loop = () => { if (CT !== ct || ct.ended) return; csTick(); ct.raf = requestAnimationFrame(loop); };
     ct.raf = requestAnimationFrame(loop);
   }
   function csRender() {
-    show(`<div class="cs-bug"><div class="cs-r" id="cs-round">FIRST ROUND</div><div class="cs-who"><b id="cs-who">-</b><small id="cs-st"></small></div><div class="cs-clk" id="cs-clk">70</div><div class="cs-pts"><b id="cs-pts">0</b><small>PTS</small></div></div>
-      <div class="cs-racks" id="cs-racks"></div>
+    show(`<div class="tp-bug"><div class="tp-r" id="tp-round">FIRST ROUND</div><div class="tp-who"><b id="tp-who">-</b><small id="tp-st"></small></div><div class="tp-clk" id="tp-clk">70</div><div class="tp-pts"><b id="tp-pts">0</b><small>PTS</small></div></div>
+      <div class="tp-racks" id="tp-racks"></div>
       <div class="pflash" id="pflash"></div>
-      <div class="cs-meter" id="cs-meter"><i class="cs-mz" id="cs-mz"></i><i class="cs-mf" id="cs-mf"></i><b id="cs-mj"></b></div>
-      <div class="cs-panel" id="cs-panel">
-        <div class="cs-tab" id="cs-tab"></div>
-        <div class="cs-ctl" id="cs-ctl"></div>
-      </div>`, 'game cs-scr');
+      <div class="tp-meter" id="tp-meter"><i class="tp-mz" id="tp-mz"></i><i class="tp-mf" id="tp-mf"></i><b id="tp-mj"></b></div>
+      <div class="tp-panel" id="tp-panel">
+        <div class="tp-tab" id="tp-tab"></div>
+        <div class="tp-ctl" id="tp-ctl"></div>
+      </div>`, 'game tp-scr');
     CT.key = null; csPanel();
   }
   const csBall = b => `<i class="${b.deep ? 'dp ' : ''}${b.money ? 'mn ' : ''}${b.r === 'm' ? 'm' : b.r === 'x' ? 'x' : ''}"></i>`;
   function csTick() {
     const ct = CT, C = ct.C, v = C.view();
     const set = (id, t) => { const el = $('#' + id, ui); if (el && el.textContent !== String(t)) el.textContent = t; };
-    set('cs-round', v.round); set('cs-who', v.who ? (v.me ? 'YOU' : v.who.toUpperCase()) : v.done ? 'CONTEST OVER' : '');
-    set('cs-st', v.st === 'move' ? 'TO THE ' + v.station : v.st === 'intro' ? (v.k + 1) + ' OF ' + v.n + ' · ' + (v.money >= 0 ? 'MONEY RACK ' + (v.money + 1) : '') : v.station);
-    set('cs-clk', v.who ? (v.clock < 10 ? v.clock.toFixed(1) : Math.ceil(v.clock)) : '');
-    set('cs-pts', v.pts);
-    const ck = $('#cs-clk', ui); if (ck) ck.classList.toggle('low', !!v.who && v.clock < 10 && v.st !== 'intro');
-    const rk = $('#cs-racks', ui);
+    set('tp-round', v.round); set('tp-who', v.who ? (v.me ? 'YOU' : v.who.toUpperCase()) : v.done ? 'CONTEST OVER' : '');
+    set('tp-st', v.st === 'move' ? 'TO THE ' + v.station : v.st === 'intro' ? (v.k + 1) + ' OF ' + v.n + ' · ' + (v.money >= 0 ? 'MONEY RACK ' + (v.money + 1) : '') : v.station);
+    set('tp-clk', v.who ? (v.clock < 10 ? v.clock.toFixed(1) : Math.ceil(v.clock)) : '');
+    set('tp-pts', v.pts);
+    const ck = $('#tp-clk', ui); if (ck) ck.classList.toggle('low', !!v.who && v.clock < 10 && v.st !== 'intro');
+    const rk = $('#tp-racks', ui);
     if (rk) { const h = v.racks.map(r => `<span class="${r.now ? 'now' : ''}">${r.balls.map(csBall).join('')}</span>`).join(''); if (rk.dataset.h !== h) { rk.dataset.h = h; rk.innerHTML = h; } }
     // the meter beside the SHOOT button when it's you
-    const mt = C.meter(), me = $('#cs-meter', ui);
+    const mt = C.meter(), me = $('#tp-meter', ui);
     if (me) {
       me.classList.toggle('on', !!mt);
       if (mt) {
-        const H = 1.35, z = $('#cs-mz', me), f = $('#cs-mf', me);
+        const H = 1.35, z = $('#tp-mz', me), f = $('#tp-mf', me);
         if (z) { z.style.bottom = (mt.green[0] / H * 100) + '%'; z.style.height = ((mt.green[1] - mt.green[0]) / H * 100) + '%'; }
         if (f) f.style.height = (Math.min(H, mt.fill) / H * 100) + '%';
         me.classList.toggle('ready', !!mt.ready);
@@ -3979,24 +3981,24 @@ window.HR = window.HR || {};
     }
     const key = (v.pending ? 'p' : '') + (v.done ? 'd' : '') + v.round + v.k + (v.me ? 'm' : '') + C.rounds.length;
     if (ct.key !== key) { ct.key = key; csPanel(); }
-    const tb = $('#cs-tab', ui); if (tb && performance.now() - (ct.tabT || 0) > 400) { ct.tabT = performance.now(); csTable(tb); }
+    const tb = $('#tp-tab', ui); if (tb && performance.now() - (ct.tabT || 0) > 400) { ct.tabT = performance.now(); csTable(tb); }
     if (v.done && !ct.saved) { ct.saved = true; csDone(); }
   }
   function csTable(el) {
     const C = CT.C, R = C.table(), r = R[R.length - 1], cur = C.cur(), first = R[0];
-    const h = `<div class="cs-th">${esc(r.name)}${R.length > 1 ? `<small>FIRST ROUND: ${first.rows.slice().sort((a, b) => b.pts - a.pts).map(x => esc((x.me ? 'YOU' : x.who.split(' ').pop()) + ' ' + x.pts)).join(' · ')}</small>` : ''}</div>` +
-      r.rows.map(x => { const fut = !cur.done && x.k > cur.k; return `<button class="cs-row ${x.now ? 'now' : ''} ${x.me ? 'me' : ''} ${x.done ? 'dn' : ''}" ${fut ? `data-act="csTo" data-arg="${x.k}"` : 'disabled'}><b>${esc(x.me ? 'YOU' : x.who)}</b><em>${x.done || x.now ? x.pts : '-'}</em><small>${x.now ? 'SHOOTING' : x.done ? x.made + '/' + x.att : fut ? 'SKIP TO ▸' : ''}</small></button>`; }).join('');
+    const h = `<div class="tp-th">${esc(r.name)}${R.length > 1 ? `<small>FIRST ROUND: ${first.rows.slice().sort((a, b) => b.pts - a.pts).map(x => esc((x.me ? 'YOU' : x.who.split(' ').pop()) + ' ' + x.pts)).join(' · ')}</small>` : ''}</div>` +
+      r.rows.map(x => { const fut = !cur.done && x.k > cur.k; return `<button class="tp-row ${x.now ? 'now' : ''} ${x.me ? 'me' : ''} ${x.done ? 'dn' : ''}" ${fut ? `data-act="csTo" data-arg="${x.k}"` : 'disabled'}><b>${esc(x.me ? 'YOU' : x.who)}</b><em>${x.done || x.now ? x.pts : '-'}</em><small>${x.now ? 'SHOOTING' : x.done ? x.made + '/' + x.att : fut ? 'SKIP TO ▸' : ''}</small></button>`; }).join('');
     if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
   }
   function csPanel() {
-    const ct = CT, C = ct.C, v = C.view(), el = $('#cs-ctl', ui); if (!el) return;
+    const ct = CT, C = ct.C, v = C.view(), el = $('#tp-ctl', ui); if (!el) return;
     if (v.done) { el.innerHTML = ''; return; }
     if (v.pending) {
-      el.innerHTML = `<div class="cs-next"><b>${esc(v.pending.name)}</b><small>${esc(v.pending.who.join(' · '))}</small></div><button class="btn big gold" data-act="csNext">START ${esc(v.pending.name)}</button><button class="btn sm coral" data-act="csEnd">SKIP TO END</button>`;
+      el.innerHTML = `<div class="tp-next"><b>${esc(v.pending.name)}</b><small>${esc(v.pending.who.join(' · '))}</small></div><button class="btn big gold" data-act="csNext">START ${esc(v.pending.name)}</button><button class="btn sm coral" data-act="csEnd">SKIP TO END</button>`;
       return;
     }
-    el.innerHTML = (v.me ? `<button class="btn big gold cs-shoot" data-cs="shoot">SHOOT<small>HOLD · LET GO AT THE TOP</small></button>` : '') +
-      `<div class="cs-btns"><button class="btn sm" data-act="csSkip">${v.me ? 'SIM MY TURN' : 'NEXT SHOOTER'}</button><button class="btn sm ${ct.fast ? 'gold' : ''}" data-act="csFast">${ct.fast ? '2X' : '1X'}</button><button class="btn sm coral" data-act="csEnd">SKIP TO END</button></div>`;
+    el.innerHTML = (v.me ? `<button class="btn big gold tp-shoot" data-cs="shoot">SHOOT<small>HOLD · LET GO AT THE TOP</small></button>` : '') +
+      `<div class="tp-btns"><button class="btn sm" data-act="csSkip">${v.me ? 'SIM MY TURN' : 'NEXT SHOOTER'}</button><button class="btn sm ${ct.fast ? 'gold' : ''}" data-act="csFast">${ct.fast ? '2X' : '1X'}</button><button class="btn sm coral" data-act="csEnd">SKIP TO END</button></div>`;
   }
   function csEvent(t, o) {
     const ct = CT; if (!ct || ct.ended) return;
@@ -4005,10 +4007,10 @@ window.HR = window.HR || {};
     if (t === 'miss') { scene('matchEvent', 'miss', { team: 0 }); return; }
     if (t === 'timing') { const lab = o.green ? 'GREEN!' : Math.abs(o.t - 1) < 0.2 ? 'GOOD' : o.early ? 'EARLY' : 'LATE'; bigText(lab, (o.green ? 'gold' : Math.abs(o.t - 1) < 0.2 ? 'teal' : 'coral') + ' judge', 600); Snd.play(o.green ? 'perfect' : 'tap'); if (o.green) flash('#3ddc5a'); return; }
     if (t === 'turn') {
-      banner(o.me ? 'YOUR TURN' : String(o.who).toUpperCase(), o.round + ' · SHOOTER ' + (o.k + 1) + ' OF ' + o.n);
+      if (!o.early) banner(o.me ? 'YOUR TURN' : String(o.who).toUpperCase(), o.round + ' · SHOOTER ' + (o.k + 1) + ' OF ' + o.n);
       if (o.me && !ct.asked[o.round]) {
         ct.asked[o.round] = 1; scene('pauseMatch', true);
-        setTimeout(() => modal({ title: 'PICK YOUR MONEY RACK', cancel: false, html: `<div class="m-body">Every ball on that rack is worth 2. Left corner is your first rack, right corner your last.</div><div class="pick-grid cs-mr">${['LEFT CORNER', 'LEFT WING', 'TOP OF THE KEY', 'RIGHT WING', 'RIGHT CORNER'].map((n, i) => `<button class="btn pick" data-pick="${i}"><b>${i + 1}</b><span>${n}</span></button>`).join('')}</div>`, buttons: [] })
+        setTimeout(() => modal({ title: 'PICK YOUR MONEY RACK', cancel: false, html: `<div class="m-body">Every ball on that rack is worth 2. Left corner is your first rack, right corner your last.</div><div class="pick-grid tp-mr">${['LEFT CORNER', 'LEFT WING', 'TOP OF THE KEY', 'RIGHT WING', 'RIGHT CORNER'].map((n, i) => `<button class="btn pick" data-pick="${i}"><b>${i + 1}</b><span>${n}</span></button>`).join('')}</div>`, buttons: [] })
           .then(r => { if (CT !== ct) return; C.setMoney(o.id, r == null ? 4 : +r); scene('pauseMatch', false); }), 300);
       }
       return;
@@ -4060,7 +4062,7 @@ window.HR = window.HR || {};
     if (!s) { toast('No All-Star Game this year', 'bad'); return; }
     G = { s, exh: true, allstar: true, mine: !!s.mine, speed: 1, ended: false, paused: false, feed: [] };
     G.skipP = new Promise(r => { G.skipR = r; });
-    setMode('game');
+    setMode('game'); houseSync();   // v65: wake the 3D court (the break's hub shows the house)
     scene('setCamMode', camMode());
     scene('onCue', (type, c) => onCourtCue(G, type, c));
     scene('setScene', 'arena', { look: state.player.look, kit: kitOf(s.my, state.player.number), oppKit: kitOf(s.opp, 0), team: asHost(), opp: s.opp, lineups: s.lineups });
