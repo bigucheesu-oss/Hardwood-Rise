@@ -99,6 +99,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     ['Monte Sol', 'Monarchs', 'MOS', '#4b1d8f', '#f2c14e', 0, 'MTS']
   ];
   var START_TEAM = 'dun';
+  // v64 (Shine: "the playoffs should work like the NBA playoffs"): two conferences of 15, fixed by team id (old saves too)
+  var CONFS = ['East', 'West'];
+  var CONF_OF = {};
+  // (split snake-style down the opening league's ratings, so neither side starts stacked)
+  ['gln', 'rav', 'nor', 'lum', 'mos', 'cob', 'jun', 'zep', 'fro', 'cpl', 'stf', 'ash', 'ves', 'emb', 'hic'].forEach(function (id) { CONF_OF[id] = 'East'; });
+  ['blm', 'irn', 'sal', 'thw', 'oak', 'brw', 'tal', 'sol', 'kes', 'red', 'slv', 'dun', 'gra', 'cal', 'cyp'].forEach(function (id) { CONF_OF[id] = 'West'; });
 
   var FIRST = ['Jalen', 'Marcus', 'Kofi', 'Mateo', 'Hiro', 'Darius', 'Luka', 'Theo', 'Ade', 'Rafael', 'Malik', 'Soren',
     'Tobi', 'Andre', 'Kenta', 'Emeka', 'Nico', 'Isaiah', 'Bastien', 'Omar', 'Dante', 'Felix', 'Kwame', 'Jonah', 'Diego',
@@ -1395,7 +1401,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     shuffle(st, strengths);
     var teams = TEAM_DEFS.map(function (d, i) {
       return { id: d[2].toLowerCase(), city: d[0], name: d[1], abbr: d[6] || d[2], primary: d[3], secondary: d[4], emblem: d[5],
-        rating: 70, w: 0, l: 0, coach: null, roster: [], _T: strengths[i] };
+        rating: 70, w: 0, l: 0, coach: null, roster: [], _T: strengths[i], conf: confOf(d[2].toLowerCase()) };
     });
     // your team: weak-to-middling (around the 7th weakest)
     var sorted = teams.slice().sort(function (a, b) { return a._T - b._T; }), mine = null;
@@ -1805,8 +1811,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       for (var i = free.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), tmp = free[i]; free[i] = free[j]; free[j] = tmp; }
       for (i = 0; i + 1 < free.length; i += 2) games.push([free[i], free[i + 1], r() < 0.5 ? 1 : 0]);
     } else if (st.phase === 'playoffs' && st.playoff && st.playoff.bracket) {
-      var pf = st.playoff, list = pf.round === 1 ? pf.bracket.qf : pf.round === 2 ? pf.bracket.sf : [];
-      (list || []).forEach(function (m) { if (m && !m.winner && m.a !== me && m.b !== me) games.push([m.a, m.b, 1]); });
+      // v64: tonight's other playoff games: the next game of every other matchup still going in this round
+      poTonight(st).forEach(function (m) { var aH = poHomeA(m); games.push(aH ? [m.a, m.b, 1] : [m.b, m.a, 1]); });
     }
     st.slate = { key: key, games: games };
     return st.slate;
@@ -1866,12 +1872,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }).sort(function (x, y) { return (y.pct - x.pct) || (y.w - x.w) || (y.team.rating - x.team.rating) || (x.team.id < y.team.id ? -1 : 1); });
   }
 
-  var ROUND_LABEL = { 1: 'Quarterfinal', 2: 'Semifinal', 3: 'Final' };
+  // v64: NBA playoffs (see the playoffs block further down). Rounds: 0 play-in, 1 first round, 2 conference
+  // semifinals, 3 conference finals, 4 the Finals, 5 over.
   function myPlayoffMatch(st) {
     var pf = st.playoff, me = st.player.teamId;
-    if (!pf || !pf.bracket) return null;
-    var list = pf.round === 1 ? pf.bracket.qf : pf.round === 2 ? pf.bracket.sf : pf.round === 3 ? [pf.bracket.final] : [];
-    for (var i = 0; i < (list || []).length; i++) { var m = list[i]; if (m && (m.a === me || m.b === me)) return m; }
+    if (!pf || !pf.bracket || !pf.fmt) return null;
+    var list = poList(pf);
+    for (var i = 0; i < list.length; i++) { var m = list[i]; if (m && !m.winner && (m.a === me || m.b === me)) return m; }
     return null;
   }
   function nextGame(st) {
@@ -1885,7 +1892,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     if (st.phase === 'playoffs' && st.playoff && st.playoff.alive) {
       var m = myPlayoffMatch(st), me = st.player.teamId;
-      if (m && !m.winner) return { opp: team(st, m.a === me ? m.b : m.a), home: m.a === me, label: ROUND_LABEL[st.playoff.round], week: REG_GAMES + st.playoff.round };
+      if (m && !m.winner) {
+        var meA = m.a === me, aH = poHomeA(m);
+        return { opp: team(st, meA ? m.b : m.a), home: meA ? aH : !aH, label: poLabel(st.playoff, m), week: REG_GAMES + (st.playoff.n || 0) + 1,
+          series: poSeriesView(st, m), round: st.playoff.round };
+      }
     }
     return null;
   }
@@ -2164,11 +2175,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       TEAM_DEFS.forEach(function (d) {   // v24.3: renamed cities (and v25 logo colours) reach older saves (ids unchanged)
         st.league.teams.forEach(function (t) { if (t.id === d[2].toLowerCase()) { t.city = d[0]; t.abbr = d[6] || d[2]; t.primary = d[3]; t.secondary = d[4]; } });
       });
+      st.league.teams.forEach(function (t) { t.conf = confOf(t.id); });   // v64: conferences
       if (st.nickModel !== NICK_MODEL) upgradeNickModel(st);
       if (st.originModel !== ORIGIN_MODEL) upgradeOriginModel(st);   // contract v8: origins + intangibles for old saves
       if (st.statModel !== STAT_MODEL) upgradeStatModel(st);         // contract v9: box scores + career stats
       var FOl = FOMod();
       if (FOl) FOl.ensure(st);                                       // v24: GMs, contracts and the cap for old saves
+      upgradePlayoffs(st);                                           // v64: an old 8-team bracket restarts as NBA playoffs
       return st;
     } catch (e) { return null; }
   }
@@ -4023,9 +4036,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (FOa && st.fo) { try { FOa.afterWeek(st, g.week); } catch (e6) { if (typeof console !== 'undefined') console.warn('trade deadline', e6); } }
       if (st.schedule.every(function (x) { return x.played; })) endRegularSeason(st);
     } else if (st.phase === 'playoffs') {
-      playoffResult(st, win, us, them);
+      var ser = playoffResult(st, win, us, them);
     }
-    var night = { key: wkKey, week: g.week, po: wasPo ? 1 : 0, round: poRound, label: s.label, games: st._cap || [],
+    var night = { key: wkKey, week: g.week, po: wasPo ? 1 : 0, round: poRound, label: s.label, games: st._cap || [], ser: ser || null,
       my: { a: me.id, b: op.id, home: s.home ? 1 : 0, sa: us, sb: them, ot: s._ot || 0, sat: s.sat ? 1 : 0, live: s.live ? 1 : 0, grade: grade, mvp: mvp ? 1 : 0,
         line: s.sat ? null : copy(L), top: (st._capMine || {}).top || null, tm: (st._capMine || {}).tm || null } };
     delete st._cap; delete st._capMine; st.slate = null;
@@ -4090,78 +4103,235 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (awards.indexOf('MVP') < 0) addNews(st, bestRival.name + (bestRival.player.nickname ? " '" + bestRival.player.nickname + "'" : '') + ' of the ' + bestRival.team.name + ' takes home MVP (' + bestRival.ppg.toFixed(1) + ' ppg)');
     e.awards = awards; st.awards = awards;
 
-    var table = standings(st), seeds = table.slice(0, 8).map(function (r) { return r.team.id; });
-    var mySeed = seeds.indexOf(p.teamId) + 1;
-    var mk = function (x, y) { return { a: seeds[x - 1], b: seeds[y - 1], seedA: x, seedB: y, winner: null, score: null }; };
-    st.playoff = { round: 1, alive: mySeed > 0, seed: mySeed || null, seeds: seeds, bracket: {
-      qf: [mk(1, 8), mk(4, 5), mk(2, 7), mk(3, 6)], sf: null, final: null, champion: null } };
-    if (mySeed) {
+    // v64: the conference seeds decide it. 1-6 are in, 7-10 play the play-in, 11-15 go home.
+    startPlayoffs(st);
+    var pf = st.playoff, mySeed = pf.seed, tag = me.w + '-' + me.l;
+    if (pf.alive) {
+      poCatchUp(st);
       st.phase = 'playoffs';
       p.energy = Math.min(100, p.energy + 40);
-      addNews(st, 'PLAYOFFS! The ' + me.name + ' clinch the #' + mySeed + ' seed (' + me.w + '-' + me.l + '). A few days off first: energy +40');
+      if (mySeed <= 6) addNews(st, 'PLAYOFFS! The ' + me.name + ' clinch the #' + mySeed + ' seed in the ' + pf.conf + ' (' + tag + '). A few days off first: energy +40');
+      else addNews(st, 'PLAY-IN! The ' + me.name + ' finish ' + ordinal(mySeed) + ' in the ' + pf.conf + ' (' + tag + ') and head to the play-in tournament' +
+        (mySeed <= 8 ? ': win once and they are the ' + mySeed + ' seed' : ': two wins to get in') + '. Energy +40');
     } else {
-      addNews(st, 'The ' + me.name + ' miss the playoffs at ' + me.w + '-' + me.l + '. Wait till next year.');
+      addNews(st, 'The ' + me.name + ' miss the playoffs at ' + tag + ' (' + ordinal(mySeed) + ' in the ' + pf.conf + '). Wait till next year.');
       simRestOfPlayoffs(st);
       finalizeSeason(st, 'Missed playoffs');
     }
   }
 
-  function simMatch(st, m) {
-    var a = team(st, m.a), b = team(st, m.b), r = simGame(st, a, b, true, true);
-    m.winner = r.aWin ? m.a : m.b; m.score = [r.a, r.b];
-    recordAIGame(st, a, b, r, true, true);
-    return m.winner;
+  // ------------------------------------------------------------------ v64 Playoffs (NBA format)
+  // Shine: "8 from each conference, best of 7, with a play-in tournament first". General rules, every season:
+  // - Seeds 1-10 per conference by record (win %, wins, team rating, id). Seeds 1-6 are in.
+  // - Play-in, one game each: 7 hosts 8 (the winner is the 7 seed); 9 hosts 10 (the loser is out); then the 7-8 loser
+  //   hosts the 9-10 winner for the 8 seed.
+  // - Then best-of-7 series, 2-2-1-1-1 (the better seed hosts games 1, 2, 5 and 7): 1v8, 4v5, 3v6, 2v7, the winners
+  //   meet in bracket order (conference semifinals, conference finals). The Finals: the two conference champions, home
+  //   court to the better regular-season record.
+  // - One night = one game of every matchup still going in the round. Yours is played by you; the rest are simmed.
+  //   When your series is over, the round's other series finish, and the next round starts.
+  var PO_ROUNDS = ['Play-In', 'First Round', 'Conference Semifinals', 'Conference Finals', 'Finals'];
+  var PO_SHORT = ['play-in', 'first round', 'second round', 'conference finals', 'Finals'];
+  var PO_HOME = [1, 1, 0, 0, 1, 0, 1];   // game n (from 0) is hosted by the better seed (a)
+  function confOf(id) { return CONF_OF[id && id.id ? id.id : id] || 'East'; }
+  function confStandings(st, c) { return standings(st).filter(function (r) { return confOf(r.team.id) === c; }); }
+  function betterRecord(st, x, y) {   // the side with home court in the Finals
+    var T = standings(st), ix = -1, iy = -1;
+    T.forEach(function (r, i) { if (r.team.id === x) ix = i; if (r.team.id === y) iy = i; });
+    return ix <= iy ? x : y;
   }
-  function nextRound(list) { // pairs winners of consecutive matches; better seed is home (a)
-    var out = [];
-    for (var i = 0; i + 1 < list.length; i += 2) {
-      var x = list[i], y = list[i + 1];
-      var sx = x.winner === x.a ? x.seedA : x.seedB, sy = y.winner === y.a ? y.seedA : y.seedB;
-      out.push(sx < sy ? { a: x.winner, b: y.winner, seedA: sx, seedB: sy, winner: null, score: null }
-        : { a: y.winner, b: x.winner, seedA: sy, seedB: sx, winner: null, score: null });
+  function poMatch(a, b, seedA, seedB, conf, need, slot) {
+    return { a: a, b: b, seedA: seedA, seedB: seedB, conf: conf, need: need, wa: 0, wb: 0, g: [], winner: null, loser: null, score: null, pi: slot || null };
+  }
+  function poHomeA(m) { return m.need === 1 ? true : PO_HOME[Math.min(6, m.wa + m.wb)] === 1; }
+  function poList(pf) {   // the matchups of the current stage
+    var b = pf && pf.bracket; if (!b) return [];
+    if (pf.round === 0) {
+      var L = [];
+      CONFS.forEach(function (c) { var x = pf.pi && pf.pi[c]; if (!x) return; if (pf.pis === 2) { if (x.s8) L.push(x.s8); } else L.push(x.s78, x.s910); });
+      return L;
     }
-    return out;
+    if (pf.round >= 1 && pf.round <= 3) return b['r' + pf.round] || [];
+    if (pf.round === 4) return b.final ? [b.final] : [];
+    return [];
+  }
+  function poTonight(st) {   // every other matchup that plays tonight
+    var me = st.player.teamId;
+    return poList(st.playoff).filter(function (m) { return m && !m.winner && m.a !== me && m.b !== me; });
+  }
+  function poLabel(pf, m) {
+    if (pf.round === 0) return m.pi === '78' ? 'Play-In · 7 vs 8' : m.pi === '910' ? 'Play-In · 9 vs 10' : 'Play-In · For the 8 Seed';
+    return PO_ROUNDS[pf.round] + ' · Game ' + (m.wa + m.wb + 1);
+  }
+  function poSeriesView(st, m) {
+    var me = st.player.teamId, meA = m.a === me;
+    return { round: st.playoff.round, name: PO_ROUNDS[st.playoff.round] || 'Playoffs', game: m.wa + m.wb + 1, need: m.need,
+      us: meA ? m.wa : m.wb, them: meA ? m.wb : m.wa, seed: meA ? m.seedA : m.seedB, oppSeed: meA ? m.seedB : m.seedA, pi: m.pi };
+  }
+  // "Comets lead 3-1", "Series tied 2-2", "Comets win 4-2"
+  function poStatus(st, m) {
+    if (!m || m.need === 1) return m && m.winner ? team(st, m.winner).name + ' win' : '';
+    var A = team(st, m.a), B = team(st, m.b), hi = Math.max(m.wa, m.wb), lo = Math.min(m.wa, m.wb);
+    if (m.wa === m.wb) return 'Series tied ' + m.wa + '-' + m.wb;
+    var lead = m.wa > m.wb ? A : B;
+    return lead.name + (m.winner ? ' win ' : ' lead ') + hi + '-' + lo;
+  }
+  function poAddGame(m, sa, sb, aHome) {
+    m.g.push([sa, sb, aHome ? 1 : 0]); m.score = [sa, sb];
+    if (sa > sb) m.wa++; else m.wb++;
+    if (m.wa >= m.need) { m.winner = m.a; m.loser = m.b; } else if (m.wb >= m.need) { m.winner = m.b; m.loser = m.a; }
+  }
+  function poSimGame(st, m) {   // one game of an AI matchup, with box scores
+    var aH = poHomeA(m), A = team(st, m.a), B = team(st, m.b), r = simGame(st, A, B, aH, true);
+    recordAIGame(st, A, B, r, aH, true);
+    poAddGame(m, r.a, r.b, aH);
+  }
+  function poFinishStage(st) {   // games on later nights: kept out of tonight's studio-show capture
+    var cap = st._cap; delete st._cap;
+    poList(st.playoff).forEach(function (m) { var k = 0; while (!m.winner && k++ < 9) poSimGame(st, m); });
+    if (cap) st._cap = cap;
+  }
+  // play on without you until you have a game again (a top-6 seed waits out the play-in, a 7-8 winner the 8-seed game)
+  function poCatchUp(st) {
+    var pf = st.playoff, k = 0;
+    while (pf.alive && !myPlayoffMatch(st) && pf.round < 5 && k++ < 12) { poFinishStage(st); poAdvance(st); }
+  }
+  function startPlayoffs(st) {
+    var me = st.player.teamId, myConf = confOf(me), pf = { fmt: 2, round: 0, pis: 1, alive: false, seed: null, conf: myConf, made: false,
+      seeds: [], cseeds: {}, pi: {}, n: 0, bracket: { r1: null, r2: null, r3: null, final: null, champion: null } };
+    CONFS.forEach(function (c) {
+      var ids = confStandings(st, c).map(function (r) { return r.team.id; });
+      pf.cseeds[c] = ids.slice(0, 10);
+      pf.pi[c] = { s78: poMatch(ids[6], ids[7], 7, 8, c, 1, '78'), s910: poMatch(ids[8], ids[9], 9, 10, c, 1, '910'), s8: null };
+      if (c === myConf) { var k = ids.indexOf(me); pf.seed = k + 1; pf.alive = k >= 0 && k < 10; pf.made = k >= 0 && k < 6; }
+    });
+    st.playoff = pf;
+  }
+  // move on when every matchup of the stage is decided (play-in night 1 -> night 2 -> first round -> ... -> champion)
+  function poAdvance(st) {
+    var pf = st.playoff, b = pf.bracket, list = poList(pf), me = st.player.teamId;
+    if (pf.round >= 5 || list.some(function (m) { return !m.winner; })) return false;
+    var winSeed = function (m) { return m.winner === m.a ? m.seedA : m.seedB; };
+    var pair = function (x, y) {
+      var sx = winSeed(x), sy = winSeed(y);
+      return sx <= sy ? poMatch(x.winner, y.winner, sx, sy, x.conf, 4) : poMatch(y.winner, x.winner, sy, sx, x.conf, 4);
+    };
+    if (pf.round === 0 && pf.pis === 1) {
+      CONFS.forEach(function (c) { var x = pf.pi[c]; x.s8 = poMatch(x.s78.loser, x.s910.winner, x.s78.loser === x.s78.a ? 7 : 8, x.s910.winner === x.s910.a ? 9 : 10, c, 1, '8'); });
+      pf.pis = 2;
+    } else if (pf.round === 0) {
+      b.r1 = [];
+      CONFS.forEach(function (c) {
+        var ids = pf.cseeds[c].slice(0, 6), x = pf.pi[c];
+        ids.push(x.s78.winner, x.s8.winner);
+        if (x.s78.winner === me) pf.seed = 7;
+        if (x.s8.winner === me) pf.seed = 8;
+        if (ids.indexOf(me) >= 0) pf.made = true;
+        pf.cseeds[c] = ids.concat(pf.cseeds[c].filter(function (id) { return ids.indexOf(id) < 0; }));   // final seeds: 1-8, then the play-in losers
+        var sd = function (n) { return ids[n - 1]; };
+        b.r1.push(poMatch(sd(1), sd(8), 1, 8, c, 4), poMatch(sd(4), sd(5), 4, 5, c, 4), poMatch(sd(3), sd(6), 3, 6, c, 4), poMatch(sd(2), sd(7), 2, 7, c, 4));
+      });
+      pf.seeds = b.r1.reduce(function (o, m) { o.push(m.a, m.b); return o; }, []);
+      pf.round = 1;
+    } else if (pf.round === 1 || pf.round === 2) {
+      var cur = b['r' + pf.round], nx = [];
+      for (var i = 0; i + 1 < cur.length; i += 2) nx.push(pair(cur[i], cur[i + 1]));
+      b['r' + (pf.round + 1)] = nx;
+      pf.round++;
+    } else if (pf.round === 3) {
+      var e = b.r3[0], w = b.r3[1], hi = betterRecord(st, e.winner, w.winner), lo = hi === e.winner ? w.winner : e.winner;
+      var seedOf = function (id) { var m = id === e.winner ? e : w; return winSeed(m); };
+      b.final = poMatch(hi, lo, seedOf(hi), seedOf(lo), 'Finals', 4);
+      pf.round = 4;
+    } else if (pf.round === 4) {
+      b.champion = b.final.winner; pf.round = 5;
+    }
+    return true;
   }
   function simRestOfPlayoffs(st) {
-    var b = st.playoff.bracket;
-    b.qf.forEach(function (m) { if (!m.winner) simMatch(st, m); });
-    if (!b.sf) b.sf = nextRound(b.qf);
-    b.sf.forEach(function (m) { if (!m.winner) simMatch(st, m); });
-    if (!b.final) b.final = nextRound(b.sf)[0];
-    if (!b.final.winner) simMatch(st, b.final);
-    b.champion = b.final.winner;
-    if (b.champion !== st.player.teamId) { var c = team(st, b.champion); addNews(st, 'The ' + teamName(c) + ' are league champions!'); }
+    var pf = st.playoff, k = 0;
+    while (pf.round < 5 && k++ < 20) { poFinishStage(st); poAdvance(st); }
+    var b = pf.bracket;
+    if (b.champion && b.champion !== st.player.teamId) {
+      var c = team(st, b.champion), f = b.final, o = team(st, f.winner === f.a ? f.b : f.a);
+      addNews(st, 'The ' + teamName(c) + ' are league champions! They beat the ' + o.name + ' ' + Math.max(f.wa, f.wb) + '-' + Math.min(f.wa, f.wb) + ' in the Finals');
+    }
   }
-
+  // after every one of your playoff games: your matchup, tonight's other games, then whatever the result opens up.
+  // Returns what the night meant for you (the studio show and Tweeter read it as night.ser).
   function playoffResult(st, win, us, them) {
     var pf = st.playoff, b = pf.bracket, me = st.player.teamId, t = myTeam(st);
     var m = myPlayoffMatch(st);
-    if (!m) return;
-    m.winner = win ? me : (m.a === me ? m.b : m.a); m.score = m.a === me ? [us, them] : [them, us];
-    var list = pf.round === 1 ? b.qf : pf.round === 2 ? b.sf : [b.final];
-    list.forEach(function (x) { if (!x.winner) simMatch(st, x); });
-    var names = { 1: 'quarterfinal', 2: 'semifinal', 3: 'final' };
-    if (!win) {
-      pf.alive = false;
-      var round = pf.round;
-      pf.round = 4;
+    if (!m) return null;
+    var meA = m.a === me, aH = poHomeA(m), round = pf.round, opp = team(st, meA ? m.b : m.a);
+    poTonight(st).forEach(function (x) { poSimGame(st, x); });
+    poAddGame(m, meA ? us : them, meA ? them : us, aH);
+    pf.n = (pf.n || 0) + 1;
+    var ser = { round: round, pi: m.pi, need: m.need, us: meA ? m.wa : m.wb, them: meA ? m.wb : m.wa, over: m.winner ? 1 : 0, out: 0, adv: 0, champ: 0, status: m.need > 1 ? poStatus(st, m) : '' };
+    if (!m.winner) {
+      var hiW = Math.max(ser.us, ser.them) + '-' + Math.min(ser.us, ser.them);
+      addNews(st, PO_ROUNDS[round].toUpperCase() + ': ' + (ser.us === ser.them ? 'The ' + t.name + ' and the ' + opp.name + ' are tied ' + hiW
+        : 'The ' + t.name + (ser.us > ser.them ? ' lead' : ' trail') + ' the series ' + hiW + ' against the ' + opp.name) +
+        (Math.max(ser.us, ser.them) === 3 && ser.us !== ser.them ? (ser.us === 3 ? '. One win from moving on' : '. Facing elimination') : ''));
+      return ser;
+    }
+    var won = m.winner === me;
+    // the play-in's 7-8 loser gets a second chance; every other loss ends the season
+    if (!won && m.pi !== '78') {
+      pf.alive = false; ser.out = 1;
+      pf.round = Math.max(pf.round, round);
       simRestOfPlayoffs(st);
-      if (round === 3) addNews(st, 'The ' + teamName(team(st, b.champion)) + ' beat the ' + t.name + ' in the Final.');
-      finalizeSeason(st, 'Lost ' + names[round]);
-      return;
+      var res = ['Lost in the play-in', 'Lost first round', 'Lost conference semifinals', 'Lost conference finals', 'Lost Finals'][round];
+      if (round === 4) addNews(st, 'The ' + teamName(team(st, b.champion)) + ' beat the ' + t.name + ' ' + Math.max(m.wa, m.wb) + '-' + Math.min(m.wa, m.wb) + ' in the Finals.');
+      else if (round === 0) addNews(st, 'The ' + t.name + ' are knocked out in the play-in by the ' + opp.name + '.');
+      else addNews(st, 'ELIMINATED: The ' + opp.name + ' knock the ' + t.name + ' out of the ' + PO_ROUNDS[round] + ', ' + Math.max(m.wa, m.wb) + '-' + Math.min(m.wa, m.wb) + '.');
+      finalizeSeason(st, res);
+      return ser;
     }
-    if (pf.round === 3) {
-      b.champion = me; pf.round = 4; pf.alive = false;
+    if (won && round === 4) {
+      b.champion = me; pf.round = 5; pf.alive = false; ser.champ = 1; ser.adv = 1;
       var p = st.player; p.fame = clamp(p.fame + 8, 0, 100); var MnC = MoneyMod(); if (MnC) MnC.award(st, 'Champions');
-      addNews(st, 'CHAMPIONS! ' + p.name + ' and the ' + teamName(t) + ' win the title!');
+      addNews(st, 'CHAMPIONS! ' + p.name + ' and the ' + teamName(t) + ' win the title, ' + Math.max(m.wa, m.wb) + '-' + Math.min(m.wa, m.wb) + ' over the ' + opp.name + '!');
       finalizeSeason(st, 'Champions');
-      return;
+      return ser;
     }
-    if (pf.round === 1) { b.sf = nextRound(b.qf); pf.round = 2; }
-    else { b.final = nextRound(b.sf)[0]; pf.round = 3; }
-    var nm = myPlayoffMatch(st), oppId = nm.a === me ? nm.b : nm.a;
-    addNews(st, pf.round === 3 ? 'The ' + t.name + ' are going to the FINAL! They\'ll face the ' + team(st, oppId).name
-      : 'The ' + t.name + ' advance to the semifinals to face the ' + team(st, oppId).name);
+    ser.adv = won ? 1 : 0;
+    // finish the stage, and keep going until you have a game again (a 7-8 winner waits out the 8-seed game)
+    poFinishStage(st); poAdvance(st); poCatchUp(st);
+    var nm = myPlayoffMatch(st), nOpp = nm ? team(st, nm.a === me ? nm.b : nm.a) : null;
+    if (!nm) return ser;   // should not happen: a live team always has a next matchup
+    if (round === 0 && won) addNews(st, 'IN! The ' + t.name + ' win the play-in and take the #' + pf.seed + ' seed. Up next: the ' + nOpp.name + ' in the First Round');
+    else if (round === 0) addNews(st, 'One more chance: the ' + t.name + ' lose to the ' + opp.name + ' but host the ' + nOpp.name + ' for the 8 seed');
+    else if (pf.round === 4) addNews(st, 'The ' + t.name + ' win the ' + pf.conf + ' and are going to the FINALS! They will face the ' + nOpp.name);
+    else addNews(st, 'SERIES WON: The ' + t.name + ' beat the ' + opp.name + ' ' + Math.max(m.wa, m.wb) + '-' + Math.min(m.wa, m.wb) + ' and move on to the ' + PO_ROUNDS[pf.round] + ' against the ' + nOpp.name);
+    return ser;
+  }
+  // for the UI: the bracket as it stands (null before the regular season ends, and for old 8-team brackets)
+  function playoffView(st) {
+    var pf = st && st.playoff; if (!pf || !pf.fmt || !pf.bracket) return null;
+    var me = st.player.teamId, b = pf.bracket;
+    var mv = function (m) {
+      if (!m) return null;
+      return { a: team(st, m.a), b: team(st, m.b), seedA: m.seedA, seedB: m.seedB, wa: m.wa, wb: m.wb, need: m.need, pi: m.pi, conf: m.conf,
+        winner: m.winner, done: !!m.winner, mine: m.a === me || m.b === me, status: poStatus(st, m), games: m.g.slice() };
+    };
+    var confs = {};
+    CONFS.forEach(function (c) {
+      var x = pf.pi[c];
+      confs[c] = { seeds: (pf.cseeds[c] || []).map(function (id, i) { return { seed: i + 1, team: team(st, id) }; }),
+        playin: [mv(x.s78), mv(x.s910), mv(x.s8)].filter(Boolean),
+        r1: (b.r1 || []).filter(function (m) { return m.conf === c; }).map(mv), r2: (b.r2 || []).filter(function (m) { return m.conf === c; }).map(mv),
+        r3: (b.r3 || []).filter(function (m) { return m.conf === c; }).map(mv) };
+    });
+    var my = myPlayoffMatch(st);
+    return { round: pf.round, roundName: PO_ROUNDS[pf.round] || 'Champions', rounds: PO_ROUNDS.slice(), conf: pf.conf, seed: pf.seed, alive: !!pf.alive, made: !!pf.made,
+      confs: confs, final: mv(b.final), champion: b.champion ? team(st, b.champion) : null, mine: my ? mv(my) : null, over: pf.round >= 5 };
+  }
+  // old saves: a season stopped inside the old 8-team bracket restarts its playoffs in the new format, from the standings
+  function upgradePlayoffs(st) {
+    var pf = st.playoff;
+    if (!pf || pf.fmt || !pf.bracket) return;
+    if (st.phase === 'playoffs') { startPlayoffs(st); poCatchUp(st); if (!st.playoff.alive) { simRestOfPlayoffs(st); finalizeSeason(st, 'Missed playoffs'); } }
   }
 
   function finalizeSeason(st, result) {
@@ -4320,7 +4490,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function startNextSeason(st) {
     if (st.phase !== 'offseason') return st;
     var p = st.player;
-    var deepRun = !!(st.playoff && st.playoff.seed);   // playoff experience
+    var deepRun = !!(st.playoff && (st.playoff.fmt ? st.playoff.made : st.playoff.seed));   // playoff experience (v64: the play-in alone doesn't count)
     var FOx = FOMod();
     var MnP = MoneyMod(); if (MnP) { try { MnP.payday(st, true); } catch (e0) { if (typeof console !== 'undefined') console.warn('payday', e0); } }   // v35: if nobody opened the summary
     if (FOx && st.fo) FOx.finishOffseason(st);   // v24: re-signings, the draft, free agency, trades, waivers
@@ -4483,7 +4653,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // contract v9: box scores, season + career stats
     STAT_KEYS: STAT_KEYS, playerStats: playerStats, boxScore: boxScore, statLeaders: statLeaders, yearOf: yearOf, HIST_TOP: HIST_TOP,
     // v21 (Dynamite): the night's slate, fixed ahead of time, and a few read-only helpers for the studio show
-    weekSlate: weekSlate, playSlateGame: playSlateGame, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, seasonAvg: seasonAvg, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
+    weekSlate: weekSlate, playSlateGame: playSlateGame,
+    // v64: NBA playoffs: conferences, the play-in, best-of-7 series
+    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, seasonAvg: seasonAvg, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
     // v24: contracts, the cap and aprons, GMs, coach + GM relationships (null without frontoffice.js)
     FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foNotices: foCall('takeNotices', true),
     extView: foCall('extensionView'), extAct: foCall('extensionAct', true), requestTrade: foCall('requestTrade', true),

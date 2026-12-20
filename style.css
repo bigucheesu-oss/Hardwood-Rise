@@ -3491,3 +3491,38 @@ body.mode-game.exh-on .gpanel.live .feed { flex: none; min-height: 0; max-height
 body.mode-game.exh-on .gpanel.live .fl:nth-child(n+3) { display: none; }
 body.mode-game.exh-on .gpanel.live .exh-tag { padding: 0; }
 body.mode-game.exh-on .bhc { top: auto; bottom: calc(var(--sab) + 176px); transform: none; }
+/* v64: NBA playoffs. Conference standings (1-6 in, 7-10 play-in), the bracket, the series line on the game card */
+.tbl.stand tr.pi td:first-child { color: var(--gold); }
+.tbl tr.cut.pi td { background: repeating-linear-gradient(90deg, var(--gold) 0 6px, transparent 6px 10px) center / 100% 2px no-repeat; }
+.tbl tr.cut.pi span { color: var(--gold); }
+.gc-series { margin-top: 6px; text-align: center; font: 7px/1.6 var(--hd); color: var(--gold); letter-spacing: .5px; }
+.card.bracket { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.bk-now, .bk-champ { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--panel2); border-radius: 6px; }
+.bk-now small, .bk-champ small { font: 6px var(--hd); color: var(--dim); }
+.bk-now b { font: 8px var(--hd); color: var(--gold); }
+.bk-now span { margin-left: auto; font-size: 13px; color: var(--ink); text-align: right; }
+.bk-champ { border-left: 4px solid var(--tc, var(--gold)); }
+.bk-champ span { display: flex; flex-direction: column; gap: 4px; }
+.bk-champ b { font: 9px/1.4 var(--hd); color: var(--gold); }
+.bk-conf { display: flex; flex-direction: column; gap: 5px; }
+.bk-cn { font: 7px var(--hd); color: var(--teal); letter-spacing: 1px; }
+.bk-h { font: 6px var(--hd); color: var(--dim); margin-bottom: 2px; }
+.bk-pi { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+.bk-pi .bk-h { grid-column: 1 / -1; }
+.bk-pi .bk-m small:first-child { font: 5px/1.4 var(--hd); color: var(--gold); display: block; margin-bottom: 2px; }
+.bk-cols { display: grid; grid-template-columns: 1.05fr 1fr 1fr; column-gap: 4px; row-gap: 2px; align-items: stretch; }
+.bk-col { display: flex; flex-direction: column; justify-content: space-around; gap: 4px; }
+.bk-m { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bk-m.mine { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.bk-m.tbd { opacity: .45; }
+.bk-t { display: flex; align-items: center; gap: 3px; font-size: 12px; min-width: 0; }
+.bk-t i { font: 5px var(--hd); color: var(--dim); width: 9px; text-align: right; font-style: normal; flex: none; }
+.bk-t b { font: 6px var(--hd); overflow: hidden; white-space: nowrap; }
+.bk-t em { margin-left: auto; font: 7px var(--hd); color: var(--dim); font-style: normal; padding-left: 2px; }
+.bk-t.won b, .bk-t.won em { color: var(--ink); }
+.bk-t.won em { color: var(--teal); }
+.bk-t.lost { opacity: .5; }
+.bk-t.me b { color: var(--gold); }
+.bk-t .logo.xs { width: 12px; height: 12px; vertical-align: 0; flex: none; }
+.bk-st { font-size: 10px; min-height: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-fin .bk-m { max-width: 60%; align-self: center; width: 100%; }

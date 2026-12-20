@@ -137,7 +137,7 @@
       var n = log.length;
       var tf = { t: t, id: t.id, name: t.name, city: t.city, abbr: t.abbr, full: t.city + ' ' + t.name, color: t.primary, w: t.w, l: t.l, g: g, pct: g ? t.w / g : 0.5, rank: i + 1,
         rating: t.rating, log: log, n: n, pf: n ? pfS / n : null, pa: n ? paS / n : null, diff: n ? (pfS - paS) / n : 0, hw: hw, hl: hl, aw: aw, al: al, streak: streak, l5: l5, n5: n5, h2h: h2h,
-        rec: t.w + '-' + t.l, coach: t.coach || null, mine: t.id === myT, titles: (t.titles || []).length };
+        rec: t.w + '-' + t.l, coach: t.coach || null, mine: t.id === myT, titles: (t.titles || []).length, conf: t.conf || (S.confOf ? S.confOf(t.id) : '') };
       // the roster, biggest names first: scorers once there are numbers, ratings before that
       var ps = t.roster.map(function (p) { return pf(p, tf, false); });
       if (tf.mine) ps.push(pf(null, tf, true));
@@ -150,6 +150,8 @@
       tf.reb = 0; tf.ast = 0; ps.slice(0, 8).forEach(function (x) { if (x.a) { tf.reb += x.a.reb || 0; tf.ast += x.a.ast || 0; } });
       F.T[t.id] = tf; F.order.push(tf);
     });
+    // v64: place in the conference (seeds 1-6 in, 7-10 play-in)
+    var cn = {}; F.order.forEach(function (tf) { cn[tf.conf] = (cn[tf.conf] || 0) + 1; tf.crank = cn[tf.conf]; });
     // strength of schedule: the combined record of everyone they have played
     F.order.forEach(function (tf) {
       var ow = 0, ol = 0; tf.log.forEach(function (x) { var o = F.T[x[0]]; if (o) { ow += o.w; ol += o.l; } });
@@ -1363,17 +1365,20 @@
       say(c, 'tripp', "The best basketball ever played was the two-handed set shot. Everything since has been *decoration*.", {}, { m: 'smirk', g: 'palm' });
       say(c, 'tone', c.m.gag.noun ? "This from the man who brought us the {noun}." : "Tripp wasn't alive for that. Tripp ain't hardly alive for *this*.", { noun: c.m.gag.noun }, { to: 'tripp', m: 'laugh', g: 'point', rx: { duke: 'laugh', deac: 'laugh', tripp: 'flat' }, sfx: 'laugh' });
     } },
-    { id: 'race', w: function (c) { return c.st.phase === 'regular' && c.F.week >= 15 && c.F.order.length >= 12 ? 11 : 0; }, run: function (c) {
-      var O = c.F.order, t8 = O[7], t9 = O[8], far = O[c.R.int(13, Math.min(18, O.length - 1))], left = Math.max(1, (c.st.schedule ? c.st.schedule.length : 24) - c.F.week + 1), my = c.F.my;
-      gfx(c, { type: 'list', kicker: 'EIGHT GET IN', title: 'PLAYOFF RACE', rows: O.slice(5, 10).map(function (t, i) { return { n: i + 6, name: t.full, team: t.abbr, color: t.color, val: recSay(t), isMe: t.mine, cut: i === 2 }; }) });
-      say(c, 'deac', "{left} to play. Eight teams get in. The {a} hold the last spot at {ar}. The {b} are right behind them at {br}. Who gets in?", { left: cap1(numW(left)), a: t8.name, ar: recSay(t8), b: t9.name, br: recSay(t9) }, { m: 'flat', g: 'count', cam: 'wide' });
-      var pk = c.R.chance(0.5) ? t8 : t9;
-      say(c, 'tone', "Give me the {T}. They been there before. That last week of the season ain't for tourists.", { T: pk.name }, { m: 'smile', g: 'lean' });
-      say(c, 'duke', "The {T}! They want it more. I can't prove that. But I can *say* it.", { T: (pk === t8 ? t9 : t8).name }, { m: 'open', g: 'point' });
+    { id: 'race', w: function (c) { return c.st.phase === 'regular' && c.F.week >= 15 && c.F.order.length >= 12 && c.F.my && c.F.my.conf ? 11 : 0; }, run: function (c) {
+      // v64: the race is inside a conference: six get in, seven through ten play in, eleven goes home
+      var my = c.F.my, cf = my.conf, O = c.F.order.filter(function (t) { return t.conf === cf; });
+      var t6 = O[5], t7 = O[6], t10 = O[9], t11 = O[10], far = O[c.R.int(11, Math.min(13, O.length - 1))], left = Math.max(1, (c.st.schedule ? c.st.schedule.length : 24) - c.F.week + 1);
+      gfx(c, { type: 'list', kicker: cf.toUpperCase() + ' · TOP 6 IN, 7-10 PLAY-IN', title: 'PLAYOFF RACE', rows: O.slice(4, 11).map(function (t, i) { return { n: i + 5, name: t.full, team: t.abbr, color: t.color, val: recSay(t), isMe: t.mine, cut: i === 1 || i === 5 }; }) });
+      say(c, 'deac', "{left} to play in the {cf}. Six teams get in clean. The {a} hold the sixth spot at {ar}, the {b} are seventh at {br}, and seventh means the play-in. One bad week and you're playing for your life.", { left: cap1(numW(left)), cf: cf, a: t6.name, ar: recSay(t6), b: t7.name, br: recSay(t7) }, { m: 'flat', g: 'count', cam: 'wide' });
+      var pk = c.R.chance(0.5) ? t6 : t7;
+      say(c, 'tone', "Give me the {T}. You don't want no play-in. One game, anything happen. I seen a fifty-win team go home in one night.", { T: pk.name }, { m: 'smile', g: 'lean' });
+      say(c, 'duke', "The {T} hangin' on to tenth! Tenth gets you in the door! I'd take tenth! I *was* tenth!", { T: t10.name }, { m: 'open', g: 'point' });
+      if (t11) say(c, 'deac', "And the {T} are eleventh at {rec}. Eleventh gets you a tee time.", { T: t11.name, rec: recSay(t11) }, { m: 'flat', g: 'read' });
       say(c, 'tripp', "The {T}.", { T: far.name }, { m: 'smirk', g: 'palm' });
       say(c, 'deac', "The {T} are {rec}! They'd need everybody above them to forget how to play basketball!", { T: far.name, rec: recSay(far) }, { to: 'tripp', m: 'mad', g: 'wide' });
       say(c, 'tripp', "So you're saying there's a path.", {}, { to: 'deac', m: 'smirk', g: 'palm', rx: { tone: 'laugh', duke: 'laugh', deac: 'mad' } });
-      if (my.rank >= 5 && my.rank <= 12) say(c, 'deac', "And the {my}? {rec}. Sitting {o}. {me} has {left} games to decide what kind of spring he's going to have.", { my: my.name, rec: recSay(my), o: ordW(my.rank) || ord(my.rank), me: c.F.me.name, left: numW(left) }, { m: 'flat', g: 'point' });
+      if (my.crank >= 4 && my.crank <= 12) say(c, 'deac', "And the {my}? {rec}. Sitting {o} in the {cf}. {me} has {left} games to decide what kind of spring he's going to have.", { my: my.name, rec: recSay(my), o: ordW(my.crank) || ord(my.crank), cf: cf, me: c.F.me.name, left: numW(left) }, { m: 'flat', g: 'point' });
     } },
     { id: 'take', w: function (c) { return c.kind === 'pre' && trippTake(c) ? 9 : 0; }, run: function (c) {
       var t = trippTake(c);
@@ -1481,7 +1486,20 @@
     "Don't do the intro. Skip the intro. {Topic}. I can't wait any longer—"];
   var OPEN_EARLY_RX = { deac: ["The show hasn't *started*, Tripp!", "Let the camera land! Let it *LAND*!", "We have an intro, sir. There is *music*."],
     tone: ["Man couldn't even wait for the lights.", "They ain't even finish the theme song, bro."], duke: ["I ain't even got my earpiece in yet!", "Tripp, the red light ain't even on, son!"] };
-  var OPEN_PO = ["It's the *{label}*. {Topic}. Win or go home. Fellas, this is what we *do* this for.", "No more regular season. No more excuses. The {label}. {Topic}."];
+  var OPEN_PO = ["It's *{label}*. {Topic}. {stakes} Fellas, this is what we *do* this for.", "No more regular season. No more excuses. {Label}. {Topic}. {stakes}"];
+  // v64: what tonight's playoff game is, said out loud, and what's riding on it
+  function poSay(g, myName) {
+    var X = g.series;
+    if (!X) return { label: 'the ' + g.label, stakes: 'Win or go home.' };
+    if (X.need === 1) return { label: 'the play-in', stakes: X.pi === '78' ? 'Win and you\'re the seven seed.' : X.pi === '910' ? 'Lose and the season is over.' : 'Winner is the eight seed. Loser goes home.' };
+    var lab = 'game ' + numW(X.game) + ' of the ' + (X.round === 4 ? 'Finals' : X.name), st;
+    if (X.them === 3 && X.us === 3) st = 'Game seven. Win or go home.';
+    else if (X.them === 3) st = 'The ' + myName + ' are facing elimination.';
+    else if (X.us === 3) st = 'One more win and the ' + myName + ' move on.';
+    else if (X.us === X.them) st = X.us ? 'Series tied, ' + numW(X.us) + '-' + numW(X.them) + '.' : 'The series starts tonight.';
+    else st = 'The ' + myName + (X.us > X.them ? ' lead ' : ' trail ') + numW(Math.max(X.us, X.them)) + '-' + numW(Math.min(X.us, X.them)) + '.';
+    return { label: lab, stakes: st };
+  }
   var CONE_OPEN = ["Before we start. America, look at {who}. *Look* at him.", "We can't begin until everyone at home has had a good look at {who}.", "Tonight's show is brought to you by {who}'s *hat*."];
   var CONE_WHY = ["That's what happens when you take the {l} over the {t}.", "He had the {l}. The {t} had other ideas. The cone doesn't forget."];
   var CONE_SELF = { deac: ["Not a word. Not *one* word.", "I am a serious journalist. This changes *nothing*."], tone: ["I lost a bet. It's a cone. It's on my head. We movin' on.", "They had to get the extra-large cone. From the *highway*. Yeah nah, that's disrespectful."],
@@ -1517,6 +1535,7 @@
     c.gotw = c.games[0] || null;
     var po = st.phase === 'playoffs', mineLead = !c.gotw || po || c.myG.big + 7 >= c.gotw.big || (!F.me.a && st.season === 1) || R.chance(0.25);
     var main = mineLead ? c.myG : c.gotw, tv = { topic: topicOf(c, main, mineLead), label: g.label, my: my.name, opp: opp.name }; tv.Topic = cap1(tv.topic);
+    if (po) { var ps = poSay(g, my.name); tv.label = ps.label; tv.Label = cap1(ps.label); tv.stakes = ps.stakes; }
     var ep = { kind: 'pre', key: key, title: 'DYNAMITE', sub: po ? g.label.toUpperCase() + ' EDITION' : 'TIP-OFF EDITION', early: 0, cone: null };
     // -- cold open
     var cone = m.cone && c.fresh ? m.cone : (m.pre && m.pre.key === key ? m.pre.coneOn : null);
@@ -1609,7 +1628,7 @@
       WHO.forEach(function (w) { var r = mkRng(strHash('pick:' + night.key + ':' + G0.id + ':' + w)), e = Math.log(pH / (1 - pH)); var v = w === 'tripp' ? -e * 0.35 + r.gauss() : e * (w === 'duke' ? 0.5 : 0.9) + r.gauss() * (w === 'deac' ? 0.45 : 0.8); p[w] = v >= 0 ? hId : aId; });
       pre.picks[G0.id] = { h: hId, a: aId, p: p, tag: 'my' };
     }
-    var post = { key: night.key, week: night.week, po: night.po, round: night.round, label: night.label, my: night.my, res: {}, order0: null, conv: [], seen: 0 };
+    var post = { key: night.key, week: night.week, po: night.po, round: night.round, label: night.label, my: night.my, ser: night.ser || null, res: {}, order0: null, conv: [], seen: 0 };
     post.rec0 = JSON.parse(JSON.stringify(m.rec));
     post.all = night.games || []; post.gotwId = pre.gotw || null;
     var tally = function (w, ok) { m.rec[w][ok ? 0 : 1]++; m.all[w][ok ? 0 : 1]++; m.run[w] = ok ? (m.run[w] > 0 ? m.run[w] + 1 : 1) : (m.run[w] < 0 ? m.run[w] - 1 : -1); };
@@ -1969,9 +1988,16 @@
   var SEASON = {
     champMe: [["deac", "The {my} are *champions*. {mefull} is a champion. I've said a lot of things in this chair. Tonight I'll just say: *congratulations*.", 'smile', 'point'], ["tone", "Welcome to the club, young fella! Ring number one! It's heavier than it look!", 'laugh', 'up'],
       ["duke", "I ain't cryin'. It's the lights. …Okay, I'm cryin'. I ain't never got one of those.", 'flat', 'face'], ["tripp", "I'd like the record to show that at some point this season, I said something that could be interpreted as predicting this.", 'smirk', 'count']],
-    lostFinal: [["deac", "The {my} came within one game of a championship. One. That stays with you. It's supposed to.", 'flat', 'point'], ["tone", "I lost a Finals once. I didn't eat for a day. A whole *day*. He'll be back.", 'flat', 'lean']],
+    lostFinal: [["deac", "The {my} made the Finals and came up short. Four wins from a ring. That stays with you. It's supposed to.", 'flat', 'point'], ["tone", "I lost a Finals once. I didn't eat for a day. A whole *day*. He'll be back.", 'flat', 'lean']],
     out: [["deac", "And that's the season for the {my}. The {round} is where it ends. {myrec} in the regular season, and a long summer to think about tonight.", 'flat', 'point'], ["duke", "Hold your head up, {mefirst}. I lost in that round nine times. *Nine.* It build character. Lord, I got so much character.", 'smile', 'shrug']],
     adv: [["deac", "The {my} are moving on. {next}, you're up. It only gets louder from here.", 'smile', 'point'], ["tone", "Survive and advance. That's all it is. Nobody remember how pretty it was.", 'smile', 'lean']],
+    // v64: a series still going, the play-in, and a series won
+    lead: [["deac", "The {my} lead the series {sw}-{sl}. {left}", 'smile', 'point'], ["tone", "Don't get comfortable. Every series turn at least once. You just hope it turn before it's too late.", 'flat', 'lean']],
+    trail: [["deac", "The {my} trail {sl}-{sw}. {left}", 'flat', 'point'], ["duke", "Down ain't out! I was down three-one once! …We lost. But I *was* down three-one!", 'open', 'up']],
+    tied: [["deac", "Series tied, {sw}-{sl}. {tnote}", 'flat', 'point'], ["tone", "Now it's a series. Ain't a series till somebody win on the road.", 'smile', 'lean']],
+    piWin: [["deac", "The {my} survive the play-in. Number {seed} seed, and the reward is a real series. Seven games this time, not one.", 'smile', 'point'], ["tone", "Play-in ain't pretty. But you in. That's all anybody gon' remember.", 'smile', 'lean']],
+    piLive: [["deac", "The {my} lose, but the play-in gives you two lives if you finish seventh or eighth. One more game. Win it and they're the eight seed.", 'flat', 'point'], ["duke", "Second chances! I love second chances! I got a whole career outta second chances!", 'open', 'up']],
+    playin: [["deac", "The regular season is over, and the {my} finished {seedo} in the {cf}. That's the play-in. {path}", 'flat', 'point'], ["tone", "One game at a time, young fella. Literally. It's one game.", 'smile', 'lean']],
     clinch: [["deac", "And with that, the regular season is over, and the {my} are *in*. The number {seed} seed. Everything up to now was the audition.", 'smile', 'point'], ["duke", "Playoffs, baby! That's where I made my name! I ain't win. But I made my name!", 'open', 'up']],
     missed: [["deac", "The regular season is over, and the {my} are going home. {myrec}. Not good enough. That's not an opinion, that's the *standings*.", 'flat', 'chop'], ["tone", "Use the summer, young fella. Everybody good in the summer. Come back *mean*.", 'flat', 'lean']],
     champOther: [["deac", "And the {champ} are your league champions. Whatever anyone at this desk said in week one, that's who's holding the trophy.", 'flat', 'read']],
@@ -1983,7 +2009,7 @@
   var CROWN_SULK = { deac: "The data was flawed. The games were flawed. I stand by every pick.", tone: "Last place. Man. Don't tell my mama. Unc ain't never been last at nothin'.", duke: "Last again. But I had the most fun. That's a stat too.", tripp: "Last in the standings. First in *vision*." };
   function seasonBeat(c, P, myWon) {
     var st = c.st, F = c.F, my = F.my, mv = meVars(c), m = c.m; mv.myrec = recSay(my); mv.o = ordW(my.rank) || ord(my.rank);
-    var names = { 1: 'quarterfinal', 2: 'semifinal', 3: 'Final' }; mv.round = names[P.round] || 'playoffs';
+    var names = { 0: 'play-in', 1: 'first round', 2: 'conference semifinals', 3: 'conference finals', 4: 'Finals' }; mv.round = names[P.round] || 'playoffs';
     var champ = P.champ ? F.T[P.champ] : null; mv.champ = champ ? champ.name : '';
     var wrap = function () {
       if (champ && m.title) {
@@ -1995,10 +2021,26 @@
       if (ra.n >= 6) script(c, SEASON.crown.map(function (r) { return [r[0] === '{whoId}' ? a : r[0] === '{lastId}' ? z : r[0], r[1], r[2], r[3]]; }), { w: ra.w, l: ra.l, who: CAST[a].name, brag: CROWN_BRAG[a], sulk: CROWN_SULK[z] });
     };
     if (P.po) {
+      // v64: best-of-7 series. A loss ends the season only when the series (or the play-in) is over.
+      var X = P.ser || null, ng = null; try { ng = c.S.nextGame(st); } catch (e) { ng = null; }
+      var gone = X ? !!X.out : !myWon, moved = X ? !!X.adv : myWon;
       if (P.champ && P.champ === my.id) { script(c, SEASON.champMe, mv); wrap(); }
-      else if (!myWon) { script(c, P.round === 3 ? SEASON.lostFinal : SEASON.out, mv); if (champ) script(c, SEASON.champOther, mv); wrap(); }
-      else { var ng = null; try { ng = c.S.nextGame(st); } catch (e) { ng = null; } mv.next = ng ? 'The ' + ng.opp.name : 'The next round'; script(c, SEASON.adv, mv); }
+      else if (gone) { script(c, P.round === 4 ? SEASON.lostFinal : SEASON.out, mv); if (champ) script(c, SEASON.champOther, mv); wrap(); }
+      else if (X && X.pi && moved) { mv.seed = numW(st.playoff && st.playoff.seed || 8); script(c, SEASON.piWin, mv); }
+      else if (X && X.pi) script(c, SEASON.piLive, mv);
+      else if (moved || !X) { mv.next = ng ? 'The ' + ng.opp.name : 'The next round'; script(c, SEASON.adv, mv); }
+      else {
+        mv.sw = numW(X.us); mv.sl = numW(X.them);
+        mv.tnote = X.us >= 3 ? 'Game seven. The two best words in sports.' : "It's a best-of-" + numW(7 - 2 * X.us) + ' now. Whoever blinks first goes fishing.';
+        mv.left = X.us === 3 ? 'One more win and they move on.' : X.them === 3 ? 'One more loss and the season is over.' : (X.need - X.us) === 1 ? '' : 'They need ' + numW(X.need - X.us) + ' more.';
+        script(c, X.us > X.them ? SEASON.lead : X.us < X.them ? SEASON.trail : SEASON.tied, mv);
+      }
       return;
+    }
+    if (P.phase === 'playoffs' && P.seed && P.seed >= 7) {
+      mv.seedo = ordW(P.seed); mv.cf = (st.playoff && st.playoff.conf) || 'conference';
+      mv.path = P.seed <= 8 ? 'Win one game and they are the ' + numW(P.seed) + ' seed. Lose it and they get one more chance.' : 'They need two wins in a row just to get into the playoffs.';
+      script(c, SEASON.playin, mv); return;
     }
     if (P.phase === 'playoffs' && P.seed) { mv.seed = numW(P.seed); script(c, SEASON.clinch, mv); return; }
     if (P.missed) { script(c, SEASON.missed, mv); if (champ) script(c, SEASON.champOther, mv); wrap(); return; }
@@ -2393,8 +2435,8 @@
   moreIn(OPEN_EARLY_RX, { deac: ["Sir! *Sir!* There is an *order* to things!", "I haven't even said 'good evening'! That's *my* line!"],
     tone: ["Camera man still walkin' over here. Look at him. He tired.", "He been like this since the makeup chair, bro."],
     duke: ["We done started? Ain't nobody told me we started!", "Tripp, I ain't even finished my sandwich!"] });
-  more(OPEN_PO, ["This is it. The {label}. {Topic}. Somebody's season ends tonight, and I have a strong opinion about whose.",
-    "{label} night on *Dynamite*. {Topic}. Everything we've argued about all year gets settled on a floor."]);
+  more(OPEN_PO, ["This is it. {Label}. {Topic}. {stakes} And I have a strong opinion about how it goes.",
+    "Playoff night on *Dynamite*. {Label}. {Topic}. {stakes} Everything we've argued about all year gets settled on a floor."]);
   more(CONE_OPEN, ["Good evening. Before anything else, a word about {who}'s *headwear*.", "Somebody zoom in on {who}. Tighter. *There* it is."]);
   more(CONE_WHY, ["Took the {l}. The {t} won. And now he's a *road hazard*.", "For the record: he had the {l}. That's how you end up dressed like a detour."]);
   moreIn(CONE_SELF, { deac: ["I gave my word. This is what my word looks like. Let's do the show.", "If anyone clips this, I will find you."],

@@ -2467,6 +2467,12 @@ window.HR = window.HR || {};
   }
   function refreshHub(oldCoins) { renderTop(oldCoins); renderTab(); houseSync(); arrivalCheck(); }
 
+  // v64: the line under a playoff game's tag
+  function seriesLine(X, my, opp) {
+    if (X.need === 1) return X.pi === '78' ? 'Play-in: win and you are the 7 seed. Lose and you get one more chance.' : X.pi === '910' ? 'Play-in: win to stay alive. Lose and the season is over.' : 'Play-in: win and you are the 8 seed. Lose and the season is over.';
+    const s = X.us === X.them ? (X.us ? `Series tied ${X.us}-${X.them}` : `Best of 7 · (${X.seed}) vs (${X.oppSeed})`) : `${X.us > X.them ? my.name : opp.name} lead ${Math.max(X.us, X.them)}-${Math.min(X.us, X.them)}`;
+    return s + (X.them === 3 && X.us === 3 ? ' · Game 7' : X.them === 3 ? ' · Win or go home' : X.us === 3 ? ' · One win from moving on' : '');
+  }
   function tabToday() {
     const p = state.player, ng = sim('nextGame', state), my = myTeam(), R = records();
     let card, matchup = '';
@@ -2478,6 +2484,7 @@ window.HR = window.HR || {};
       const side = (t, me) => `<div class="gc-team ${me ? 'me' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><small>${rec(R, t)}</small></div>`;
       card = `<div class="card gamecard">
           <div class="gc-head"><span class="tag gold">${esc(ng.label)}</span><span class="tag ${ng.home ? 'teal' : 'coral'}">${ng.home ? 'HOME' : 'AWAY'}</span></div>
+          ${ng.series ? `<div class="gc-series">${esc(seriesLine(ng.series, my, opp))}</div>` : ''}
           <div class="gc-teams">${side(my, true)}<div class="gc-vs">${ng.home ? 'VS' : 'AT'}</div>${side(opp)}</div>
           <div class="gc-names"><span>${esc(teamName(my))}</span><span>${esc(teamName(opp))}</span></div>
         </div>
@@ -2491,8 +2498,12 @@ window.HR = window.HR || {};
           ${meR ? `<p class="dim">Your job: <b>${esc(meR.label)}</b>. ${esc(meR.note.charAt(0).toUpperCase() + meR.note.slice(1))}.</p>` : ''}</div>` : '';
       if (top) matchup = `${scout}<div class="sec">PLAYER TO WATCH</div><div class="plist">${personRow(top, opp)}</div>`;
     }
-    const played = (state.schedule || []).filter(g => g.played && g.result).slice(-3).reverse();
-    const glog = state.gameLog || [], boxIdx = (g, r) => { for (let i = glog.length - 1; i >= 0; i--) { const x = glog[i]; if (x.s === state.season && !x.po && x.opp === g.opp && x.us === r.us && x.them === r.them) return i; } return -1; };
+    let played = (state.schedule || []).filter(g => g.played && g.result).slice(-3).reverse();
+    if (state.phase === 'playoffs') {   // v64: playoff games come from the game log
+      const pl = (state.gameLog || []).filter(x => x.s === state.season && x.po).slice(-3).reverse();
+      if (pl.length) played = pl.map(x => ({ opp: x.opp, home: !!x.home, po: 1, result: { us: x.us, them: x.them, win: x.us > x.them, sat: !!x.sat } })).concat(played).slice(0, 3);
+    }
+    const glog = state.gameLog || [], boxIdx = (g, r) => { for (let i = glog.length - 1; i >= 0; i--) { const x = glog[i]; if (x.s === state.season && !x.po === !g.po && x.opp === g.opp && x.us === r.us && x.them === r.them) return i; } return -1; };
     const results = played.length ? `<div class="sec">LAST RESULTS<small class="r dim">TAP FOR BOX SCORE</small></div><div class="results">${played.map(g => {
       const t = teamById(g.opp), r = g.result, bi = boxIdx(g, r);
       return `<${bi >= 0 ? `button data-act="box" data-arg="${bi}"` : 'div'} class="res ${r.win ? 'w' : 'l'}"><b>${r.win ? 'W' : 'L'}</b><span>${r.us}-${r.them}</span><small>${g.home ? 'vs' : '@'} ${esc(t ? t.abbr : '?')}${r.sat ? ' · rested' : ''}</small></${bi >= 0 ? 'button' : 'div'}>`;
@@ -2601,13 +2612,47 @@ window.HR = window.HR || {};
         <div class="plist">${top.map(row).join('') || '<div class="card dim center">No data yet.</div>'}</div>
         ${rest.length ? `<div class="sec">YOUR RANK</div><div class="plist">${rest.map(row).join('')}</div>` : ''}`;
     }
-    const rows = sim('standings', state) || [], me = state.player.teamId;
-    return `${sub}<div class="sec">SEASON ${state.season} · ${ph}</div>
+    // v64 (Shine): NBA playoffs. Two conferences: 1-6 are in, 7-10 play the play-in. During the playoffs and the
+    // summer after, the bracket sits on top.
+    const S0 = Sim() || {}, CF = S0.CONFS || ['East', 'West'], me = state.player.teamId, PV = simQ('playoffView', state);
+    const confRows = c => (simQ('confStandings', state, c) || []);
+    const myConf = S0.confOf ? S0.confOf(me) : CF[0], order = CF.slice().sort((x, y) => (y === myConf) - (x === myConf));
+    const table = c => {
+      const rows = confRows(c);
+      return `<div class="sec">${esc(c.toUpperCase())}ERN CONFERENCE</div>
       <div class="card flush"><table class="tbl stand"><thead><tr><th>#</th><th class="l">TEAM</th><th>W</th><th>L</th><th>PCT</th></tr></thead><tbody>
-      ${rows.map((r, i) => `<tr class="${r.team.id === me ? 'me' : ''} ${i < 8 ? 'po' : ''}" data-act="teamm" data-arg="${esc(r.team.id)}"><td class="n">${i + 1}</td><td class="l tm">${logo(r.team, 'sm')}<b>${esc(r.team.abbr)}</b><span>${esc(r.team.name)}</span></td>
-        <td class="n">${r.w}</td><td class="n">${r.l}</td><td class="n">${(r.pct || 0).toFixed(3).replace(/^0/, '')}</td></tr>${i === 7 && rows.length > 8 ? '<tr class="cut"><td colspan="5"><span>PLAYOFF LINE</span></td></tr>' : ''}`).join('')}
-      </tbody></table></div>
-      <p class="dim sm center">Top 8 make the playoffs. Tap a team to see its coach and roster.</p>`;
+      ${rows.map((r, i) => `<tr class="${r.team.id === me ? 'me' : ''} ${i < 6 ? 'po' : i < 10 ? 'pi' : ''}" data-act="teamm" data-arg="${esc(r.team.id)}"><td class="n">${i + 1}</td><td class="l tm">${logo(r.team, 'sm')}<b>${esc(r.team.abbr)}</b><span>${esc(r.team.name)}</span></td>
+        <td class="n">${r.w}</td><td class="n">${r.l}</td><td class="n">${(r.pct || 0).toFixed(3).replace(/^0/, '')}</td></tr>${i === 5 ? '<tr class="cut"><td colspan="5"><span>PLAYOFFS</span></td></tr>' : i === 9 && rows.length > 10 ? '<tr class="cut pi"><td colspan="5"><span>PLAY-IN</span></td></tr>' : ''}`).join('')}
+      </tbody></table></div>`;
+    };
+    return `${sub}${PV ? bracketHTML(PV) : ''}<div class="sec">SEASON ${state.season} · ${ph}</div>
+      ${order.map(table).join('')}
+      <p class="dim sm center">Seeds 1-6 in each conference make the playoffs. Seeds 7-10 play the play-in for the last two spots. Then it's best-of-7 all the way to the Finals. Tap a team to see its coach and roster.</p>`;
+  }
+  // v64: the playoff bracket. Play-in, then each conference's rounds, then the Finals. Your matchup is highlighted.
+  function bracketHTML(PV) {
+    const me = state.player.teamId;
+    const side = (t, seed, w, won, lost) => t ? `<span class="bk-t ${t.id === me ? 'me' : ''} ${won ? 'won' : ''} ${lost ? 'lost' : ''}"><i>${seed || ''}</i>${logo(t, 'xs')}<b>${esc(t.abbr)}</b><em>${w != null ? w : ''}</em></span>` : '<span class="bk-t tbd"><i></i><b>TBD</b><em></em></span>';
+    const mu = (m, lab) => !m ? '' : `<div class="bk-m ${m.mine ? 'mine' : ''} ${m.done ? 'done' : ''}">${lab ? `<small>${esc(lab)}</small>` : ''}
+        ${side(m.a, m.seedA, m.need > 1 ? m.wa : (m.done ? (m.winner === m.a.id ? 'W' : 'L') : ''), m.winner === m.a.id, m.done && m.winner !== m.a.id)}
+        ${side(m.b, m.seedB, m.need > 1 ? m.wb : (m.done ? (m.winner === m.b.id ? 'W' : 'L') : ''), m.winner === m.b.id, m.done && m.winner !== m.b.id)}
+        ${m.need > 1 ? `<small class="bk-st">${m.wa || m.wb ? esc(m.status) : 'Best of 7'}</small>` : ''}</div>`;
+    const TBD = '<div class="bk-m tbd"><span class="bk-t tbd"><i></i><b>TBD</b><em></em></span><span class="bk-t tbd"><i></i><b>TBD</b><em></em></span><small class="bk-st">&nbsp;</small></div>';
+    const PI_LAB = { '78': '7 VS 8 · WINNER IS THE 7 SEED', '910': '9 VS 10 · LOSER IS OUT', '8': 'FOR THE 8 SEED' };
+    const conf = c => {
+      const X = PV.confs[c]; if (!X) return '';
+      const col = (list, n) => `<div class="bk-col">${Array.from({ length: n }, (_, i) => mu(list[i]) || TBD).join('')}</div>`;
+      return `<div class="bk-conf"><div class="bk-cn">${esc(c.toUpperCase())}</div>
+        ${X.playin.length ? `<div class="bk-pi"><div class="bk-h">PLAY-IN</div>${X.playin.map(m => mu(m, PI_LAB[m.pi] || '')).join('')}</div>` : ''}
+        <div class="bk-cols"><div class="bk-h">FIRST ROUND</div><div class="bk-h">CONF SEMIS</div><div class="bk-h">CONF FINALS</div>${col(X.r1, 4)}${col(X.r2, 2)}${col(X.r3, 1)}</div></div>`;
+    };
+    const head = PV.champion ? `<div class="bk-champ" style="--tc:${PV.champion.primary}">${logo(PV.champion, 'lg')}<span><small>SEASON ${state.season} CHAMPIONS</small><b>${esc(PV.champion.city + ' ' + PV.champion.name)}</b></span></div>`
+      : `<div class="bk-now"><small>NOW</small><b>${esc(String(PV.roundName).toUpperCase())}</b>${PV.mine ? `<span>${esc(PV.mine.status || (PV.mine.need > 1 ? 'Series starts next game' : 'One game'))}</span>` : PV.alive ? '' : '<span>Your season is over</span>'}</div>`;
+    const myC = PV.conf, CF = Object.keys(PV.confs).sort((x, y) => (y === myC) - (x === myC));
+    return `<div class="sec">${glyph('crown', '#ffd23f')} PLAYOFFS · SEASON ${state.season}</div>
+      <div class="card bracket">${head}${CF.map(conf).join('')}
+        <div class="bk-conf bk-fin"><div class="bk-cn">FINALS · BEST OF 7</div>${PV.final ? mu(PV.final) : TBD}</div>
+      </div>`;
   }
   // v37 (Shine): the Hall of Fame. All-Star 1 · All-League 3.5 · MVP 10 · title 5; 15 points gets a player in when he
   // retires. Your own case, the inductees (tap one for his Tweeter, which stays up after he retires), and the active locks.
