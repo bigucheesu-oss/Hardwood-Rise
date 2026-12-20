@@ -1747,7 +1747,7 @@ window.HR = window.HR || {};
         var MB = rm.match.ball, MH = MB.holder;
         ball.holder = null; ball.fl = null; ball.loose = false;
         ball.p.set(MB.x, Math.max(BR, MB.y), MB.z);
-        ball.mesh.visible = ball.refl.visible = !(MH && rm.match.ballInSprite(MH) && spritesOK());
+        ball.mesh.visible = ball.refl.visible = !(MH && rm.match.ballInSprite(MH) && spritesOK()) && !(rm.match.contest && !MH);   // v65 the contest draws its own balls
         if (MB.st === 'shot' || MB.st === 'pass') ball.spin += dt * 12; else if (MB.st === 'loose') ball.spin += dt * 6;
         if (rm.haloK || rm.halo) {   // v18: a light caught behind the ball (the shot that hangs in the tutorial flashback)
           var hl = rm.halo || (rm.halo = glow(rm, '#ffe9c4', 1, 0, 0, 0, 0)), hk = rm.haloK || 0;
@@ -1848,9 +1848,10 @@ window.HR = window.HR || {};
     return out;
   }
   function lineupActor(rm, e, baseKit, seed, num) {
+    if (e && e.kit && e.kit.primary) baseKit = e.kit;   // v65: a contestant in his own team's colours, an All-Star in the game's
     var k = kitFor(baseKit, e && e.number != null ? e.number : num), look = e && e.look && typeof e.look === 'object' ? e.look : null;
     var a = new Actor(rm, look ? playerSrc(look, k) : npcSrc(seed, k), { look: look, badge: !!(e && e.superstar) });
-    a.entry = e || null; a.canBack = true; return a;
+    a.entry = e || null; a.canBack = true; a.kitBase = baseKit; return a;
   }
 
   // ------------------------------------------------------------------ arena choreography
@@ -1892,6 +1893,7 @@ window.HR = window.HR || {};
   // v11 live game camera: behind the ball (or the shooter while it's in the air); wide from the side for the tip,
   // breaks and the final buzzer; free throws from behind the shooter
   function matchCam(rm, snap) {
+    if (rm.match.contest) { contestCam(rm, rm.match, snap); return; }   // v65
     var M = rm.match, mb = M.ball, ph = M.phase, h = mb.holder || (mb.shot && mb.shot.by) || (mb.pass && mb.pass.to) || null;
     if (rm.street && M.street) {   // v48: at the check the camera is behind the man with the ball coming; at the end it finds the winner
       if (ph === 'check' && M.off) h = M.teams[M.off.team].p[0];
@@ -2661,6 +2663,11 @@ window.HR = window.HR || {};
       rm.refMap.forEach(function (pr) { pr[1].view = 'f'; pr[1].drv = null; });
     }
     rm.match = M; rm.matchErr = false; rm.matchPaused = false;
+    if (M.contest) {   // v65: the three-point contest
+      var mapped = rm.mMap.map(function (pr) { return pr[1]; });
+      rm.us.concat(rm.them).forEach(function (a) { if (mapped.indexOf(a) < 0) a.hidden = true; });
+      try { contestDress(rm, M); } catch (e) { if (window.console) console.warn('HR.Scene contest', e); }
+    } else contestClear(rm);
     matchStep(rm, 0.0001);
     followGoal(rm, true);
     return true;
@@ -2672,6 +2679,92 @@ window.HR = window.HR || {};
     (room.refMap || []).forEach(function (pr) { pr[1].drv = null; pr[1].stop(); });
     room.mMap = null; room.refMap = null;
   };
+  // ------------------------------------------------------------------ v65 (Shine): ALL-STAR WEEKEND on the arena floor
+  // The All-Star Game's line changes: the engine swapped who stands in a slot, the actor in that slot changes face and number
+  Scene.matchSubs = function (M) {
+    var rm = room; if (!rm || rm.match !== M || !rm.mMap) return;
+    rm.mMap.forEach(function (pr) {
+      var old = pr[0], T = M.teams[old.team], np = T && T.p[old.i];
+      if (!np || np === old) return;
+      pr[0] = np; var a = pr[1]; if (np.isMe || a === rm.us[0] && !rm.noMe) return;
+      var pl = np.pl || {}, look = pl.look && typeof pl.look === 'object' ? pl.look : null;
+      a.entry = pl; a.setSrc(look ? playerSrc(look, kitFor(a.kitBase || DEF.kit, pl.number)) : npcSrc(300 + old.i * 13, kitFor(a.kitBase || DEF.kit, pl.number)), look);
+    });
+  };
+  // The three-point contest (contest.js): the racks round the arc, the money balls, the balls in the air, the camera
+  function moneyBallCanvas(bc) {
+    var c = mk(bc.width, bc.height), g = ctx(c); g.drawImage(bc, 0, 0);
+    var d = g.getImageData(0, 0, c.width, c.height), px = d.data, C3 = [[226, 46, 58], [244, 244, 250], [44, 86, 224]];
+    for (var y = 0; y < c.height; y++) for (var x = 0; x < c.width; x++) {
+      var i = (y * c.width + x) * 4; if (px[i + 3] < 128) continue;
+      var lum = (px[i] + px[i + 1] + px[i + 2]) / 3; if (lum < 70) continue;
+      var cc = C3[Math.floor((x + y) / 3) % 3], k = clamp(lum / 140, 0.6, 1.1);
+      px[i] = Math.min(255, cc[0] * k); px[i + 1] = Math.min(255, cc[1] * k); px[i + 2] = Math.min(255, cc[2] * k);
+    }
+    g.putImageData(d, 0, 0); return c;
+  }
+  function contestClear(rm) {
+    var cd = rm && rm.cd; if (!cd) return;
+    rm.scene.remove(cd.grp);
+    cd.bbs.forEach(function (m) { rm.scene.remove(m); var i = rm.bbs.indexOf(m); if (i >= 0) rm.bbs.splice(i, 1); });
+    rm.cd = null;
+  }
+  function contestDress(rm, M) {
+    contestClear(rm);
+    var grp = new T.Group(); rm.scene.add(grp);
+    var bc = sp('ball', []), btx = bc ? etex('ballTex', function () { return bc; }) : null, mtx = bc ? etex('ballTexMoney', function () { return moneyBallCanvas(bc); }) : null;
+    var mat = btx ? basic({ map: btx, alphaTest: 0.5, side: T.DoubleSide }) : basic({ color: 0xe8772e, side: T.DoubleSide });
+    var mmat = mtx ? basic({ map: mtx, alphaTest: 0.5, side: T.DoubleSide }) : basic({ color: 0x3a5ae0, side: T.DoubleSide });
+    var geo = new T.PlaneGeometry(BALL_S, BALL_S), cd = rm.cd = { grp: grp, mat: mat, mmat: mmat, bbs: [], racks: [], fly: [] };
+    var frame = phong({ color: 0x2b2a3a }), shelf = phong({ color: 0x9a98b4 }), star = phong({ color: 0xffd23f, emissive: 0x5a4400 });
+    var ballMesh = function () { var b = new T.Mesh(geo, mat); rm.scene.add(b); rm.bbs.push(b); cd.bbs.push(b); var sh = blob(rm, 0.32); rm.scene.remove(sh); grp.add(sh); b.userData.sh = sh; return b; };
+    M.stations().forEach(function (s) {
+      var g = new T.Group(); grp.add(g);
+      var ux = s.x - HX, uz = s.z, L = Math.sqrt(ux * ux + uz * uz) || 1; ux /= L; uz /= L;
+      g.position.set(s.rx, 0, s.rz); g.rotation.y = -Math.atan2(uz, ux);
+      var balls = [];
+      if (s.kind === 'deep') {   // the deep ball sits on a gold pedestal
+        var pd = new T.Mesh(new T.CylinderGeometry(0.2, 0.26, 0.82, 12), star); pd.position.set(0, 0.41, 0); g.add(pd);
+        var b0 = ballMesh(); b0.userData.p = new V3(s.rx, 0.82 + BR, s.rz); balls.push(b0);
+      } else {
+        var top = new T.Mesh(new T.BoxGeometry(1.2, 0.06, 0.32), shelf); top.position.set(0, 0.78, 0); g.add(top);
+        var low = new T.Mesh(new T.BoxGeometry(1.2, 0.05, 0.32), frame); low.position.set(0, 0.24, 0); g.add(low);
+        [[-0.56, -0.13], [-0.56, 0.13], [0.56, -0.13], [0.56, 0.13]].forEach(function (q) { var lg = new T.Mesh(new T.BoxGeometry(0.05, 0.8, 0.05), frame); lg.position.set(q[0], 0.4, q[1]); g.add(lg); });
+        for (var k = 0; k < 5; k++) {   // ball 0 nearest the shooter, the money ball at the far end
+          var off = -0.46 + k * 0.23, b = ballMesh();
+          b.userData.p = new V3(s.rx + ux * off, 0.81 + BR, s.rz + uz * off); balls.push(b);
+        }
+      }
+      balls.forEach(function (b) { b.position.copy(b.userData.p); b.userData.sh.position.set(b.userData.p.x, 0.79, b.userData.p.z); b.userData.sh.visible = false; });
+      cd.racks.push(balls);
+    });
+    for (var f = 0; f < 6; f++) { var fb = ballMesh(); fb.visible = false; cd.fly.push(fb); }
+    if (!rm.cdTick) {
+      rm.cdTick = true;
+      rm.tickers.push(function (dt) {
+        var C = rm.match, cd2 = rm.cd; if (!cd2 || !C || !C.contest) { if (cd2 && !C) contestClear(rm); return; }
+        var R = C.racksView();
+        cd2.racks.forEach(function (balls, si) { var rk = R[si] || []; balls.forEach(function (b, k) { var x = rk[k]; b.visible = !!(x && x.on); b.material = x && x.money ? cd2.mmat : cd2.mat; }); });
+        var F = C.balls || [];
+        cd2.fly.forEach(function (b, i) {
+          var x = F[i]; b.visible = !!x; b.userData.sh.visible = !!x;
+          if (!x) return;
+          b.position.set(x.x, Math.max(BR, x.y), x.z); b.material = x.money ? cd2.mmat : cd2.mat;
+          b.userData.spin = (b.userData.spin || 0) + dt * (x.st === 'fly' ? 11 : 5);
+          var sk = clamp(1 - x.y * 0.12, 0.3, 1); b.userData.sh.position.set(x.x, 0.016, x.z); b.userData.sh.scale.set(0.45 * sk, 1, 0.45 * sk);
+        });
+      });
+    }
+  }
+  function contestCam(rm, M, snap) {
+    var T = M.turn, p = T ? T.p : null; rm.atk = 1;
+    if (!p || M.done || (T.st === 'over' && T.t > 0.9)) { setCam(rm, HX - 5.5, 1.4, 0, 12.5, 4.6, -0.5, snap); rm.camK = 1.4; return; }
+    var vx = p.x - HX, vz = p.z, dd = Math.sqrt(vx * vx + vz * vz) || 1;
+    var ux = vx / dd * 0.65 - 0.35, uz = vz / dd * 0.65 + 0.12, ul = Math.sqrt(ux * ux + uz * uz) || 1; ux /= ul; uz /= ul;
+    var la = T.st === 'move' ? 1.4 : 2.1, tx = p.x - ux * la, tz = p.z - uz * la, intro = T.st === 'intro';
+    setCam(rm, tx, 1.5, tz, intro ? 5.2 : 6.6, intro ? 1.6 : 2.7, Math.atan2(ux, uz), snap);
+    rm.camK = intro ? 1.6 : 2.4;
+  }
   Scene.pauseMatch = function (on) { if (room) room.matchPaused = !!on; };
   Scene.setMatchSpeed = function (k) { if (room) room.mSpeed = clamp(+k || 1, 0.02, 8); };
   // v18 (the tutorial flashback): a directed camera, the crowd's mood, and a nudge for the picture

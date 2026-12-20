@@ -79,6 +79,7 @@
     m.street = cfg.street || null;
     if (m.street) { m.refs = null; m.clock = m.qlen = 99999; m.street.to = m.street.to || 11; }
     m.mc = cfg.mc && m.me ? mcNew(m) : null;   // v50 (Shine): MyCareer play, you are on the floor the whole game (see the end of this file)
+    if (cfg.allstar) m._asInit(cfg);   // v65 the All-Star Game (see the end of this file)
     m._setupJump();
   }
   var MP = Match.prototype;
@@ -4112,6 +4113,207 @@
     var at = m._clearSpots(T, L), s = spotXY(T, at[p.id] || 'top');
     p.post = false;
     setT(p, s.x, s.z, dist(p, s) > 2.5 ? 'run' : 'jog');
+  };
+
+  // ------------------------------------------------------------------ v65 (Shine): THE ALL-STAR GAME
+  // "players should noticeably play more leniently and take wilder shots in the all star game". new Match({ allstar: true,
+  // bench: { us: [...], them: [...] } }). Nothing here knows who is playing: it is how everybody plays on that night.
+  //  - Effort (_asEffort, 0..1): a stroll for three quarters (0.3), a bit more once the 4th starts close (0.6), real
+  //    defence when it's close late (0.95), like the real thing.
+  //  - Defence at low effort: they sag off their man toward the rim, jog instead of sprinting, rarely reach, and a hand up is
+  //    worth much less (the contest shrinks with effort).
+  //  - Offence: shooters pull up from 26-32 feet in rhythm (more after a make), more threes count as "open enough", a
+  //    dunker turns layups into dunks and shows off (windmill, reverse, tomahawk), and the lob: a dunker running free at
+  //    the rim gets an alley-oop.
+  //  - Line changes: everyone plays. Q1 starters, Q2 the five best reserves, Q3 three starters and the last two reserves,
+  //    Q4 (and OT) the starters. You (MyCareer) stay on the floor.
+  MP._asInit = function (cfg) {
+    var m = this, B = cfg.bench || {};
+    m.allstar = true;
+    m.asBench = [0, 1].map(function (t) { return ((t === 0 ? B.us : B.them) || []).map(function (pl, i) { return mkPlayer(m, pl, t, 5 + i); }); });
+    m.asStart = m.teams.map(function (T) { return T.p.slice(); });
+    m.all.forEach(function (p) { p.react = p.react0 = p.react + 0.06; });
+    m.asBench.forEach(function (L) { L.forEach(function (p) { p.react = p.react0 = p.react + 0.06; }); });
+    m.asOops = 0; m.asDeep = 0;
+  };
+  MP._asEffort = function () {
+    var m = this, close = Math.abs(m.score[0] - m.score[1]) <= 10;
+    if (m.quarter >= 4 && close && m.clock < m.qlen * 0.4) return 0.95;
+    if (m.quarter >= 4 && close) return 0.6;
+    return 0.3;
+  };
+  function posI(p) { var v = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 }[p && p.pos]; return v == null ? 2 : v; }
+  MP._asLineup = function () {
+    var m = this, q = m.quarter, out = [];
+    [0, 1].forEach(function (t) {
+      var S = m.asStart[t], Bn = m.asBench[t]; if (!Bn || !Bn.length) return;
+      var want = q === 2 ? Bn.slice(0, 5) : q === 3 ? S.slice(0, 3).concat(Bn.slice(5, 7)) : S.slice();
+      // fill up from whoever is left (a short bench) and keep you on the floor
+      var pool = S.concat(Bn); pool.forEach(function (p) { if (want.length < 5 && want.indexOf(p) < 0) want.push(p); });
+      var T = m.teams[t], me = T.p.filter(function (p) { return p.isMe; })[0];
+      if (me && want.indexOf(me) < 0) { want.pop(); want.unshift(me); }
+      want = want.slice(0, 5);
+      // each slot keeps its position as near as it can (slot i guards slot i)
+      var slots = T.p.slice(), left = want.slice(), next = [];
+      slots.forEach(function (o, i) {
+        var pick = null;
+        if (left.indexOf(o) >= 0) pick = o;
+        else { var bd = 9; left.forEach(function (c) { if (c.isMe) return; var d = Math.abs(posI(c) - posI(o)); if (d < bd && !(slots.indexOf(c) >= 0 && c !== o)) { bd = d; pick = c; } }); }
+        if (!pick) pick = left.filter(function (c) { return slots.indexOf(c) < 0; })[0] || o;
+        left.splice(left.indexOf(pick), 1); next[i] = pick;
+      });
+      next.forEach(function (n, i) {
+        var o = T.p[i]; if (n === o) return;
+        n.x = o.x; n.z = o.z; n.y = 0; n.vx = n.vz = n.vy = 0; n.fx = o.fx; n.fz = o.fz; n.i = i; n.team = t; n.act = null; n.hist = []; n.tx = o.tx; n.tz = o.tz;
+        T.p[i] = n; out.push({ team: t, i: i, off: o.name, on: n.name, id: n.id });
+      });
+    });
+    if (out.length) {
+      m.all = m.teams[0].p.concat(m.teams[1].p);
+      m._ev('subs', { list: out });
+      m._feed('Line change: ' + out.map(function (x) { return x.on; }).slice(0, 5).join(', ') + (out.length > 5 ? ' and more' : '') + ' check in.');
+    }
+  };
+  var c63Next = MP._nextPeriod;
+  MP._nextPeriod = function () {
+    if (this.allstar) { this.quarter++; this._asLineup(); this.quarter--; }
+    return c63Next.apply(this, arguments);
+  };
+  // every player who played, for the box score (bench included)
+  var c63Res = MP.result;
+  MP.result = function () {
+    var r = c63Res.apply(this, arguments), m = this;
+    if (m.allstar && m.asBench) {
+      var seen = {}; r.players.forEach(function (x) { seen[x.id] = 1; });
+      m.asStart.concat(m.asBench).forEach(function (L) { L.forEach(function (p) { if (!seen[p.id]) { seen[p.id] = 1; r.players.push({ id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line }); } }); });
+    }
+    return r;
+  };
+  // ---- defence: a stroll until it matters
+  var c63Def = MP._defense;
+  MP._defense = function (D, O, dt) {
+    c63Def.call(this, D, O, dt);
+    var m = this; if (!m.allstar) return;
+    var eff = m._asEffort(), hx = O.s * HX, H = m.ball.holder;
+    if (eff > 0.9) return;
+    D.p.forEach(function (d) {
+      if ((d.isMe && !m.autoMe) || d.act || d.stun > 0) return;
+      var a = m._manOf(d); if (!a || m.ball.st === 'shot' || m.ball.st === 'loose') return;
+      var k = (1 - eff) * (H === a ? 0.32 : 0.55), rx = lerp(d.tx, hx, 0.45), rz = d.tz * 0.55;
+      d.tx = lerp(d.tx, rx, k); d.tz = lerp(d.tz, rz, k);
+      if (d.gait === 'sprint' && m.R() < 0.8 - eff * 0.5) d.gait = 'run';
+      else if (d.gait === 'run' && eff < 0.5) d.gait = 'jog';
+    });
+  };
+  var c63Pass = MP._passTo;
+  MP._passTo = function (a, b, kind) {   // nobody jumps the passing lane much tonight
+    var r = c63Pass.apply(this, arguments), P = this.ball.pass;
+    if (this.allstar && P && P.pick && this.R() < 0.75 * (1 - this._asEffort())) P.pick = null;
+    return r;
+  };
+  var c63Gamble = MP._gamble;
+  MP._gamble = function (d, a, opp) {
+    if (this.allstar && opp != null && this.R() < 0.75 * (1 - this._asEffort())) return false;
+    return c63Gamble.apply(this, arguments);
+  };
+  var c63EV = MP._shotEV;
+  MP._shotEV = function (p, cb, kind) {
+    var r = c63EV.call(this, p, cb, kind), m = this;
+    if (!m.allstar || !r) return r;
+    var k = 0.35 + 0.6 * m._asEffort();
+    r.c *= k; r.prox *= k; r.p = clamp(r.base * (1 - r.kc * r.c) + r.cb, 0.04, 0.95); r.ev = r.p * (r.three ? 3 : 2);
+    return r;
+  };
+  // ---- offence: let it fly
+  var c63Lim = MP._openLim;
+  MP._openLim = function (H, e) { var v = c63Lim.call(this, H, e); return this.allstar ? v + 0.22 * (1 - this._asEffort()) + 0.06 : v; };
+  var c63Shoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this;
+    // a dunker at the rim doesn't lay it in tonight
+    if (m.allstar && !(p.isMe && !m.autoMe) && e && (kind === 'layup' || (!kind && e.d < 1.6)) && p.canDunk && g(p.a, 'dunk') >= 62 && e.d < 2.4 && m.R() < 0.85) {
+      kind = 'dunk'; e = m._shotEV(p, 0, 'dunk');
+    }
+    return c63Shoot.call(this, p, e, kind);
+  };
+  var c63Fin = MP._pickFin;
+  MP._pickFin = function (p, kind, user) {
+    var r = c63Fin.call(this, p, kind, user), m = this;
+    if (!m.allstar || kind !== 'dunk') return r;
+    var dk = g(p.a, 'dunk');
+    if (p.oopNow) { p.oopNow = false; r.fin = dk >= 84 && m.R() < 0.45 ? 'windmill' : dk >= 78 && m.R() < 0.5 ? 'dunkrev' : m.R() < 0.6 ? 'tomahawk' : 'dunk2'; r.on = null; r.oop = true; return r; }
+    if (r.fin === 'poster') return r;
+    var q = m.R();
+    if (dk >= 82 && q < 0.35) r.fin = 'windmill';
+    else if (dk >= 76 && q < 0.62) r.fin = 'dunkrev';
+    else if (dk >= 68 && q < 0.85) r.fin = 'tomahawk';
+    return r;
+  };
+  // the lob and the pull-up from way downtown, decided before the normal read of the play
+  var c63H = MP._handler;
+  MP._handler = function (T, D, H, dt, forced) {
+    var m = this;
+    if (m.allstar && !forced && !(H.isMe && !m.autoMe) && m.phase === 'live' && !H.act && !H.postUp && m.ball.holder === H && m.off && m.off.team === H.team && H.hold > 0.25 && m.shot > 1.5) {
+      if (m._asOop(T, D, H, dt)) return;
+      if (m._asPullUp(T, D, H, dt)) return;
+    }
+    return c63H.apply(this, arguments);
+  };
+  MP._asOop = function (T, D, H, dt) {
+    var m = this, hx = T.s * HX, eff = m._asEffort(), best = null, bs = 0;
+    if (m.asOopPoss === m.possN) return false;   // one lob look a trip
+    T.p.forEach(function (p) {
+      if (p === H || (p.isMe && !m.autoMe) || !p.canDunk || g(p.a, 'dunk') < 68) return;
+      var dh = dHoop(p, hx); if (dh < 0.8 || dh > 5.8) return;
+      var vx = (hx - p.x) / dh, vz = -p.z / dh, run = (p.vx || 0) * vx + (p.vz || 0) * vz;
+      if (run < 1.2 && dh > 2.6) return;                        // running at the rim, or already there
+      var od = 9; m._opp(H).p.forEach(function (o) { od = Math.min(od, dist(o, p)); });
+      if (od < 1.25) return;
+      var dd = dist(H, p); if (dd < 3 || dd > 15) return;
+      var s = (g(p.a, 'dunk') - 60) / 30 + od * 0.25 + run * 0.15 + (g(H.a, 'pass') - 60) / 60;
+      if (s > bs) { bs = s; best = p; }
+    });
+    if (!best || m.R() > dt * 0.3 * (1.1 - eff) * clamp(bs, 0.3, 2)) return false;
+    m.asOopPoss = m.possN; m.asOops++;
+    var b = best;
+    m._passTo(H, b, 'lob');
+    var P = m.ball.pass; if (P) { var dd = dist(H, b); P.T = clamp(dd / 11, 0.5, 1.05); P.apex = RIM + 1.1; P.bx = lerp(b.x, hx - T.s * 0.7, 0.75); P.bz = lerp(b.z, 0, 0.75); P.lob = true; }
+    b.oopRun = { x: hx - T.s * 0.75, z: clamp(b.z * 0.3, -0.8, 0.8), until: m.time + 1.6 };
+    b.dumpT = m.time;
+    m._ev('oop', { team: H.team, from: H.name, to: b.name });
+    m._feed(H.name + ' throws it up for ' + b.name + '...', H.team);
+    return true;
+  };
+  MP._asPullUp = function (T, D, H, dt) {
+    var m = this, hx = T.s * HX, dh = dHoop(H, hx), th = g(H.a, 'three'), eff = m._asEffort();
+    if (th < 74 || dh < 7.7 || dh > 10.4) return false;
+    var e = m._shotEV(H, 0, 'jumper'); if (!e.three || e.c > 0.35) return false;
+    var heat = H.line.tpm >= 2 ? 1.5 : 1, rate = 0.2 * clamp((th - 70) / 22, 0.15, 1.1) * heat * (1.15 - eff) * tm(H, 'shoot3', 0.6, 1.5) * tm(H, 'pullup', 0.8, 1.3);
+    if (m.R() > dt * rate) return false;
+    m.asDeep++; H.src = 'deep';
+    m._ev('deep', { team: H.team, who: H.name, ft: Math.round(dh * 3.28) });
+    c63Shoot.call(this, H, e, 'jumper');
+    return true;
+  };
+  // the man the lob is for goes to the rim to meet it, and goes straight up with it
+  var c63OB = MP._offBall;
+  MP._offBall = function (T, p, dt) {
+    c63OB.call(this, T, p, dt);
+    var m = this, R = p.oopRun;
+    if (!R) return;
+    if (m.time > R.until || !(m.ball.st === 'pass' && m.ball.pass && m.ball.pass.to === p)) { p.oopRun = null; return; }
+    setT(p, R.x, R.z, 'sprint');
+  };
+  var c63Ball = MP._ballTick;
+  MP._ballTick = function (dt) {
+    var m = this, P = m.ball.pass, lob = m.allstar && P && P.lob && m.ball.st === 'pass' ? P : null;
+    c63Ball.call(this, dt);
+    if (lob && m.ball.holder === lob.to) {
+      var p = lob.to, T = m.teams[p.team], hx = T.s * HX;
+      p.oopRun = null; p.finishNow = false; p.oopNow = true;
+      if (dHoop(p, hx) < 3.2) { p.src = 'oop'; m._feed('ALLEY-OOP! ' + p.name + ' throws it down.', p.team); m._shoot(p, m._shotEV(p, 0, 'dunk'), 'dunk'); }
+      else { p.oopNow = false; p.finishNow = true; }
+    }
   };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;

@@ -4087,10 +4087,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
     if (elig) asPool.push({ me: true, t: me, s: ovr(p) + (mine.pct - 0.5) * 8 + clamp((mine.ppg - 14) * 0.25, -3, 4) + gauss(st) * 1.2 });
     asPool.sort(function (a, b) { return b.s - a.s; });
-    var asSel = asPool.slice(0, ALL_STARS);
+    var asMid = asMidSel(st, asPool), asSel = asMid || asPool.slice(0, ALL_STARS);   // v65: the All-Star weekend's picks
     asSel.forEach(function (x) { if (x.me) awards.push('All-Star'); else x.p.as = (x.p.as || 0) + 1; });
     st.league.allStars = { season: st.season, ids: asSel.map(function (x) { return x.me ? 'me' : x.p.id; }) };
-    addNews(st, 'ALL-STARS named for season ' + st.season + ': ' + asSel.filter(function (x) { return !x.me; }).slice(0, 3).map(function (x) {
+    if (!asMid) addNews(st, 'ALL-STARS named for season ' + st.season + ': ' + asSel.filter(function (x) { return !x.me; }).slice(0, 3).map(function (x) {
       return x.p.name + (x.p.nickname ? " '" + x.p.nickname + "'" : ''); }).join(', ') + ' and more');
     var bonus = { MVP: [10, 250], 'Rookie of the Year': [6, 120], 'All-League': [4, 100], 'Scoring title': [4, 100], 'All-Star': [3, 60] };
     var MnA = MoneyMod();
@@ -4530,6 +4530,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   function startGame(st) {
     if (!st || !nextGame(st) || st.player.energy < 25) return null;
+    if (allStarDue(st)) allStarSimAll(st);   // v65: nobody plays through the All-Star break (a skipped weekend is simulated)
     return new GameSession(st);
   }
 
@@ -4606,6 +4607,239 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function foOpen(st) { var F = FOMod(); if (!F || !st || st.phase !== 'offseason') return null; F.ensure(st); F.openOffseason(st); leagueSummer(st); save(st); return F.offseasonView(st); }
 
+  // ------------------------------------------------------------------ v65 (Shine): ALL-STAR WEEKEND
+  // Halfway through the regular season the league stops for a weekend. The All-Stars are named from the first half (your
+  // rating, your team's record and how you've actually played), twelve a side: East against West when the league has
+  // conferences (team.conf), otherwise the two top vote-getters draft their teams. Saturday is the three-point contest
+  // (contest.js), the eight best shooters by rating and by this season's shooting; Sunday is the All-Star Game. The same
+  // picks are the season's All-Star honours at the end of the year. Every rule reads ratings and stats, never names.
+  var AS_SIDE = 12, AS_FIELD = 8;
+  var nodeContest = null;
+  try { if (typeof window === 'undefined' && typeof require === 'function') nodeContest = require('./contest.js'); } catch (e) { nodeContest = null; }
+  function ContestMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Contest) || nodeContest; }
+  var AS_KITS = { East: { primary: '#1f4fd1', secondary: '#f4f1ff' }, West: { primary: '#d42a3c', secondary: '#f4f1ff' }, A: { primary: '#1f4fd1', secondary: '#f4f1ff' }, B: { primary: '#d42a3c', secondary: '#f4f1ff' } };
+  function asBreakAt(st) { var n = (st.schedule || []).length; return n ? Math.max(1, Math.round(n * 0.5)) : 0; }
+  function asPlayed(st) { return (st.schedule || []).filter(function (g) { return g.played; }).length; }
+  function asCur(st) { var A = st && st.allStar; return A && A.season === st.season ? A : null; }
+  function allStarDue(st) {
+    if (!st || !st.player || st.phase !== 'regular' || !st.schedule || st.schedule.length < 2) return false;
+    var n = asPlayed(st); if (n < asBreakAt(st) || n >= st.schedule.length) return false;
+    var A = asCur(st); return !(A && A.done);
+  }
+  function asMyLine(st) {
+    var sl = st.seasonLine || emptyLine(), g = Math.max(1, sl.gp);
+    return { g: sl.gp, pts: sl.pts / g, reb: sl.reb / g, ast: sl.ast / g, stl: (sl.stl || 0) / g, blk: (sl.blk || 0) / g, tpm: sl.tpm || 0, tpa: sl.tpa || 0 };
+  }
+  function asLineOf(st, q) {
+    var a = seasonAvg(st, q); if (!a || !a.g) return null;
+    return { g: a.g, pts: a.pts || 0, reb: a.reb || 0, ast: a.ast || 0, stl: a.stl || 0, blk: a.blk || 0, tpm: (a.tpm || 0) * a.g, tpa: (a.tpa || 0) * a.g };
+  }
+  function asForm(L) {
+    if (!L || !L.g) return 0;
+    return clamp((L.pts - 14) * 0.22 + (L.reb - 6) * 0.12 + (L.ast - 4) * 0.16 + (L.stl + L.blk - 1.5) * 0.3, -3, 5);
+  }
+  function isGuard(pos) { return pos === 'PG' || pos === 'SG'; }
+  function isBig(pos) { return pos === 'PF' || pos === 'C'; }
+  // the best n of a pool with at least three guards and three bigs (a team that can play a real game)
+  function asPickSide(pool, n) {
+    var out = [], left = pool.slice(), hg = 0, hb = 0;
+    while (out.length < n && left.length) {
+      var slots = n - out.length, needG = Math.max(0, 3 - hg), needB = Math.max(0, 3 - hb), i = 0;
+      if (needG + needB >= slots) {
+        i = -1;
+        for (var k = 0; k < left.length; k++) if ((needG && isGuard(left[k].pos)) || (needB && isBig(left[k].pos))) { i = k; break; }
+        if (i < 0) i = 0;
+      }
+      var x = left.splice(i, 1)[0]; out.push(x); if (isGuard(x.pos)) hg++; if (isBig(x.pos)) hb++;
+    }
+    // starters: two guards and three frontcourt players, the rest off the bench, best first
+    var g2 = out.filter(function (x) { return isGuard(x.pos); }).slice(0, 2), f3 = out.filter(function (x) { return !isGuard(x.pos); }).slice(0, 3);
+    var st5 = g2.concat(f3); out.forEach(function (x) { if (st5.length < 5 && st5.indexOf(x) < 0) st5.push(x); });
+    return st5.concat(out.filter(function (x) { return st5.indexOf(x) < 0; }));
+  }
+  function asNameOf(st, id) { if (id === 'me') return st.player.name; var q = findAny(st, id); return q ? q.name : 'Somebody'; }
+  function asSelect(st) {
+    var me = myTeam(st), pool = [], my = asMyLine(st), played = asPlayed(st);
+    st.league.teams.forEach(function (t) {
+      var tp = (t.w + t.l) ? t.w / (t.w + t.l) : 0.5;
+      t.roster.forEach(function (q) { pool.push({ id: q.id, pos: q.pos, tid: t.id, conf: t.conf || null, s: q.ovr + (tp - 0.5) * 8 + asForm(asLineOf(st, q)) + gauss(st) * 1.0 }); });
+    });
+    if (my.g >= Math.max(1, Math.ceil(played * 0.5))) {
+      var mp = (me.w + me.l) ? me.w / (me.w + me.l) : 0.5;
+      pool.push({ id: 'me', pos: st.player.position, tid: me.id, conf: me.conf || null, s: ovr(st.player) + (mp - 0.5) * 8 + asForm(my) + gauss(st) * 1.0 });
+    }
+    pool.sort(function (a, b) { return b.s - a.s; });
+    var confs = {}; st.league.teams.forEach(function (t) { if (t.conf) confs[t.conf] = 1; });
+    var cn = Object.keys(confs).sort(), sides;
+    if (cn.length === 2) {
+      sides = cn.map(function (c) {
+        var list = asPickSide(pool.filter(function (x) { return x.conf === c; }), AS_SIDE);
+        return { key: c, name: c.toUpperCase(), abbr: c.slice(0, 1).toUpperCase() + 'ST', ids: list.map(function (x) { return x.id; }), tids: list.map(function (x) { return x.tid; }) };
+      });
+    } else {
+      // no conferences: the two top vote-getters are captains and draft their teams (snake order)
+      var top = asPickSide(pool, AS_SIDE * 2).slice().sort(function (a, b) { return b.s - a.s; }), A = [], B = [];
+      top.forEach(function (x, i) { var r = i % 4; (r === 0 || r === 3 ? A : B).push(x); });
+      sides = [A, B].map(function (L, k) {
+        var cap = L[0], last = String(asNameOf(st, cap.id)).split(' ').pop(), list = asPickSide(L, L.length);
+        return { key: k ? 'B' : 'A', name: 'TEAM ' + last.toUpperCase(), abbr: last.slice(0, 3).toUpperCase(), captain: cap.id, ids: list.map(function (x) { return x.id; }), tids: list.map(function (x) { return x.tid; }) };
+      });
+    }
+    return sides;
+  }
+  function asShooters(st) {   // the three-point field: the best shooters by rating and by how they've shot this season
+    var pool = [], my = asMyLine(st);
+    var sc = function (three, L) {
+      var tpa = L && L.g ? L.tpa / L.g : 0, pct = L && L.tpa >= 8 ? L.tpm / L.tpa * 100 : 35;
+      return three + clamp((pct - 36) * 0.3, -4, 5) + clamp((tpa - 3.5) * 0.5, -2, 3) + gauss(st) * 1.2;
+    };
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (q) { if ((q.attrs.three || 0) >= 60) pool.push({ id: q.id, s: sc(q.attrs.three, asLineOf(st, q)) }); }); });
+    if ((st.player.attrs.three || 0) >= 60 && my.g >= 1) pool.push({ id: 'me', s: sc(st.player.attrs.three, my) });
+    pool.sort(function (a, b) { return b.s - a.s; });
+    return pool.slice(0, AS_FIELD).map(function (x) { return x.id; });
+  }
+  function asSetup(st) {
+    var A = asCur(st); if (A) return A;
+    var sides = asSelect(st);
+    A = st.allStar = { season: st.season, at: asPlayed(st), sides: sides, field: asShooters(st), contest: null, game: null, done: false };
+    var inAS = sides.some(function (s) { return s.ids.indexOf('me') >= 0; }), in3 = A.field.indexOf('me') >= 0;
+    addNews(st, 'ALL-STAR WEEKEND: the ' + sides[0].name + ' and ' + sides[1].name + ' rosters are out. ' + sides.map(function (s) {
+      return asNameOf(st, s.ids[0]); }).join(' and ') + ' lead the voting');
+    if (inAS) addNews(st, 'ALL-STAR: ' + st.player.name + ' is named an All-Star' + (myHonors(st).asAll ? '' : ' for the first time') + '!');
+    if (in3) addNews(st, 'THREE-POINT CONTEST: ' + st.player.name + ' is in the field on Saturday night');
+    save(st);
+    return A;
+  }
+  // a contestant / All-Star as the live game and the contest want him
+  function asEntry(st, id, kitTeam) {
+    var p = st.player;
+    if (id === 'me') {
+      var mt = myTeam(st);
+      return { id: 'me', isMe: true, name: p.name, last: String(p.name).split(' ').pop(), pos: p.position, attrs: p.attrs, look: p.look, ovr: ovr(p), number: p.number,
+        traits: p.traits || makeTraits('normal'), tendOv: p.tendOv || undefined, nickname: p.nickname || null, team: { id: mt.id, abbr: mt.abbr, primary: mt.primary, secondary: mt.secondary },
+        star: true, superstar: false, archetype: (p.archetype && p.archetype.name) || '' };
+    }
+    var q = findAny(st, id); if (!q) return null;
+    var t = null; st.league.teams.forEach(function (x) { if (x.roster.indexOf(q) >= 0) t = x; });
+    var o = { id: q.id, name: q.name, last: q.last, pos: q.pos, attrs: q.attrs, look: q.look, ovr: q.ovr, number: q.number, traits: q.traits, nickname: q.nickname || null,
+      team: t ? { id: t.id, abbr: t.abbr, primary: t.primary, secondary: t.secondary } : null, isMe: false, star: !!q.star, superstar: !!q.superstar,
+      archetype: (q.archetype && q.archetype.name) || '' };
+    if (kitTeam) o.kit = { primary: kitTeam.primary, secondary: kitTeam.secondary };
+    return o;
+  }
+  function allStarView(st) {
+    if (!st || !st.player) return null;
+    var A = asCur(st); if (!A && !allStarDue(st)) return null;
+    A = asSetup(st);
+    var side = function (s) {
+      return { key: s.key, name: s.name, abbr: s.abbr, kit: AS_KITS[s.key] || AS_KITS.A, captain: s.captain || null,
+        players: s.ids.map(function (id, i) { var e = asEntry(st, id); return e ? { id: id, name: e.name, pos: e.pos, ovr: e.ovr, me: !!e.isMe, team: e.team, starter: i < 5, look: e.look, number: e.number, nickname: e.nickname } : null; }).filter(Boolean) };
+    };
+    return { season: st.season, due: allStarDue(st), done: !!A.done, sides: A.sides.map(side), field: A.field.map(function (id) { var e = asEntry(st, id); return e ? { id: id, name: e.name, me: !!e.isMe, three: e.attrs.three, team: e.team, look: e.look, number: e.number } : null; }).filter(Boolean),
+      contest: A.contest, game: A.game, mineAS: A.sides.some(function (s) { return s.ids.indexOf('me') >= 0; }), mine3: A.field.indexOf('me') >= 0 };
+  }
+  function allStarContestField(st) { var A = asSetup(st); return A.field.map(function (id) { return asEntry(st, id); }).filter(Boolean); }
+  function asFinish(st) {
+    var A = asCur(st); if (!A || A.done || !A.contest || !A.game) return;
+    A.done = true;
+    st.player.energy = Math.min(100, st.player.energy + 30);
+    st.league.asHist = st.league.asHist || [];
+    st.league.asHist.unshift({ s: st.season, three: A.contest.winner ? { id: A.contest.winner, name: A.contest.winnerName } : null,
+      game: { a: A.sides[0].name, b: A.sides[1].name, sa: A.game.score[0], sb: A.game.score[1], mvp: A.game.mvp } });
+    st.league.asHist = st.league.asHist.slice(0, 40);
+    addNews(st, 'The All-Star break is over: back to the race. Rested legs: energy +30');
+  }
+  function allStarContestDone(st, res) {
+    var A = asSetup(st); if (A.contest) return A.contest;
+    A.contest = { winner: res && res.winner || null, winnerName: res && res.winnerName || null, rounds: res && res.rounds || [] };
+    var w = A.contest.winner;
+    if (w === 'me') { st.player.fame = clamp(st.player.fame + 3, 0, 100); st.player.tpc = (st.player.tpc || 0) + 1; addNews(st, 'THREE-POINT CHAMPION: ' + st.player.name + ' wins the contest!'); }
+    else if (w) { var q = findAny(st, w); if (q) q.tpc = (q.tpc || 0) + 1; addNews(st, 'THREE-POINT CONTEST: ' + A.contest.winnerName + ' wins it' + (A.field.indexOf('me') >= 0 ? '; ' + st.player.name + ' comes up short' : '')); }
+    if (w !== 'me' && A.field.indexOf('me') >= 0) st.player.fame = clamp(st.player.fame + 1, 0, 100);
+    asFinish(st); save(st);
+    return A.contest;
+  }
+  function allStarContestSim(st) {
+    var C = ContestMod(), f = allStarContestField(st);
+    var r = C && f.length >= 2 ? C.simulate(f, function () { return rnd(st); }) : { winner: f[0] ? f[0].id : null, winnerName: f[0] ? f[0].name : null, rounds: [] };
+    return allStarContestDone(st, r);
+  }
+  // Sunday: a live game session (the exhibition shape) with both twelve-man benches
+  function asTeam(st, s, k) {
+    var kit = AS_KITS[s.key] || (k ? AS_KITS.B : AS_KITS.A), best = null;
+    s.tids.forEach(function (tid) { var t = team(st, tid); if (t && (!best || t.w - t.l > best.w - best.l)) best = t; });
+    var ros = s.ids.map(function (id) { return id === 'me' ? null : findAny(st, id); }).filter(Boolean);
+    var avg = ros.length ? ros.reduce(function (a, q) { return a + q.ovr; }, 0) / ros.length : 80;
+    return { id: 'as' + s.key, city: s.key === 'East' || s.key === 'West' ? s.key : 'Team', name: s.key === 'East' || s.key === 'West' ? 'All-Stars' : s.name.replace(/^TEAM /, ''),
+      abbr: s.abbr, primary: kit.primary, secondary: kit.secondary, emblem: k ? 3 : 1, rating: Math.round(avg), w: 0, l: 0, coach: best ? best.coach : null, roster: ros, titles: [], allstar: true };
+  }
+  function allStarGame(st) {
+    var A = asSetup(st), C = CoachMod();
+    var mi = A.sides[1].ids.indexOf('me') >= 0 ? 1 : 0, S = [A.sides[mi], A.sides[1 - mi]];
+    var T = S.map(function (s, k) { return asTeam(st, s, k); });
+    var full = S.map(function (s, k) { return s.ids.map(function (id) { return asEntry(st, id, T[k]); }).filter(Boolean); });
+    var pub = function (x) { return { id: x.id, name: x.name, last: x.last, number: x.number, pos: x.pos, look: x.look, isMe: !!x.isMe, star: true, superstar: !!x.superstar, ovr: x.ovr, nickname: x.nickname, archetype: x.archetype, kit: x.kit }; };
+    var plan = function (t, list) { try { return C ? C.planFor(t, list.map(function (x) { return x.isMe ? meEntry(st) : findAny(st, x.id); }).filter(Boolean)) : null; } catch (e) { return null; } };
+    var lu = { us: full[0].slice(0, 5), them: full[1].slice(0, 5) };
+    return { exhibition: true, allstar: true, my: T[0], opp: T[1], home: true, lu: lu, bench: { us: full[0].slice(5), them: full[1].slice(5) }, mine: full[0].some(function (x) { return x.isMe; }),
+      lineups: { us: lu.us.map(pub), them: lu.them.map(pub) }, gplan: { us: plan(T[0], full[0]), them: plan(T[1], full[1]) }, score: { us: 0, them: 0 }, myLine: {}, sat: false, flip: mi === 1 };
+  }
+  // res: { score: [us, them], lines: [{ id, pts, reb, ast, side 0|1 }], live } in allStarGame's order (us = your side)
+  function allStarGameDone(st, res) {
+    var A = asSetup(st); if (A.game) return A.game;
+    var flip = A.sides[1].ids.indexOf('me') >= 0, sc = res.score.slice();
+    var lines = (res.lines || []).map(function (L) { return { id: L.id, pts: L.pts | 0, reb: L.reb | 0, ast: L.ast | 0, side: flip ? 1 - L.side : L.side }; });
+    if (flip) sc.reverse();
+    var win = sc[0] >= sc[1] ? 0 : 1;
+    var best = null; lines.forEach(function (L) { var v = L.pts + L.reb * 0.5 + L.ast * 0.7 + (L.side === win ? 6 : 0); if (!best || v > best.v) best = { v: v, L: L }; });
+    var mvp = best ? { id: best.L.id, name: asNameOf(st, best.L.id), pts: best.L.pts, reb: best.L.reb, ast: best.L.ast } : null;
+    A.game = { score: sc, win: win, mvp: mvp, live: !!res.live, top: lines.slice().sort(function (a, b) { return b.pts - a.pts; }).slice(0, 6).map(function (L) { return { id: L.id, name: asNameOf(st, L.id), pts: L.pts, reb: L.reb, ast: L.ast, side: L.side }; }) };
+    addNews(st, 'ALL-STAR GAME: the ' + A.sides[win].name + ' win ' + Math.max(sc[0], sc[1]) + '-' + Math.min(sc[0], sc[1]) + (mvp ? '. ' + mvp.name + ' is MVP with ' + mvp.pts + ' points' : ''));
+    var mine = lines.filter(function (L) { return L.id === 'me'; })[0];
+    if (mine) {
+      st.player.fame = clamp(st.player.fame + (mvp && mvp.id === 'me' ? 4 : 1), 0, 100);
+      if (mvp && mvp.id === 'me') { st.player.asgMvp = (st.player.asgMvp || 0) + 1; addNews(st, 'ALL-STAR MVP: ' + st.player.name + ' takes home the trophy (' + mine.pts + ' pts)'); }
+      var xp = 40 + mine.pts * 2; gainXP(st, xp); A.game.xp = xp;
+    } else if (mvp) { var q = findAny(st, mvp.id); if (q) q.asgMvp = (q.asgMvp || 0) + 1; }
+    asFinish(st); save(st);
+    return A.game;
+  }
+  // nobody watched: a fair score and a box for the 24 (shooting and finishing decide who scores)
+  function allStarGameSim(st) {
+    var A = asSetup(st), lines = [], sc = [0, 0];
+    A.sides.forEach(function (s, k) {
+      var es = s.ids.map(function (id) { return asEntry(st, id); }).filter(Boolean);
+      var str = es.reduce(function (a, e) { return a + e.ovr; }, 0) / Math.max(1, es.length);
+      sc[k] = Math.round(168 + (str - 84) * 1.2 + gauss(st) * 9);
+      var w = es.map(function (e, i) { var a = e.attrs; return Math.pow(Math.max(5, e.ovr - 62), 1.4) * (i < 5 ? 1.35 : 1) * (0.9 + (a.three + a.dunk) / 400) * (0.6 + rnd(st) * 0.8); });
+      var tw = w.reduce(function (a, b) { return a + b; }, 0) || 1;
+      es.forEach(function (e, i) { var a = e.attrs; lines.push({ id: e.id, side: k, pts: Math.round(sc[k] * w[i] / tw), reb: Math.round((a.reb / 14) * (0.6 + rnd(st) * 0.8)), ast: Math.round((a.pass / 13) * (isGuard(e.pos) ? 1.2 : 0.6) * (0.6 + rnd(st) * 0.8)) }); });
+      sc[k] = lines.filter(function (L) { return L.side === k; }).reduce(function (a, L) { return a + L.pts; }, 0);
+    });
+    if (sc[0] === sc[1]) { sc[0] += 2; lines.filter(function (L) { return L.side === 0; })[0].pts += 2; }
+    var flip = A.sides[1].ids.indexOf('me') >= 0;   // allStarGameDone takes "your side first"
+    return allStarGameDone(st, { score: flip ? [sc[1], sc[0]] : sc, lines: lines.map(function (L) { return { id: L.id, pts: L.pts, reb: L.reb, ast: L.ast, side: flip ? 1 - L.side : L.side }; }), live: false });
+  }
+  function allStarSimAll(st) {
+    if (!allStarDue(st)) return false;
+    asSetup(st);
+    var A = asCur(st);
+    if (!A.contest) allStarContestSim(st);
+    if (!A.game) allStarGameSim(st);
+    return true;
+  }
+  // the season's All-Star honours are the weekend's picks (old saves without a weekend fall back to the old rule)
+  function asMidSel(st, asPool) {
+    var A = asCur(st); if (!A || !A.sides) return null;
+    var out = [];
+    A.sides.forEach(function (s) { s.ids.forEach(function (id) {
+      if (id === 'me') { out.push({ me: true, t: myTeam(st) }); return; }
+      var hit = asPool.filter(function (x) { return !x.me && x.p.id === id; })[0] || (findAny(st, id) ? { p: findAny(st, id), t: null } : null);
+      if (hit) out.push(hit);
+    }); });
+    return out.length ? out : null;
+  }
+
   var Sim = {
     ATTR_KEYS: ATTR_KEYS, ATTR_LABELS: ATTR_LABELS, ATTR_GROUPS: ATTR_GROUPS, POSITIONS: POSITIONS, HAIRS: HAIRS, HAIR_COLORS: HAIR_COLORS,
     ARCHETYPES: ARCH_DEFS.map(function (a) {
@@ -4631,6 +4865,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // coaching brain: roster-driven offensive identity for a team (null if coach.js is missing)
     teamIdentity: teamIdentity,
     // contract v7: nicknames, All-Stars, titles, franchise legends
+    // v65 All-Star weekend
+    allStarDue: allStarDue, allStarView: allStarView, allStarContestField: allStarContestField, allStarContestDone: allStarContestDone, allStarContestSim: allStarContestSim,
+    allStarGame: allStarGame, allStarGameDone: allStarGameDone, allStarGameSim: allStarGameSim, allStarSimAll: allStarSimAll, allStarBreakAt: asBreakAt,
     teamHistory: teamHistory, leagueHistory: leagueHistory, findRetired: findRetired, leaveLeague: leaveLeague, hallView: hallView, nickWhy: nickWhy, myHonors: myHonors, LEGEND_RULE: LEGEND_RULE, ALL_STARS: ALL_STARS,
     _checkLegends: checkLegends, _recordHistory: recordHistory,
     // contract v5: wingspan + body model

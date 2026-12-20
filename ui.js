@@ -2475,6 +2475,10 @@ window.HR = window.HR || {};
   }
   function tabToday() {
     const p = state.player, ng = sim('nextGame', state), my = myTeam(), R = records();
+    if (ng && asDue()) {   // v65: the All-Star break: the weekend comes before the next game
+      const nw = (state.news || []).slice(0, 8).map(n => esc(n.text)).join('<i>★</i>');
+      return `${asCard()}<div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${nw}</span><span>${nw}</span></div></div></div>`;
+    }
     let card, matchup = '';
     if (!ng) {
       card = `<div class="card center"><div class="h">SEASON COMPLETE</div><p class="dim">No games left on the schedule.</p>
@@ -2960,8 +2964,9 @@ window.HR = window.HR || {};
     const s = g.s;
     let M = null;
     try {
-      g.mc = !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too)
-      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: qlenMin() * 60, street: g.street ? { to: g.street.to } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o) });
+      g.mc = g.allstar ? !!g.mine : !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too; v65: you in the All-Star Game)
+      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: qlenMin() * 60, street: g.street ? { to: g.street.to } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o),
+        allstar: !!g.allstar, bench: g.allstar ? s.bench : undefined });
     } catch (e) { console.warn('HR.Match', e); return false; }
     if (g.tut && g.tut.prep) g.tut.prep(M);   // v18: the tutorial flashback puts the game where the memory starts
     if (!scene('startMatch', M)) return false;
@@ -2969,7 +2974,7 @@ window.HR = window.HR || {};
     g.spd = 1; g.slow = 0; g.lastT = performance.now(); g.dp = { down: false, id: null, x: 0, y: 0, trail: [] }; g.sh = { down: false, id: null, b: null };
     if (!g.exh) g.speed = 1;   // v13: career games run at real time when you're in the play and at SIM speed when you aren't
     document.body.classList.toggle('mc-on', !!g.mc);
-    document.body.classList.toggle('exh-on', !!(g.exh && !g.attend));   // v58.2 (Shine): the exhibition court fills the screen too
+    document.body.classList.toggle('exh-on', !!(g.exh && !g.attend && !g.mc));   // v58.2 (Shine): the exhibition court fills the screen too
     scene('setMatchSpeed', g.exh ? g.speed : 1); scene('setSimView', 0);
     renderLive(g);
     const loop = () => { if (G !== g || g.ended) return; liveTick(g); g.raf = requestAnimationFrame(loop); };
@@ -3000,7 +3005,7 @@ window.HR = window.HR || {};
               <b class="dc-a u">DRIVE</b><b class="dc-a l"></b><b class="dc-a r"></b><b class="dc-a d"></b></div>
             <div class="dz-tip" id="dz-tip"></div></div>
           <div class="dz-r" id="dz-r"></div></div>`}
-        ${g.tut ? '' : g.exh ? `<div class="exh-tag">EXHIBITION · ${esc(my.abbr)} VS ${esc(op.abbr)}</div>` : `<div class="myline"><img class="pf" src="${portraitURL(p.look, myKit())}" alt=""><div class="ml-grid" id="ml"></div></div>`}
+        ${g.tut ? '' : g.exh ? `<div class="exh-tag">${g.allstar ? 'ALL-STAR GAME' : 'EXHIBITION'} · ${esc(my.abbr)} VS ${esc(op.abbr)}</div>` : `<div class="myline"><img class="pf" src="${portraitURL(p.look, myKit())}" alt=""><div class="ml-grid" id="ml"></div></div>`}
         <div class="gctl">
           ${g.exh ? '<button class="btn sm" data-act="exhDone">EXIT</button>' : ''}
           <button class="btn sm ${g.exh ? (g.speed === 2 ? 'gold' : '') : ''}" data-act="speed" id="b-speed">${g.exh ? g.speed + 'X' : 'SIM ' + simX() + 'X'}</button>
@@ -3653,6 +3658,12 @@ window.HR = window.HR || {};
         return;
       }
     }
+    if (g.allstar) {   // v65 the All-Star Game's line changes and highlights
+      if (t === 'subs') { scene('matchSubs', g.M); if (!g.mc) banner('LINE CHANGE', o.list.length + ' NEW ON THE FLOOR'); }
+      else if (t === 'oop') { playFlash(g, 'shot', 'ALLEY-OOP', String(o.from).toUpperCase() + ' TO ' + String(o.to).toUpperCase(), o.team); Snd.play('whoosh'); }
+      else if (t === 'deep') playFlash(g, 'shot', 'FROM ' + o.ft + ' FEET', String(o.who).toUpperCase(), o.team);
+      if (t === 'subs' || t === 'oop' || t === 'deep') return;
+    }
     if (g.mc && mcEvent(g, t, o || {})) return;
     try { flashFor(g, t, o || {}); } catch (e) { /* the call is cosmetic */ }
     const side = o.team === 0 ? 'us' : o.team === 1 ? 'them' : 'q';
@@ -3786,6 +3797,7 @@ window.HR = window.HR || {};
   function finishLive(g) {
     if (g.ended) return;
     cancelAnimationFrame(g.raf); closeLiveMeter(g);
+    if (g.allstar) { asGameFinal(g); return; }   // v65
     if (g.exh) { g.ended = true; Snd.play('buzzer'); banner('FINAL', `${g.M.score[0]} - ${g.M.score[1]}`); setTimeout(() => { if (G === g) exhFinal(g); }, dbgFast ? 0 : 1500); return; }
     let done = null;
     try { done = g.M.applyTo(g.s); } catch (e) { console.error('live result', e); }
@@ -3876,6 +3888,208 @@ window.HR = window.HR || {};
     if (G && G.live) { cancelAnimationFrame(G.raf); scene('stopMatch'); }
     G = null;
     if (state && state.player) goHub('today'); else goTitle();
+  }
+  // ------------------------------------------------------------------ v65 (Shine): ALL-STAR WEEKEND
+  // Halfway through the season the TODAY tab becomes the weekend: Saturday's three-point contest (played on the arena
+  // floor, rack to rack: watch every shooter, jump to one, or skip to the end; shoot it yourself if you're in it) and
+  // Sunday's All-Star Game (a live game where nobody guards until the end; you play it if you were picked).
+  const asView = () => simQ('allStarView', state);
+  const asDue = () => !!(state && state.player && simQ('allStarDue', state));
+  function asHost() { const T = (state && state.league && state.league.teams) || []; return T.length ? T[(state.season * 7 + 3) % T.length] : myTeam(); }
+  function asCard() {
+    const V = asView(); if (!V) return '';
+    const C = V.contest, Gm = V.game, s0 = V.sides[0], s1 = V.sides[1];
+    const chip = (k) => `<span class="as-chip" style="--kc:${k.kit.primary}">${esc(k.name)}</span>`;
+    const myRole = V.mineAS ? (V.sides.some(s => s.players.some(p => p.me && p.starter)) ? 'YOU START' : 'YOU COME OFF THE BENCH') : 'YOU WEREN\'T PICKED';
+    const cTxt = C ? `<b class="as-win">🏆 ${esc(C.winner === 'me' ? 'YOU WIN IT!' : (C.winnerName || '').toUpperCase())}</b>` : `<small>${V.field.length} shooters${V.mine3 ? ' · <b class="g">YOU\'RE IN IT</b>' : ''}</small>`;
+    const gTxt = Gm ? `<b class="as-win">${esc(V.sides[Gm.win].name)} ${Math.max(Gm.score[0], Gm.score[1])}-${Math.min(Gm.score[0], Gm.score[1])}</b><small>MVP ${esc(Gm.mvp ? Gm.mvp.name : '-')}</small>` : `<small>${chip(s0)} vs ${chip(s1)} · <b class="${V.mineAS ? 'g' : 'dim'}">${myRole}</b></small>`;
+    return `<div class="card as-card">
+        <div class="as-h"><i>★</i><div><b>ALL-STAR WEEKEND</b><small>SEASON ${V.season} · THE SEASON STOPS FOR THE BREAK</small></div><i>★</i></div>
+        <div class="as-ev ${C ? 'done' : ''}"><div class="as-day">SAT</div><div class="as-what"><b>THREE-POINT CONTEST</b>${cTxt}</div>
+          ${C ? '' : `<div class="as-btns"><button class="btn gold" data-act="asC">${V.mine3 ? 'SHOOT' : 'WATCH'}</button><button class="btn sm" data-act="asCSim">SIM</button></div>`}</div>
+        <div class="as-ev ${Gm ? 'done' : C ? '' : 'lock'}"><div class="as-day">SUN</div><div class="as-what"><b>ALL-STAR GAME</b>${gTxt}</div>
+          ${Gm ? '' : `<div class="as-btns"><button class="btn ${C ? 'coral' : 'off'}" data-act="asG">${V.mineAS ? 'PLAY' : 'WATCH'}</button><button class="btn sm ${C ? '' : 'off'}" data-act="asGSim">SIM</button></div>`}</div>
+        <div class="row2"><button class="btn sm" data-act="asRos">ROSTERS</button><button class="btn sm" data-act="asField">3PT FIELD</button></div>
+        ${C && Gm ? '' : '<p class="dim sm center">The next game is after the weekend. Energy +30 when the break is over.</p>'}
+      </div>`;
+  }
+  function asRosters() {
+    const V = asView(); if (!V) return;
+    const row = p => `<div class="as-pr ${p.me ? 'me' : ''}"><img class="pf" src="${portraitURL(p.look, kitOf(p.team, p.number))}" alt=""><b>${esc(p.me ? 'YOU' : p.name)}</b><small>${esc(p.pos)} · ${esc(p.team ? p.team.abbr : '')}</small><em>${p.ovr}</em>${p.starter ? '<i class="tag gold">S</i>' : ''}</div>`;
+    modal({ title: 'ALL-STAR ROSTERS', cls: 'as-ros', html: `<div class="as-cols">${V.sides.map(s => `<div class="as-col" style="--kc:${s.kit.primary}"><div class="as-colh">${esc(s.name)}${s.captain ? '<small>CAPTAIN\'S PICKS</small>' : ''}</div>${s.players.map(row).join('')}</div>`).join('')}</div>` });
+  }
+  function asFieldList() {
+    const V = asView(); if (!V) return;
+    modal({ title: 'THREE-POINT CONTEST', cls: 'as-ros', html: `<div class="m-body">Five racks around the arc, corner to corner: four balls worth 1 and a money ball worth 2 on each, one rack of money balls, two deep balls worth 3. 70 seconds. The top three shoot the final.</div><div class="as-col">${V.field.map(p => `<div class="as-pr ${p.me ? 'me' : ''}"><img class="pf" src="${portraitURL(p.look, kitOf(p.team, p.number))}" alt=""><b>${esc(p.me ? 'YOU' : p.name)}</b><small>${esc(p.team ? p.team.abbr : '')}</small><em>3PT ${p.three}</em></div>`).join('')}</div>` });
+  }
+  function asBack() { if (CT) { CT.ended = true; CT = null; } document.body.classList.remove('tp-on'); scene('stopMatch'); G = null; goHub('today'); }
+
+  // ---- Saturday: the three-point contest on the arena floor
+  let CT = null;
+  function startContest() {
+    const field = simQ('allStarContestField', state) || [];
+    if (field.length < 2 || !window.HR.Contest) { toast('The contest needs the 3D court', 'bad'); return; }
+    const early = [];   // the first shooter's turn is announced while the contest is still being built
+    const C = new window.HR.Contest({ field, onEvent: (t, o) => { if (CT && CT.C === C) csEvent(t, o); else early.push([t, o]); } });
+    const ent = p => ({ id: p.id, name: p.e.name, number: p.e.number, pos: p.e.pos, look: p.e.look, isMe: p.isMe, kit: p.e.team ? { primary: p.e.team.primary, secondary: p.e.team.secondary } : null });
+    const host = asHost();
+    G = null; setMode('game'); houseSync();   // v65: the break is an off day, and the hub's house had put the 3D court to sleep
+    const look = state.player.look;
+    scene('setCamMode', camMode());
+    scene('setScene', 'arena', { look, kit: myKit(), oppKit: kitOf(host, 0), team: host, opp: host, lineups: { us: C.teams[0].p.map(ent), them: C.teams[1].p.map(ent) } });
+    CT = { C, ended: false, last: performance.now(), judge: null, asked: {}, s: {} };
+    if (!scene('startMatch', C)) { CT = null; toast('The contest needs the 3D court (WebGL)', 'bad'); goHub('today'); return; }
+    scene('setMatchSpeed', 1); document.body.classList.add('tp-on');
+    csRender();
+    Snd.play('whistle'); banner('THREE-POINT CONTEST', 'ALL-STAR SATURDAY');
+    early.forEach(e => { if (e[0] === 'turn') csEvent(e[0], Object.assign({}, e[1], { early: true })); });
+    const ct = CT, loop = () => { if (CT !== ct || ct.ended) return; csTick(); ct.raf = requestAnimationFrame(loop); };
+    ct.raf = requestAnimationFrame(loop);
+  }
+  function csRender() {
+    show(`<div class="tp-bug"><div class="tp-r" id="tp-round">FIRST ROUND</div><div class="tp-who"><b id="tp-who">-</b><small id="tp-st"></small></div><div class="tp-clk" id="tp-clk">70</div><div class="tp-pts"><b id="tp-pts">0</b><small>PTS</small></div></div>
+      <div class="tp-racks" id="tp-racks"></div>
+      <div class="pflash" id="pflash"></div>
+      <div class="tp-meter" id="tp-meter"><i class="tp-mz" id="tp-mz"></i><i class="tp-mf" id="tp-mf"></i><b id="tp-mj"></b></div>
+      <div class="tp-panel" id="tp-panel">
+        <div class="tp-tab" id="tp-tab"></div>
+        <div class="tp-ctl" id="tp-ctl"></div>
+      </div>`, 'game tp-scr');
+    CT.key = null; csPanel();
+  }
+  const csBall = b => `<i class="${b.deep ? 'dp ' : ''}${b.money ? 'mn ' : ''}${b.r === 'm' ? 'm' : b.r === 'x' ? 'x' : ''}"></i>`;
+  function csTick() {
+    const ct = CT, C = ct.C, v = C.view();
+    const set = (id, t) => { const el = $('#' + id, ui); if (el && el.textContent !== String(t)) el.textContent = t; };
+    set('tp-round', v.round); set('tp-who', v.who ? (v.me ? 'YOU' : v.who.toUpperCase()) : v.done ? 'CONTEST OVER' : '');
+    set('tp-st', v.st === 'move' ? 'TO THE ' + v.station : v.st === 'intro' ? (v.k + 1) + ' OF ' + v.n + ' · ' + (v.money >= 0 ? 'MONEY RACK ' + (v.money + 1) : '') : v.station);
+    set('tp-clk', v.who ? (v.clock < 10 ? v.clock.toFixed(1) : Math.ceil(v.clock)) : '');
+    set('tp-pts', v.pts);
+    const ck = $('#tp-clk', ui); if (ck) ck.classList.toggle('low', !!v.who && v.clock < 10 && v.st !== 'intro');
+    const rk = $('#tp-racks', ui);
+    if (rk) { const h = v.racks.map(r => `<span class="${r.now ? 'now' : ''}">${r.balls.map(csBall).join('')}</span>`).join(''); if (rk.dataset.h !== h) { rk.dataset.h = h; rk.innerHTML = h; } }
+    // the meter beside the SHOOT button when it's you
+    const mt = C.meter(), me = $('#tp-meter', ui);
+    if (me) {
+      me.classList.toggle('on', !!mt);
+      if (mt) {
+        const H = 1.35, z = $('#tp-mz', me), f = $('#tp-mf', me);
+        if (z) { z.style.bottom = (mt.green[0] / H * 100) + '%'; z.style.height = ((mt.green[1] - mt.green[0]) / H * 100) + '%'; }
+        if (f) f.style.height = (Math.min(H, mt.fill) / H * 100) + '%';
+        me.classList.toggle('ready', !!mt.ready);
+      }
+    }
+    const key = (v.pending ? 'p' : '') + (v.done ? 'd' : '') + v.round + v.k + (v.me ? 'm' : '') + C.rounds.length;
+    if (ct.key !== key) { ct.key = key; csPanel(); }
+    const tb = $('#tp-tab', ui); if (tb && performance.now() - (ct.tabT || 0) > 400) { ct.tabT = performance.now(); csTable(tb); }
+    if (v.done && !ct.saved) { ct.saved = true; csDone(); }
+  }
+  function csTable(el) {
+    const C = CT.C, R = C.table(), r = R[R.length - 1], cur = C.cur(), first = R[0];
+    const h = `<div class="tp-th">${esc(r.name)}${R.length > 1 ? `<small>FIRST ROUND: ${first.rows.slice().sort((a, b) => b.pts - a.pts).map(x => esc((x.me ? 'YOU' : x.who.split(' ').pop()) + ' ' + x.pts)).join(' · ')}</small>` : ''}</div>` +
+      r.rows.map(x => { const fut = !cur.done && x.k > cur.k; return `<button class="tp-row ${x.now ? 'now' : ''} ${x.me ? 'me' : ''} ${x.done ? 'dn' : ''}" ${fut ? `data-act="csTo" data-arg="${x.k}"` : 'disabled'}><b>${esc(x.me ? 'YOU' : x.who)}</b><em>${x.done || x.now ? x.pts : '-'}</em><small>${x.now ? 'SHOOTING' : x.done ? x.made + '/' + x.att : fut ? 'SKIP TO ▸' : ''}</small></button>`; }).join('');
+    if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
+  }
+  function csPanel() {
+    const ct = CT, C = ct.C, v = C.view(), el = $('#tp-ctl', ui); if (!el) return;
+    if (v.done) { el.innerHTML = ''; return; }
+    if (v.pending) {
+      el.innerHTML = `<div class="tp-next"><b>${esc(v.pending.name)}</b><small>${esc(v.pending.who.join(' · '))}</small></div><button class="btn big gold" data-act="csNext">START ${esc(v.pending.name)}</button><button class="btn sm coral" data-act="csEnd">SKIP TO END</button>`;
+      return;
+    }
+    el.innerHTML = (v.me ? `<button class="btn big gold tp-shoot" data-cs="shoot">SHOOT<small>HOLD · LET GO AT THE TOP</small></button>` : '') +
+      `<div class="tp-btns"><button class="btn sm" data-act="csSkip">${v.me ? 'SIM MY TURN' : 'NEXT SHOOTER'}</button><button class="btn sm ${ct.fast ? 'gold' : ''}" data-act="csFast">${ct.fast ? '2X' : '1X'}</button><button class="btn sm coral" data-act="csEnd">SKIP TO END</button></div>`;
+  }
+  function csEvent(t, o) {
+    const ct = CT; if (!ct || ct.ended) return;
+    const C = ct.C;
+    if (t === 'make') { scene('matchEvent', 'score', { team: 0, three: true, kind: 'jumper', pts: o.pts }); Snd.play('swish'); if (o.money || o.deep) Snd.play('cheer'); playFlash(ct, 'made', (o.deep ? 'DEEP BALL' : o.money ? 'MONEY BALL' : 'SPLASH') + ' +' + o.pts, o.total + ' PTS', null); return; }
+    if (t === 'miss') { scene('matchEvent', 'miss', { team: 0 }); return; }
+    if (t === 'timing') { const lab = o.green ? 'GREEN!' : Math.abs(o.t - 1) < 0.2 ? 'GOOD' : o.early ? 'EARLY' : 'LATE'; bigText(lab, (o.green ? 'gold' : Math.abs(o.t - 1) < 0.2 ? 'teal' : 'coral') + ' judge', 600); Snd.play(o.green ? 'perfect' : 'tap'); if (o.green) flash('#3ddc5a'); return; }
+    if (t === 'turn') {
+      if (!o.early) banner(o.me ? 'YOUR TURN' : String(o.who).toUpperCase(), o.round + ' · SHOOTER ' + (o.k + 1) + ' OF ' + o.n);
+      if (o.me && !ct.asked[o.round]) {
+        ct.asked[o.round] = 1; scene('pauseMatch', true);
+        setTimeout(() => modal({ title: 'PICK YOUR MONEY RACK', cancel: false, html: `<div class="m-body">Every ball on that rack is worth 2. Left corner is your first rack, right corner your last.</div><div class="pick-grid tp-mr">${['LEFT CORNER', 'LEFT WING', 'TOP OF THE KEY', 'RIGHT WING', 'RIGHT CORNER'].map((n, i) => `<button class="btn pick" data-pick="${i}"><b>${i + 1}</b><span>${n}</span></button>`).join('')}</div>`, buttons: [] })
+          .then(r => { if (CT !== ct) return; C.setMoney(o.id, r == null ? 4 : +r); scene('pauseMatch', false); }), 300);
+      }
+      return;
+    }
+    if (t === 'go') { Snd.play('whistle'); return; }
+    if (t === 'buzzer') { Snd.play('buzzer'); return; }
+    if (t === 'turnEnd') { banner((o.me ? 'YOU' : String(o.who).toUpperCase()) + ': ' + o.pts, o.made + ' OF ' + o.att); if (o.me) Snd.play(o.pts >= 20 ? 'cheer' : 'tap'); return; }
+    if (t === 'champion') { Snd.play('cheer'); banner(o.me ? 'YOU WIN THE CONTEST!' : String(o.who).toUpperCase() + ' WINS!', o.pts + ' IN THE FINAL'); return; }
+  }
+  function csDone() {
+    const ct = CT, C = ct.C, R = C.result();
+    simQ('allStarContestDone', state, R); save();
+    setTimeout(() => {
+      if (CT !== ct) return;
+      const rows = r => r.rows.slice().sort((a, b) => b.pts - a.pts).map(x => `<div class="as-pr ${x.id === 'me' ? 'me' : ''} ${x.id === R.winner && r === R.rounds[R.rounds.length - 1] ? 'win' : ''}"><b>${esc(x.id === 'me' ? 'YOU' : x.name)}</b><small>${x.made}/${x.att}</small><em>${x.pts}</em></div>`).join('');
+      show(`<div class="post"><div class="pg-head">THREE-POINT CONTEST</div>
+          <div class="card center as-champ"><small>CHAMPION</small><b>${esc(R.winner === 'me' ? 'YOU' : R.winnerName || '')}</b></div>
+          ${R.rounds.slice().reverse().map(r => `<div class="sec">${esc(r.name)}</div><div class="card as-col">${rows(r)}</div>`).join('')}
+          <button class="btn big gold" data-act="asBack">BACK TO THE WEEKEND</button></div>`, 'game post-scr');
+    }, dbgFast ? 0 : 2600);
+  }
+  function csHold(e, on) {
+    const ct = CT; if (!ct || ct.ended) return;
+    if (on) {
+      const b = e.target.closest && e.target.closest('[data-cs="shoot"]'); if (!b) return;
+      e.preventDefault(); ct.pid = e.pointerId; b.classList.add('held'); ct.C.hold(true);
+    } else {
+      if (ct.pid == null || (e && e.pointerId !== ct.pid)) return;
+      ct.pid = null; $$('[data-cs="shoot"]', ui).forEach(x => x.classList.remove('held')); ct.C.hold(false);
+    }
+  }
+  function csSkip(k) {
+    const ct = CT; if (!ct) return;
+    const C = ct.C;
+    if (k === 'next') C.skipTurn(); else if (k === 'end') { C.skipToEnd(); } else C.skipTo(+k);
+    ct.key = null; scene('pauseMatch', false);
+  }
+  function csEndAsk() {
+    const ct = CT; if (!ct) return;
+    const C = ct.C, me = C.me, r = C.cur(), left = me && !C.done && (r.res[me.id] ? !r.res[me.id].done : C.rounds.length < 2);
+    if (!left) { csSkip('end'); return; }
+    modal({ title: 'SKIP TO THE END?', body: 'Your own turn will be simulated too.', buttons: [{ label: 'NO', value: false }, { label: 'SKIP', value: true, cls: 'coral' }] }).then(v => { if (v && CT === ct) csSkip('end'); });
+  }
+
+  // ---- Sunday: the All-Star Game, a live game with both benches
+  function startASGame() {
+    let s = null;
+    try { s = sim('allStarGame', state); } catch (e) { console.warn(e); }
+    if (!s) { toast('No All-Star Game this year', 'bad'); return; }
+    G = { s, exh: true, allstar: true, mine: !!s.mine, speed: 1, ended: false, paused: false, feed: [] };
+    G.skipP = new Promise(r => { G.skipR = r; });
+    setMode('game'); houseSync();   // v65: wake the 3D court (the break's hub shows the house)
+    scene('setCamMode', camMode());
+    scene('onCue', (type, c) => onCourtCue(G, type, c));
+    scene('setScene', 'arena', { look: state.player.look, kit: kitOf(s.my, state.player.number), oppKit: kitOf(s.opp, 0), team: asHost(), opp: s.opp, lineups: s.lineups });
+    if (!startLive(G)) { G = null; toast('The All-Star Game needs the 3D court (WebGL)', 'bad'); goHub('today'); return; }
+    Snd.play('whistle'); banner('ALL-STAR GAME', `${s.my.abbr} VS ${s.opp.abbr}`);
+  }
+  function asGameFinal(g) {
+    if (g.ended) return; g.ended = true;
+    cancelAnimationFrame(g.raf); closeLiveMeter(g);
+    const M = g.M, r = M.result(), s = g.s;
+    const res = { score: [M.score[0], M.score[1]], live: true, lines: r.players.map(p => ({ id: p.isMe ? 'me' : p.id, side: p.team, pts: p.line.pts, reb: p.line.reb, ast: p.line.ast })) };
+    const Gm = simQ('allStarGameDone', state, res); save();
+    Snd.play('buzzer'); banner('FINAL', `${M.score[0]} - ${M.score[1]}`);
+    setTimeout(() => {
+      if (G !== g) return;
+      const tm = (t, v, win) => `<div class="pg-team ${win ? 'win' : ''}"><b style="--tc:${t.primary}">${esc(t.abbr)}</b><span class="pg-sc">${v}</span></div>`;
+      const top = team => r.players.filter(p => p.team === team).sort((a, b) => b.line.pts - a.line.pts).slice(0, 4);
+      const lines = (team, t) => `<div class="exh-box"><div class="exh-bh" style="--tc:${t.primary}">${esc(t.abbr)}</div>${top(team).map(p => `<div class="exh-bl"><b>${esc(p.isMe ? 'YOU' : p.pl.name)}</b><span>${p.line.pts} PTS · ${p.line.reb} REB · ${p.line.ast} AST · ${p.line.tpm}/${p.line.tpa} 3PT</span></div>`).join('')}</div>`;
+      const mvp = Gm && Gm.mvp;
+      show(`<div class="post"><div class="pg-head">ALL-STAR GAME · FINAL${M.ot ? ' / OT' : ''}</div>
+          <div class="card pg-score">${tm(s.my, M.score[0], M.score[0] > M.score[1])}<div class="pg-dash">-</div>${tm(s.opp, M.score[1], M.score[1] > M.score[0])}</div>
+          ${mvp ? `<div class="card center as-champ"><small>ALL-STAR MVP</small><b>${esc(mvp.id === 'me' ? 'YOU' : mvp.name)}</b><span>${mvp.pts} PTS · ${mvp.reb} REB · ${mvp.ast} AST</span></div>` : ''}
+          ${Gm && Gm.xp ? `<div class="card center"><b class="g">+${Gm.xp} XP</b></div>` : ''}
+          <div class="card">${lines(0, s.my)}${lines(1, s.opp)}</div>
+          <button class="btn big gold" data-act="asBack">BACK HOME</button></div>`, 'game post-scr');
+      Snd.play('cheer');
+    }, dbgFast ? 0 : 1500);
   }
   // whoever has the ball: name, archetype and his three best attributes (bottom right of the court)
   const SHORT_AT = { layup: 'LAYUP', dunk: 'DUNK', inside: 'INSIDE', mid: 'MID', three: '3PT', ft: 'FT', dribble: 'HANDLE', pass: 'PASS', reb: 'REB', perD: 'PER D', intD: 'INT D', steal: 'STEAL', block: 'BLOCK' };
@@ -4648,6 +4862,13 @@ window.HR = window.HR || {};
     exhBack: () => { if (state && state.player) goHub('today'); else goTitle(); },
     exhAgain: () => { if (G && G.live) { cancelAnimationFrame(G.raf); scene('stopMatch'); } G = null; goExh(); },
     exhDone: () => leaveExh(),
+    // v65 All-Star weekend
+    asC: () => { if (asDue()) startContest(); }, asG: () => { const V = asView(); if (V && V.contest && !V.game) startASGame(); },
+    asCSim: () => { simQ('allStarContestSim', state); save(); Snd.play('coin'); refreshHub(); },
+    asGSim: () => { const V = asView(); if (!V || !V.contest || V.game) return; simQ('allStarGameSim', state); save(); Snd.play('coin'); refreshHub(); },
+    asRos: () => asRosters(), asField: () => asFieldList(), asBack: () => asBack(),
+    csTo: a => csSkip(a), csNext: () => { if (CT) { CT.C.next(); CT.key = null; } }, csSkip: () => csSkip('next'), csEnd: () => csEndAsk(),
+    csFast: () => { if (!CT) return; CT.fast = !CT.fast; scene('setMatchSpeed', CT.fast ? 2 : 1); CT.key = null; csPanel(); },
     od: (a, el) => { const O = ODm(); if (O) O.act(String(a || ''), el); },
     qlen: () => {
       const i = QLENS.indexOf(qlenMin()), v = QLENS[(i + 1) % QLENS.length]; store.set('hr_qlen', String(v));
@@ -4656,7 +4877,7 @@ window.HR = window.HR || {};
     },
     pause: () => {
       const g = G; if (!g || !g.live || g.ended) return;
-      if (g.exh) {
+      if (g.exh && !g.mc) {
         g.paused = !g.paused; scene('pauseMatch', g.paused);
         const b = $('#b-pause', ui); if (b) { b.textContent = g.paused ? 'RESUME' : 'PAUSE'; b.classList.toggle('gold', g.paused); }
         return;
@@ -4741,6 +4962,8 @@ window.HR = window.HR || {};
     document.addEventListener('pointerdown', shDown, { passive: false });
     document.addEventListener('pointerdown', mcDown, { passive: false });   // v50 the MyCareer buttons and pass bubbles
     ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, shUp));
+    document.addEventListener('pointerdown', e => csHold(e, true), { passive: false });   // v65 the contest's SHOOT button
+    ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, e => csHold(e, false)));
     window.addEventListener('blur', () => shUp(null));
     ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, holdEnd));
     window.addEventListener('blur', holdStop);
