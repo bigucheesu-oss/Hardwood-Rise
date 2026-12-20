@@ -3473,12 +3473,15 @@ window.HR = window.HR || {};
     // v57 (Shine: "a meter with a green tip depending on your attributes, like 2K"): the meter fills while you hold; the
     // green is the tip at the top and its size is the engine's call (the rating for this shot, the contest, fades, range,
     // fire). Let go in the green for a green: the top of the jump is the middle of it.
-    const A = me.act, rel = A && A.kind === 'dunk' ? 0.36 : A && A.kind === 'layup' ? 0.4 : 0.52, TOP = 0.93;
+    const A = me.act, rel = A && A.kind === 'dunk' ? 0.36 : A && A.kind === 'layup' ? 0.4 : 0.52, TOP = 0.96;
     const w = M.greenWindow ? M.greenWindow(ft ? 'ft' : null) : (ft ? clamp(0.06 + (ftR - 50) / 500, 0.04, 0.17) : 0.08);
     const m = { zoneStart: TOP - w, zoneWidth: w, speed: 0.95 }, span = rel / (TOP - w / 2);
     el.className = 'smeter on' + (ft ? ' ft' : '');
-    el.innerHTML = `<i class="sm-f"></i><i class="sm-z" style="bottom:${(m.zoneStart * 100).toFixed(1)}%;height:${(m.zoneWidth * 100).toFixed(1)}%"></i><b class="sm-j"></b>`;
-    const fill = $('.sm-f', el), judge = $('.sm-j', el);
+    // v57.1 (Shine's picture: "curved and green at the end"): a thin hooked meter, a point at the bottom, bowing up and
+    // over to the right, getting wider toward the tip; the green is the tip
+    el.innerHTML = `<svg class="sm-svg" viewBox="0 0 40 104" aria-hidden="true"><path class="sm-tr" d="${meterSeg(0, 1)}"/><path class="sm-f" d=""/><path class="sm-z" d="${meterSeg(m.zoneStart, Math.min(1, m.zoneStart + m.zoneWidth))}"/><path class="sm-ol" d="${meterSeg(0, 1)}"/></svg><b class="sm-j"></b>`;
+    const fillP = $('.sm-f', el), judge = $('.sm-j', el);
+    const fill = { style: {} }; Object.defineProperty(fill.style, 'height', { set(v) { const k = parseFloat(v) / 100; fillP.setAttribute('d', k > 0.002 ? meterSeg(0, Math.min(1, k)) : ''); } });
     const G_ = g.meter = { done: false, kind, catcher: null, pos: 0, holding: false, pid: null, last: performance.now(), t0: performance.now() };
     const posNow = () => ft ? G_.pos : clamp(((me.act && me.act.t) || 0) / span, 0, 1);
     const place = () => {      // beside your player, on whichever side has room
@@ -4013,6 +4016,26 @@ window.HR = window.HR || {};
     });
   }
   function closeSheet() { const sh = $('#sheet', ui); if (sh) sh.classList.remove('open'); }
+  // v57.1 the curved meter's shape: a centre line (a cubic from the point at the bottom to the tip at the top right) with
+  // a width that grows toward the tip; meterSeg(a, b) is the outline of the stretch from a to b (0 bottom .. 1 tip)
+  const MTR = (() => {
+    const P = [[13, 101], [2, 62], [6, 22], [31, 6]], N = 48, pts = [];
+    const bz = (t, i) => { const u = 1 - t; return u * u * u * P[0][i] + 3 * u * u * t * P[1][i] + 3 * u * t * t * P[2][i] + t * t * t * P[3][i]; };
+    for (let k = 0; k <= N; k++) {
+      const t = k / N, x = bz(t, 0), y = bz(t, 1), t2 = Math.min(1, t + 0.001), t1 = Math.max(0, t - 0.001);
+      let dx = bz(t2, 0) - bz(t1, 0), dy = bz(t2, 1) - bz(t1, 1); const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+      const hw = 0.6 + 4.6 * Math.pow(t, 1.6);
+      pts.push({ x, y, nx: -dy, ny: dx, hw });
+    }
+    return { pts, N };
+  })();
+  function meterSeg(a, b) {
+    const { pts, N } = MTR, i0 = Math.max(0, Math.floor(a * N)), i1 = Math.min(N, Math.ceil(b * N)); if (i1 <= i0) return '';
+    const L = [], R = [];
+    for (let i = i0; i <= i1; i++) { const p = pts[i]; L.push((p.x + p.nx * p.hw).toFixed(2) + ' ' + (p.y + p.ny * p.hw).toFixed(2)); R.push((p.x - p.nx * p.hw).toFixed(2) + ' ' + (p.y - p.ny * p.hw).toFixed(2)); }
+    const e = pts[i1], cap = i1 === N ? `A ${e.hw.toFixed(2)} ${e.hw.toFixed(2)} 0 0 1 ` : 'L ';   // the tip is round
+    return 'M ' + L.join(' L ') + ' ' + cap + R.reverse().join(' L ') + ' Z';
+  }
   // v57 the live meter: in the green is a green (1); just either side is slightly early / late (about as good as an
   // average release); further out is early / late
   function greenTiming(pos, m) {
