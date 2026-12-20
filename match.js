@@ -735,7 +735,7 @@
     // (v15.1: not back and forth between the same two men: after a couple of swaps the ball goes somewhere else or he keeps it)
     var swapped = function (p) { var k = H.id < p.id ? H.id + '|' + p.id : p.id + '|' + H.id; return off.px ? off.px[k] || 0 : 0; };
     if (H.hold > 2.4 && best && swapped(best) < 3 && m.R() < 0.6 * tm(H, 'share', 0.7, 1.3)) { m._passTo(H, best, 'pass'); return; }
-    if (H.hold > 1.5 && m.R() < 0.4) { var o = T.p.filter(function (p) { return p !== H && !p.act && m._laneClear(H, p) && dist(H, p) < 9 && swapped(p) < 2 && !(p === H.from && m.time - H.fromT < 5); }); if (o.length) { m._passTo(H, o[Math.floor(m.R() * o.length)], 'pass'); return; } }
+    if (H.hold > 1.5 && m.R() < 0.4 && !(m._isoLead && m._isoLead(H))) { var o = T.p.filter(function (p) { return p !== H && !p.act && m._laneClear(H, p) && dist(H, p) < 9 && swapped(p) < 2 && !(p === H.from && m.time - H.fromT < 5); }); if (o.length) { m._passTo(H, o[Math.floor(m.R() * o.length)], 'pass'); return; } }
   };
   MP._bestPass = function (T, H) {
     var m = this, off = m.off, best = null, bev = -1, raw = null, rev = -1;
@@ -3917,7 +3917,9 @@
   // real help: a second defender who has left his own man to come at the ball
   MP._helpOn = function (H) {
     var m = this, d0 = m._defOf(H), r = false;
-    m._opp(H).p.forEach(function (q) { if (q === d0 || r) return; var dq = dist(q, H), mm = m._manOf(q); if (dq < 2.2 && (!mm || dq < dist(q, mm) - 0.3)) r = true; });
+    // (v62.3: really on him: inside 2 m, well off his own man, and either between him and the rim or on top of him)
+    var hx = m.teams[H.team].s * HX, hd = DH(H, hx);
+    m._opp(H).p.forEach(function (q) { if (q === d0 || r) return; var dq = dist(q, H), mm = m._manOf(q); if (dq < 2.0 && (!mm || dq < dist(q, mm) - 1.0) && (DH(q, hx) < hd || dq < 1.3)) r = true; });
     return r;
   };
   MP._isoLead = function (H) { var off = this.off; return !!(off && H && (off.attack === H || (off.iso && off.isoMan === H))); };
@@ -3979,8 +3981,13 @@
         var pr = off.pair || (off.pair = {}), k2 = a.id < b.id ? a.id + '|' + b.id : b.id + '|' + a.id; pr[k2] = (pr[k2] || 0) + 1;
       }
       if (off.attack === a && off.handTo !== b) off.attack = null;
-      if (off.isoMan === a) { off.iso = false; off.isoMan = null; }
+      if (off.isoMan === a) { off.iso = false; off.isoMan = null; off.isoDone = true; }
       if (off.handTo === b) off.handTo = null;
+      // v62.3 the Clear-Out Iso play: the entry pass goes to the man it's for, and from the catch it's his iso
+      if (off.call === 'iso' && b === off.target && !off.isoDone && !off.isoMan && m._canIso(b) && !(b.isMe && !m.autoMe)) {
+        off.iso = true; off.isoMan = b; off.attack = b; off.leadT = null; off.isoDone = true;
+        m._ev('iso', { team: b.team, who: b.name });
+      }
     }
     return c62Pass.apply(this, arguments);
   };
@@ -3999,8 +4006,14 @@
   var c62Off = MP._offense;
   MP._offense = function (T, D, dt) {
     var m = this, off = m.off, H = m.ball.holder;
+    // v62.3 (Shine: "niggas calling an iso are still immediately passing the ball"): the Clear-Out Iso set for a teammate
+    // reads as his on the call ("CLEAR OUT: NAME"), so the man walking it up and giving it to him isn't the one who called an iso
+    if (off && off.call === 'iso' && !off.isoNamed && off.target && H && H.team === T.t && off.target !== H && off.stage === 'advance') {
+      off.isoNamed = true; off.callName = 'Clear Out: ' + (off.target.name || '').split(' ').pop();
+    }
     if (off && off.iso && !off.isoMan && H && H.team === T.t && off.stage !== 'push' && (off.stage !== 'advance' || H === off.engine)) {
-      if (m._canIso(H) || (H.isMe && !m.autoMe)) { off.isoMan = H; off.attack = H.isMe && !m.autoMe ? off.attack : H; off.leadT = { p: H, t: m.time }; }
+      // (v62.3: his clock on the iso starts when he goes to work in the half court, not while he walks it up)
+      if (m._canIso(H) || (H.isMe && !m.autoMe)) { off.isoMan = H; off.attack = H.isMe && !m.autoMe ? off.attack : H; off.leadT = null; }
       else {
         off.iso = false;
         var big = T.p.some(function (p) { return p !== H && p.big; });
