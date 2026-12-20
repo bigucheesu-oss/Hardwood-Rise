@@ -29,3 +29,10 @@ fadeaways (pull the stick back and shoot), the same moves for the other players,
   `_defense`, `_anim`, `_move`, `_act`, `_shoot`, `_shotEV`, `command`, `tick`. Commands: `post`, `spin`, `btb`.
 - Events: `bump` {me, byMe, hip|front|post}, `post` {on, why}, `move` labels SPIN MOVE, POST SPIN, DROP STEP, BEHIND THE BACK.
 - sprites.js: new `fade` pose (4 frames). ui.js: buttons, cues, tips. scene.js: a small shake on contact.
+
+## v55.1 (Shine: running shots should be fluid; spin should be drawn, not a button)
+- A running jumper no longer stops dead at the gather: the feet keep moving (speed bleeds off through the gather), he
+  takes almost all of what's left up with him and floats on through the release. Fades bleed the run off fast, then drift back.
+- SPIN button removed. Draw a loop (about 300 degrees, any size, anywhere) inside the dribble circle to spin; anticlockwise
+  spins you off to your left, clockwise to your right. In the post it is a post spin. dribble.js emits `spin` {turn}.
+- POST UP too far out says GET CLOSER TO POST UP. Players past the first tips see NEW: tips for the spin and the fade for a few games.

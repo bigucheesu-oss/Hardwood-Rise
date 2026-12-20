@@ -4,6 +4,7 @@
 //   2. the finger changing direction inside it -> a dribble move ('move' event), picked from the table below by the path
 //   3. the finger leaving the circle           -> a committed drive the way it left ('commit' event)
 //   4. the finger lifting while inside         -> stop and hold a stationary dribble ('hold' event)
+//   5. the finger drawing a loop inside it      -> a spin move ('spin' event, turn +1 = anticlockwise)
 // Coordinates are the circle's own, as the thumb sees it: x + = right, y + = up, 1 = the edge of the circle.
 // Plain script, no DOM: the match engine feeds it and plays what it reports. Also loads in Node for headless tests.
 (function () {
@@ -65,7 +66,8 @@
       x: 0, y: 0, vx: 0, vy: 0, rx: 0, ry: 0, speed: 0,
       side: 1,              // which side of him the ball is on (+1 = his right hand)
       stroke: null, prev: null, t: 0, ev: [], armed: true, leanDir: null, midY: 0,
-      ext: 0, extY: 0, extT: -9
+      ext: 0, extY: 0, extT: -9,
+      loop: { acc: 0, t0: 0, still: 0, hx: 0, hy: 0, on: false, cool: 0 }   // v55.1 a circle drawn inside the circle: the spin move
     };
     function emit(e) { I.ev.push(e); }
     function endStroke(why) {
@@ -88,7 +90,7 @@
       else if (I.st === 'out') emit({ type: 'drop' });
       I.st = 'idle'; I.stroke = null;
     };
-    I.reset = function (side) { I.st = 'idle'; I.x = I.y = I.vx = I.vy = I.rx = I.ry = 0; I.stroke = I.prev = null; I.ev.length = 0; I.armed = true; I.leanDir = null; I.ext = 0; I.extY = 0; if (side) I.side = side; };
+    I.reset = function (side) { I.loop.on = false; I.loop.acc = 0; I.st = 'idle'; I.x = I.y = I.vx = I.vy = I.rx = I.ry = 0; I.stroke = I.prev = null; I.ev.length = 0; I.armed = true; I.leanDir = null; I.ext = 0; I.extY = 0; if (side) I.side = side; };
     // one step of the clock. Returns the events since the last call (and clears them).
     I.tick = function (dt) {
       I.t += dt;
@@ -114,6 +116,22 @@
       var ivx = (I.x - ox) / dt, ivy = (I.y - oy) / dt;
       I.vx += (ivx - I.vx) * 0.5; I.vy += (ivy - I.vy) * 0.5;
       var sp = I.speed = hyp(I.vx, I.vy), S = I.stroke;
+      // 5. a loop: the finger's heading turns all the way round one way (anywhere inside the circle, any size) -> 'spin'
+      var L = I.loop; L.cool = Math.max(0, L.cool - dt);
+      if (sp > 0.9) {
+        var hx = I.vx / sp, hy = I.vy / sp;
+        if (!L.on) { L.on = true; L.acc = 0; L.t0 = I.t; }
+        else {
+          var da = Math.atan2(L.hx * hy - L.hy * hx, L.hx * hx + L.hy * hy);
+          if (Math.abs(da) > 1.3 || (L.acc && da * L.acc < 0 && Math.abs(da) > 0.25) || I.t - L.t0 > 1.4) { L.acc = 0; L.t0 = I.t; }   // a snap back or the other way round: not a loop
+          else L.acc += da;
+        }
+        L.hx = hx; L.hy = hy; L.still = 0;
+        if (Math.abs(L.acc) >= Math.PI * 1.7 && !L.cool) {
+          emit({ type: 'spin', turn: L.acc > 0 ? 1 : -1, at: [I.x, I.y], q: clamp(sp / 5, 0.5, 1) });
+          L.acc = 0; L.on = false; L.cool = 0.6;
+        }
+      } else { L.still += dt; if (L.still > 0.16) { L.on = false; L.acc = 0; } }
       if ((ox > 0) !== (I.x > 0)) I.midY = I.y;   // where it went through the middle
       var onS = I.x * I.side;                     // how far out on the ball's side it has just been (fades in a third of a second)
       I.ext = Math.max(onS, I.ext - dt * 2.6, 0);
