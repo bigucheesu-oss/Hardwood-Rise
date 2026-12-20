@@ -711,6 +711,71 @@ Object.assign(POSE, {
   co_gaze: [{ f: 'flat' }],
   co_bow: [{ hd: 1, f: 'frown' }, { hd: 2, f: 'frown' }, { hd: 3, f: 'frown' }, { hd: 3, f: 'frown' }]
 });
+// v59 (Shine: "revamp the finishing, the dunk animations are lame and one dimensional, add posterizations and add
+// underhand layups away from where the defender is"). Four frames each like the shot (gather, rise, release, follow),
+// the euro six (two steps first). The layups that go somewhere (scoop, reverse, euro) are drawn finishing screen-right
+// and mirrored by the scene to the side away from the defender.
+const LOAD = { c: 5, tl: 2, kn: 0.8, fx: [2, 2], f: 'focus', ball: { sh: [0, 6] }, h: [{ b: [-4, 1] }, { b: [4, 1] }] };
+Object.assign(POSE, {
+  // the rim-rattler: both hands, straight up and through it, hanging on with both
+  dunk2: [
+    LOAD,
+    { y: -1, lift: [6, 6], kn: 0.5, f: 'focus', ball: { hd: [0, -5] }, h: [{ b: [-4, 2] }, { b: [4, 2] }] },
+    { y: -1, lift: [7, 7], kn: 0.4, f: 'open', ball: { hd: [0, -11] }, h: [{ b: [-4, 2] }, { b: [4, 2] }] },
+    { lift: [4, 4], kn: 0.6, fx: [2, 2], f: 'open', h: [[0.12, -0.95, 'f'], [0.12, -0.95, 'f']] }
+  ],
+  // the tomahawk: one hand, the ball cocked way up and back, thrown down from the top
+  tomahawk: [
+    { c: 5, tl: 2, kn: 0.8, fx: [2, 2], f: 'focus', ball: { sh: [2, 5] }, h: [{ b: [-4, 1] }, { b: [3, 1] }] },
+    { y: -1, x: -1, hd: 1, lift: [7, 3], kn: 0.5, f: 'focus', ball: { hd: [-4, -4] }, h: [[0.6, -0.5, 'f'], { b: [3, 2] }] },
+    { y: -1, x: 1, lift: [6, 6], kn: 0.4, f: 'open', ball: { hd: [2, -13] }, h: [[0.55, -0.3], { b: [0, 3] }] },
+    { lift: [3, 3], kn: 0.5, f: 'open', h: [[0.5, -0.2], [0.05, -0.97, 'f']] }
+  ],
+  // the windmill: the ball swung down past the hip and all the way round over the top
+  windmill: [
+    LOAD,
+    { y: -1, lift: [6, 2], kn: 0.5, f: 'focus', ball: { sh: [12, 15] }, h: [[0.5, -0.3], { b: [-2, -3] }] },
+    { y: -1, lift: [6, 6], kn: 0.4, f: 'open', ball: { hd: [10, -9] }, h: [[0.6, -0.2], { b: [-1, 2] }] },
+    { lift: [3, 3], kn: 0.5, f: 'open', h: [[0.55, -0.15], [0.05, -0.97, 'f']] }
+  ],
+  // the reverse jam: back to it, leaning away, both hands back over his head
+  dunkrev: [
+    { c: 4, kn: 0.7, fx: [2, 2], f: 'focus', ball: { sh: [0, 6] }, h: [{ b: [-4, 1] }, { b: [4, 1] }] },
+    { y: -1, x: -2, hd: -2, lift: [5, 5], kn: 0.5, f: 'focus', ball: { hd: [-2, -5] }, h: [{ b: [-4, 2] }, { b: [4, 2] }] },
+    { y: -1, x: -3, hd: -3, lift: [6, 6], kn: 0.5, f: 'open', ball: { hd: [-5, -10] }, h: [{ b: [-4, 2] }, { b: [4, 2] }] },
+    { x: -2, lift: [3, 3], kn: 0.5, f: 'open', h: [[0.2, -0.95, 'f'], [0.2, -0.95, 'f']] }
+  ],
+  // the poster: a knee up into the man, the ball cocked, thrown down on him, hanging there over him
+  poster: [
+    { c: 5, tl: 2, kn: 0.8, fx: [2, 3], f: 'focus', ball: { sh: [2, 5] }, h: [{ b: [-4, 1] }, { b: [3, 1] }] },
+    { y: -2, x: 1, lift: [10, 2], kn: 0.3, f: 'focus', ball: { hd: [6, -10] }, h: [[0.7, -0.1, 'f'], { b: [0, 3] }] },
+    { y: -2, x: 2, lift: [9, 4], kn: 0.4, f: 'open', ball: { hd: [1, -6] }, h: [[0.7, 0.1, 'f'], { b: [0, 3] }] },
+    { lift: [6, 3], kn: 0.6, fx: [1, 4], f: 'open', h: [[0.7, 0.2], [0.05, -0.97, 'f']] }
+  ],
+  // the scoop: underhand, palm up, the ball carried out away from the man on his hip and rolled up off the fingers
+  scoop: [
+    { c: 3, x: 1, kn: 0.7, fx: [0, 4], f: 'focus', ball: { sh: [6, 9] }, h: [{ b: [-4, 0] }, { b: [3, 2] }] },
+    { y: -1, x: 1, kn: 0.4, lift: [6, 0], f: 'focus', ball: { sh: [9, 8] }, h: [[0.4, 0.3, 'f'], { b: [0, 3] }] },
+    { y: -2, x: 2, kn: 0.5, lift: [9, 1], f: 'focus', ball: { hd: [13, 3] }, h: [[0.45, 0.2], { b: [-1, 3] }] },
+    { y: -2, x: 2, kn: 0.6, lift: [7, 1], f: 'open', h: [[0.45, 0.25], [0.95, -0.3, 'f']] }
+  ],
+  // the reverse layup: under the rim and out the other side, flipped up backwards over his head off the glass
+  revlay: [
+    { c: 3, x: 2, kn: 0.7, fx: [0, 4], f: 'focus', ball: { sh: [4, 8] }, h: [{ b: [-4, 0] }, { b: [3, 1] }] },
+    { y: -1, x: 1, hd: -1, kn: 0.4, lift: [0, 6], f: 'focus', ball: { hd: [-3, 0] }, h: [{ b: [-3, 3] }, { b: [3, 2] }] },
+    { y: -2, x: -1, hd: -2, kn: 0.5, lift: [1, 9], f: 'focus', ball: { hd: [-9, -7] }, h: [{ b: [0, 3] }, [0.4, -0.1]] },
+    { y: -2, x: -1, kn: 0.6, lift: [1, 7], f: 'open', h: [[0.3, -0.95, 'f'], [0.4, 0]] }
+  ],
+  // the euro step: one step at him, a long one away with the ball swung across out of reach, then up and lay it in
+  euro: [
+    { c: 3, x: -3, hx: -2, tl: -1, kn: 0.7, fx: [7, -1], lift: [0, 2], f: 'focus', ball: { sh: [-7, 7] }, h: [{ b: [-4, 0] }, { b: [4, 1] }] },
+    { c: 5, x: 4, hx: 3, tl: 2, kn: 0.9, fx: [-2, 10], lift: [2, 0], f: 'focus', ball: { sh: [9, 6] }, h: [{ b: [-4, 0] }, { b: [4, 1] }] },
+    { c: 3, x: 2, kn: 0.7, fx: [1, 4], f: 'focus', ball: { sh: [4, 7] }, h: [{ b: [-4, 0] }, { b: [4, 1] }] },
+    { y: -1, x: 2, kn: 0.4, lift: [6, 0], f: 'focus', ball: { hd: [6, 3] }, h: [{ b: [-4, 1] }, { b: [3, 3] }] },
+    { y: -2, x: 2, kn: 0.5, lift: [8, 1], f: 'focus', ball: { hd: [7, -7] }, h: [[0.35, -0.3], { b: [0, 4] }] },
+    { y: -2, x: 2, kn: 0.6, lift: [6, 1], f: 'open', h: [[0.4, -0.1], [0.12, -0.97, 'f']] }
+  ]
+});
 Object.keys(POSE).forEach(k => { POSES[k] = POSE[k].length; });
 
 function rig(D, P) {
@@ -2077,7 +2142,9 @@ function poseOf(pose, frame) {
 }
 // pose 'name@b' = the same pose seen from behind (v10 behind-the-ball camera)
 const WIDE = { drive: 1, cross: 1, stance: 1, slide: 1, screen: 1, fall: 1, frozen: 1 };   // lunges need a wider canvas (56 px, centre 28)
-const TALL = { shoot: 10, dunk: 10, dunkweak: 10, layup: 8 };   // v11.4 overhead poses get headroom so the ball can go above the head (feet stay anchored)
+const TALL = { shoot: 10, dunk: 10, dunkweak: 10, layup: 8 };
+Object.assign(TALL, { dunk2: 10, tomahawk: 12, windmill: 10, dunkrev: 10, poster: 10, scoop: 8, revlay: 8, euro: 8 });   // v59
+Object.assign(WIDE, { tomahawk: 1, windmill: 1, poster: 1, scoop: 1, revlay: 1, euro: 1 });   // v59 the ball goes out wide   // v11.4 overhead poses get headroom so the ball can go above the head (feet stay anchored)
 // pose 'name@s' = side-on, facing screen-right (v11; only the gaits in SIDE have one, others fall back to the front)
 Object.assign(WIDE, { unc_wind: 1, unc_shove: 1, unc_miss: 1, shoved: 1, tumble: 1, getup: 1 });   // v19
 Object.assign(WIDE, { mom_smack: 1, mom_soft: 1, mom_wag: 1, co_ow: 1 });   // v20

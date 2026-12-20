@@ -3568,10 +3568,13 @@ window.HR = window.HR || {};
     el.innerHTML = `<b>${esc(big)}</b>${small ? `<small>${esc(small)}</small>` : ''}`;
     clearTimeout(g.pfT); g.pfT = setTimeout(() => { if (el.isConnected) el.classList.remove('on'); }, kind === 'shot' ? 1500 : 1700);
   }
+  // v59 (Shine: "revamp the finishing"): what the finish was, on the play call
+  const FIN_TXT = { dunk: 'ONE-HAND JAM', dunkweak: 'DUNK', dunk2: 'TWO-HAND JAM', tomahawk: 'TOMAHAWK', windmill: 'WINDMILL', dunkrev: 'REVERSE JAM', poster: 'POSTER ATTEMPT', layup: 'LAYUP', scoop: 'UNDERHAND SCOOP', revlay: 'REVERSE LAYUP', euro: 'EURO STEP' };
   function flashFor(g, t, o) {
     const nm = n => n ? String(n).toUpperCase() : '';
-    if (t === 'release') playFlash(g, 'shot', o.kind === 'dunk' ? 'DUNK ATTEMPT' : o.kind === 'layup' ? 'LAYUP' : o.three ? '3PT SHOT' : 'JUMP SHOT', nm(o.who) + (o.look ? ' · ' + o.look : ''), o.team);   // v58 how contested it was
-    else if (t === 'score' && o.kind !== 'ft') playFlash(g, 'made', (o.kind === 'dunk' ? 'SLAM' : o.three ? 'SPLASH' : 'GOOD') + ' +' + o.pts, nm(o.who) + (o.and1 ? ' · AND ONE' : ''), o.team);
+    if (t === 'release') playFlash(g, 'shot', (o.fin && FIN_TXT[o.fin]) || (o.kind === 'dunk' ? 'DUNK ATTEMPT' : o.kind === 'layup' ? 'LAYUP' : o.three ? '3PT SHOT' : 'JUMP SHOT'), nm(o.who) + (o.look ? ' · ' + o.look : ''), o.team);   // v58 how contested it was, v59 the finish
+    else if (t === 'poster') { bigText('POSTERIZED!', 'gold result', 1400); Snd.play('cheer'); }   // v59 (Shine)
+    else if (t === 'score' && o.kind !== 'ft') playFlash(g, 'made', (o.poster ? 'POSTERIZED' : o.kind === 'dunk' ? 'SLAM' : o.three ? 'SPLASH' : 'GOOD') + ' +' + o.pts, nm(o.who) + (o.poster ? ' ON ' + nm(o.poster) : '') + (o.and1 ? ' · AND ONE' : ''), o.team);
     else if (t === 'score') playFlash(g, 'made', 'FREE THROW +1', nm(o.who), o.team);
     else if (t === 'miss') playFlash(g, 'miss', 'MISS', 'NO GOOD', o.team);
     else if (t === 'rebound') playFlash(g, 'reb', o.off ? 'OFFENSIVE BOARD' : 'REBOUND', nm(o.who), o.team);
