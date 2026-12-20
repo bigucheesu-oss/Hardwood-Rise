@@ -28,3 +28,13 @@ X ON Y"; the poster shakes the camera harder, rattles the rim and sets the crowd
 
 ## Numbers (8 exhibitions): rim tries 237 -> ~295 (v58.3 lanes), mix: scoop 66, layup 48, two-hand 47, weak dunk 37,
 reverse layup 34, one-hand 18, euro 13, tomahawk 13, poster 12 (92% made), reverse jam 5, windmill 2.
+
+## v59.1 tendencies (Shine: "make sure the tendencies account for these")
+New tendencies (tendencies.js, league median in brackets): fade (24, shot selection), poster (24), flashy (12),
+scoop (13), reverse (23), euro (22) (driving), spin (29), btb (11) (handles). They show on every player card and your
+own can be set by hand like the rest.
+Wired: poster chance +0.2 x lean; open-floor show multiplier tm(flashy, 0.25, 1.9); layup pick weighted by
+tm(reverse/euro/scoop); drive spins and post spins by tm(spin); drive behind-the-backs and dribble combos with a bhb by
+tm(btb); computer fadeaways and the post fade by tm(fade); post kick-outs by tm(share); post-up decision by tm(post);
+dunk vs layup in the dribble-AI drive and in the post by the dunk tendency. Step-backs were already wired (dribbleai).
+8 exhibitions: ~2 posters a game.

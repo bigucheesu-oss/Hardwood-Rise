@@ -181,6 +181,7 @@
     if (tk.length === 1 && tk[0] === 'go') w *= tm(P, 'straight', 0.4, 2.4) * tm(P, 'sizeDrive', 0.6, 1.6);
     else if (tk[0] === 'go' || (tk[0] === 'hesi' && tk[1] === 'go') || (tk[0] === 'rock' && tk[1] === 'go')) w *= tm(P, 'sizeDrive', 0.5, 1.8);
     if (tk[0] === 'cross' || tk[0] === 'btl' || tk[0] === 'bhb') w *= tm(P, 'sizeCross', 0.4, 2.0);
+    for (i = 0; i < tk.length; i++) if (tk[i] === 'bhb') { w *= tm(P, 'btb', 0.3, 2.0); break; }   // v59 his behind-the-back tendency
     for (i = 0; i < tk.length - 1; i++) {
       x = tk[i]; nx = tk[i + 1];
       if (x !== 'go') continue;

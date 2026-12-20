@@ -1,6 +1,6 @@
 // Hardwood Rise — HR.Tend (contract v26): player tendencies (Shine).
 // "Obviously these tendencies aren't law, in the moment different stuff can happen. It's their tendency, not law."
-// Every player has 26 tendencies, 0..100. They are what he LIKES to do: they weight the choices the game AI already
+// Every player has 34 tendencies (v59: 26 + spins, behind the back, fadeaways, posters, flashy dunks, scoops, reverses, euros), 0..100. They are what he LIKES to do: they weight the choices the game AI already
 // makes (HR.DribbleAI, HR.Match, the box-score sim) and never replace the read of the moment. A pure slasher still
 // crosses back when his man over-commits; a kick-out passer still lays it in when nobody comes.
 //
@@ -39,12 +39,18 @@
     { id: 'pullup', mid: 10, g: 'play', kind: 'tend', label: 'Pull-up jumpers', desc: 'Rising off his own dribble instead of waiting for a catch-and-shoot.' },
     { id: 'contested', mid: 27, g: 'play', kind: 'tend', label: 'Contested shots', desc: 'Lives with a hand in his face. Low: only takes clean looks.' },
     { id: 'post', mid: 6, g: 'play', kind: 'tend', label: 'Post-ups', desc: 'Wants it on the block with his back to the basket.' },
+    { id: 'fade', mid: 24, g: 'play', kind: 'tend', label: 'Fadeaways', desc: 'Leans away from the contest on his jumper, from the post or off the dribble.' },
     // ---- driving
     { id: 'drive', mid: 31, g: 'drive', kind: 'tend', label: 'Attacks the rim', desc: 'Puts it on the floor and goes downhill instead of settling for a jumper.' },
     { id: 'side', mid: 50, g: 'drive', kind: 'slider', label: 'Drive direction', lo: 'LEFT', hi: 'RIGHT', desc: 'Which way he likes to go. Defenders who have seen it start to shade him.' },
     { id: 'straight', mid: 49, g: 'drive', kind: 'tend', label: 'Straight-line drives', desc: 'Goes right at the rim with no set-up. Low: works his man with moves first.' },
     { id: 'finish', mid: 49, g: 'drive', kind: 'slider', label: 'When help comes', lo: 'DRIVE & KICK', hi: 'DRIVE & FINISH', desc: 'A help defender steps in: kick it out to the open man, or take the contested finish.' },
     { id: 'dunk', mid: 32, g: 'drive', kind: 'tend', label: 'Tries to dunk', desc: 'Goes up to throw it down when he gets to the rim, even in traffic.' },
+    { id: 'poster', mid: 24, g: 'drive', kind: 'tend', label: 'Posterizers', desc: 'Goes right through the man at the rim to dunk on him. Low: goes around him.' },
+    { id: 'flashy', mid: 12, g: 'drive', kind: 'tend', label: 'Flashy dunks', desc: 'Windmills, reverses and tomahawks when he has room. Low: just two points.' },
+    { id: 'scoop', mid: 13, g: 'drive', kind: 'tend', label: 'Underhand finishes', desc: 'Scoops and finger rolls away from the defender instead of the plain layup.' },
+    { id: 'reverse', mid: 23, g: 'drive', kind: 'tend', label: 'Reverse layups', desc: 'Goes under the rim and finishes on the other side, away from the shot-blocker.' },
+    { id: 'euro', mid: 22, g: 'drive', kind: 'tend', label: 'Euro steps', desc: 'One step at the man, one long step away, then up.' },
     { id: 'driveCross', mid: 25, g: 'drive', kind: 'tend', label: 'Drive into crossover', desc: 'Cut off on the drive, he plants and crosses back the other way.' },
     { id: 'driveHesi', mid: 25, g: 'drive', kind: 'tend', label: 'Drive into hesi', desc: 'Mid-drive hesitation: slams on the brakes to make the chasing man stand up, then goes again.' },
     { id: 'driveSnatch', mid: 16, g: 'drive', kind: 'tend', label: 'Drive into snatch-back', desc: 'Drives to move his man, then yanks it back for space (often into the jumper).' },
@@ -53,6 +59,8 @@
     { id: 'sizeCross', mid: 13, g: 'handle', kind: 'tend', label: 'Size-up into crossover', desc: 'His first move out of the size-up is a crossover.' },
     { id: 'chain', mid: 13, g: 'handle', kind: 'tend', label: 'Dribble chains', desc: 'Strings moves together. Low: one move and gone.' },
     { id: 'stepback', mid: 11, g: 'handle', kind: 'tend', label: 'Step-backs', desc: 'Hops back or to the side to make room for the jumper.' },
+    { id: 'spin', mid: 29, g: 'handle', kind: 'tend', label: 'Spin moves', desc: 'Spins off the man on his hip or the one who cuts him off, on the drive and in the post.' },
+    { id: 'btb', mid: 11, g: 'handle', kind: 'tend', label: 'Behind the back', desc: 'Takes it behind his back away from the defender.' },
     // ---- off the ball
     { id: 'cut', mid: 47, g: 'off', kind: 'tend', label: 'Backdoor cuts', desc: 'Catches his man ball-watching and cuts to the rim.' },
     { id: 'crash', mid: 15, g: 'off', kind: 'tend', label: 'Crashes the glass', desc: 'Goes after offensive rebounds instead of getting back.' },
@@ -82,7 +90,7 @@
     var a = pl.attrs || {}, pos = pl.pos || pl.position || 'SF', h = (pl.look && pl.look.heightIn) || POS_H[pos] || 78;
     var PH = physOf(pl), spd = PH ? PH.speed : clamp(70 - (h - 78) * 1.6, 40, 95), str = PH ? PH.strength : clamp(60 + (h - 78) * 2, 35, 95);
     var big = pos === 'C' || h >= 82 || (pos === 'PF' && h >= 80), canDunk = at(a, 'dunk') >= 55 || h >= 80;
-    var hnd = n(at(a, 'dribble'), 45, 95), rim = n(Math.max(at(a, 'layup'), canDunk ? at(a, 'dunk') * 0.97 : 0), 50, 95), dk = n(at(a, 'dunk'), 45, 95);
+    var lay = n(at(a, 'layup'), 50, 95), hnd = n(at(a, 'dribble'), 45, 95), rim = n(Math.max(at(a, 'layup'), canDunk ? at(a, 'dunk') * 0.97 : 0), 50, 95), dk = n(at(a, 'dunk'), 45, 95);
     var ins = n(at(a, 'inside'), 45, 95), mid = n(at(a, 'mid'), 45, 95), thr = n(at(a, 'three'), 48, 93), pas = n(at(a, 'pass'), 45, 95);
     var reb = n(at(a, 'reb'), 40, 95), pd = n(at(a, 'perD'), 40, 95), idf = n(at(a, 'intD'), 40, 95), stl = n(at(a, 'steal'), 40, 95), blk = n(at(a, 'block'), 40, 95);
     var tall = n(h, 74, 84), qk = n(spd, 50, 92), sg = n(str, 40, 95), jump = Math.max(mid, thr);
@@ -115,6 +123,15 @@
       sizeCross: 0.02 + 0.68 * hnd + 0.1 * flair - (big ? 0.1 : 0),
       chain: -0.02 + 0.85 * hnd + 0.14 * flair - 0.08 * qk,
       stepback: -0.08 + 0.5 * hnd + 0.5 * jump * (0.4 + 0.6 * hnd) + 0.06 * flair - (big ? 0.1 : 0),
+      // v59 (Shine: "make sure the tendencies account for these"): the newer moves and finishes
+      spin: 0.02 + 0.5 * hnd + 0.2 * qk + 0.15 * sg + 0.12 * flair - (big && hnd < 0.4 ? 0.05 : 0),
+      btb: -0.02 + 0.72 * hnd + 0.14 * flair - (big ? 0.12 : 0),
+      fade: -0.02 + 0.55 * mid + 0.2 * ins * tall + 0.1 * star + 0.08 * flair,
+      poster: canDunk ? -0.08 + 0.62 * dk + 0.3 * sg + 0.12 * agg : 0.01,
+      flashy: canDunk ? -0.12 + 0.6 * dk + 0.2 * qk + 0.28 * flair : 0.01,
+      scoop: 0.06 + 0.45 * lay + 0.3 * hnd - 0.25 * dk + 0.08 * flair - (big ? 0.1 : 0),
+      reverse: 0.04 + 0.45 * lay + 0.25 * hnd + 0.12 * qk + 0.06 * flair - (big ? 0.1 : 0),
+      euro: 0.0 + 0.4 * lay + 0.35 * hnd + 0.2 * qk + 0.1 * flair - (big ? 0.15 : 0),
       cut: 0.16 + 0.35 * rim + 0.25 * qk + 0.2 * (1 - hnd) + 0.08 * hus - 0.2 * thr,
       crash: (big ? 0.28 : 0.02) + 0.5 * reb + 0.12 * hus + (big ? 0 : 0.1 * tall) - 0.12 * thr,
       push: 0.12 + 0.35 * qk + 0.28 * hnd + 0.08 * hus + 0.05 * agg - (big ? 0.15 : 0),
@@ -167,7 +184,9 @@
     post: [null, 'Posts up'], drive: ['Settles for jumpers', 'Attacks the rim'], straight: ['Sets his man up before he goes', 'Straight-line driver'],
     finish: ['Drive and kick', 'Finishes through contact'], dunk: [null, 'Tries to dunk everything'], driveCross: [null, 'Crosses back when cut off'],
     driveHesi: [null, 'Mid-drive hesitation'], driveSnatch: [null, 'Snatch-back artist'], sizeDrive: [null, 'Sizes up and explodes'], sizeCross: [null, 'Size-up crossover'],
-    chain: ['One move and gone', 'Strings moves together'], stepback: [null, 'Step-back shooter'], cut: [null, 'Backdoor cutter'], crash: [null, 'Crashes the glass'],
+    chain: ['One move and gone', 'Strings moves together'], stepback: [null, 'Step-back shooter'], spin: [null, 'Spin move artist'], btb: [null, 'Behind-the-back handle'],
+    fade: [null, 'Fadeaway shooter'], poster: [null, 'Posterizer'], flashy: [null, 'Flashy dunker'], scoop: [null, 'Underhand finisher'],
+    reverse: [null, 'Reverse layups'], euro: [null, 'Euro stepper'], cut: [null, 'Backdoor cutter'], crash: [null, 'Crashes the glass'],
     push: [null, 'Pushes the pace'], steal: ['Disciplined on the ball', 'Gambles for steals'], lanes: [null, 'Jumps passing lanes'], block: ['Stays vertical', 'Goes for blocks'],
     help: ['Stays home', 'Help defender']
   };
