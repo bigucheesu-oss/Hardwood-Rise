@@ -2527,6 +2527,8 @@ body.dyn-on #stage { visibility: hidden; }
 .fo-gone p { font: 600 14px/1.3 var(--bd); color: var(--dim); margin: 2px 0; }
 .fo-gone .logo { vertical-align: -3px; }
 .fo-fa { display: flex; flex-direction: column; gap: 8px; }
+.dr-all > summary { font: 8px var(--hd); color: var(--gold); letter-spacing: 1px; min-height: 36px; display: flex; align-items: center; cursor: pointer; }
+.dr-all[open] { display: flex; flex-direction: column; gap: 8px; }
 .fa-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font: 600 14px var(--bd); }
 .fa-row b { font: 8px/1.4 var(--hd); color: var(--ink); }
 .fa-row small { color: var(--dim); text-align: right; }
