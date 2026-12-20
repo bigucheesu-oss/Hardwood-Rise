@@ -12,3 +12,6 @@ Shine: "Change the shot bar to a meter with a green tip depending on your attrib
 - Just outside it: SLIGHTLY EARLY / SLIGHTLY LATE (about an average release). Further out: EARLY / LATE (worse).
 - Engine: `release(1)` / `releaseFT(1)` mark a green (`act.green`). UI: `greenTiming` replaces the old gold/teal zones on
   the live meter only (the classic tap meter is unchanged).
+
+## v57.1 (Shine sent a picture: "curved and green at the end")
+- The meter is now a thin curved hook drawn in SVG: a point at the bottom, bowing up and over to the right, wider toward a round tip; it fills white from the bottom and the green is the tip. Same timing and green sizes as v57.
