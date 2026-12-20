@@ -3582,7 +3582,7 @@ window.HR = window.HR || {};
     else if (t === 'steal') playFlash(g, 'stop', 'STOLEN!', nm(o.by), o.team);
     else if (t === 'charge') playFlash(g, 'stop', 'CHARGE!', 'DRAWN BY ' + nm(o.by), o.team);
     else if (t === 'foul') playFlash(g, 'foul', o.shots ? `FOUL · ${o.shots} FT${o.shots > 1 ? 'S' : ''}` : 'FOUL', 'ON ' + nm(o.by), null);
-    else if (t === 'violation') playFlash(g, 'foul', 'SHOT CLOCK', 'VIOLATION', null);
+    else if (t === 'violation') playFlash(g, 'foul', o.kind === 'off3' ? 'THREE SECONDS' : o.kind === 'def3' ? 'DEFENSIVE 3 SECONDS' : 'SHOT CLOCK', o.kind === 'def3' ? 'TECHNICAL FREE THROW' : o.kind ? nm(o.who) + ' · TURNOVER' : 'VIOLATION', null);   // v59.2
   }
   function liveEvent(g, t, o) {
     if (G !== g || g.ended) return;

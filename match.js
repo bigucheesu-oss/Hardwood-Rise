@@ -359,7 +359,7 @@
   };
   // floor spots, relative to the attacked hoop: [metres out from the baseline, z]
   var SPOTS = { top: [8.0, 0.4], lslot: [7.6, 2.6], rslot: [7.6, -2.6], lwing: [5.6, 5.2], rwing: [5.6, -5.2], lcorner: [0.9, 6.9], rcorner: [0.9, -6.9],
-    ldunk: [0.9, 3.1], rdunk: [0.9, -3.1], lblock: [1.9, 1.9], rblock: [1.9, -1.9], lelbow: [4.6, 2.5], relbow: [4.6, -2.5] };
+    ldunk: [0.9, 3.1], rdunk: [0.9, -3.1], lblock: [1.9, 2.65], rblock: [1.9, -2.65], lelbow: [4.6, 2.5], relbow: [4.6, -2.5] };
   function spotXY(T, name) { var s = SPOTS[name] || SPOTS.top; return { x: T.s * HX - T.s * s[0], z: s[1] }; }
   MP._assignSpots = function (T, fresh) {
     var m = this, off = m.off, plan = T.plan, used = {}, eng = off.engine;
@@ -1672,8 +1672,8 @@
         // he is from the ball and while it's still being walked up; he only denies a shooter in the clutch (or a sniper
         // one pass away once the play is on)
         var B = H || b, dB = dist(a, B), walkUp = m.off && (m.off.stage === 'advance' || m.off.stage === 'set'), s3 = g(a.a, 'three');
-        var t = clamp(0.22 + dB / 32, 0.22, 0.6) * (s3 >= 70 && dHoop(a, hx) > 6.5 ? 0.62 : 1) * tm(d, 'help', 0.75, 1.25);
-        if (walkUp && !m._clutch() && dB > 7) t = Math.max(t, 0.4);   // loaded up in the paint while the ball is far
+        var t = clamp(0.2 + dB / 36, 0.2, 0.48) * (s3 >= 70 && dHoop(a, hx) > 6.5 ? 0.62 : 1) * tm(d, 'help', 0.75, 1.25);
+        if (walkUp && !m._clutch() && dB > 7) t = Math.max(t, 0.32);   // loaded up toward the paint while the ball is far
         var qx = lerp(sn.x, hx, t), qz = lerp(sn.z, 0, t);
         var ql = 0.12 + 0.07 * Math.max(0, tk(d, 'lanes'));                       // v26: a lane-jumper cheats toward the ball
         qx = lerp(qx, B.x, ql); qz = lerp(qz, B.z, ql);
@@ -3663,6 +3663,94 @@
     m._ev('poster', { who: p.name, on: d.name, team: p.team, me: p.isMe && !m.autoMe, onMe: d.isMe && !m.autoMe });
     m._feed((p.isMe ? 'You put ' : p.name + ' puts ') + (d.isMe ? 'you' : d.name) + ' on a poster!', p.team);
     if (m._mcOn && m._mcOn()) { if (p.isMe) { m._tg(1.8, 'Posterized him'); m._fireAdd(0.3); } else if (d.isMe) m._tg(-1.2, 'Got posterized'); }
+  };
+
+  // ------------------------------------------------------------------ v59.2 THREE SECONDS (Shine: "look at how crowded
+  // the paint is ... add a 3 second violation or something, it's like impossible for players to get in the paint without
+  // there being like 4 dudes in there"). The lane is the paint (4.9 m wide, 5.8 m off the baseline).
+  //   offensive: a man without the ball in there 3 s while his team has it in the frontcourt -> turnover
+  //   defensive: a defender in there 3 s who isn't right on his man -> technical: one free throw, offense keeps it
+  // The count stops while a shot is up or the ball is loose. Players know the rule: they step out at about 2 s, so a
+  // call is rare; what changes is that the lane is open for the drive.
+  MP._inLane = function (p, team) { var sx = this.teams[team].s, ax = p.x * sx; return Math.abs(p.z) < 2.45 && ax >= BASE - 5.8 && ax <= BASE + 0.2; };
+  MP._lane3Tick = function (dt) {
+    var m = this, off = m.off, b = m.ball; if (!off || m.street || m.phase !== 'live') return;
+    var T = m.teams[off.team], D = m.teams[1 - off.team], H = b.holder;
+    var counting = H && H.team === off.team && off.stage !== 'push' && off.stage !== 'advance' && b.st !== 'shot' && b.st !== 'loose';
+    T.p.forEach(function (p) {
+      if (!counting || p === H || (p.act && p.act.type === 'shot') || !m._inLane(p, off.team)) { p.l3 = 0; return; }
+      p.l3 = (p.l3 || 0) + dt;
+      if (p.l3 > 2.0 && !(p.isMe && !m.autoMe)) {   // step out: to the short corner / dunker spot on his side
+        var hx = T.s * HX, sz = p.z >= 0 ? 1 : -1; setT(p, lerp(p.x, hx - T.s * 1.2, 0.5), sz * 2.95, 'run');
+      }
+    });
+    D.p.forEach(function (d) {
+      var a = m._manOf(d), onHim = a && (a === H ? dist(d, a) < 2.2 : dist(d, a) < 1.4);
+      if (!counting || onHim || d.act || !m._inLane(d, off.team)) { d.l3 = 0; return; }
+      d.l3 = (d.l3 || 0) + dt;
+      if (d.l3 > 1.8 && !(d.isMe && !m.autoMe)) {   // step out toward his man, then he can come back in
+        var tx = a ? lerp(d.x, a.x, 0.5) : d.x, tz = a ? lerp(d.z, a.z, 0.5) : d.z;
+        if (Math.abs(tz) < 2.7) tz = (tz >= 0 ? 1 : -1) * 2.75;
+        setT(d, tx, tz, 'run');
+      }
+    });
+    var o3 = T.p.filter(function (p) { return p.l3 > 3; })[0];
+    if (o3) { m._off3(o3); return; }
+    var d3 = D.p.filter(function (d) { return d.l3 > 3; })[0];
+    if (d3) m._def3(d3);
+  };
+  MP._off3 = function (p) {
+    var m = this, T = m.teams[p.team];
+    p.l3 = 0; p.line.tov++;
+    m._feed('Three seconds on ' + (p.isMe ? 'you' : p.name) + '. Turnover.', p.team);
+    m._ev('violation', { team: p.team, kind: 'off3', who: p.name, me: p.isMe });
+    if (m._mcOn && m._mcOn() && p.isMe) m._tg(-1.0, 'Three seconds');
+    m._deadBall(T.s); m._inbound(1 - p.team, 'side');
+  };
+  MP._def3 = function (d) {
+    var m = this, O = m.teams[1 - d.team], on = O.p.slice().sort(function (a, b) { return g(b.a, 'ft') - g(a.a, 'ft'); })[0];
+    d.l3 = 0; m.all.forEach(function (q) { q.l3 = 0; });
+    m._feed('Defensive three seconds on ' + (d.isMe ? 'you' : d.name) + '. ' + (on.isMe ? 'You shoot' : on.name + ' shoots') + ' the technical.', d.team);
+    m._ev('violation', { team: d.team, kind: 'def3', who: d.name, me: d.isMe });
+    if (m._mcOn && m._mcOn() && d.isMe) m._tg(-0.8, 'Defensive three seconds');
+    m._pendingInbound = null;
+    m.ftS = { by: on, n: 1, k: 0, t: 0, set: false, readyT: 0, tech: true, keepShot: m.shot };
+    m.phase = 'ft'; m.pt = 0; m.clockOn = false; m.shotOn = false;
+    var T = m.teams[on.team], hx = T.s * HX;
+    m._deadBall(T.s); m._stopAll();
+    var self = m;
+    m._admStart({ ref: m._refNear({ x: hx, z: 0 }), to: on, spot: { x: hx - T.s * (FTD - 1.7), z: 0.9 }, bounce: true,
+      show: 'shots1', showT: 0.8, ready: function () { return self._ftReady(); } });
+  };
+  // the technical: whatever happens at the line, the offense keeps it (and keeps its shot clock, 14 at least)
+  var c592FT = MP._ftLands;
+  MP._ftLands = function () {
+    var m = this, F = m.ftS, S = m.ball.shot;
+    if (!F || !F.tech || !S || !S.last) return c592FT.call(this);
+    var p = S.by, keep = Math.max(14, F.keepShot || 14);
+    m.ball.shot = null;
+    if (S.make) { m.score[p.team]++; p.line.pts++; p.line.ftm++; m._ev('score', { team: p.team, pts: 1, who: p.name, kind: 'ft', me: p.isMe }); }
+    else m._ev('ftmiss', { team: p.team, me: p.isMe });
+    m._inbound(p.team, 'side'); m.shot = Math.min(24, keep);
+  };
+  // off the ball, one man may sit in the lane (the low man: the best rim protector among them), the rest guard from the
+  // edge of it. When the ball goes to the rim (a drive, a post-up) everybody helps as before
+  var c592Def = MP._defense;
+  MP._defense = function (D, O, dt) {
+    c592Def.call(this, D, O, dt);
+    var m = this, off = m.off, b = m.ball, H = b.holder;
+    if (m.street || !off || m.phase !== 'live' || !H || H.team !== O.t || H.drive || H.postUp) return;
+    if (off.stage === 'push' || off.stage === 'advance' || b.st === 'shot' || b.st === 'loose') return;
+    var sx = O.s, inT = function (x, z) { var ax = x * sx; return Math.abs(z) < 2.45 && ax >= BASE - 5.8 && ax <= BASE + 0.2; };
+    var cand = D.p.filter(function (d) { var a = m._manOf(d); return a && a !== H && !(d.isMe && !m.autoMe) && !d.act && !m._inLane(a, O.t) && inT(d.tx, d.tz); });
+    if (cand.length < 2) return;
+    cand.sort(function (a, b2) { return (g(b2.a, 'intD') + (b2.big ? 8 : 0)) - (g(a.a, 'intD') + (a.big ? 8 : 0)); });
+    cand.slice(1).forEach(function (d) { d.tz = (d.tz >= 0 ? 1 : -1) * 2.6; });
+  };
+  var c592Live = MP._liveTick;
+  MP._liveTick = function (dt) {
+    c592Live.call(this, dt);
+    if (this.phase === 'live') this._lane3Tick(dt);
   };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
