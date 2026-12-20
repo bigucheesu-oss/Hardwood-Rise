@@ -53,3 +53,14 @@ positions, so it holds for any five in any season, a team with no playmaker incl
 
 Generated league, 4 seasons on (old code / new code): 7+ pass trips 12.3% / 2.9%; back-and-forth trips 221 / 51.
 Eight seasons on: 2.1% and 34. Posters, post-ups, paint spacing and high-flyers all still there.
+
+## v62.1 Ankle breakers come from the defender, never straight from Dribble
+Shine's first rule of dribbling (Dec 14): no "high dribble attribute = ankle breaker". Dribble sets how far and how
+believable a fake is, so whether the defender bites; he gets crossed up only if he actually believed it and went.
+- `_ankle`: the handle-minus-P DEF `edge` is gone. Freeze and fall come only from his commitment (how fast and how far he
+  went the wrong way) and his own balance (P DEF footwork, strength base).
+- Spin: how turned around he is comes from how hard he was cutting it off, not the handle.
+- Drive behind-the-back: he is wrong-footed only if he really was moving the way the ball was going (was a handle roll).
+- Handle still feeds the sell: fake distance, bite chance, the drive hesi catching him. That's the believability.
+Measured (16 AI games), freezes + falls per 100 moves by handle: before 4.2 / 6.1 / 8.8 / 11.9 (<65 / 65-74 / 75-84 / 85+);
+after 5.6 / 7.8 / 7.4 / 8.0. Generated league 8 seasons on: 7.4 / 3.0 / 7.8 / 7.5.

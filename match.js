@@ -2666,7 +2666,10 @@
   //   freeze: he keeps sliding the way he was going, plants, a stumble (arms out), then a beat to recover. ~0.75 s.
   //   fall:   he was flying that way (most of his top speed) and the handle is good: his feet go out from under him the
   //           way he was going, he hits the floor, sits there, and gets up. ~2.5 s out of the play.
-  // A good P DEF and a strong base keep you up more often; the better the handle the more often you go down.
+  // A good P DEF (footwork, recovery) and a strong base keep you up more often.
+  // v62.1 (Shine, the first rule of dribbling: no "high dribble attribute = ankle breaker"): the handle is nowhere in
+  // here. It only decides how far and how believable the fake is, so whether the defender bites; once he has bitten,
+  // whether he freezes or goes down is his own commitment (how fast and how far he went the wrong way) and his balance.
   // moved: how far he has already gone that way since he bit (metres); left out, guessed from his speed
   MP._ankle = function (d, H, dir, vt, moved) {
     var m = this; if (!d || !H || d.stun > 0 || (d.act && (d.act.type === 'ankle' || d.act.type === 'shot'))) return null;
@@ -2675,9 +2678,9 @@
     if (moved == null) moved = vt * 0.3;
     // how committed he is: how fast he is going the wrong way (a hard defensive slide is ~3.4 m/s) and how far he went
     var k = clamp(vt / 3.4, 0, 1.4) * 0.6 + clamp(moved / 1.3, 0, 1.3) * 0.4;
-    var edge = (g(H.a, 'dribble') - g(d.a, 'perD')) / 100, base = clamp(((d.str || 60) - 60) / 250, -0.08, 0.12);
-    var pFall = k > 0.6 ? clamp((k - 0.6) * 1.8 + edge * 0.9 - base, 0, 0.55) : 0;
-    var pFreeze = clamp((k - 0.3) * 1.6 + edge * 0.6 + 0.15 - base, 0, 0.92);
+    var rec = (g(d.a, 'perD') - 62) / 100, base = clamp(((d.str || 60) - 60) / 250, -0.08, 0.12);   // his feet and his base
+    var pFall = k > 0.6 ? clamp((k - 0.6) * 1.8 - rec * 0.9 - base, 0, 0.55) : 0;
+    var pFreeze = clamp((k - 0.3) * 1.6 - rec * 0.6 + 0.15 - base, 0, 0.92);
     var r = m.R(), kind = r < pFall ? 'fall' : r < pFall + pFreeze ? 'freeze' : null;
     if (!kind) return null;
     var fall = kind === 'fall';
@@ -3021,7 +3024,7 @@
     if (dl < 0.2) {      // he was on the other side (cutting that way off): he's turned round
       var away = [-r[0] * side, -r[1] * side], vt = Math.max(0, d.vx * away[0] + d.vz * away[1]);
       d.bite = null; if (!(d.biteRec > 0)) d.react += 0.25; d.biteRec = 0.5;
-      var G = m._guard(d), turned = 1.5 + vt * 0.6 + (g(H.a, 'dribble') - 70) / 60 - G.pd * 0.5;
+      var G = m._guard(d), turned = 1.5 + vt * 0.6 - G.pd * 0.5;   // (v62.1: how hard he was cutting it off, not the handle)
       m._ankle(d, H, away, Math.max(1.25, turned), post ? 0.7 : 0.5);
     } else H.act.into = d;   // he's already there: you're spinning into his chest
     return true;
@@ -3123,7 +3126,9 @@
     H.vx *= 0.7; H.vz *= 0.7; H.burst = 0.3; H.hand = H.hand < 0 ? 1 : -1; H.wasH = true;
     if (hd) { hd.snap = 1; hd.ph = 0.42; hd.dep = 1; hd.crossT = m.time; hd.crossDep = 1; hd.push = 1; hd.mv = { id: 'bhb', label: 'BEHIND THE BACK', t: m.time }; if (hd.I && hd.I.reset) hd.I.reset(H.hand < 0 ? -1 : 1); }
     m._ev('move', { who: H.name, move: 'bhb', label: 'BEHIND THE BACK', team: H.team, me: false, drive: true });
-    if (d && !d.stun && m.R() < clamp(0.25 + (g(H.a, 'dribble') - g(d.a, 'perD')) / 120, 0.08, 0.5)) m._wrongFoot(d, H, { on: true, usr: true, kind: 'side', dir: [-r[0] * away, -r[1] * away], t: m.time });
+    // (v62.1: wrong-footed only if he really was going the way the ball was: his feet, not the handle, decide that)
+    var wd = [-r[0] * away, -r[1] * away];
+    if (d && !d.stun && d.vx * wd[0] + d.vz * wd[1] > 1.0) m._wrongFoot(d, H, { on: true, usr: true, kind: 'side', dir: wd, t: m.time });
   };
   // ---- the post
   MP._postStart = function (H) {
