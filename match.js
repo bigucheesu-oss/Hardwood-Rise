@@ -812,7 +812,8 @@
         return true;
       }
     }
-    if ((maker && !runner && m.R() < 0.55 + 0.45 * tm(H, 'iso', 0.2, 1)) || (maker && m.R() < 0.5 * tm(H, 'iso', 0.25, 1.75)) || m.shot < 12) {
+    // (v62: the iso is for a man who can create: a handle and a shot off the bounce)
+    if ((!m._canIso || m._canIso(H) || (H.isMe && !m.autoMe)) && ((maker && !runner && m.R() < 0.55 + 0.45 * tm(H, 'iso', 0.2, 1)) || (maker && m.R() < 0.5 * tm(H, 'iso', 0.25, 1.75)) || m.shot < 12)) {
       off.attack = H; off.target = H; m._ev('deadplay', { team: T.t, how: 'iso', loop: !!loopy });
       if (m.R() < 0.5) m._feed((H.isMe ? 'You wave' : H.name + ' waves') + ' it out and goes to work.', T.t);
       H.act = { type: 'sizeup', pose: 'sizeup', t: 0, T: 0.6 + m.R() * 0.5 };
@@ -3871,6 +3872,223 @@
     }
     if (H.finishNow && m.ball.holder !== H) H.finishNow = false;
     return c61H.call(this, T, D, H, dt, forced);
+  };
+
+  // ------------------------------------------------------------------ v62 NO LOOPS, REAL ISOS (Shine: "dash is passing it
+  // to the corner, corner passes it back, passes it to the other corner, passes it back to dash, over and over ... make him
+  // call another play or take it into his own hands, and when players call an iso their teammates should move out the way
+  // ... they should only pass the ball if there defender sticks on them and doesnt get cooked"; "Not a player, just no
+  // loops, this league is gonna be automated for years of simulation").
+  // These are rules of the game, not of anybody on it. They read only ratings and what is happening on the floor, so they
+  // hold for any five a team puts out, in any season, a team with no playmaker included:
+  //   1. Swing passes are counted. A pass with no advantage behind it (no drive, no post touch, no help drawn, nobody
+  //      cutting or rolling to it) is a swing. Once the ball has been swung around and comes back to a man who already
+  //      swung it, or three swings go by, or six in the trip, the man with it is ON THE CLOCK: he can no longer just
+  //      move it on. He shoots if he's open, hits a man who is truly open (cutting, rolling, sealed, wide-open shooter)
+  //      or goes: a man who can create calls a new set or takes it himself; one who can't gives it, once, to the best
+  //      creator on the floor (whoever that is: the best of the five, not a named player), who must then attack.
+  //      Nobody ever swings it on the clock, so the loop can't start again.
+  //   2. An iso belongs to one man. Only a player who can create (a handle and a shot off the bounce) gets one; when
+  //      the call goes to one who can't, the team runs a pick and roll instead. While he works, his four teammates clear
+  //      to the far side (shooters to the weak corner, wing and slot, a non-shooting big to the weak-side dunker spot),
+  //      so help has a long way to come.
+  //   3. The man on the iso attacks. He gives it up only when help comes (a second defender on him), or when his man has
+  //      stayed in front through two tries; otherwise he keeps going at him. When he gives it up, the iso is over.
+  var DH = function (p, hx) { return hyp(hx - p.x, p.z); };
+  MP._createOf = function (p) {
+    var a = p.a; return 0.45 * g(a, 'dribble') + 0.3 * Math.max(g(a, 'mid'), g(a, 'three')) + 0.25 * Math.max(g(a, 'layup'), p.canDunk ? g(a, 'dunk') : 0);
+  };
+  MP._canIso = function (p) { return !!p && g(p.a, 'dribble') >= (p.big ? 75 : 70) && this._createOf(p) >= 72; };
+  MP._bestCreator = function (T, skip) {
+    var m = this, b = null, bv = -1;
+    T.p.forEach(function (q) { if (q === skip || q.oob) return; var v = m._createOf(q) + (q.big ? -6 : 0); if (v > bv) { bv = v; b = q; } });
+    return b;
+  };
+  // real help: a second defender who has left his own man to come at the ball
+  MP._helpOn = function (H) {
+    var m = this, d0 = m._defOf(H), r = false;
+    m._opp(H).p.forEach(function (q) { if (q === d0 || r) return; var dq = dist(q, H), mm = m._manOf(q); if (dq < 2.2 && (!mm || dq < dist(q, mm) - 0.3)) r = true; });
+    return r;
+  };
+  MP._isoLead = function (H) { var off = this.off; return !!(off && H && (off.attack === H || (off.iso && off.isoMan === H))); };
+  // may the man on the iso give it up? help came, or his man has stuck with him through two tries
+  MP._isoMayPass = function (H) {
+    var m = this, d0 = m._defOf(H), hx = m.teams[H.team].s * HX;
+    if (!d0 || m._helpOn(H)) return true;
+    var lt = m.off.leadT && m.off.leadT.p === H ? m.time - m.off.leadT.t : 0;
+    return ((H.aiN || 0) >= 2 || lt > 5.5) && !m._beaten(H, d0, hx);
+  };
+  MP._onClock = function (H) {
+    var off = this.off; if (!off || !(off.stage === 'set' || off.stage === 'action')) return false;
+    var sw = off.sw || 0;
+    return (off.swTot || 0) >= 6 || sw >= 3 || (sw >= 2 && !!(off.gave && off.gave[H.id]));
+  };
+  // on the clock, the only passes left are the ones that are an advantage in themselves
+  MP._realLook = function (H, p) {
+    var m = this, off = m.off, hx = m.teams[p.team].s * HX;
+    if (p.isMe && m.user.call > 0) return true;
+    if (p.cutT > 0 && DH(p, hx) < 5.5) return true;
+    if (off.rollTo === p && m.time < off.rollUntil) return true;
+    if (p.post && DH(p, hx) < 3.6) { var pd = m._defOf(p); if (!pd || dist(pd, p) < 1.2) return true; }
+    if (p === H.from && m.time - (H.fromT || -9) < 6) return false;
+    // an open shooter: only once a trip on the clock, and only a man whose defender has really left him (helping in
+    // the lane), not one who merely looks open now and will have a hand in his face by the time it gets there
+    if ((off.openPass || 0) >= 1) return false;
+    var pd2 = m._defOf(p), far = 9;
+    m._opp(p).p.forEach(function (q) { far = Math.min(far, dist(q, p)); });
+    var pe = m._shotEV(p, 0.25);
+    if (pe.three) return far > 4.6 && g(p.a, 'three') >= 75 && (!pd2 || DH(pd2, hx) < 4.5);
+    return pe.d < 2.2 && far > 2.5;
+  };
+  var c62BP = MP._bestPass;
+  MP._bestPass = function (T, H) {
+    var m = this, off = m.off;
+    if (!off || (H.isMe && !m.autoMe) || H.postUp || H.drive || !(off.stage === 'set' || off.stage === 'action')) return c62BP.call(this, T, H);
+    var lead = m._isoLead(H);
+    if (lead && !m._isoMayPass(H)) return { p: null, ev: -1, loop: false };
+    // two men who have already swung it to each other twice this trip don't do it a third time (a real look aside)
+    var pr = off.pair || {}, pk = function (p) { return H.id < p.id ? H.id + '|' + p.id : p.id + '|' + H.id; };
+    var clk = !lead && m._onClock(H);
+    if (!clk && !T.p.some(function (p) { return p !== H && (pr[pk(p)] || 0) >= 2; })) return c62BP.call(this, T, H);
+    var ok = T.p.filter(function (p) { return p === H || (clk || (pr[pk(p)] || 0) >= 2 ? m._realLook(H, p) : true); });
+    if (ok.length < 2) return { p: null, ev: -1, loop: false };
+    var T2 = Object.create(T); T2.p = ok;
+    var r = c62BP.call(this, T2, H); r.loop = false; return r;
+  };
+  // the swing count (and who has already swung it), and the end of an iso when the man on it gives it up
+  var c62Pass = MP._passTo;
+  MP._passTo = function (a, b, kind) {
+    var m = this, off = m.off;
+    if (off && a && b && a.team === b.team && a.team === off.team && kind !== 'tip' && kind !== 'inbound' && kind !== 'outlet' && (off.stage === 'set' || off.stage === 'action')) {
+      var hx = m.teams[a.team].s * HX, d0 = m._defOf(a), help = m._helpOn(a);
+      var adv = !!(a.drive || a.postUp || kind === 'kick' || kind === 'dump' || DH(a, hx) < 4.2 || help || b.cutT > 0 || (off.rollTo === b && m.time < off.rollUntil) || (d0 && d0.stun > 0));
+      if (!adv && m._onClock(a) && !m._isoLead(a)) off.openPass = (off.openPass || 0) + 1;
+      if (adv) { off.sw = 0; off.gave = {}; }
+      else {
+        off.sw = (off.sw || 0) + 1; off.swTot = (off.swTot || 0) + 1; (off.gave || (off.gave = {}))[a.id] = 1;
+        var pr = off.pair || (off.pair = {}), k2 = a.id < b.id ? a.id + '|' + b.id : b.id + '|' + a.id; pr[k2] = (pr[k2] || 0) + 1;
+      }
+      if (off.attack === a && off.handTo !== b) off.attack = null;
+      if (off.isoMan === a) { off.iso = false; off.isoMan = null; }
+      if (off.handTo === b) off.handTo = null;
+    }
+    return c62Pass.apply(this, arguments);
+  };
+  // a new set is a fresh start for the swing count (not for the trip's total, or for who has already swung it)
+  var c62Dead = MP._deadPlay;
+  MP._deadPlay = function (T, H, best, bev, thr, loopy) {
+    var m = this, off = m.off;
+    // late in the clock a man who can't create doesn't call a new set: it goes to the best creator, who goes
+    if (!m._canIso(H) && !(H.isMe && !m.autoMe) && m.shot < 12) { m._handOrGo(T, H); return true; }
+    var r = c62Dead.call(this, T, H, best, bev, thr, loopy);
+    if (r && m.ball.holder === H && off.attack !== H) off.sw = 0;   // (who has already swung it is remembered all trip)
+    if (r && off.attack === H) off.leadT = { p: H, t: m.time };
+    return r;
+  };
+  // the iso call: only for a man who can create; and the iso is his alone
+  var c62Off = MP._offense;
+  MP._offense = function (T, D, dt) {
+    var m = this, off = m.off, H = m.ball.holder;
+    if (off && off.iso && !off.isoMan && H && H.team === T.t && off.stage !== 'push' && (off.stage !== 'advance' || H === off.engine)) {
+      if (m._canIso(H) || (H.isMe && !m.autoMe)) { off.isoMan = H; off.attack = H.isMe && !m.autoMe ? off.attack : H; off.leadT = { p: H, t: m.time }; }
+      else {
+        off.iso = false;
+        var big = T.p.some(function (p) { return p !== H && p.big; });
+        off.call = big ? 'pnr' : 'kick'; off.callName = big ? 'Pick & Roll' : 'Drive & Kick'; off.signaled = false;
+      }
+    }
+    return c62Off.call(this, T, D, dt);
+  };
+  MP._takeover = function (T, H) {
+    var m = this, off = m.off;
+    off.attack = H; off.target = H; off.leadT = { p: H, t: m.time }; off.fix = null;
+    H.aiN = 0; H.aiCool = 0;
+    m._ev('takeover', { team: T.t, who: H.name });
+    if (m.time - (off.toFeed || -99) > 1 && m.R() < 0.6) { off.toFeed = m.time; m._feed((H.isMe ? 'You wave' : H.name + ' waves') + ' everybody out and takes it himself.', T.t); }
+    H.act = { type: 'sizeup', pose: 'sizeup', t: 0, T: 0.35 + m.R() * 0.35 };
+  };
+  var c62H = MP._handler;
+  MP._handler = function (T, D, H, dt, forced) {
+    var m = this, off = m.off;
+    var mine = !(H.isMe && !m.autoMe) && off && (off.stage === 'set' || off.stage === 'action') && m.phase === 'live';
+    var deciding = mine && !forced && !H.ai && !H.drive && !H.postUp && (H.think || 0) - dt <= 0 && !H.finishNow;
+    if (mine && m._isoLead(H) && (!off.leadT || off.leadT.p !== H)) off.leadT = { p: H, t: m.time };
+    c62H.call(this, T, D, H, dt, forced);
+    if (!mine || m.ball.holder !== H) return;
+    if (H.drive || H.postUp) { off.sw = 0; off.gave = {}; return; }
+    if (!deciding || H.ai || H.act || m.shot < 2.8) return;
+    var hx = T.s * HX, d0 = m._defOf(H);
+    if (m._isoLead(H)) {
+      // he's on the iso: he goes at his man (a move, a drive, his jumper), not around in circles
+      if (H.hold < 0.5) return;
+      if (m._aiCtl(H) && m._aiMay(H)) { m._aiStart(H, false); return; }
+      if (m._driveLane(H, hx) && (!m._aiCtl(H) || m._beaten(H, d0, hx))) { m._startDrive(T, H); return; }
+      if (!m._isoMayPass(H)) { var me = m._shotEV(H, 0); if (me.ev > 0.8 && (!m._jumperOK || m._jumperOK(H, me, me.d < 1.7 ? 'layup' : 'jumper'))) { H.src = 'offdrib'; m._shoot(H, me); } }
+      return;
+    }
+    if (!m._onClock(H) || m.shot < 4) return;
+    // on the clock and nothing for him: a creator makes the call or takes it; anyone else gets it to the best creator, once
+    var c = m._bestCreator(T), self = m._canIso(H) || c === H || (c && m._createOf(H) >= m._createOf(c) - 3);
+    if (self) {
+      if (m.shot > 12 && (off.resets || 0) < 2 && !off.clkSet && m.R() < 0.45) { off.clkSet = true; if (m._deadPlay(T, H, null, -1, 0, true)) return; }
+      m._takeover(T, H); return;
+    }
+    m._handOrGo(T, H);
+  };
+  MP._handOrGo = function (T, H) {
+    var m = this, off = m.off, c = m._bestCreator(T, H);
+    if ((off.handed || 0) < 2 && c && !c.act && c !== off.lastHand && m._laneClear(H, c) && dist(H, c) < 14 && m._createOf(c) > m._createOf(H) + 2) {
+      off.handed = (off.handed || 0) + 1; off.lastHand = c; off.attack = c; off.target = c; off.handTo = c; off.leadT = { p: c, t: m.time + 0.6 }; off.fix = null;
+      if (m.R() < 0.4) m._feed('Nothing there: ' + (H.isMe ? 'you get' : H.name + ' gets') + ' it to ' + (c.isMe ? 'you' : c.name) + ' and gets out of the way.', T.t);
+      m._passTo(H, c, 'pass'); return;
+    }
+    if (m._canIso(H) || !c || m._createOf(H) + 2 >= m._createOf(c)) { m._takeover(T, H); return; }
+    // a man who can't create and can't get it to someone who can: no iso, he just makes the simple play himself (the
+    // lane if it's there, his shot if he has one, a dribble at his man) and the clock does the rest
+    var hx = T.s * HX, me = m._shotEV(H, 0);
+    if (m._driveLane(H, hx)) { m._startDrive(T, H); return; }
+    if (me.ev > 0.72 && (!m._jumperOK || m._jumperOK(H, me, me.d < 1.7 ? 'layup' : 'jumper'))) { H.src = H.hold > 1 ? 'offdrib' : 'catch'; m._shoot(H, me); return; }
+    if (m._aiCtl(H) && m._aiMay(H)) { m._aiStart(H, false); return; }
+    H.think = 0.3;
+  };
+  // the clear-out: his four teammates go to the far side, away from the man on the iso
+  SPOTS.ldeep = [3.4, 6.5]; SPOTS.rdeep = [3.4, -6.5];   // the deep wing, between the wing and the corner
+  var CLEAR_SH = { top: ['lcorner', 'rcorner', 'ldeep', 'rdeep', 'top'], l: ['rcorner', 'rwing', 'rslot', 'lcorner', 'top'], r: ['lcorner', 'lwing', 'lslot', 'rcorner', 'top'] };
+  var CLEAR_NS = { top: ['top', 'ldeep', 'rdeep', 'lcorner', 'rcorner'], l: ['rslot', 'top', 'rwing', 'rcorner', 'lcorner'], r: ['lslot', 'top', 'lwing', 'lcorner', 'rcorner'] };
+  var CLEAR_BIG = { top: ['rdunk', 'ldunk', 'lcorner', 'rcorner', 'ldeep', 'rdeep'], l: ['rdunk', 'rcorner', 'rwing', 'lcorner'], r: ['ldunk', 'lcorner', 'lwing', 'rcorner'] };
+  MP._clearSpots = function (T, L) {
+    var m = this, off = m.off, side = Math.abs(L.z) < 1.8 ? 'top' : L.z > 0 ? 'l' : 'r', c0 = off.clear;
+    // (once the floor is cleared it stays cleared: it only flips when he has really gone to the other side)
+    if (c0 && c0.lead === L) {
+      var keep = c0.side === 'top' ? Math.abs(L.z) < 3.2 : c0.side === 'l' ? L.z > -2.6 : L.z < 2.6;
+      if (keep) return c0.at;
+      if (c0.side !== 'top' && Math.abs(L.z) < 3.2) side = 'top';
+    }
+    var key = L.id + side;
+    var used = {}, at = {};
+    var rest = T.p.filter(function (p) { return p !== L; });
+    var nsb = function (p) { return p.big && g(p.a, 'three') < 70; };
+    // the non-shooting big to the weak-side dunker spot, the shooters (best first) to the corners and the deep wing, and
+    // anyone else who can't shoot it up high on the weak side, where his man is furthest from the drive
+    rest.sort(function (a, b) { return (nsb(b) ? 1 : 0) - (nsb(a) ? 1 : 0) || g(b.a, 'three') - g(a.a, 'three'); });
+    var bigN = 0;
+    rest.forEach(function (p) {
+      var list = nsb(p) && bigN++ === 0 ? CLEAR_BIG[side] : g(p.a, 'three') < 68 ? CLEAR_NS[side] : CLEAR_SH[side];
+      for (var i = 0; i < list.length; i++) if (!used[list[i]]) { used[list[i]] = 1; at[p.id] = list[i]; return; }
+      at[p.id] = 'top';
+    });
+    off.clear = { key: key, at: at, lead: L, side: side };
+    return at;
+  };
+  var c62OB = MP._offBall;
+  MP._offBall = function (T, p, dt) {
+    var m = this, off = m.off, b = m.ball, L = b.holder;
+    c62OB.call(this, T, p, dt);
+    if (!off || !L || L.team !== T.t || L === p || b.st === 'shot' || !(off.stage === 'set' || off.stage === 'action') || !m._isoLead(L)) return;
+    if ((off.screen && off.screen.by === p) || p.cutT > 0 || (p.isMe && !m.autoMe && m.mc)) return;
+    var at = m._clearSpots(T, L), s = spotXY(T, at[p.id] || 'top');
+    p.post = false;
+    setT(p, s.x, s.z, dist(p, s) > 2.5 ? 'run' : 'jog');
   };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
