@@ -3027,12 +3027,12 @@ window.HR = window.HR || {};
       : `${b('post', 'POST UP', 'xs xp')}${b('btb', 'BEHIND BACK', 'xs xs2')}`;
     if (g.street) {   // v54 one on one: nobody to pass to or screen for
       if (side === 'ball' || side === 'drive' || side === 'ballp') return shoot + moves;
-      if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'REACH')}`;
+      if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'BALL SIDE')}`;
       return '';
     }
     if (side === 'ball' || side === 'drive' || side === 'ballp') return `${shoot}
       ${b('pass', side === 'drive' ? 'KICK' : 'PASS', 'sec teal', 'OPEN MAN')}${side === 'ballp' ? '' : b('callscreen', 'SCREEN', 'xs xs1')}${moves}`;
-    if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'REACH')}`;
+    if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'BALL SIDE')}`;
     return `${b('call', 'CALL', 'main teal', "I'M OPEN")}${b('screen', 'SCREEN', 'sec', 'SET ONE')}${b('cut', 'CUT', 'sm', 'TO THE RIM')}`;
   }
   // the circle: a dribble circle when the ball is yours, a stick when it isn't
@@ -3079,7 +3079,7 @@ window.HR = window.HR || {};
         const mv = $('#dz-mv', ui), lab = dp.down && r > 0.88 ? 'SPRINT' : '';
         if (mv && mv.dataset.k !== lab) { mv.dataset.k = lab; mv.textContent = lab; mv.className = 'dz-mv' + (lab ? ' on drv' : ''); }
         const tip = $('#dz-tip', ui), n = +store.get('hr_mctip') || 0;
-        const t = n < 8 ? (st === 'def' ? 'GUARD YOUR MAN · LET GO = AUTO-GUARD' : st === 'off' ? 'MOVE TO GET OPEN · EDGE = SPRINT' : '') : '';
+        const t = n < 8 ? (st === 'def' ? 'GUARD YOUR MAN · LET GO = AUTO-GUARD' : st === 'off' ? 'MOVE TO GET OPEN · EDGE = SPRINT' : '') : st === 'def' && (+store.get('hr_v56tip') || 0) < 6 ? 'NEW: STEAL GLOWS WHEN THE BALL IS ON YOUR SIDE' : '';
         if (tip && tip.textContent !== t) tip.textContent = t;
       }
     }
@@ -3138,6 +3138,7 @@ window.HR = window.HR || {};
     retrigger(btn, ok ? 'hit' : 'no');
     if (!ok && a === 'post' && M.me && M.ball.holder === M.me) mcCue(g, 'GET CLOSER TO POST UP', true);
     if (ok) { Snd.play('tap'); if (a === 'call') mcCue(g, 'CALLING FOR IT', false); else if (a === 'cut') mcCue(g, 'CUTTING', false); }
+    if (a === 'steal' && !g.v56Used) { g.v56Used = true; store.set('hr_v56tip', String((+store.get('hr_v56tip') || 0) + 1)); }
     if (!g.mcUsed) { g.mcUsed = true; store.set('hr_mctip', String((+store.get('hr_mctip') || 0) + 1)); }
   }
   function mcCue(g, text, def) {
@@ -3177,6 +3178,13 @@ window.HR = window.HR || {};
       if (!o.post) Snd.play('tap');
       return true;
     }
+    if (t === 'reachteach') {   // v56 you reach, I teach
+      if (o.byMe) { bigText('YOU REACH, I TEACH', 'gold result ankles', 1400); Snd.play('cheer'); scene('crowd', { burst: 1 }); }
+      else if (o.me) mcCue(g, 'REACHED · YOU GOT TAUGHT', true);
+      else if (o.team === 0) mcCue(g, 'YOU REACH, I TEACH', false);
+      return true;
+    }
+    if (t === 'reach') return true;
     if (t === 'post') {
       if (o.me && (o.on || o.why === 'face')) mcCue(g, o.on ? 'POSTING UP' : 'FACING UP', false);
       return true;
@@ -3606,6 +3614,7 @@ window.HR = window.HR || {};
     if (t === 'call') { onCourtCue(g, 'call', { name: o.name, side }); return; }
     if (t === 'iso') { onCourtCue(g, 'iso', { side }); return; }
     if (t === 'ankles') { if (o.fall || o.byMe) onCourtCue(g, 'ankles', { side: o.team === 0 ? 'us' : 'them' }); if (o.fall && o.byMe) { bigText('ANKLES!', 'gold result ankles', 1400); Snd.play('cheer'); } return; }
+    if (t === 'reachteach') { if (o.byMe) { bigText('YOU REACH, I TEACH', 'gold result ankles', 1400); Snd.play('cheer'); } return; }
     if (t === 'move' && o.me) { if (!o.label) bigText(MOVE_TXT[o.move] || 'MOVE', 'teal', 600); return; }   // v13: circle moves are named beside the circle
     if (t === 'focus') { if (o.on) { cue(g, o.why, o.fresh); if (o.fresh && !g.exh && (g.spd || 1) > 1.3 && o.why !== 'shot' && o.why !== 'board') g.slow = 0.45; } return; }
     if (t === 'steal' && o.me) { bigText('STEAL!', 'teal result', 1000); Snd.play('cheer'); return; }

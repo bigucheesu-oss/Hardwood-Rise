@@ -24,7 +24,7 @@
   var POS_H = { PG: 74.5, SG: 77, SF: 79, PF: 81, C: 83.8 };
   // frames per animation (must match sprites.js POSES)
   var NF = { idle: 4, walk: 8, run: 8, sprint: 8, slide: 4, stance: 2, dribble: 4, dribwalk: 8, dribrun: 8, signal: 4, sizeup: 6,
-    triple: 2, post: 4, fade: 4, screen: 2, cross: 4, drive: 6, drivef: 8, hesi: 4, stepback: 4, shoot: 4, layup: 4, dunk: 4, dunkweak: 4, pass: 2, reach: 2, stumble: 2, fall: 6, getup: 4, celebrate: 4, defend: 2, handle: 1 };
+    triple: 2, post: 4, fade: 4, screen: 2, cross: 4, drive: 6, drivef: 8, hesi: 4, stepback: 4, shoot: 4, layup: 4, dunk: 4, dunkweak: 4, pass: 2, reach: 2, swipe: 3, stumble: 2, fall: 6, getup: 4, celebrate: 4, defend: 2, handle: 1 };
   var TIGHT = 0.45;   // v11.8 a contest this heavy (a hand right there) is no shot unless the clock says so
   var STRIDE = { walk: 1.55, dribwalk: 1.5, run: 2.3, dribrun: 2.2, drive: 1.9, drivef: 2.4, sprint: 3.0, slide: 1.0 };
   var BALL_IN_SPRITE = { dribble: 1, dribwalk: 1, dribrun: 1, signal: 1, sizeup: 1, triple: 1, post: 1, cross: 1, drive: 1, drivef: 1, hesi: 1, stepback: 1, shoot: 1, fade: 1, layup: 1, dunk: 1, dunkweak: 1, pass: 1, handle: 1 };
@@ -3303,6 +3303,106 @@
     m.all.forEach(function (p) { if (p.postUp && (H !== p || m.phase !== 'live')) { p.postUp = null; p.post = false; } });
   };
   MP.postView = function () { var me = this.me; return me && me.postUp ? { t: me.postUp.t } : null; };
+
+
+  // ------------------------------------------------------------------ v56 (Shine): the reach
+  // "if you're more on the right side of the person you reach on that arm, so if the ball's on his left and you're on his
+  // left you steal it on that side, but if you reach on that side and they cross and you reach on the side without the
+  // ball it punishes you by freezing you: you reach, I teach. For the others too. And put the steal attribute into it."
+  // A reach goes in with the arm on the side you're on (straight in front of him: the side the ball is on as you start).
+  // It lands a beat later (quick hands, the Steal rating, land sooner). Where the ball is THEN decides it:
+  //   on your side    the old steal roll (Steal against Dribble, and how open it is), or a foul, or nothing
+  //   the other side  he took it away from your hand: you're frozen reaching at nothing (shorter for a good stealer)
+  function faceOf(p) { var l = hyp(p.fx || 0, p.fz || 0); return l > 0.01 ? [p.fx / l, p.fz / l] : [1, 0]; }
+  // which side of him the ball is on (+1 his right, as rightOf counts it)
+  MP._ballSide = function (H) {
+    var m = this, b = m.ball;
+    if (H.bsOv && m.time < H.bsOv.until) return H.bsOv.side;
+    var r = rightOf(faceOf(H)), lat = (b.x - H.x) * r[0] + (b.z - H.z) * r[1];
+    if (Math.abs(lat) > 0.07) return lat > 0 ? 1 : -1;
+    return (H.hand || 1) * (m._handSign || 1) > 0 ? 1 : -1;
+  };
+  // which side of him a defender is on, and so which arm he reaches with
+  MP._reachSide = function (d, H) {
+    var r = rightOf(faceOf(H)), lat = (d.x - H.x) * r[0] + (d.z - H.z) * r[1];
+    return Math.abs(lat) > 0.16 ? (lat > 0 ? 1 : -1) : this._ballSide(H);
+  };
+  MP._gamble = function (d, a, opp) {
+    var m = this, G = m._guard(d), st = g(d.a, 'steal'), side = m._reachSide(d, a), bs = m._ballSide(a);
+    // a computer defender who can read it doesn't reach for a ball that isn't on his side (a gambler sometimes does)
+    if (opp != null && side !== bs && m.R() < (0.3 + 0.65 * G.st) * tm(d, 'steal', 1.15, 0.7)) return false;
+    var r = rightOf(faceOf(a)), dir = [r[0] * side, r[1] * side];
+    var hit = clamp(0.26 - (st - 50) / 300, 0.12, 0.3);   // the windup: a slow pair of hands can be read and crossed away from
+    d.act = { type: 'swipe', pose: 'swipe', t: 0, T: hit + 0.26, hit: hit, frame: 0, side: side, on: a, opp: opp, dir: dir, pdir: dir };
+    setT(d, d.x + (a.x - d.x) * 0.15, d.z + (a.z - d.z) * 0.15, 'walk');
+    m._ev('reach', { who: d.name, on: a.name, side: side, me: d.isMe && !m.autoMe, onMe: a.isMe && !m.autoMe, team: d.team });
+    // a computer handler with the handle for it sees it coming and takes it away from the hand (quick hands leave him less time)
+    if (!(a.isMe && !m.autoMe) && side === bs && !a.act && m.ball.holder === a) {
+      var pc = clamp((g(a.a, 'dribble') - 58) / 45, 0, 0.6) * clamp((hit - 0.07) / 0.15, 0.25, 1);
+      if (m.R() < pc) m._teachCross(a, -bs);
+    }
+    return true;
+  };
+  MP._teachCross = function (H, side) {
+    var m = this, hd = H.hd;
+    H.hand = side * (m._handSign || 1); H.bsOv = { side: side, until: m.time + 0.55 };
+    if (hd) { hd.snap = 1; hd.ph = 0.42; hd.dep = 1; hd.crossT = m.time; hd.crossDep = 1; hd.mv = { id: 'cross', label: 'CROSSOVER', t: m.time }; if (hd.I && hd.I.reset) hd.I.reset(H.hand < 0 ? -1 : 1); }
+    m._ev('move', { who: H.name, move: 'cross', label: 'CROSSOVER', team: H.team, me: false });
+  };
+  MP._userSteal = function (d, H) {
+    if (dist(d, H) < 1.75) this._gamble(d, H);
+    else { var r = rightOf(faceOf(H)), sd = this._reachSide(d, H), dir = [r[0] * sd, r[1] * sd]; d.act = { type: 'swipe', pose: 'swipe', t: 0, T: 0.4, hit: 0.18, frame: 0, side: sd, on: H, air: true, dir: dir, pdir: dir }; }
+  };
+  MP._swipeTick = function (d, A, dt) {
+    var m = this, a = A.on;
+    A.frame = A.t < A.hit * 0.6 ? 0 : A.t < A.hit + 0.12 ? 1 : 2;
+    if (!A.done && A.t >= A.hit) {
+      A.done = true;
+      if (!A.air && a && m.ball.holder === a && m.phase === 'live' && dist(d, a) < 1.9) {
+        var bs = m._ballSide(a), G = m._guard(d), gd = d.gd;
+        if (bs !== A.side) { m._reachTeach(d, a, A); return; }
+        var base = g(d.a, 'steal') - g(a.a, 'dribble'), ps;
+        if (A.opp == null) ps = clamp(0.2 + base / 100, 0.04, 0.5) * clamp(0.3 + m._stealOpp(d, a) * 0.95, 0.4, 1.5);   // yours: your timing is the read
+        else ps = clamp((0.19 + base / 125) * (0.35 + A.opp), 0.03, 0.5);
+        ps = Math.min(0.85, ps * 1.15);   // right side, right arm: a cleaner swipe than the old blind reach
+        if (m.R() < ps) { m._steal(d, a); return; }
+        var n = gd && gd.poss === m.possN ? gd.reaches : 0;
+        if (gd) { gd.reaches = n + 1; gd.lungeT = m.time; }
+        if (m.R() < 0.1 + 0.07 * n + (1 - G.st) * 0.08) { d.act = null; m._foul(d, a, 0); return; }
+        if (!(d.biteRec > 0)) d.react += 0.15;
+        d.biteRec = 0.4;     // got a piece of nothing: a beat to get set again
+      }
+    }
+    if (A.t >= A.T) d.act = null;
+  };
+  MP._reachTeach = function (d, a, A) {
+    var m = this, st = g(d.a, 'steal'), gd = d.gd;
+    var T = clamp(1.0 - (st - 60) / 160, 0.7, 1.15);
+    d.act = { type: 'ankle', kind: 'freeze', pose: 'frozen', t: 0, T: T, frame: 0, dir: A.dir, pdir: A.dir, slide: 0.4, teach: true };
+    d.ankT = 0.4; d.bite = null; d.ai = null; d.drive = null;
+    setT(d, d.x + A.dir[0] * 0.4, d.z + A.dir[1] * 0.4, 'sprint');
+    if (gd) { gd.reaches = (gd.poss === m.possN ? gd.reaches : 0) + 1; gd.lungeT = m.time; }
+    d.biteRec = Math.max(d.biteRec || 0, 0.3);
+    a.burst = Math.max(a.burst || 0, 0.35);
+    m._ev('reachteach', { who: d.name, by: a.name, team: a.team, me: d.isMe && !m.autoMe, byMe: a.isMe && !m.autoMe });
+    m._feed((a.isMe ? 'You reach, I teach: you take ' : 'You reach, I teach: ' + a.name + ' takes ') + 'it away from ' + (d.isMe ? 'your' : d.name + "'s") + ' hand and ' + (d.isMe ? "you're" : "he's") + ' frozen.', a.team);
+    if (m._mcOn && m._mcOn()) { if (a.isMe) { m._tg(0.5, 'You reach, I teach'); if (m._fireAdd) m._fireAdd(0.06); } else if (d.isMe) m._tg(-0.5, 'Reached and got taught'); }
+    // a computer handler looks to go right at the hole it left
+    if (!(a.isMe && !m.autoMe)) a.think = Math.min(a.think || 0, 0.05);
+  };
+  var c56Act = MP._act;
+  MP._act = function (p, dt) {
+    var A = p.act;
+    if (A && A.type === 'swipe') { A.t += dt; this._swipeTick(p, A, dt); return; }
+    return c56Act.call(this, p, dt);
+  };
+  // the glow on your STEAL button: only when the ball is on your side of him
+  var c56View = MP.mcView;
+  MP.mcView = function () {
+    var m = this, V = c56View.call(this), me = m.me, H = m.ball.holder;
+    if (V && H && H.team !== me.team && V.exposed > 0) { V.side = m._reachSide(me, H); if (m._ballSide(H) !== V.side) V.exposed = 0; }
+    return V;
+  };
 
   Match.NF = NF; Match.HX = HX;
   HR.Match = Match;

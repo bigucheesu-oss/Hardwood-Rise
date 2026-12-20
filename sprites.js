@@ -579,6 +579,13 @@ Object.assign(POSE, {
     { c: 3, kn: 0.7, fx: [2, 2], f: 'focus', h: [[0.35, -0.55], [0.35, -0.55]] },
     { y: -1, kn: 0.4, lift: [2, 2], f: 'open', h: [[0.1, -0.98], [0.2, -0.95]] }
   ],
+  // v56 (Shine: "you reach on that arm"): a one-armed swipe at the ball, drawn reaching screen-right (the scene mirrors it to
+  // the side he reaches on): cock it, stab it in low across his body, pull it back
+  swipe: [
+    { x: 1, c: 3, kn: 0.7, fx: [1, 4], f: 'focus', h: [[0.55, 0.5], [0.5, 0.82]] },
+    { x: 3, hx: 1, c: 4, tl: 1, kn: 0.8, fx: [0, 6], lift: [2, 0], f: 'focus', h: [[-0.92, 0.4], [0.62, 0.75]] },
+    { x: 2, c: 3, kn: 0.7, fx: [1, 5], f: 'open', h: [[-0.55, 0.8], [0.55, 0.82]] }
+  ],
   // caught leaning the wrong way: weight gone, arms out for balance
   stumble: [
     { x: -3, c: 2, kn: 0.6, fx: [0, 4], lift: [0, 2], f: 'open', h: [[1.0, 0.1], [0.55, 0.6]] },
