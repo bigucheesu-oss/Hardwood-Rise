@@ -46,7 +46,7 @@
     { id: 'straight', mid: 49, g: 'drive', kind: 'tend', label: 'Straight-line drives', desc: 'Goes right at the rim with no set-up. Low: works his man with moves first.' },
     { id: 'finish', mid: 49, g: 'drive', kind: 'slider', label: 'When help comes', lo: 'DRIVE & KICK', hi: 'DRIVE & FINISH', desc: 'A help defender steps in: kick it out to the open man, or take the contested finish.' },
     { id: 'dunk', mid: 32, g: 'drive', kind: 'tend', label: 'Tries to dunk', desc: 'Goes up to throw it down when he gets to the rim, even in traffic.' },
-    { id: 'poster', mid: 24, g: 'drive', kind: 'tend', label: 'Posterizers', desc: 'Goes right through the man at the rim to dunk on him. Low: goes around him.' },
+    { id: 'poster', mid: 16, g: 'drive', kind: 'tend', label: 'Posterizers', desc: 'Goes right through the man at the rim to dunk on him. Low: goes around him.' },
     { id: 'flashy', mid: 12, g: 'drive', kind: 'tend', label: 'Flashy dunks', desc: 'Windmills, reverses and tomahawks when he has room. Low: just two points.' },
     { id: 'scoop', mid: 13, g: 'drive', kind: 'tend', label: 'Underhand finishes', desc: 'Scoops and finger rolls away from the defender instead of the plain layup.' },
     { id: 'reverse', mid: 23, g: 'drive', kind: 'tend', label: 'Reverse layups', desc: 'Goes under the rim and finishes on the other side, away from the shot-blocker.' },
@@ -142,7 +142,9 @@
       postSpin: -0.04 + 0.42 * ins + 0.3 * hnd + 0.15 * qk + 0.1 * flair,
       faceUp: 0.0 + 0.25 * ins + 0.28 * hnd + 0.3 * jump + 0.15 * qk - (big && hnd < 0.3 ? 0.08 : 0),
       postFade: -0.06 + 0.5 * ins + 0.38 * mid + 0.1 * star + 0.08 * flair,
-      poster: canDunk ? -0.08 + 0.62 * dk + 0.3 * sg + 0.12 * agg : 0.01,
+      // v61.1 (Shine: "shouldn't explosive guards that get into the paint with momentum have higher poster tendencies?"):
+      // the dunk, then how explosive he is (his speed, once he has the bounce to finish it), and only a little strength
+      poster: canDunk ? -0.1 + 0.45 * dk + 0.55 * qk * clamp(dk * 1.5, 0, 1) + 0.08 * sg + 0.12 * agg + 0.05 * flair : 0.01,
       flashy: canDunk ? -0.12 + 0.6 * dk + 0.2 * qk + 0.28 * flair : 0.01,
       scoop: 0.06 + 0.45 * lay + 0.3 * hnd - 0.25 * dk + 0.08 * flair - (big ? 0.1 : 0),
       reverse: 0.04 + 0.45 * lay + 0.25 * hnd + 0.12 * qk + 0.06 * flair - (big ? 0.1 : 0),

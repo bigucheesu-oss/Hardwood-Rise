@@ -983,7 +983,7 @@
     }
     if (dr.atkHelp && help === dr.atkHelp && dhH < (H.canDunk ? 3.1 : 2.8) && m.ball.holder === H && !H.act) {   // up through him
       H.drive = null; H.src = 'drive';
-      var yam = H.canDunk && g(H.a, 'dunk') >= 58 && (g(H.a, 'dunk') - 45) / 50 + 0.25 * tk(H, 'poster') + 0.15 * tk(H, 'dunk') > m.R();
+      var yam = H.canDunk && g(H.a, 'dunk') >= 58 && (g(H.a, 'dunk') - 45) / 50 + 0.25 * tk(H, 'poster') + 0.15 * tk(H, 'dunk') + clamp((hyp(H.vx, H.vz) - 4) / 10, 0, 0.18) > m.R();
       m._shoot(H, m._shotEV(H, 0, yam ? 'dunk' : 'layup'), yam ? 'dunk' : 'layup');
       return;
     }
@@ -1001,7 +1001,8 @@
         T.p.forEach(function (q) { if (q === H || q.act || !m._laneClear(H, q)) return; var qe = m._shotEV(q, 0.25); if (qe.c < dq) { dq = qe.c; dump = q; } });
         if (dump) { m._passTo(H, dump, 'kick'); return; }
       }
-      var dunk = H.canDunk && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) * (help ? tm(H, 'dunk', 1.5, 0.3) : 1) + 0.22 * tk(H, 'dunk') > m.R();
+      var dunk = H.canDunk && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) * (help ? tm(H, 'dunk', 1.5, 0.3) : 1) + 0.22 * tk(H, 'dunk') +
+        (help ? 0.22 * tk(H, 'poster') + clamp((hyp(H.vx, H.vz) - 4) / 10, 0, 0.18) : 0) > m.R();   // v61.1 a posterizer with a head of steam goes up at the help
       H.src = 'drive'; m._shoot(H, m._shotEV(H, 0), dunk ? 'dunk' : 'layup');
       return;
     }
@@ -3640,8 +3641,15 @@
     if (kind === 'dunk') {
       if (near && (F.where === 'front' || F.where === 'rim') && F.dist < 1.8) {
         // through him: the dunk rating, being stronger and taller, against his block. A real dunker goes looking for it
-        var pc = clamp((dk - 70) / 28, 0, 1) * 0.5 + clamp(((p.str || 60) - (F.d.str || 60)) / 120, -0.15, 0.2) + clamp((p.h - F.d.h) * 0.8, -0.12, 0.15)
-          - clamp((g(F.d.a, 'block') - 65) / 140, 0, 0.25) + 0.08 * tk(p, 'dunk') + 0.2 * tk(p, 'poster');   // v59 his posterizer tendency
+        // v61.1 (Shine: "explosive guards that get into the paint with momentum", "posters usually should happen on people
+        // near the rim like rotating bigs"): a head of steam counts as much as size, and the man to dunk on is the one
+        // at the rim or the help coming over, not a defender standing out in front
+        var mo = clamp((sp - 3.5) / 3, 0, 1), hlp = F.d !== m._defOf(p), atRim = F.where === 'rim' || dHoop(F.d, T.s * HX) < 2.2;
+        var pc = clamp((dk - 70) / 28, 0, 1) * 0.5 + clamp(((p.str || 60) - (F.d.str || 60)) / 120, -0.15 + 0.08 * mo, 0.2) + clamp((p.h - F.d.h) * 0.8, -0.12 + 0.08 * mo, 0.15)
+          - clamp((g(F.d.a, 'block') - 65) / 140, 0, 0.25) + 0.08 * tk(p, 'dunk') + 0.2 * tk(p, 'poster')   // v59 his posterizer tendency
+          + 0.18 * mo + (atRim ? 0.08 : 0) + (hlp && atRim ? 0.08 : 0);
+        if (!atRim) pc *= 0.45;
+        if (!F.d.big && !hlp) pc *= 0.6;   // his own small man trailing into him: less of a poster than the big who came over
         if (dk >= 72 && m.R() < pc) { r.fin = 'poster'; r.on = F.d; return r; }
         r.fin = dk >= 75 || m.R() < 0.5 ? 'dunk2' : 'dunkweak'; return r;   // through traffic: two hands, protect it
       }
