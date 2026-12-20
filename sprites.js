@@ -592,6 +592,14 @@ Object.assign(POSE, {
     { x: 6, hx: 3, c: 3, tl: 2, kn: 0.7, fx: [0, 7], lift: [1, 3], f: 'shock', h: [[0.95, -0.15], [0.9, -0.3]] },
     { x: 1, hx: 2, c: 3, kn: 0.8, fx: [1, 7], f: 'frown', h: [[0.95, 0.15], [0.45, 0.7]] }
   ],
+  // v55 (Shine): the fadeaway. The shot itself, but he's going away from it: the off knee kicks up (the one-legged fade),
+  // the upper body sits back, and he lands a long way from where he left.
+  fade: [
+    { c: 3, kn: 0.6, f: 'focus', ball: { sh: [1, 5] }, h: [{ b: [-4, 5] }, { b: [1, 6] }], x: -3, tl: 2, kp: [[-5, 12], [-1, 11]] },
+    { x: -2, f: 'focus', lift: [4, 0], ball: { hd: [-10, 14] }, h: [{ b: [-5, 5] }, { b: [0, 4] }], hdx: -1, hd: -1, kp: [[-4, 8], null] },
+    { x: -3, y: -1, lift: [9, 2], kn: 0.5, f: 'focus', ball: { hd: [-8, -3] }, h: [{ b: [-5, 1] }, { b: [3, 2] }], kp: [[-5, 5], [-1, 12]] },
+    { x: -3, y: -1, lift: [8, 2], kn: 0.5, h: [[0.27, -0.76, 'f'], [-1.15, -1.29, 'f']], kp: [[-5, 5], [-1, 10]] }
+  ],
   // v18 the ankle-breaker (the tutorial flashback). v18.1 (Shine: "it looks weird"): it was a tidy squat straight down.
   // Now he goes the way he was sliding (drawn sliding screen-right, mirrored by the scene): the lead foot shoots out from
   // under him, his arms fly up, he goes over backwards with that leg in the air, lands on the seat of his shorts, rocks

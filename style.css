@@ -3453,3 +3453,16 @@ body.mode-game.mc-on { --stage-h: 100%; }
 /* v54 the park 1v1 with the MyCareer controls: no grade (no teammates), just the fire meter */
 .mc-tg.st { width: 76px; padding: 4px 5px; }
 .sb.live.street.mc .sb-mid b { white-space: nowrap; font-size: 7px; }
+/* v55 the moves: POST UP, SPIN, BEHIND THE BACK (and SCREEN) as small round buttons over SHOOT and PASS */
+.mcb.xs { width: 50px; height: 50px; gap: 2px; text-align: center; }
+.mcb.xs b { font-size: 7px; line-height: 1.15; max-width: 42px; }
+.mcb.xp { right: 2px; bottom: 112px; background: rgba(140, 92, 220, .9); box-shadow: inset 0 0 0 3px #dcc8ff, 0 0 0 3px rgba(10, 9, 24, .85), 0 4px 0 #3b1f6e; }
+.mcb.xp.on { background: rgba(255, 210, 63, .92); color: var(--night); box-shadow: inset 0 0 0 3px #fff3b8, 0 0 0 3px rgba(10, 9, 24, .85), 0 4px 0 #7a4f00; }
+.mcb.xs2 { right: 58px; bottom: 116px; }
+.mcb.xs1 { right: 114px; bottom: 76px; }
+.mcb.xsc { right: 120px; bottom: 132px; width: 44px; height: 44px; opacity: .85; }
+.mcb.xs1.xst { right: 108px; bottom: 24px; width: 58px; height: 58px; }
+@media (max-height: 700px) {
+  .mcb.xs { width: 44px; height: 44px; } .mcb.xs b { font-size: 6px; max-width: 38px; }
+  .mcb.xp { bottom: 98px; } .mcb.xs2 { right: 50px; bottom: 102px; } .mcb.xs1 { right: 100px; bottom: 66px; } .mcb.xs1.xst { right: 96px; bottom: 18px; width: 52px; height: 52px; } .mcb.xsc { right: 104px; bottom: 114px; width: 40px; height: 40px; }
+}
