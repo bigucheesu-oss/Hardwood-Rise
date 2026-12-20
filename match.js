@@ -1095,7 +1095,7 @@
     bx.x = p.x + p.fx * 0.2; bx.z = p.z + p.fz * 0.2; bx.y = p.h + 0.25 + p.y;
     var T_ = A.kind === 'dunk' ? 0.16 : A.kind === 'layup' ? 0.45 : 0.85 + e.d * 0.06;
     bx.shot = { by: p, make: make, three: e.three, t: 0, T: T_, ax: bx.x, ay: bx.y, az: bx.z, apex: A.kind === 'dunk' ? 0 : A.kind === 'layup' ? RIM + 0.7 : RIM + 1.4 + e.d * 0.22,
-      foul: foul, fouler: foul ? e.cd : null, blk: blk, kind: A.kind, pts: e.three ? 3 : 2, ast: m._assister(p), cdef: e.cd && e.c >= 0.18 ? e.cd : null, c: e.c };
+      foul: foul, fouler: foul ? e.cd : null, blk: blk, kind: A.kind, fin: A.fin || null, pts: e.three ? 3 : 2, ast: m._assister(p), cdef: e.cd && e.c >= 0.18 ? e.cd : null, c: e.c };
     p.line.fga++; if (e.three) p.line.tpa++;
     if (e.cd && e.c >= 0.18) e.cd.line.dfga++;                    // a shot he made difficult
     if (blk) {
@@ -1103,7 +1103,7 @@
       blk.line.blk++; m._ev('block', { by: blk.name, on: p.name, team: blk.team }); m._feed((blk.isMe ? 'You swat ' : blk.name + ' swats ') + (p.isMe ? 'you' : p.name) + '!', blk.team);
       m.ballFreeAt = m.time;
     }
-    m._ev('release', { team: p.team, who: p.name, me: p.isMe && !m.autoMe, look: contestLabel(e.c), three: e.three, make: make, kind: A.kind, c: e.c, p: pr, d: e.d, src: p.src || (p.post ? 'post' : p.cutT > 0 ? 'cut' : 'set') });
+    m._ev('release', { team: p.team, who: p.name, me: p.isMe && !m.autoMe, look: contestLabel(e.c), three: e.three, make: make, kind: A.kind, fin: A.fin || null, c: e.c, p: pr, d: e.d, src: p.src || (p.post ? 'post' : p.cutT > 0 ? 'cut' : 'set') });
     p.src = null;
   };
   MP._assister = function (p) {
@@ -1120,7 +1120,7 @@
       var txt = (p.isMe ? 'You ' : p.name + ' ') + (p.isMe ? (S.kind === 'dunk' ? 'throw it down' : S.kind === 'layup' ? 'finish at the rim' : S.three ? 'drain a three' : 'hit the jumper') : (S.kind === 'dunk' ? 'throws it down' : S.kind === 'layup' ? 'finishes at the rim' : S.three ? 'drains a three' : 'hits the jumper')) +
         (S.ast ? ' (' + (S.ast.isMe ? 'your' : S.ast.name + "'s") + ' assist)' : '') + (S.foul ? ' — and one!' : '');
       m._feed(txt, p.team);
-      m._ev('score', { team: p.team, pts: S.pts, who: p.name, kind: S.kind, three: S.three, me: p.isMe, and1: S.foul });
+      m._ev('score', { team: p.team, pts: S.pts, who: p.name, kind: S.kind, fin: S.fin || null, poster: S.poster ? S.poster.name : null, three: S.three, me: p.isMe, and1: S.foul });
       b.st = 'dead'; b.x = hx; b.y = RIM - 0.4; b.z = 0; b.vx = -T.s * 0.6; b.vy = -1; b.vz = (m.R() - 0.5) * 0.6;
       if (S.foul) { m._foul(S.fouler, p, 1); return; }
       if (m.endAfterShot) { m._endPeriod(); return; }
@@ -3544,6 +3544,124 @@
     if (!again && slash > 0.2 && m._aiCtl(H) && m._aiMay(H)) { m._aiStart(H, false); return true; }
     if (bp.p && m.R() < 0.7) { m._passTo(H, bp.p, 'pass'); return true; }
     H.think = Math.max(H.think || 0, 0.3); return true;
+  };
+
+  // ------------------------------------------------------------------ v59 FINISHING (Shine: "revamp the finishing, the dunk
+  // animations are lame and one dimensional, add posterizations and add underhand layups away from where the defender is
+  // on their hip"). A finish is read off where the nearest defender is against his line to the rim:
+  //   at the rim / in front: a big dunker tries to go through him (the poster), anyone else protects it with two hands;
+  //     a layup goes under to the other side (reverse) or steps round him (euro)
+  //   on his hip: the ball goes out to the far side, underhand (the scoop) or one hand away from him
+  //   nobody there: a dunker shows off (tomahawk, reverse, windmill: the better the dunker the more often), a layup is a
+  //     layup or a finger roll
+  // Everybody gets these, you included: what you see is what the defence gave you.
+  Object.assign(NF, { dunk2: 4, tomahawk: 4, windmill: 4, dunkrev: 4, poster: 4, scoop: 4, revlay: 4, euro: 6 });
+  Object.assign(BALL_IN_SPRITE, { dunk2: 1, tomahawk: 1, windmill: 1, dunkrev: 1, poster: 1, scoop: 1, revlay: 1, euro: 1 });
+  MP._finRead = function (p) {
+    var m = this, T = m.teams[p.team], hx = T.s * HX, ux = hx - p.x, uz = -p.z, ul = hyp(ux, uz) || 1; ux /= ul; uz /= ul;
+    var best = null, bd = 3.2;
+    m._opp(p).p.forEach(function (o) { var dd = dist(o, p); if (dd < bd && !(o.stun > 0) && !(o.act && o.act.type === 'ankle')) { bd = dd; best = o; } });
+    if (!best) return { d: null, dist: 9, where: 'open', ux: ux, uz: uz, away: [-uz, ux] };
+    var rx = best.x - p.x, rz = best.z - p.z, fwd = rx * ux + rz * uz, lat = rx * -uz + rz * ux;   // lat > 0: he's on the left of the line
+    var where = fwd > 0.45 ? 'front' : fwd < -0.6 ? 'behind' : 'hip';
+    if (fwd > 0 && dHoop(best, hx) < 1.7) where = 'rim';
+    return { d: best, dist: bd, fwd: fwd, lat: lat, where: where, ux: ux, uz: uz, away: lat >= 0 ? [uz, -ux] : [-uz, ux] };
+  };
+  MP._pickFin = function (p, kind, user) {
+    var m = this, F = m._finRead(p), a = p.a, dk = g(a, 'dunk'), ly = g(a, 'layup'), sp = hyp(p.vx, p.vz), near = F.d && F.dist < 2.3;
+    var T = m.teams[p.team], dh = dHoop(p, T.s * HX), r = { fin: kind, F: F, away: null, on: null };
+    if (kind === 'dunk') {
+      if (near && (F.where === 'front' || F.where === 'rim') && F.dist < 1.8) {
+        // through him: the dunk rating, being stronger and taller, against his block. A real dunker goes looking for it
+        var pc = clamp((dk - 70) / 28, 0, 1) * 0.6 + clamp(((p.str || 60) - (F.d.str || 60)) / 120, -0.15, 0.2) + clamp((p.h - F.d.h) * 0.8, -0.12, 0.15)
+          - clamp((g(F.d.a, 'block') - 65) / 140, 0, 0.25) + 0.15 * tk(p, 'dunk');
+        if (dk >= 72 && m.R() < pc) { r.fin = 'poster'; r.on = F.d; return r; }
+        r.fin = dk >= 75 || m.R() < 0.5 ? 'dunk2' : 'dunkweak'; return r;   // through traffic: two hands, protect it
+      }
+      if (dk < 75) { r.fin = dk >= 66 && m.R() < 0.5 ? 'dunk2' : 'dunkweak'; return r; }
+      if (near && F.where === 'hip') { r.fin = m.R() < 0.5 ? 'dunk' : 'tomahawk'; return r; }
+      var show = clamp((dk - 78) / 20, 0, 1) * (sp > 4.5 ? 1.35 : 0.85) + 0.1 * tk(p, 'dunk'), q = m.R();
+      if (dk >= 86 && !near && q < 0.32 * show) r.fin = 'windmill';
+      else if (dk >= 82 && q < 0.55 * show) r.fin = 'dunkrev';
+      else if (q < 0.6) r.fin = 'tomahawk';
+      else r.fin = m.R() < 0.55 ? 'dunk' : 'dunk2';
+      return r;
+    }
+    var sk = clamp((ly - 55) / 40, 0, 1);
+    if (near && F.where !== 'behind') {
+      r.away = F.away;
+      if (F.where === 'rim' || F.where === 'front') {
+        var q2 = m.R(), euroOK = !user && dh > 1.4 && F.dist > 0.8;
+        if (q2 < 0.3 + 0.25 * sk) r.fin = 'revlay';
+        else if (euroOK && q2 < 0.7 + 0.1 * sk) r.fin = 'euro';
+        else r.fin = 'scoop';
+      } else r.fin = m.R() < 0.5 + 0.35 * sk ? 'scoop' : 'layup';
+      return r;
+    }
+    r.fin = m.R() < 0.15 + 0.1 * sk ? 'scoop' : 'layup';
+    if (r.fin === 'scoop') r.away = F.d ? F.away : [-F.uz, F.ux];
+    return r;
+  };
+  var c59Shoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this, r0 = c59Shoot.call(this, p, e, kind), A = p.act;
+    if (!A || A.type !== 'shot' || (A.kind !== 'dunk' && A.kind !== 'layup') || A.fin) return r0;
+    var r = m._pickFin(p, A.kind, A.user);
+    A.fin = r.fin; A.pose = r.fin;
+    if (r.away) { A.away = r.away; A.pdir = r.away; }
+    if (r.on) A.posterOn = r.on;
+    var T = m.teams[p.team], hx = T.s * HX;
+    if (A.fin === 'euro') A.pre = 0.32;
+    if (A.fin === 'revlay' && A.away) { A.tx = hx - T.s * 0.35 + A.away[0] * 0.9; A.tz = clamp(A.away[1] * 1.0, -1.4, 1.4); }
+    return r0;
+  };
+  var c59Act = MP._act;
+  MP._act = function (p, dt) {
+    var m = this, A = p.act;
+    if (!A || A.type !== 'shot' || !A.fin) return c59Act.call(this, p, dt);
+    var T = m.teams[p.team], hx = T.s * HX;
+    if (A.pre > 0) {   // the euro's two steps: one at him to sell it, a long one away with the ball swung out of reach
+      A.pre -= dt; A.frame = A.pre > 0.16 ? 0 : 1;
+      var ux = hx - p.x, uz = -p.z, ul = hyp(ux, uz) || 1, aw = A.away || [0, 0];
+      if (A.pre > 0.16) setT(p, p.x + ux / ul * 0.4 - aw[0] * 0.45, p.z + uz / ul * 0.4 - aw[1] * 0.45, 'run');
+      else setT(p, p.x + ux / ul * 0.3 + aw[0] * 1.2, p.z + uz / ul * 0.3 + aw[1] * 1.2, 'sprint');
+      return;
+    }
+    c59Act.call(this, p, dt);
+    if (p.act !== A) return;
+    if (A.fin === 'euro') A.frame = Math.min(5, (A.frame || 0) + 2);
+    if (A.fin === 'revlay' && A.tx != null && !A.rel) setT(p, A.tx, A.tz, 'run');   // under the rim and out the other side
+    if (A.fin === 'scoop' && A.away && !A.rel) setT(p, p.tx + A.away[0] * 0.25, p.tz + A.away[1] * 0.25, 'run');   // carried out away from him
+  };
+  // finishing away from him takes his contest (and his swat) away; the better the finisher the more of it
+  var c59EV = MP._shotEV;
+  MP._shotEV = function (p, cb, kind) {
+    var r = c59EV.call(this, p, cb, kind), A = p.act;
+    if (!A || A.type !== 'shot' || !A.fin || (A.kind !== 'dunk' && A.kind !== 'layup')) return r;
+    var sk = clamp((g(p.a, 'layup') - 55) / 40, 0, 1), c = r.c, prox = r.prox, base = r.base;
+    if (A.fin === 'scoop' || A.fin === 'revlay' || A.fin === 'euro') { var k = 0.8 - 0.22 * sk; c *= k; prox *= k; base -= A.fin === 'revlay' ? 0.03 : 0.015; }
+    else if (A.fin === 'poster') { c *= 0.3; prox = 0; base = Math.max(base, 0.84); }
+    else if (A.fin === 'dunk2') c *= 0.85;
+    else if (A.fin === 'windmill' || A.fin === 'dunkrev') base -= 0.03;   // showtime costs a little
+    r.c = c; r.prox = prox; r.base = base; r.p = clamp(base * (1 - r.kc * c) + r.cb, 0.04, 0.95); r.ev = r.p * (r.three ? 3 : 2);
+    return r;
+  };
+  // the poster: it goes down on him and he goes down
+  var c59Rel = MP._releaseShot;
+  MP._releaseShot = function (p) {
+    var m = this, A = p.act; c59Rel.call(this, p);
+    var S = m.ball.shot;
+    if (!A || A.fin !== 'poster' || !A.posterOn || !S || !S.make) return;
+    var d = A.posterOn, T = m.teams[p.team], hx = T.s * HX, ux = hx - p.x, uz = -p.z, ul = hyp(ux, uz) || 1, dir = [ux / ul, uz / ul];
+    S.poster = d;
+    if (dist(d, p) < 2.4 && !(d.act && d.act.type === 'ankle') && !(d.isMe && !m.autoMe && m.R() < 0.4)) {
+      d.bite = null; d.ai = null; d.drive = null; d.anchor = false; d.scr = false;
+      d.act = { type: 'ankle', kind: 'fall', pose: 'fall', t: 0, T: 2.2, frame: 0, dir: dir, pdir: dir, slide: 0.9, poster: true };
+      d.ankT = 0.9; setT(d, d.x + dir[0] * 0.9, d.z + dir[1] * 0.9, 'sprint');
+    }
+    m._ev('poster', { who: p.name, on: d.name, team: p.team, me: p.isMe && !m.autoMe, onMe: d.isMe && !m.autoMe });
+    m._feed((p.isMe ? 'You put ' : p.name + ' puts ') + (d.isMe ? 'you' : d.name) + ' on a poster!', p.team);
+    if (m._mcOn && m._mcOn()) { if (p.isMe) { m._tg(1.8, 'Posterized him'); m._fireAdd(0.3); } else if (d.isMe) m._tg(-1.2, 'Got posterized'); }
   };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
