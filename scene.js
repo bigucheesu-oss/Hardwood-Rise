@@ -23,6 +23,7 @@ window.HR = window.HR || {};
   var LEGACY_H = 50;                    // canvases shorter than this are v1-style 24x40 sprites -> rescaled to the look's height
   var HX = 12.4, RIM = 3.05;            // hoop x, rim height
   var BALL_S = 10 * PXW, BR = BALL_S / 2;   // ball billboard size (10px ball sprite at character scale), radius
+  var TARGET_W = 288;                   // v58.2 and never narrower than ~288px (what the short stage gets on a phone)
   var TARGET_H = 300;                   // internal render height (~300px: keeps the detailed v2 sprites crisp)
   var DEF_POSES = { idle: 4, run: 6, dribble: 4, shoot: 4, dunk: 4, celebrate: 4, defend: 2, signal: 4, sizeup: 6, triple: 2, post: 4 };
   var BALL_POSES = { dribble: 1, shoot: 1, dunk: 1, dunkweak: 1, signal: 1, sizeup: 1, triple: 1, post: 1 };
@@ -2412,6 +2413,10 @@ window.HR = window.HR || {};
     var dpr = window.devicePixelRatio || 1, dw = w * dpr, dh = h * dpr;
     var sc = Math.max(1, Math.round(dh / TARGET_H));          // integer device-pixel scale => even pixels
     if (sc > 1 && dh / sc < TARGET_H * 0.9) sc--;             // never drop far below ~300px tall (sprite detail)
+    // v58.2 (Shine: the full-screen career court looked blurry next to exhibition): a tall stage used to get the same
+    // ~300 pixel height as the short one, so it was drawn half as wide and every sprite came out twice as chunky.
+    // Keep at least the short stage's width too: the same sharpness at any height (sprites stay pixel art, nearest filter).
+    sc = Math.min(sc, Math.max(1, Math.floor(dw / TARGET_W)));
     var ih = Math.max(48, Math.round(dh / sc)), iw = Math.max(48, Math.round(dw / sc));
     var cur = R.getSize(new T.Vector2());
     var resized = cur.x !== iw || cur.y !== ih;

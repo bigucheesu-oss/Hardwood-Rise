@@ -2924,6 +2924,7 @@ window.HR = window.HR || {};
     g.spd = 1; g.slow = 0; g.lastT = performance.now(); g.dp = { down: false, id: null, x: 0, y: 0, trail: [] }; g.sh = { down: false, id: null, b: null };
     if (!g.exh) g.speed = 1;   // v13: career games run at real time when you're in the play and at SIM speed when you aren't
     document.body.classList.toggle('mc-on', !!g.mc);
+    document.body.classList.toggle('exh-on', !!(g.exh && !g.attend));   // v58.2 (Shine): the exhibition court fills the screen too
     scene('setMatchSpeed', g.exh ? g.speed : 1); scene('setSimView', 0);
     renderLive(g);
     const loop = () => { if (G !== g || g.ended) return; liveTick(g); g.raf = requestAnimationFrame(loop); };
