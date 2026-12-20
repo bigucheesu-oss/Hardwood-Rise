@@ -237,7 +237,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var b = normLook(look, pos), a = attrs || {}, dw = b.w - expWeight(b.h);
     var at = function (k) { var v = +a[k]; return isFinite(v) && v > 0 ? v : 60; };
     var ath = (at('layup') + at('dunk') + at('perD') + at('steal')) / 4;
-    var speed = 75 - (b.h - 78) * 1.6 - dw * 0.35 + (ath - 65) * 0.35;
+    // v61.2 (Shine: "I had a 7'2 230 guy faster than my 6'10 230 guy, at certain heights or weights there should be
+    // thresholds"): being heavy for your frame still costs, but being light for it only helps up to a point (15 lb, then
+    // barely), every inch past 6'9" costs more, and height sets a ceiling no diet gets past. A taller build at the same
+    // weight is never the faster one
+    var wt = dw > 0 ? -dw * 0.35 : -Math.max(dw, -15) * 0.2 - Math.min(0, dw + 15) * 0.06;
+    var speed = 75 - (b.h - 78) * 1.6 - Math.max(0, b.h - 81) * 1.2 + wt + (ath - 65) * 0.35;
+    speed = Math.min(speed, 99 - Math.max(0, b.h - 76) * 2.3);
     var strength = 60 + (b.w - 215) * 0.35 + dw * 0.25 + (b.h - 78) * 0.6 + ((at('inside') + at('intD')) / 2 - 65) * 0.15;
     return { build: buildOf(b.h, b.w), speed: Math.round(clamp(speed, 40, 99)), strength: Math.round(clamp(strength, 35, 99)) };
   }
