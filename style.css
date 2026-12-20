@@ -3480,3 +3480,12 @@ body.mode-game.mc-on { --stage-h: 100%; }
 .smeter.hit.green .sm-svg { filter: drop-shadow(0 0 5px rgba(61, 220, 90, .95)); }
 .smeter .sm-j { z-index: 2; top: -14px; }
 .bigtxt.green, .judge.green { color: #4be36a; }
+
+/* v58.2 (Shine): exhibition fills the screen like the career game; the feed and the buttons float over the bottom of the court */
+body.mode-game.exh-on { --stage-h: 100%; }
+body.mode-game.exh-on .gpanel.live { top: auto; gap: 6px; padding-top: 28px; background: linear-gradient(rgba(5, 4, 11, 0), rgba(5, 4, 11, .82) 34%); border-top: 0; box-shadow: none; }
+body.mode-game.exh-on .gpanel.live .pad { display: none; }
+body.mode-game.exh-on .gpanel.live .feed { flex: none; min-height: 0; max-height: 62px; background: rgba(12, 10, 26, .62); }
+body.mode-game.exh-on .gpanel.live .fl:nth-child(n+3) { display: none; }
+body.mode-game.exh-on .gpanel.live .exh-tag { padding: 0; }
+body.mode-game.exh-on .bhc { top: auto; bottom: calc(var(--sab) + 176px); transform: none; }
