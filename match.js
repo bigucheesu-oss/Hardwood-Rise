@@ -79,7 +79,7 @@
     m.street = cfg.street || null;
     if (m.street) { m.refs = null; m.clock = m.qlen = 99999; m.street.to = m.street.to || 11; }
     m.mc = cfg.mc && m.me ? mcNew(m) : null;   // v50 (Shine): MyCareer play, you are on the floor the whole game (see the end of this file)
-    if (cfg.allstar) m._asInit(cfg);   // v63 the All-Star Game (see the end of this file)
+    if (cfg.allstar) m._asInit(cfg);   // v65 the All-Star Game (see the end of this file)
     m._setupJump();
   }
   var MP = Match.prototype;
@@ -4115,7 +4115,7 @@
     setT(p, s.x, s.z, dist(p, s) > 2.5 ? 'run' : 'jog');
   };
 
-  // ------------------------------------------------------------------ v63 (Shine): THE ALL-STAR GAME
+  // ------------------------------------------------------------------ v65 (Shine): THE ALL-STAR GAME
   // "players should noticeably play more leniently and take wilder shots in the all star game". new Match({ allstar: true,
   // bench: { us: [...], them: [...] } }). Nothing here knows who is playing: it is how everybody plays on that night.
   //  - Effort (_asEffort, 0..1): a stroll for three quarters (0.3), a bit more once the 4th starts close (0.6), real

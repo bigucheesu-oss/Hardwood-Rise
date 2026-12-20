@@ -58,22 +58,30 @@
 
   // ------------------------------------------------------------------ the calendar
   // The game has no dates of its own except draft night (June 26). Tweeter gives the season one, so timestamps read like a
-  // real feed: season 1 tips off in October 2027 (the 2027 draft class), a game about every week until April, single-game
+  // real feed: season 1 tips off in October 2027 (the 2027 draft class), a game about every week until April, 
   // playoff rounds in late April, May and June, the draft on June 26, free agency on July 1-5, then a quiet summer.
   // Time is counted in minutes from January 1, 2026.
   var DAY = 1440, D0 = Date.UTC(2026, 0, 1) / 60000;
   function T(y, m, d, h, mi) { return Date.UTC(y, m - 1, d) / 60000 - D0 + (h || 0) * 60 + (mi || 0); }
   function yearOf(s) { return 2026 + s; }
+  // v64: the playoff round, as a team account writes it
+  function poLab(st) { var r = st && st.playoff ? st.playoff.round : 1; return r === 0 ? 'PLAY-IN' : r === 4 ? 'THE FINALS' : r === 3 ? 'CONFERENCE FINALS' : r === 2 ? 'CONFERENCE SEMIFINALS' : 'FIRST ROUND'; }
+  function poStakes(X, a, b) {   // X = nextGame().series from your side; a = you, b = them (team names)
+    if (!X) return 'Win or go home.';
+    if (X.need === 1) return X.pi === '78' ? 'Winner is the 7 seed.' : X.pi === '910' ? 'Loser goes home.' : 'Winner gets the 8 seed. Loser goes home.';
+    if (X.us === X.them) return X.us ? (X.us === 3 ? 'Game 7. Win or go home.' : 'Series tied ' + X.us + '-' + X.them + '.') : 'Game 1.';
+    return (X.us > X.them ? a : b) + ' lead the series ' + Math.max(X.us, X.them) + '-' + Math.min(X.us, X.them) + '.';
+  }
   function regN() { var S = SimM(); return (S && S.REG_GAMES) || 24; }
   function gameTime(s, week) {
     var y = yearOf(s), n = regN();
     if (week <= n) return T(y, 10, 21) + Math.round((week - 1) * (170 / Math.max(1, n - 1)) * DAY / 60) * 60 + 19 * 60 + 30;
-    var r = clamp(week - n, 1, 3);
-    return [0, T(y + 1, 4, 25), T(y + 1, 5, 14), T(y + 1, 6, 6)][r] + 20 * 60;
+    // v64: the play-in in mid-April, then best-of-7 rounds every other day or so into mid-June
+    return T(y + 1, 4, 14) + Math.round((week - n) * 2.2) * DAY + 20 * 60;
   }
   function offTime(s, stage, day) {   // the summer after season s
     var y = yearOf(s) + 1;
-    if (stage === 'review') return T(y, 6, 17, 10);
+    if (stage === 'review') return T(y, 6, 22, 10);
     if (stage === 'draft') return T(y, 6, 26, 19);
     if (stage === 'trade') return T(y, 6, 28, 12);
     if (stage === 'fa') return T(y, 7, clamp(day || 1, 1, 9), 9);
@@ -974,7 +982,7 @@
     var bU = best(us), bT = best(them), meL = my.sat ? null : my.line;
     var tops = [bU, bT].filter(Boolean).map(function (l) { return (l.me ? P.name : l.p.name) + ' ' + l.L.pts; }).join(', ');
     post(C, 'wire', 'news', lab + line(C, 'wire', ['FINAL{ot}: {W} {ws}, {L} {ls}. {tops}.', 'Final{ot} in {city}: {W} {ws}, {L} {ls}. Leading scorers: {tops}.', '{W} {ws}, {L} {ls}. Final{ot}. {tops}.'],
-      { W: g.W.name, L: g.L.name, ws: g.ws, ls: g.ls, ot: ot, tops: tops, city: (g.home ? us : them).city }), { dt: 2, k: 'final', sc: sc(g, po), ab: ['t:' + us.id, 't:' + them.id].concat(meL ? ['me'] : []), g: ['t:' + us.id] });
+      { W: g.W.name, L: g.L.name, ws: g.ws, ls: g.ls, ot: ot, tops: tops, city: (g.home ? us : them).city }) + (po && C.night.ser && C.night.ser.status ? ' ' + C.night.ser.status + '.' : ''), { dt: 2, k: 'final', sc: sc(g, po), ab: ['t:' + us.id, 't:' + them.id].concat(meL ? ['me'] : []), g: ['t:' + us.id] });
     // your team's account
     var tag = teamTag(us), M = { ws: g.ws, ls: g.ls, opp: them.name, me: P.name, P: sur(P.name), pts: meL ? meL.pts : 0, top: bU ? (bU.me ? P.name : bU.p.name) : us.name, tp: bU ? bU.L.pts : 0, tag: tag, rec: recStr(C, us.id) };
     var wBase = ['FINAL. {Name} WIN {ws}-{ls}! {tag}', 'Ball game. {ws}-{ls} over the {opp}. {tag} 💪', 'W. 🧹 {top} with {tp}. {tag}', 'That\'s a dub! {ws}-{ls}. {rec} on the season. {tag}'], wPool = wBase;
@@ -1761,9 +1769,9 @@
       online: ['packed our bags. {city}, we\'re here. {time} {tag}', 'road game vs the {opp}. we brought snacks. {time} {tag} ✈️', 'pov: you\'re the {opp} and we\'re in your building tonight 👀 {tag}']
     },
     gdPo: {
-      hype: ['{lab}. WIN OR GO HOME. {Name} vs. {opp}. {tag} 🚨', '{lab} GAME DAY. EVERYTHING ON IT. {tag}'],
-      classy: ['{lab}. {Name} vs. {opp} tonight. Everything is on the line. {tag}'],
-      plain: ['{lab}. Win or go home. {Name} vs. {opp}. {tag} 🚨'],
+      hype: ['{lab}. {Name} vs. {opp}. LET\'S GO. {tag} 🚨', '{lab} GAME DAY. EVERYTHING ON IT. {tag}'],
+      classy: ['{lab}. {Name} vs. {opp} tonight. {tag}'],
+      plain: ['{lab}. {Name} vs. {opp}. {tag} 🚨'],
       online: ['{lab}. no pressure. (all of the pressure) {tag}']
     },
     win: {
@@ -1797,7 +1805,7 @@
       var a = teamT(C, x[0]), b = teamT(C, x[1]); if (!a || !b) return;
       list.push([a, b, !!x[2]], [b, a, !x[2]]);
     });
-    var lab = C.po ? (st.playoff && st.playoff.round === 3 ? 'THE FINALS' : st.playoff && st.playoff.round === 2 ? 'SEMIFINALS' : 'PLAYOFFS') : '';
+    var lab = C.po ? poLab(st) : '';
     list.forEach(function (x) {
       var t = x[0], o = x[1], home = x[2]; if (!t || !o || t.id === me) return;
       var pool = TPOOL[C.po ? 'gdPo' : home ? 'gdHome' : 'gdAway'][tSty(t)];
@@ -1832,7 +1840,7 @@
   }
   function teamClinch(C, seeds) {
     var me = C.st.player.teamId;
-    (seeds || []).forEach(function (id, i) { var t = teamT(C, id); if (t && t.id !== me) tPost(C, t, line(C, 't:' + t.id + ':po', TPOOL.clinch, tMap(C, t, { n: i + 1 })), { dt: 236 + i, g: ['#Playoffs'] }); });
+    (seeds || []).forEach(function (x, i) { var id = Array.isArray(x) ? x[0] : x, n = Array.isArray(x) ? x[1] : i + 1, t = teamT(C, id); if (t && t.id !== me) tPost(C, t, line(C, 't:' + t.id + ':po', TPOOL.clinch, tMap(C, t, { n: n })), { dt: 236 + i, g: ['#Playoffs'] }); });
   }
   function teamOver(C, champ) {
     var me = C.st.player.teamId;
@@ -1868,7 +1876,7 @@
     var r = C.w.riv[opp.p.id] = C.w.riv[opp.p.id] || { n: 0, mp: 0, hp: 0, w: 0, l: 0, po: 0, on: 0, nm: opp.p.name };
     r.n++; r.mp += my.L.pts; r.hp += opp.L.pts; if (my.win) r.w++; else r.l++; if (C.night.po) r.po++; r.tid = opp.t.id; r.nm = opp.p.name; r.last = C.night.key;
     var P = C.st.player, M = { me: P.name, P: sur(P.name), h: opp.p.name, H: opp.p.last || sur(opp.p.name), mp: my.L.pts, hp: opp.L.pts, w: r.w, l: r.l, n: r.n, ma: f1(r.mp / r.n), ha: f1(r.hp / r.n) };
-    var hot = r.n >= 2 && r.mp / r.n >= 18 && r.hp / r.n >= 20, elim = C.night.po && !my.win;
+    var hot = r.n >= 2 && r.mp / r.n >= 18 && r.hp / r.n >= 20, elim = C.night.po && !my.win && (!C.night.ser || C.night.ser.out);   // v64: knocked out, not just a loss in a series
     if (!r.on && (hot || elim || r.heat >= 2)) {
       r.on = 1;
       var tag = '#' + clean(sur(P.name)) + 'vs' + clean(opp.p.last || sur(opp.p.name));
@@ -1933,19 +1941,20 @@
         } else if (C.R.chance(0.7)) post(C, C.R.pick(['deac', 'tone', 'eli']), 'ana', fill(C.R.pick(['{a} for {me}. Earned it. Every bit.', 'Congratulations {me}, {a}. Now the hard part: doing it again.', '{me} — {a}. The numbers backed it up all season. 📊']), { a: a, me: P.name }), { dt: 260 + i * 9, k: 'take', ab: ['me'], g: ['#Awards'] });
       });
     }
-    // the playoff field
-    if (st.phase === 'playoffs' && st.playoff && st.playoff.round === 1 && !w.done['po:' + s] && st.playoff.seeds) {
+    // the playoff field (v64: after the play-in, eight a conference)
+    if (st.phase === 'playoffs' && st.playoff && st.playoff.fmt && st.playoff.round >= 1 && !w.done['po:' + s] && st.playoff.cseeds) {
       w.done['po:' + s] = 1;
-      var sd = st.playoff.seeds, tn = function (i) { var t = teamT(C, sd[i - 1]); return t ? t.name : '?'; };
-      post(C, 'league', 'news', fill('The {Y} Hardwood League Playoffs are set. 🏆\n(1) {a} vs (8) {b}\n(4) {c} vs (5) {d}\n(2) {e} vs (7) {f}\n(3) {g} vs (6) {h}', { Y: Y, a: tn(1), b: tn(8), c: tn(4), d: tn(5), e: tn(2), f: tn(7), g: tn(3), h: tn(6) }),
-        { dt: 230, k: 'official', g: ['#Playoffs'], mag: 2 });
-      try { teamClinch(C, sd); } catch (e) { warn(e); }
-      if (st.playoff.seed) post(C, 't:' + P.teamId, 'news', fill('WE\'RE IN. 🏆 The {T} clinch the #{n} seed. {tag}', { T: C.S.myTeam(st).name, n: st.playoff.seed, tag: teamTag(C.S.myTeam(st)) }), { dt: 235, k: 'team', ab: ['t:' + P.teamId, 'me'], g: ['#Playoffs'], mag: 1.6 });
+      var cs = st.playoff.cseeds, tn = function (c, i) { var t = teamT(C, cs[c][i - 1]); return t ? t.name : '?'; };
+      var half = function (c) { return c.toUpperCase() + '\n(1) ' + tn(c, 1) + ' vs (8) ' + tn(c, 8) + '\n(4) ' + tn(c, 4) + ' vs (5) ' + tn(c, 5) + '\n(2) ' + tn(c, 2) + ' vs (7) ' + tn(c, 7) + '\n(3) ' + tn(c, 3) + ' vs (6) ' + tn(c, 6); };
+      post(C, 'league', 'news', 'The ' + Y + ' Hardwood League Playoffs are set. 🏆\n' + half('East') + '\n' + half('West'), { dt: 230, k: 'official', g: ['#Playoffs'], mag: 2 });
+      var clist = []; ['East', 'West'].forEach(function (c) { cs[c].slice(0, 8).forEach(function (id, i) { clist.push([id, i + 1]); }); });
+      try { teamClinch(C, clist); } catch (e) { warn(e); }
+      if (st.playoff.made) post(C, 't:' + P.teamId, 'news', fill('WE\'RE IN. 🏆 The {T} are the #{n} seed in the {cf}. {tag}', { T: C.S.myTeam(st).name, n: st.playoff.seed, cf: st.playoff.conf, tag: teamTag(C.S.myTeam(st)) }), { dt: 235, k: 'team', ab: ['t:' + P.teamId, 'me'], g: ['#Playoffs'], mag: 1.6 });
     }
     // your season ended
     if (st.phase === 'offseason' && !w.done['end:' + s]) {
       w.done['end:' + s] = 1;
-      var b = st.playoff && st.playoff.bracket, champ = b && b.champion ? teamT(C, b.champion) : null, mine = C.S.myTeam(st), seed = st.playoff && st.playoff.seed;
+      var b = st.playoff && st.playoff.bracket, champ = b && b.champion ? teamT(C, b.champion) : null, mine = C.S.myTeam(st), seed = st.playoff && (st.playoff.fmt ? st.playoff.made : st.playoff.seed);   // v64: the play-in alone isn't the playoffs
       try { teamOver(C, champ); } catch (e) { warn(e); }   // v32: every other team signs off its season too
       var res = (P.career.seasons.filter(function (x) { return x.season === s; })[0] || {}).result || '';
       if (!seed) {
@@ -3061,13 +3070,14 @@
   }
   function gameDay(C, M, g) {
     var st = C.st, P = st.player, opp = g.opp, home = g.home, tag = teamTag(M);
-    var mp = { Name: M.name, opp: opp.name, city: (home ? M : opp).city, time: '7:30 PM', tag: tag, rec: recStr(C, M.id), orec: recStr(C, opp.id), me: P.name, lab: C.po ? (st.playoff && st.playoff.round === 3 ? 'THE FINALS' : st.playoff && st.playoff.round === 2 ? 'SEMIFINALS' : 'PLAYOFFS') : '' };
-    var pool = C.po ? ['{lab}. Win or go home. {Name} vs. {opp}. {tag} 🚨', '{lab} GAME DAY. One game. Everything on it. {tag}']
+    var mp = { Name: M.name, opp: opp.name, city: (home ? M : opp).city, time: '7:30 PM', tag: tag, rec: recStr(C, M.id), orec: recStr(C, opp.id), me: P.name, lab: C.po ? poLab(st) + (g.series && g.series.need > 1 ? ', GAME ' + g.series.game : '') : '' };
+    mp.stakes = C.po ? poStakes(g.series, M.name, opp.name) : '';
+    var pool = C.po ? ['{lab}. {Name} vs. {opp}. {stakes} {tag} 🚨', '{lab} GAME DAY. {stakes} Everything on it. {tag}']
       : home ? ['GAME DAY. {opp} in town, {time}. {tag}', 'Home tonight. {Name} vs. {opp}, {time}. Be loud. {tag}', 'We\'re back home. {opp} at {time}. {rec} and counting. {tag}']
         : ['On the road in {city} tonight. {time} tip. {tag}', 'GAME DAY ✈️ {Name} at {opp}. {time}. {tag}', 'Road trip continues: {opp}, {time}. {tag}'];
     post(C, 't:' + M.id, 'news', line(C, 't:' + M.id + ':gd', pool, mp), { at: C.gameAt - C.R.int(240, 420), k: 'team', ab: ['t:' + M.id], g: ['t:' + M.id] });
-    if (C.po) post(C, 'league', 'news', fill(C.st.playoff && C.st.playoff.round === 3 ? 'The Hardwood League Finals tip off tonight. {a} vs. {b}. One game for the championship. 🏆' : 'Win or go home. {a} vs. {b} tonight in the {lab}. 🏆',
-      { a: M.city + ' ' + M.name, b: opp.city + ' ' + opp.name, lab: mp.lab.toLowerCase().replace(/^the /, '') }), { at: C.gameAt - 600, k: 'official', ab: ['t:' + M.id, 't:' + opp.id], g: ['#Playoffs'], mag: 1.6 });
+    if (C.po) post(C, 'league', 'news', fill(C.st.playoff && C.st.playoff.round === 4 ? 'The Hardwood League Finals, Game {n}: {a} vs. {b} tonight. {stakes} 🏆' : C.st.playoff && C.st.playoff.round === 0 ? 'Play-in tonight: {a} vs. {b}. {stakes} 🏆' : '{lab}: {a} vs. {b} tonight. {stakes} 🏆',
+      { a: M.city + ' ' + M.name, b: opp.city + ' ' + opp.name, n: g.series ? g.series.game : 1, stakes: mp.stakes, lab: mp.lab.charAt(0) + mp.lab.slice(1).toLowerCase().replace(/^he /, 'he ').replace(/conference/g, 'Conference') }), { at: C.gameAt - 600, k: 'official', ab: ['t:' + M.id, 't:' + opp.id], g: ['#Playoffs'], mag: 1.6 });
   }
   function ttCard(t) { return t.k === 'totU' ? t.tn + ' under ' + t.n + ' total points' : t.k === 'totO' ? t.tn + ', ' + t.n + ' total points or more' : t.k === 'shut' ? 'the ' + t.tn + ' under ' + t.n + ' points' : t.k === 'dog' ? (t.tn || 'the underdog') + ' by ten or more' : t.k === 'under' ? t.pn + ' under ' + t.n : t.k === 'meOver' ? t.pn + ' scores ' + t.n + ' or more' : t.pn + ' under ' + t.n; }
   function trippsTake(C, key) {

@@ -1747,7 +1747,7 @@ window.HR = window.HR || {};
         var MB = rm.match.ball, MH = MB.holder;
         ball.holder = null; ball.fl = null; ball.loose = false;
         ball.p.set(MB.x, Math.max(BR, MB.y), MB.z);
-        ball.mesh.visible = ball.refl.visible = !(MH && rm.match.ballInSprite(MH) && spritesOK()) && !(rm.match.contest && !MH);   // v63 the contest draws its own balls
+        ball.mesh.visible = ball.refl.visible = !(MH && rm.match.ballInSprite(MH) && spritesOK()) && !(rm.match.contest && !MH);   // v65 the contest draws its own balls
         if (MB.st === 'shot' || MB.st === 'pass') ball.spin += dt * 12; else if (MB.st === 'loose') ball.spin += dt * 6;
         if (rm.haloK || rm.halo) {   // v18: a light caught behind the ball (the shot that hangs in the tutorial flashback)
           var hl = rm.halo || (rm.halo = glow(rm, '#ffe9c4', 1, 0, 0, 0, 0)), hk = rm.haloK || 0;
@@ -1848,7 +1848,7 @@ window.HR = window.HR || {};
     return out;
   }
   function lineupActor(rm, e, baseKit, seed, num) {
-    if (e && e.kit && e.kit.primary) baseKit = e.kit;   // v63: a contestant in his own team's colours, an All-Star in the game's
+    if (e && e.kit && e.kit.primary) baseKit = e.kit;   // v65: a contestant in his own team's colours, an All-Star in the game's
     var k = kitFor(baseKit, e && e.number != null ? e.number : num), look = e && e.look && typeof e.look === 'object' ? e.look : null;
     var a = new Actor(rm, look ? playerSrc(look, k) : npcSrc(seed, k), { look: look, badge: !!(e && e.superstar) });
     a.entry = e || null; a.canBack = true; a.kitBase = baseKit; return a;
@@ -1893,7 +1893,7 @@ window.HR = window.HR || {};
   // v11 live game camera: behind the ball (or the shooter while it's in the air); wide from the side for the tip,
   // breaks and the final buzzer; free throws from behind the shooter
   function matchCam(rm, snap) {
-    if (rm.match.contest) { contestCam(rm, rm.match, snap); return; }   // v63
+    if (rm.match.contest) { contestCam(rm, rm.match, snap); return; }   // v65
     var M = rm.match, mb = M.ball, ph = M.phase, h = mb.holder || (mb.shot && mb.shot.by) || (mb.pass && mb.pass.to) || null;
     if (rm.street && M.street) {   // v48: at the check the camera is behind the man with the ball coming; at the end it finds the winner
       if (ph === 'check' && M.off) h = M.teams[M.off.team].p[0];
@@ -2663,7 +2663,7 @@ window.HR = window.HR || {};
       rm.refMap.forEach(function (pr) { pr[1].view = 'f'; pr[1].drv = null; });
     }
     rm.match = M; rm.matchErr = false; rm.matchPaused = false;
-    if (M.contest) {   // v63: the three-point contest
+    if (M.contest) {   // v65: the three-point contest
       var mapped = rm.mMap.map(function (pr) { return pr[1]; });
       rm.us.concat(rm.them).forEach(function (a) { if (mapped.indexOf(a) < 0) a.hidden = true; });
       try { contestDress(rm, M); } catch (e) { if (window.console) console.warn('HR.Scene contest', e); }
@@ -2679,7 +2679,7 @@ window.HR = window.HR || {};
     (room.refMap || []).forEach(function (pr) { pr[1].drv = null; pr[1].stop(); });
     room.mMap = null; room.refMap = null;
   };
-  // ------------------------------------------------------------------ v63 (Shine): ALL-STAR WEEKEND on the arena floor
+  // ------------------------------------------------------------------ v65 (Shine): ALL-STAR WEEKEND on the arena floor
   // The All-Star Game's line changes: the engine swapped who stands in a slot, the actor in that slot changes face and number
   Scene.matchSubs = function (M) {
     var rm = room; if (!rm || rm.match !== M || !rm.mMap) return;

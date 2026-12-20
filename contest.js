@@ -1,4 +1,4 @@
-// Hardwood Rise — HR.Contest (v63, Shine: "a three point contest where its like a regular game with the 3d court ... you
+// Hardwood Rise — HR.Contest (v65, Shine: "a three point contest where its like a regular game with the 3d court ... you
 // can watch the other contestants or skip to one or skip to the end").
 // The All-Star Saturday three-point contest, played on the arena floor. It looks like a live game to the scene (teams,
 // players, a ball, tick), so Scene.startMatch draws it with the same actors, and it adds the racks and the extra balls.
