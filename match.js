@@ -3385,8 +3385,8 @@
     d.biteRec = Math.max(d.biteRec || 0, 0.3);
     a.burst = Math.max(a.burst || 0, 0.35);
     m._ev('reachteach', { who: d.name, by: a.name, team: a.team, me: d.isMe && !m.autoMe, byMe: a.isMe && !m.autoMe });
-    m._feed((a.isMe ? 'You reach, I teach: you take ' : 'You reach, I teach: ' + a.name + ' takes ') + 'it away from ' + (d.isMe ? 'your' : d.name + "'s") + ' hand and ' + (d.isMe ? "you're" : "he's") + ' frozen.', a.team);
-    if (m._mcOn && m._mcOn()) { if (a.isMe) { m._tg(0.5, 'You reach, I teach'); if (m._fireAdd) m._fireAdd(0.06); } else if (d.isMe) m._tg(-0.5, 'Reached and got taught'); }
+    m._feed((a.isMe ? 'You take ' : a.name + ' takes ') + 'it away from ' + (d.isMe ? 'your' : d.name + "'s") + ' reach and ' + (d.isMe ? "you're" : "he's") + ' frozen.', a.team);
+    if (m._mcOn && m._mcOn()) { if (a.isMe) { m._tg(0.5, 'Beat the reach'); if (m._fireAdd) m._fireAdd(0.06); } else if (d.isMe) m._tg(-0.5, 'Reached and got frozen'); }
     // a computer handler looks to go right at the hole it left
     if (!(a.isMe && !m.autoMe)) a.think = Math.min(a.think || 0, 0.05);
   };

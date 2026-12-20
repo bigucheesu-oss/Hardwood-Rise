@@ -3178,10 +3178,8 @@ window.HR = window.HR || {};
       if (!o.post) Snd.play('tap');
       return true;
     }
-    if (t === 'reachteach') {   // v56 you reach, I teach
-      if (o.byMe) { bigText('YOU REACH, I TEACH', 'gold result ankles', 1400); Snd.play('cheer'); scene('crowd', { burst: 1 }); }
-      else if (o.me) mcCue(g, 'REACHED · YOU GOT TAUGHT', true);
-      else if (o.team === 0) mcCue(g, 'YOU REACH, I TEACH', false);
+    if (t === 'reachteach') {   // v56 a reach on the wrong side: the same small call as any other freeze, no banner (Shine)
+      if (o.byMe) mcCue(g, 'FROZE HIM', false); else if (o.me) mcCue(g, 'FROZEN', true);
       return true;
     }
     if (t === 'reach') return true;
@@ -3614,7 +3612,7 @@ window.HR = window.HR || {};
     if (t === 'call') { onCourtCue(g, 'call', { name: o.name, side }); return; }
     if (t === 'iso') { onCourtCue(g, 'iso', { side }); return; }
     if (t === 'ankles') { if (o.fall || o.byMe) onCourtCue(g, 'ankles', { side: o.team === 0 ? 'us' : 'them' }); if (o.fall && o.byMe) { bigText('ANKLES!', 'gold result ankles', 1400); Snd.play('cheer'); } return; }
-    if (t === 'reachteach') { if (o.byMe) { bigText('YOU REACH, I TEACH', 'gold result ankles', 1400); Snd.play('cheer'); } return; }
+    if (t === 'reachteach') return;
     if (t === 'move' && o.me) { if (!o.label) bigText(MOVE_TXT[o.move] || 'MOVE', 'teal', 600); return; }   // v13: circle moves are named beside the circle
     if (t === 'focus') { if (o.on) { cue(g, o.why, o.fresh); if (o.fresh && !g.exh && (g.spd || 1) > 1.3 && o.why !== 'shot' && o.why !== 'board') g.slow = 0.45; } return; }
     if (t === 'steal' && o.me) { bigText('STEAL!', 'teal result', 1000); Snd.play('cheer'); return; }
