@@ -2389,7 +2389,7 @@
     if (dh < (H.canDunk && g(H.a, 'dunk') >= 60 ? 2.3 : 2.0) && cf > 0.2) {
       var help = null;
       D.p.forEach(function (d) { if (d !== m._defOf(H) && dist(d, H) < 1.6) help = d; });
-      var dunk = H.canDunk && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) > m.R();
+      var dunk = H.canDunk && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) + 0.22 * tk(H, 'dunk') > m.R();
       H.drive = null; H.src = 'drive'; m._shoot(H, m._shotEV(H, 0), dunk ? 'dunk' : 'layup');
       return;
     }
@@ -3000,7 +3000,7 @@
     H.act = null;
     var T = m.teams[H.team], hx = T.s * HX, dh = dHoop(H, hx);
     if (m.ball.holder !== H) return;
-    if (A.post && dh < 2.7 && !A.hit) { H.src = 'post'; m._shoot(H, m._shotEV(H, 0), H.canDunk && g(H.a, 'dunk') >= 60 && m.R() < 0.6 ? 'dunk' : 'layup'); return; }
+    if (A.post && dh < 2.7 && !A.hit) { H.src = 'post'; m._shoot(H, m._shotEV(H, 0), H.canDunk && g(H.a, 'dunk') >= 60 && m.R() < 0.6 * tm(H, 'dunk', 0.4, 1.5) ? 'dunk' : 'layup'); return; }
     if (A.hit) { H.post = false; if (H.hd) { H.hd.ax = H.x; H.hd.az = H.z; H.hd.last = m.time; } H.think = 0.4; return; }
     var sp = hyp(H.vx, H.vz), dir = sp > 0.5 ? [H.vx / sp, H.vz / sp] : A.dir;
     if (A.user && H.hd) { H.hd.last = m.time; H.drive = { t: 0.3, user: true, dir: dir, held: false, steer: null, auto: true }; }
@@ -3058,9 +3058,9 @@
     if (dr && sp > 2) {
       var dir = [H.vx / sp, H.vz / sp], hp = m._hipCheck(H, dir, dt);
       // a computer driver with a man on his hip and the handle for it: spin away from him now and then
-      if (hp && dr.t > 0.3 && dHoop(H, T.s * HX) > 3.5 && m.R() < dt * 1.5 * clamp((g(H.a, 'dribble') - 58) / 30, 0, 1)) { var f0 = m._toRim(H), r0 = rightOf(f0), sd = (hp.n[0] * r0[0] + hp.n[1] * r0[1]) > 0 ? -1 : 1; if (m._spinMove(H, sd, false)) return; }
+      if (hp && dr.t > 0.3 && dHoop(H, T.s * HX) > 3.5 && m.R() < dt * 1.5 * clamp((g(H.a, 'dribble') - 58) / 30, 0, 1) * tm(H, 'spin', 0.2, 2.2)) { var f0 = m._toRim(H), r0 = rightOf(f0), sd = (hp.n[0] * r0[0] + hp.n[1] * r0[1]) > 0 ? -1 : 1; if (m._spinMove(H, sd, false)) return; }
       // or takes it behind his back, away from the man on his hip
-      else if (hp && dr.t > 0.35 && H.hd && dHoop(H, T.s * HX) > 3 && m.R() < dt * 0.7 * clamp((g(H.a, 'dribble') - 62) / 28, 0, 1)) { m._aiBtb(T, H, hp); return; }
+      else if (hp && dr.t > 0.35 && H.hd && dHoop(H, T.s * HX) > 3 && m.R() < dt * 0.7 * clamp((g(H.a, 'dribble') - 62) / 28, 0, 1) * tm(H, 'btb', 0.15, 2.4)) { m._aiBtb(T, H, hp); return; }
     }
     var hit0 = dr && dr.hit;
     c55D.call(this, T, D, H, dt);
@@ -3068,7 +3068,7 @@
       var f = m._toRim(H); H.vx -= f[0] * 0.8; H.vz -= f[1] * 0.8;
       m._ev('bump', { who: H.name, by: '', me: H.isMe && !m.autoMe, front: true });
       // still his ball and still driving: a good handle spins off the man who cut him off
-      if (m.ball.holder === H && H.drive === dr && !H.act && dHoop(H, T.s * HX) > 2.6 && m.R() < 0.6 * clamp((g(H.a, 'dribble') - 56) / 30, 0, 1.2)) m._spinMove(H, 0, false);
+      if (m.ball.holder === H && H.drive === dr && !H.act && dHoop(H, T.s * HX) > 2.6 && m.R() < 0.6 * clamp((g(H.a, 'dribble') - 56) / 30, 0, 1.2) * tm(H, 'spin', 0.2, 1.6)) m._spinMove(H, 0, false);
     }
   };
   // which way a drawn loop spins him: he turns the way you drew it, anticlockwise spins him back over his left shoulder and off to his right (v55.1 flipped, Shine)
@@ -3150,7 +3150,7 @@
     var T = m.teams[H.team], dh = dHoop(H, T.s * HX);
     if (H.hd) { H.hd.ax = H.x; H.hd.az = H.z; H.hd.last = m.time; }
     if (A.hit) { m._postStart(H); return; }          // stood up: back to the post
-    if (!A.user && dh < 3.2) { H.src = 'post'; m._shoot(H, m._shotEV(H, 0), H.canDunk && dh < 2.3 && g(H.a, 'dunk') >= 55 && m.R() < 0.7 ? 'dunk' : 'layup'); return; }
+    if (!A.user && dh < 3.2) { H.src = 'post'; m._shoot(H, m._shotEV(H, 0), H.canDunk && dh < 2.3 && g(H.a, 'dunk') >= 55 && m.R() < 0.7 * tm(H, 'dunk', 0.4, 1.35) ? 'dunk' : 'layup'); return; }
     if (!A.user) { H.post = false; m._startDrive(T, H); }
   };
   // a computer player's post game: back him down, then a move from his ratings
@@ -3161,6 +3161,7 @@
     var d = m._defOf(H), e = m._shotEV(H, 0), fr = m._toRim(H), r = rightOf(fr);
     var side = d ? (((d.x - H.x) * r[0] + (d.z - H.z) * r[1]) > 0 ? -1 : 1) : (m.R() < 0.5 ? 1 : -1);
     var w = { hook: 0.5 + (g(H.a, 'inside') - 60) / 40, drop: 0.45 + ((H.str || 60) - 60) / 60, spin: 0.2 + (g(H.a, 'dribble') - 55) / 50, fade: 0.1 + (g(H.a, 'mid') - 60) / 40, kick: 0.25 };
+    w.spin *= tm(H, 'spin', 0.3, 1.8); w.fade *= tm(H, 'fade', 0.25, 2); w.kick *= tm(H, 'share', 0.6, 1.5);   // v59 his tendencies
     Object.keys(w).forEach(function (k) { w[k] = Math.max(0.02, w[k]); });
     if (dh > 4.4) { w.hook *= 0.3; w.fade *= 1.6; }
     var tot = 0, k, pick = 'hook'; for (k in w) tot += w[k];
@@ -3183,7 +3184,7 @@
     // a post player with it on the block, or a big with a mismatch: he posts up
     if (!forced && !H.act && !H.drive && !H.postUp && H.post && (!H.pTry || m.time - H.pTry > 4) && dHoop(H, T.s * HX) < 6.5) {
       H.pTry = m.time;
-      if (m.R() < 0.75 && m._postStart(H)) return;
+      if (m.R() < 0.75 * tm(H, 'post', 0.35, 1.3) && m._postStart(H)) return;
     }
     return c55H.call(this, T, D, H, dt, forced);
   };
@@ -3275,7 +3276,7 @@
     if (wasPost) m._postEnd(p, 'shot');
     var k0 = kind || (e.d < 1.6 ? 'layup' : 'jumper');
     // a computer shooter crowded in the mid-range who can shoot it fades on his own now and then
-    if (!fade && k0 === 'jumper' && !(p.isMe && !m.autoMe) && e.d > 2.6 && e.d < 7 && e.c > 0.22 && m.R() < 0.6 * clamp((g(p.a, 'mid') - 60) / 25, 0, 1) + (wasPost ? 0.2 : 0)) fade = true;
+    if (!fade && k0 === 'jumper' && !(p.isMe && !m.autoMe) && e.d > 2.6 && e.d < 7 && e.c > 0.22 && m.R() < (0.6 * clamp((g(p.a, 'mid') - 60) / 25, 0, 1) + (wasPost ? 0.2 : 0)) * tm(p, 'fade', 0.15, 1.8)) fade = true;
     c55Shoot.call(this, p, e, kind);
     var A = p.act; if (!A || A.type !== 'shot') return;
     var f = m._toRim(p);
@@ -3573,14 +3574,14 @@
     if (kind === 'dunk') {
       if (near && (F.where === 'front' || F.where === 'rim') && F.dist < 1.8) {
         // through him: the dunk rating, being stronger and taller, against his block. A real dunker goes looking for it
-        var pc = clamp((dk - 70) / 28, 0, 1) * 0.6 + clamp(((p.str || 60) - (F.d.str || 60)) / 120, -0.15, 0.2) + clamp((p.h - F.d.h) * 0.8, -0.12, 0.15)
-          - clamp((g(F.d.a, 'block') - 65) / 140, 0, 0.25) + 0.15 * tk(p, 'dunk');
+        var pc = clamp((dk - 70) / 28, 0, 1) * 0.5 + clamp(((p.str || 60) - (F.d.str || 60)) / 120, -0.15, 0.2) + clamp((p.h - F.d.h) * 0.8, -0.12, 0.15)
+          - clamp((g(F.d.a, 'block') - 65) / 140, 0, 0.25) + 0.08 * tk(p, 'dunk') + 0.2 * tk(p, 'poster');   // v59 his posterizer tendency
         if (dk >= 72 && m.R() < pc) { r.fin = 'poster'; r.on = F.d; return r; }
         r.fin = dk >= 75 || m.R() < 0.5 ? 'dunk2' : 'dunkweak'; return r;   // through traffic: two hands, protect it
       }
       if (dk < 75) { r.fin = dk >= 66 && m.R() < 0.5 ? 'dunk2' : 'dunkweak'; return r; }
       if (near && F.where === 'hip') { r.fin = m.R() < 0.5 ? 'dunk' : 'tomahawk'; return r; }
-      var show = clamp((dk - 78) / 20, 0, 1) * (sp > 4.5 ? 1.35 : 0.85) + 0.1 * tk(p, 'dunk'), q = m.R();
+      var show = clamp((dk - 78) / 20, 0, 1) * (sp > 4.5 ? 1.35 : 0.85) * tm(p, 'flashy', 0.25, 1.9), q = m.R();   // v59 his flashy-dunk tendency
       if (dk >= 86 && !near && q < 0.32 * show) r.fin = 'windmill';
       else if (dk >= 82 && q < 0.55 * show) r.fin = 'dunkrev';
       else if (q < 0.6) r.fin = 'tomahawk';
@@ -3591,14 +3592,14 @@
     if (near && F.where !== 'behind') {
       r.away = F.away;
       if (F.where === 'rim' || F.where === 'front') {
-        var q2 = m.R(), euroOK = !user && dh > 1.4 && F.dist > 0.8;
-        if (q2 < 0.3 + 0.25 * sk) r.fin = 'revlay';
-        else if (euroOK && q2 < 0.7 + 0.1 * sk) r.fin = 'euro';
-        else r.fin = 'scoop';
-      } else r.fin = m.R() < 0.5 + 0.35 * sk ? 'scoop' : 'layup';
+        // v59 his reverse / euro / underhand tendencies weight the pick
+        var euroOK = !user && dh > 1.4 && F.dist > 0.8;
+        var wR = (0.3 + 0.25 * sk) * tm(p, 'reverse', 0.25, 2), wE = euroOK ? (0.4 + 0.1 * sk) * tm(p, 'euro', 0.2, 2.2) : 0, wS = 0.3 * tm(p, 'scoop', 0.3, 2), q2 = m.R() * (wR + wE + wS);
+        r.fin = q2 < wR ? 'revlay' : q2 < wR + wE ? 'euro' : 'scoop';
+      } else { var wS2 = (0.5 + 0.35 * sk) * tm(p, 'scoop', 0.3, 1.8); r.fin = m.R() * (wS2 + 0.5) < wS2 ? 'scoop' : 'layup'; }
       return r;
     }
-    r.fin = m.R() < 0.15 + 0.1 * sk ? 'scoop' : 'layup';
+    r.fin = m.R() < (0.15 + 0.1 * sk) * tm(p, 'scoop', 0.3, 2.2) ? 'scoop' : 'layup';
     if (r.fin === 'scoop') r.away = F.d ? F.away : [-F.uz, F.ux];
     return r;
   };
