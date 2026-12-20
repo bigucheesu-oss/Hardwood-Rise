@@ -4252,15 +4252,36 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
           if (sn) delete sn[p.last];
           return false;
         }
-        var d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? ri(st, -1, 3) : p.age <= 29 ? ri(st, -1, 1) : p.age <= 32 ? ri(st, -3, 0) : ri(st, -5, -1);
-        if (!p.superstar && p.ovr + d > NON_SUPER_MAX + 3) d = Math.min(d, chance(st, 0.4) ? 1 : 0);   // rising stars can grow past the creation cap
-        var tgt = clamp(p.ovr + d, 38, p.superstar ? 99 : 92);
+        var d, tgt;
+        if (p.pot) {   // v63: drafted players grow toward their potential (see potGrowth); the prime and the decline are the same for everybody
+          d = potGrowth(st, p);
+          tgt = clamp(p.ovr + d, 38, Math.max(p.ovr, Math.min(99, p.pot + (p.potX || 0) + 1)));
+        } else {
+          d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? ri(st, -1, 3) : p.age <= 29 ? ri(st, -1, 1) : p.age <= 32 ? ri(st, -3, 0) : ri(st, -5, -1);
+          if (!p.superstar && p.ovr + d > NON_SUPER_MAX + 3) d = Math.min(d, chance(st, 0.4) ? 1 : 0);   // rising stars can grow past the creation cap
+          tgt = clamp(p.ovr + d, 38, p.superstar ? 99 : 92);
+        }
         p.look = lookWithBody(p.look, p.pos);
-        developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
+        if (p.peak) growTo(p, tgt); else developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
         p.ovr = ovrFor(p.attrs, p.pos);
+        if (p.peak && p.age >= 28) delete p.peak;   // his prime: the peak has done its job
+        if (p.pot && p.ovr > p.pot) p.pot = p.ovr;   // outgrew the scouts' projection
         ageTraits(st, p, p.age, false);
         setArch(p, p.pos, p.archetype && p.archetype.id);
         return true;
+  }
+  // v63 (Shine): potential. A drafted player carries p.pot, the ceiling the scouts project (what the draft board shows), and
+  // p.potX, a hidden -4..+4 for how much of it he really has (work ethic, luck, the body holding up). Each summer until 27
+  // he closes part of the gap to pot + potX, a bigger part the older he gets, with a little noise: a 19-year-old 92 is a
+  // 90ish player by 24-26. From 28 on it is the same prime and decline as every other player in the league.
+  var POT_STEP = { 20: 0.28, 21: 0.3, 22: 0.33, 23: 0.36, 24: 0.4, 25: 0.45, 26: 0.5, 27: 0.55 };
+  function potGrowth(st, p) {
+    var a = p.age;
+    if (a >= 28) return a <= 29 ? ri(st, -1, 1) : a <= 32 ? ri(st, -3, 0) : ri(st, -5, -1);
+    var gap = p.pot + (p.potX || 0) - p.ovr, f = POT_STEP[clamp(a, 20, 27)];
+    if (gap <= 0) return ri(st, -1, 1);
+    var d = Math.round(gap * f + gauss(st) * 1.1);
+    return clamp(d, gap >= 4 ? 0 : -1, Math.ceil(gap));
   }
   function evolveLeague(st) {
     var table = standings(st), worst = table.slice(-6).map(function (r) { return r.team.id; }).reverse();
@@ -4360,7 +4381,42 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
   }
   function splitSeason(st, p) { if (p.sx && p.sx.s === st.season && p.sx.r && p.sx.r[0]) archiveStats(p); }   // traded mid-season: one row per team
-  function genProspect(st, pos, o, age) { return genPlayer(st, { pos: pos, ovr: clamp(o, 48, 80), age: age, maxOvr: NON_SUPER_MAX }, {}); }
+  // v63: a draft prospect; pot (optional) is his projected ceiling, potX the hidden part of it (see potGrowth)
+  // v63: a prospect with a ceiling is generated as the player he can become (his peak, p.peak: the ratings at his POT,
+  // shaped like any generated player of that level) and drafted as a scaled-down version of it. Each summer he grows back
+  // toward that peak (growTo), so a POT is always reachable by his body. potX can carry him a little past it.
+  function blendAttrs(from, to, g) { var a = {}; ATTR_KEYS.forEach(function (k) { a[k] = clamp(Math.round(from[k] + (to[k] - from[k]) * g), ATTR_MIN, ATTR_MAX); }); return a; }
+  function scaleAttrs(from, to, pos, target) {   // the point on the way from `from` to `to` whose OVR is target
+    if (ovrFor(from, pos) >= target) return copy(from);
+    if (ovrFor(to, pos) <= target) return copy(to);
+    var lo = 0, hi = 1;
+    for (var it = 0; it < 24; it++) { var mid = (lo + hi) / 2; if (ovrFor(blendAttrs(from, to, mid), pos) < target) lo = mid; else hi = mid; }
+    var aL = blendAttrs(from, to, lo), aH = blendAttrs(from, to, hi);
+    return Math.abs(ovrFor(aL, pos) - target) < Math.abs(ovrFor(aH, pos) - target) ? aL : aH;
+  }
+  function growTo(p, tgt) {
+    if (p.peak && tgt > p.ovr && p.ovr < ovrFor(p.peak, p.pos)) {
+      var a = scaleAttrs(p.attrs, p.peak, p.pos, tgt);
+      ATTR_KEYS.forEach(function (k) { p.attrs[k] = Math.max(p.attrs[k], a[k]); });
+      if (ovrFor(p.attrs, p.pos) >= tgt) return;
+    }
+    developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
+  }
+  function genProspect(st, pos, o, age, pot) {
+    if (!pot) return genPlayer(st, { pos: pos, ovr: clamp(o, 48, 80), age: age, maxOvr: NON_SUPER_MAX }, {});
+    var want = clamp(Math.round(pot), 50, 99), p = null;
+    for (var k = 0; k < (want >= 88 ? 10 : 1) && !(p && p.ovr >= want); k++) {   // a frame that can carry a star's ceiling
+      var q = genPlayer(st, { pos: pos, ovr: want, age: age }, {});
+      if (!p || q.ovr > p.ovr) p = q;
+    }
+    p.pot = p.ovr; p.peak = copy(p.attrs);
+    var floor = {}; ATTR_KEYS.forEach(function (k) { floor[k] = GEN_FLOOR; });
+    p.attrs = scaleAttrs(floor, p.peak, pos, clamp(Math.round(o), 45, p.pot));
+    p.ovr = ovrFor(p.attrs, pos);
+    p.potX = clamp(Math.round(gauss(st) * 1.7), -4, 4);
+    setArch(p, pos);
+    return p;
+  }
   function genFringe(st, t, pos) { var sn = {}; t.roster.forEach(function (q) { sn[q.last] = 1; }); return genPlayer(st, { pos: pos, ovr: ri(st, 55, 66), age: ri(st, 22, 28), maxOvr: NON_SUPER_MAX }, sn); }
   (function () {
     var F = FOMod();

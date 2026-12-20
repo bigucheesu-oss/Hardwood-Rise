@@ -348,7 +348,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function waive(st, t, p, why) {
     var c = p.ct, S = curS(st);
-    if (c && c.end >= S && c.amt) t.fo.dead.push({ amt: c.amt, end: c.end, name: p.name });
+    if (c && c.end >= S && c.amt && !c.ng) t.fo.dead.push({ amt: c.amt, end: c.end, name: p.name });
     removeFromTeam(st, t, p);
     p.ct = null; p._waived = st.season; p._from = t.id;
     fo(st).pool.push(p);
@@ -1003,7 +1003,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         t.roster.forEach(function (p) {
           if (H.legendChase(p)) return;
           var w = worth(st, t, p, { yrs: 1, own: true }), sunk = salOf(st, p) * yearsLeft(st, p.ct);
-          var v = w.W * 3 - sunk * 0.15 + (p.ct && p.ct.rookie ? 4000 : 0);
+          var v = w.W * 3 - sunk * 0.15 + (p.ct && p.ct.rookie ? (p.ct.ng ? 1000 + clamp((p.pot || 0) - 70, 0, 20) * 300 : 4000) : 0);
           if (v < lv) { lv = v; low = p; }
         });
         if (!low) break;
@@ -1033,40 +1033,107 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     pen.sort(function (a, b) { return a.key - b.key; });
     return pen.map(function (x, i) { return { pick: i + 1, orig: x.id, owner: P[x.id] || x.id, moved: x.tr >= 2 ? (x.tr >= 3 ? 'end' : 10) : 0 }; });
   }
-  function draft(st) {
-    var F = fo(st), S = st.season, order = draftOrder(st), cls = [];
-    for (var i = 0; i < DRAFT_N + 8; i++) {
-      var pos = H.POSITIONS[ri(st, 0, 4)], age = ri(st, 19, 22), base = 73.5 - i * 0.42 + gauss(st) * 2.4 - (age - 19) * 0.3 + (age === 19 ? -1.5 : 0);
-      var r = H.genProspect(st, pos, Math.round(base), age);
+  // v63 (Shine): two rounds, 60 picks. Every class is generated around potential (pot, the ceiling the scouts project):
+  // most years one or two franchise talents (POT 90+), sometimes three, rarely none. The class is the same for everyone;
+  // each GM reads it his own way (his scouts' noise, his Risk) and drafts for his team (needs, an elite starter already
+  // signed at the spot, contending or rebuilding). All of it is rules on ratings, never on names, so it keeps working
+  // with the generated players of every future season.
+  var DRAFT_ROUNDS = 2, DRAFT_EXTRA = 14;
+  function draftClass(st, n) {
+    var u = R(st), stars = u < 0.07 ? 0 : u < 0.5 ? 1 : u < 0.86 ? 2 : 3, pots = [], cls = [], i;
+    for (i = 0; i < stars; i++) pots.push(Math.min(99, 90 + Math.abs(gauss(st)) * 1.6 + R(st) * 1.5 + (chance(st, 0.06) ? 3 : 0)));   // franchise talents
+    var rest = n - stars;
+    for (i = 0; i < rest; i++) pots.push(clamp(87 - 31 * Math.pow(i / Math.max(1, rest - 1), 0.6) + gauss(st) * 1.8, 50, 89.4));
+    pots.forEach(function (pot) {
+      var top = pot >= 86, age = top ? (chance(st, 0.6) ? 19 : 20) : ri(st, 19, 22);
+      var gap = { 19: 18.5, 20: 15.5, 21: 12, 22: 8.5 }[age] + gauss(st) * 2.2;
+      var r = H.genProspect(st, H.POSITIONS[ri(st, 0, 4)], Math.round(clamp(pot - gap, 50, 78)), age, pot);
       r.exp = 0;
       var cmp = (r.traits && r.traits.composure) || 50;
-      r.flag = age <= 19 && r.ovr <= 66 ? 'raw' : cmp <= 34 ? 'question' : age >= 22 ? 'polished' : null;
+      r.flag = age <= 19 && r.pot - r.ovr >= 20 ? 'raw' : cmp <= 34 ? 'question' : age >= 22 ? 'polished' : null;
       cls.push(r);
-    }
-    F.lastDraft = { s: S, picks: [] };
-    order.forEach(function (slot) {
-      var t = H.team(st, slot.owner); if (!t) return;
-      var g = t.gm, risk = a100(g.risk), C = ctx(st, t), best = null, bv = -1e9;
-      cls.forEach(function (r) {
-        var peak = r.ovr + (r.age === 19 ? 12 : r.age === 20 ? 9 : r.age === 21 ? 6.5 : 4.5);
-        var v = r.ovr * (0.7 - risk * 0.35) + peak * (0.3 + risk * 0.35) + gmNoise(g, r) * (1.5 + risk * 3);
-        var F2 = fitOf(st, C, r); if (F2.gap >= 0) v += 1.2;
-        if (r.flag === 'question') v += risk > 0.6 ? 1.5 : -3;   // the controversial pick
-        if (r.flag === 'raw') v += (risk - 0.5) * 4;
-        if (r.flag === 'polished') v += (0.5 - risk) * 2;
-        if (C.strat === 'contend') v += (r.ovr - 65) * 0.15;
-        if (v > bv) { bv = v; best = r; }
+    });
+    // the consensus big board (no team, no scout noise), for the broadcast and the reach / steal labels
+    cls.sort(function (a, b) { return boardValue(b) - boardValue(a); });
+    cls.forEach(function (r, k) { r.board = k + 1; });
+    return cls;
+  }
+  // a prospect's talent in OVR points: today's rating next to the ceiling, and a star premium (a real shot at a 90+
+  // player is the prize of any draft). w = how much the ceiling counts; risk = the GM's appetite for it.
+  function talentValue(ovr, pot, w, risk) {
+    var star = Math.max(0, pot - 85);
+    return ovr * (1 - w) + pot * w + Math.pow(star, 1.5) * 0.36 * (0.75 + risk * 0.5) - Math.max(0, pot - ovr - 12) * (0.5 - risk) * 0.3;
+  }
+  function boardValue(r) { return talentValue(r.ovr, r.pot || r.ovr, 0.55, 0.5); }
+  // what each position looks like to this team: the starter (young players with a ceiling count for part of it), the
+  // depth, and an elite starter locked in (85+, 30 or younger, signed past next season)
+  function posNeeds(st, t) {
+    var C = ctx(st, t), ref = C.list[Math.min(4, C.list.length - 1)], refO = ref ? ref.ovr : 70, out = {};
+    H.POSITIONS.forEach(function (pos) {
+      var best = refO - 10, depth = 0, lock = 0;
+      C.list.forEach(function (x) {
+        if (x.pos !== pos) return;
+        var p = x.p, o = x.ovr, fut = !isMe(p) && p.pot && x.age <= 24 ? Math.max(o, (o + p.pot) / 2) : o;
+        best = Math.max(best, fut);
+        if (o >= refO - 8) depth++;
+        var c = ctOf(st, p), yl = c ? yearsLeft(st, c) : 0;
+        if (o >= 85 && x.age <= 30 && yl >= 2) lock = Math.max(lock, o);
       });
+      var gap = refO - best, adj = gap > 0 ? Math.min(3.5, gap * 0.4) : Math.max(-1.5, gap * 0.15);   // a hole, or a solid starter
+      if (depth === 0) adj += 1; else if (depth >= 3) adj -= 0.5;
+      if (lock) adj -= 3 + (lock - 85) * 0.8;   // an elite starter signed long-term: look elsewhere unless the gap is huge
+      out[pos] = { adj: adj * (C.strat === 'contend' ? 1.15 : C.strat === 'rebuild' ? 0.85 : 1), lock: lock, best: Math.round(best) };
+    });
+    return out;
+  }
+  // this GM's number for this prospect on this team (OVR points; need is worth a few, a franchise talent a lot more)
+  function draftValue(st, t, C, need, r) {
+    var g = t.gm, risk = a100(g.risk);
+    var potG = (r.pot || r.ovr) + gmNoise(g, r) * (1 + risk * 1.2);   // his scouts' read on the ceiling
+    var w = clamp(0.5 + (risk - 0.5) * 0.5 + (C.strat === 'contend' ? -0.12 : C.strat === 'rebuild' ? 0.08 : 0), 0.2, 0.85);
+    var v = talentValue(r.ovr, potG, w, risk) + gmNoise(g, { id: 'tst' + r.id }) * (0.3 + risk * 0.8);   // and his own taste
+    if (r.flag === 'question') v += risk > 0.6 ? 1 : -2.5;   // the controversial pick
+    if (r.flag === 'raw') v += (risk - 0.5) * 3;
+    if (r.flag === 'polished') v += (0.5 - risk) * 1.5 + (C.strat === 'contend' ? 1 : 0);
+    var nd = need[r.pos] || { adj: 0 };
+    return { v: v + nd.adj, talent: v, need: nd.adj, potG: potG };
+  }
+  function draftOrder2(st, first) {   // round 2: the plain standings order, every team keeps its own second-round pick
+    var table = H.standings(st).slice().reverse(), n = first.length;
+    return table.map(function (r, i) { return { pick: n + i + 1, orig: r.team.id, owner: r.team.id, moved: 0, round: 2 }; });
+  }
+  function draft(st) {
+    var F = fo(st), S = st.season, order = draftOrder(st);
+    order.forEach(function (o) { o.round = 1; });
+    order = order.concat(draftOrder2(st, order));
+    var cls = draftClass(st, order.length + DRAFT_EXTRA), stars = cls.filter(function (r) { return r.pot >= 90; });
+    F.lastDraft = { s: S, picks: [], stars: stars.length };
+    if (stars.length) H.addNews(st, 'DRAFT CLASS: The scouts see ' + (stars.length === 1 ? 'one franchise talent' : stars.length + ' franchise talents') + ' this year: ' +
+      stars.map(function (r) { return r.name + ' (' + r.pos + ', ' + r.age + ', POT ' + r.pot + ')'; }).join(', '));
+    else H.addNews(st, 'DRAFT CLASS: No sure-fire franchise player in this class, the scouts say. Plenty of starters and role players');
+    order.forEach(function (slot) {
+      var t = H.team(st, slot.owner); if (!t || !cls.length) return;
+      var C = ctx(st, t), need = posNeeds(st, t), best = null, bv = -1e9, bt = -1e9, bestTalent = null, x = null;
+      cls.forEach(function (r) {
+        var y = draftValue(st, t, C, need, r);
+        if (y.v > bv) { bv = y.v; best = r; x = y; }
+        if (y.talent > bt) { bt = y.talent; bestTalent = r; }
+      });
+      var why = best !== bestTalent ? 'need' : x.potG >= 90 ? 'star' : best.board > slot.pick + 12 ? 'reach' : best.board + 12 < slot.pick ? 'steal' : 'bpa';
       cls.splice(cls.indexOf(best), 1);
       addToTeam(st, t, best);
-      setContract(st, best, t.id, rookieScale(slot.pick), 4, { rookie: true });
-      best.draft = { s: S, pick: slot.pick, team: t.id };
-      F.lastDraft.picks.push({ pick: slot.pick, tid: t.id, orig: slot.orig, pid: best.id, name: best.name, pos: best.pos, ovr: best.ovr, age: best.age, flag: best.flag || null, moved: slot.moved });
+      var r1 = slot.round === 1;
+      // first round: the rookie scale, 4 years. Second round: 2 years, not guaranteed (no dead money if he is cut)
+      var c = setContract(st, best, t.id, rookieScale(slot.pick), r1 ? 4 : 2, { rookie: true });
+      if (!r1) c.ng = 1;
+      best.draft = { s: S, pick: slot.pick, team: t.id, round: slot.round };
+      F.lastDraft.picks.push({ pick: slot.pick, round: slot.round, tid: t.id, orig: slot.orig, pid: best.id, name: best.name, pos: best.pos, ovr: best.ovr, pot: best.pot, age: best.age, board: best.board, flag: best.flag || null, why: why, moved: slot.moved });
       var trd = slot.owner !== slot.orig ? ' (from the ' + tn(st, slot.orig) + ')' : '';
-      if (slot.pick <= 5 || best.flag === 'question' && slot.pick <= 15) H.addNews(st, 'DRAFT: With the #' + slot.pick + ' pick' + trd + ', the ' + t.name + ' select ' + best.name + ' (' + best.pos + ', ' + best.age + (best.flag === 'question' ? ', a controversial pick' : best.flag === 'raw' ? ', a raw teenager' : '') + ')');
-      logMove(st, 'draft', '#' + slot.pick + ' ' + t.name + trd + ': ' + best.name + ' (' + best.pos + ', ' + best.ovr + ' OVR)' + (slot.moved ? ' · pick moved by the apron' : ''), [t.id], { pid: best.id });
+      if (slot.pick <= 5 || best.pot >= 90 || best.flag === 'question' && slot.pick <= 15) H.addNews(st, 'DRAFT: With the #' + slot.pick + ' pick' + trd + ', the ' + t.name + ' select ' + best.name + ' (' + best.pos + ', ' + best.age + ', POT ' + best.pot +
+        (best.flag === 'question' ? ', a controversial pick' : best.flag === 'raw' ? ', a raw teenager' : '') + (why === 'need' ? ', filling a need' : best.board + 5 < slot.pick ? ', a steal at #' + slot.pick : '') + ')');
+      logMove(st, 'draft', '#' + slot.pick + ' ' + t.name + trd + ': ' + best.name + ' (' + best.pos + ', ' + best.ovr + ' OVR, POT ' + best.pot + ')' + (slot.moved ? ' · pick moved by the apron' : ''), [t.id], { pid: best.id });
     });
-    cls.filter(function (r) { return r.ovr >= 60; }).slice(0, 6).forEach(function (r) { r.undrafted = 1; F.pool.push(r); });   // undrafted free agents
+    cls.filter(function (r) { return r.ovr >= 58 || r.pot >= 72; }).slice(0, 8).forEach(function (r) { r.undrafted = 1; F.pool.push(r); });   // undrafted free agents
     order.forEach(function (slot) { if (slot.moved) { var t = H.team(st, slot.orig); H.addNews(st, 'APRON PENALTY: The ' + t.name + "' pick drops " + (slot.moved === 'end' ? 'to the end of the round' : '10 spots') + ' for a payroll above $205M'); } });
     delete F.picks[S];
     ensurePicks(st, S + 1); ensurePicks(st, S + 2);
@@ -1418,7 +1485,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     MODEL: FO_MODEL, CAP: CAP, APRON1: APRON1, APRON2: APRON2, MAX_ROOKIE: MAX_ROOKIE, MAX_STD: MAX_STD, MAX_6: MAX_6, MAX_10: MAX_10,
     MIN_SAL: MIN_SAL, OVERCAP_FA: OVERCAP_FA, ROSTER_MIN: ROSTER_MIN, ROSTER_MAX: ROSTER_MAX, FA_DAYS: FA_DAYS, TIERS: TIERS, GM_TYPES: GM_TYPES,
     bind: function (h) { H = h; },
-    ensure: ensure, curS: curS, payroll: payroll, tierOf: tierOf, maxFor: maxFor, rookieScale: rookieScale, yearsLeft: yearsLeft,
+    ensure: ensure, curS: curS, payroll: payroll, tierOf: tierOf, maxFor: maxFor, rookieScale: rookieScale, _draftValue: draftValue, _posNeeds: posNeeds, _ctx: ctx, yearsLeft: yearsLeft,
     canSignFA: canSignFA, tradeLegal: tradeLegal, marketValue: marketValue, worth: worth, ovrValue: ovrValue, gmType: gmType,
     myRole: myRole, minutesBonus: minutesBonus, clutchCall: clutchCall, coachTrust: coachTrust, coinsPerGame: coinsPerGame,
     afterMyGame: afterMyGame, onTrain: onTrain, leagueGame: leagueGame, trustEdge: trustEdge, onRest: onRest, afterWeek: afterWeek, deadlineWeek: deadlineWeek,
