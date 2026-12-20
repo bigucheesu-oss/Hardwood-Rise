@@ -31,3 +31,13 @@
 ## Numbers (6 exhibitions, Dash's team)
 - Three share of FGA 49% -> 43%; contested threes (c > 0.3) 24% -> 8%; rim shots 38% -> 41%.
 - Dash: 53 of 73 shots were threes, 11 at the rim -> 46 of 92 threes, 25 at the rim, 21 mid.
+
+## v58.1: read the closeout (Shine: does exhibition have everything?)
+- The ball comes out ~0.5 s after the decision. `_cProj(H, e)` projects every defender within 6 m to the release
+  (keeps his drift until he reacts, then sprints at the shooter) and `_jumperOK` and the open-three checks use that.
+- `_noShot`: a defender flying at the shooter (closing > 2.2 m/s) gets a shot fake and a drive past him
+  (he is wrong-footed: biteRec 0.45, slower react). Event 'move' with move 'pumpfake'.
+- Late clock is no longer a cliff at 4 s: `_openLim` loosens over the last 8 s (threes +0.2, mids +0.3);
+  only the last 1.8 s of the shot clock (2.5 s of the game clock) is a free heave.
+- 8 exhibitions, release calls on threes: contested or worse 59% -> 35%; outside the last 4 s of the clock 7%
+  contested, none heavily contested or smothered. Points per game 85 -> 67 in 4-min quarters (NBA pace is ~77).

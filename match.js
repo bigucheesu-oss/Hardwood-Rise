@@ -644,7 +644,7 @@
     // v58 (Shine: "even if people have nasty three ball they still shouldn't shoot when contested or overall not open"):
     // a jumper is only a shot when he's open; the tendency to hunt threes only counts when the look is clean
     if (!forced && !m._jumperOK(H, me, me.d < 1.7 ? 'layup' : 'jumper')) mev = -1;
-    var open3 = me.three && me.c < 0.1, wide = me.c < 0.06;
+    var cP = m._cProj ? m._cProj(H, me) : me.c, open3 = me.three && cP < 0.1, wide = cP < 0.06;   // v58.1: open when the ball comes out, not just now
     // v26 shot diet: the threes he hunts, the mid-range he likes
     // (a slasher's three tendency counts for less: his first step is the weapon, the three is what the defence gives him)
     var sl0 = m._slashOf(H);
@@ -3461,13 +3461,37 @@
   // wide open or someone is giving them too much space they should take the three or get passed the ball ... it's an
   // overall tendency problem". One gate for every computer jumper, whatever path it comes from: the most contest he'll
   // rise into (a tough-shot maker a little more), unless the clock says shoot. Shots in the paint live with bodies.
-  MP._lateClock = function () { var m = this; return (m.shot < 4 && m.clock > m.shot) || m.clock < 4; };
-  MP._openLim = function (H, e) { var tc = Math.max(0, tk(H, 'contested')); return e.three ? 0.22 + 0.06 * tc : 0.32 + 0.08 * tc; };
+  // v58.1: only the last-gasp heave is a free pass; before that the clock loosens what counts as good enough, a little at a time
+  MP._lateClock = function () { var m = this; return (m.shot < 1.8 && m.clock > m.shot) || m.clock < 2.5; };
+  MP._clockLeft = function () { var m = this; return Math.min(m.shot, m.clock); };
+  MP._openLim = function (H, e) {
+    var tc = Math.max(0, tk(H, 'contested')), u = clamp((8 - this._clockLeft()) / 6, 0, 1);
+    return e.three ? 0.22 + 0.06 * tc + 0.2 * u : 0.32 + 0.08 * tc + 0.3 * u;
+  };
   MP._jumperOK = function (H, e, kind) {
     if (kind && kind !== 'jumper') return true;
     if (!e || e.d < 4.2 || H.postUp || H.post) return true;
     if (this._lateClock()) return true;
-    return e.c <= this._openLim(H, e);
+    return this._cProj(H, e) <= this._openLim(H, e);
+  };
+  // v58.1: the ball comes out about half a second after he decides. A real shooter reads the closeout: a man flying at
+  // him will be in his face by then, one drifting away won't. Project every defender along his run to the release.
+  MP._cProj = function (H, e) {
+    if (!e) return 0; if (e.cP != null) return e.cP;
+    var m = this, D = m._opp(H).p, sv = [], r = null;
+    D.forEach(function (o) {
+      sv.push([o.x, o.z]);
+      var dd = dist(o, H); if (dd < 0.7 || dd > 6 || o.stun > 0 || (o.act && o.act.type === 'ankle')) return;
+      var ux = (H.x - o.x) / dd, uz = (H.z - o.z) / dd, vx = o.vx || 0, vz = o.vz || 0, vt = vx * ux + vz * uz;
+      var T = 0.45, rc = Math.min(T, o.react || 0.2), top = o.top || 7;
+      // he keeps going his way until he sees it go up, then sprints at the shooter
+      var close = Math.max(0, vt) * rc + Math.min(top, (Math.max(0, vt) + top) / 2) * (T - rc) * 0.6;
+      close = Math.min(close, Math.max(0, dd - 0.6));
+      var px = vx - vt * ux, pz = vz - vt * uz;   // his sideways drift carries on while he reacts
+      o.x += ux * close + px * rc; o.z += uz * close + pz * rc;
+    });
+    try { r = m._shotEV(H, 0, 'jumper'); } finally { D.forEach(function (o, i) { o.x = sv[i][0]; o.z = sv[i][1]; }); }
+    return (e.cP = r ? r.c : e.c);
   };
   // how much of a slasher he is (0..1): the drive tendency, the handle, the first step
   MP._slashOf = function (H) { return clamp(0.45 * Math.max(0, tk(H, 'drive')) + (g(H.a, 'dribble') - 72) / 45 + ((H.spd || 70) - 75) / 60, 0, 1); };
@@ -3490,6 +3514,16 @@
     if (H.ai) m._aiEnd(H, 'reset');
     H.drive = null; H.seqB = null; H.noShotT = m.time;
     var lane = m._driveLane(H, hx), slash = m._slashOf(H);
+    // v58.1 attack the closeout: a man flying at him is off balance. Shot fake, rip past him, one or two dribbles in
+    var co = null; m._opp(H).p.forEach(function (o) { var dd = dist(o, H); if (dd < 1 || dd > 5.5 || o.stun > 0) return;
+      var vt = ((o.vx || 0) * (H.x - o.x) + (o.vz || 0) * (H.z - o.z)) / dd; if (vt > 2.2 && (!co || dd < co.dd)) co = { o: o, dd: dd }; });
+    if (co && !again && m.R() < 0.7 + 0.25 * slash) {
+      var cd = co.o; if (!(cd.biteRec > 0)) cd.react += 0.2; cd.biteRec = 0.45;
+      setT(cd, cd.x + cd.vx * 0.3, cd.z + cd.vz * 0.3, 'run');
+      m._ev('move', { team: H.team, who: H.name, me: false, move: 'pumpfake', label: 'SHOT FAKE' });
+      if (m._aiCtl(H)) m._aiStart(H, true); else m._startDrive(T, H);
+      return true;
+    }
     if (lane && (slash > 0.1 || g(H.a, 'layup') >= 70) && m.R() < 0.5 + 0.4 * slash) {
       if (m._aiCtl(H) && !again) m._aiStart(H, true); else m._startDrive(T, H);
       return true;
