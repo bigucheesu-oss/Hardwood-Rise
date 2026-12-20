@@ -564,11 +564,24 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // the same caps whatever they call themselves.
   //   lifted = 99 - (99 - bodyCap) * 0.75 + 2     (body cap 96+ -> 99, 85 -> 91, 70 -> 79, 41 -> 58)
   //   Three Pointer also has a hard ceiling for towers: 6'9" 99, then -2.5 per inch (7'0" 91, 7'4" 81).
+  var SHORT_EDGE = { dribble: [74, 1.0], steal: [70, 0.8], three: [73, 0.5], mid: [73, 0.5], pass: [73, 0.5] };   // [height in, cap lost per inch above]
   function buildCap(look, key, origin) {
     if (!BODY_FX[key]) return 99;
     var b = normLook(look, 'SF'), c = bodyCaps(look, null)[key];
+    // v61.3 builder dunk (Shine: "a 6'2 slasher is literally Ja Morant", "obviously there should still be height rules,
+    // a 5'8 guy shouldn't have a 95 dunk"): above the rim is bounce, so down to 6'2" a build keeps the dunk ceiling of a
+    // 6'6" frame, plus a little guard bounce (a 6'2" high-flyer reaches 95 with a normal wingspan, 98 with the Football
+    // origin). Below 6'2" it falls away fast: 6'0" about 90, 5'10" 85, 5'8" 79
+    if (key === 'dunk' && b.h < 78) {
+      var T0 = bodyTerms(look, 'SF'); c = kneeCap(BODY_FX.dunk[0] + bodyDelta(T0, 'dunk') + 3.0 * T0.short + 5 * Math.min(1, (78 - b.h) / 2) - 6 * Math.max(0, T0.short - 4));
+    }
     var v = Math.round(99 - (99 - c) * BUILD_LIFT) + BUILD_LIFT_ADD;
     if (key === 'three' && b.h > 81) v = Math.min(v, Math.floor(99 - (b.h - 81) * 2.5));
+    // v61.3 (Shine: "but they have boosts in other categories"): the small man's edge. Every height is a trade: a short
+    // build gives up the rim and the glass, and is the one who can max the handle, the hands and the jumper. These
+    // ceilings start falling at his height and keep falling an inch at a time for every taller frame
+    var E = SHORT_EDGE[key];
+    if (E) { var edge = Math.round(99 - Math.max(0, b.h - E[0]) * E[1]); v = b.h <= E[0] ? Math.max(v, edge) : Math.min(v, Math.max(edge, v - 3)); }
     var m = originCapMod(origin, key);
     return clamp(v + m, CAP_MIN, 99);
   }
