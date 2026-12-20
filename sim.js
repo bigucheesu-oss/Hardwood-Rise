@@ -1445,6 +1445,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     st.statModel = STAT_MODEL;
     var FOm = FOMod();
     if (FOm) FOm.ensure(st);   // v24: GMs, budgets and contracts, still on the official seed (after every roster draw)
+    applyHighFlyers(st);       // v61.4: after every draw, so the league is otherwise exactly the one it always was
     delete st._officialBuild;
     if (st.player) claimName(st, st.player.name);
     st.rng = careerRng;
@@ -1453,6 +1454,37 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   // league top-N by OVR are superstars; hand-written stars keep their names. Newly promoted players earn a nickname
   // (contract v7: from their first or last name, whichever is cooler, or from an elite skill).
+  // ------------------------------------------------------------------ v61.4 high-flyer guards (Shine)
+  // "Change it accordingly, don't make the whole league bouncy now, this is just a realistic revamp": the league keeps
+  // the height rule that holds most guards' dunk in the 70s, except for a handful of genuinely athletic slasher guards
+  // (6'1"+, fast, a real finisher with some bounce already, and a slasher's or scorer's game). They get the high-flyer
+  // dunk their frame allows: the top two a Ja/Ant tier, the next few a step below. Only their Dunk moves (a point or
+  // two off elsewhere if it passes the attribute budget). No dice are rolled. Runs at league creation and once on
+  // older saves (st.hfModel).
+  var HF_MODEL = 1, HF_FLAVORS = { slasher: 1, ankles: 1, bucket: 1, iso: 1, twoway: 1, highwire: 1 }, HF_TIERS = [94, 94, 89, 89, 85, 85];
+  function applyHighFlyers(st) {
+    var me = st.player, list = [];
+    (st.league && st.league.teams || []).forEach(function (t) { (t.roster || []).forEach(function (p) {
+      if (!p || !p.attrs || (p.pos !== 'PG' && p.pos !== 'SG') || p.isMe || (me && p.id === me.id) || !HF_FLAVORS[p.flavor]) return;
+      var a = p.attrs, h = (p.look && p.look.heightIn) || 75, spd = physicals(p.look, a, p.pos).speed;
+      if (h < 73 || spd < 80 || a.layup < 82 || a.dunk < 65) return;
+      list.push({ p: p, t: t, s: spd * 0.45 + a.layup * 0.35 + a.dunk * 0.35 + (((p.look && p.look.wingspanIn) || h + APE_DEF) - h) * 0.8 });
+    }); });
+    list.sort(function (x, y) { return y.s - x.s || (String(x.p.id) < String(y.p.id) ? -1 : 1); });
+    var touched = [];
+    list.slice(0, HF_TIERS.length).forEach(function (x, i) {
+      var p = x.p, want = Math.min(HF_TIERS[i], buildCap(p.look, 'dunk'));
+      if (p.attrs.dunk >= want) return;
+      p.attrs.dunk = want;
+      fitBudget(p.attrs, function (k) { return k === 'dunk' ? want : ATTR_MIN; });
+      p.ovr = ovrFor(p.attrs, p.pos); p.highFlyer = true;
+      setArch(p, p.pos);
+      if (touched.indexOf(x.t) < 0) touched.push(x.t);
+    });
+    touched.forEach(function (t) { refreshTeam(t); });
+    if (touched.length) refreshSuperstars(st, false);
+    st.hfModel = HF_MODEL;
+  }
   function refreshSuperstars(st, announce) {
     var all = [];
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { all.push({ p: p, t: t }); }); });
@@ -2084,6 +2116,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (t.coach && t.coach.look && !t.coach.look.wingspanIn) t.coach.look.wingspanIn = (t.coach.look.heightIn || 76) + APE_DEF;
       });
       if (st.attrModel !== ATTR_MODEL) upgradeAttrModel(st);
+      if (st.hfModel !== HF_MODEL) applyHighFlyers(st);   // v61.4: a handful of high-flyer guards reach older saves too
       // v3: archetypes/potentials are recomputed on load, so v2 saves upgrade in place
       refreshArchetype(st, true);
       st.league.teams.forEach(function (t) { (t.roster || []).forEach(function (r) {
