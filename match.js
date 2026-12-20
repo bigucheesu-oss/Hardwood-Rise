@@ -372,10 +372,11 @@
       var r = role(p);
       var pt = tv(p, 'post');
       if ((r === 'popper' || (g(p.a, 'three') >= 72)) && !(pt >= 70 && m.R() < 0.5)) take(p, ['lslot', 'rslot', 'lwing', 'rwing']);
-      else if (r === 'postb' || (p.tn && pt >= 45 && m.R() < 0.35 + (pt - 45) / 60)) {
+      else if (r === 'postb' || (p.tn && pt >= 38 && m.R() < 0.4 + (pt - 38) / 50)) {
         take(p, ['lblock', 'rblock', 'ldunk', 'rdunk']);
         // v26: a post-up player on the block wants it there (his man fronting him or not): sometimes he seals and calls for it
-        if (fresh && p.tn && /block/.test(p.spot) && m.R() < clamp((pt - 35) / 80, 0, 0.7)) p.post = true;
+        // (v60: more often, and more so the better his Inside scoring)
+        if (fresh && p.tn && /block/.test(p.spot) && m.R() < clamp((pt - 28) / 60 + (g(p.a, 'inside') - 70) / 100, 0, 0.85)) p.post = true;
       }
       else if (plan && plan.info && plan.info[p.id] && plan.info[p.id].ty.type === 'hub') take(p, ['lelbow', 'relbow']);
       else take(p, ['rdunk', 'ldunk', 'rblock', 'lblock']);
@@ -3091,7 +3092,7 @@
     if (m.ball.holder !== H || H.act || m.phase !== 'live' || !m.off || m.off.team !== H.team) return false;
     if (dHoop(H, T.s * HX) > 8.5) return false;
     H.drive = null; H.ai = null; H.seqB = null; H.post = true;
-    H.postUp = { t: 0, bt: 0, mv: 0, ai: !(H.isMe && !m.autoMe), next: 0.9 + m.R() * 0.8 };
+    H.postUp = { t: 0, bt: 0, mv: 0, ai: !(H.isMe && !m.autoMe), next: (H.big ? 1.4 : 1.0) + m.R() * (H.big ? 1.1 : 0.8) };
     m._ev('post', { who: H.name, me: H.isMe && !m.autoMe, team: H.team, on: true });
     return true;
   };
@@ -3153,17 +3154,24 @@
     if (!A.user && dh < 3.2) { H.src = 'post'; m._shoot(H, m._shotEV(H, 0), H.canDunk && dh < 2.3 && g(H.a, 'dunk') >= 55 && m.R() < 0.7 * tm(H, 'dunk', 0.4, 1.35) ? 'dunk' : 'layup'); return; }
     if (!A.user) { H.post = false; m._startDrive(T, H); }
   };
-  // a computer player's post game: back him down, then a move from his ratings
+  // a computer player's post game: back him down, then a move from his ratings and his post tendencies.
+  // v60 (Shine: "add those and a post fade, and bigs should post up more obviously"; "hooks and stuff like that are based
+  // off of inside scoring"): every move's weight starts from his Inside scoring, then what else it needs, then his
+  // tendency for it. A big backs down longer (two or three bumps you can see), and a face-up is a move of its own
   MP._postAI = function (T, D, H, dt) {
     var m = this, P = H.postUp, hx = T.s * HX, dh = dHoop(H, hx);
     m._postTick(T, D, H, dt, P.t < P.next ? 1 : 0, 0);
     if (P.t < P.next && m.shot > 3 && dh > 1.8) return;
     var d = m._defOf(H), e = m._shotEV(H, 0), fr = m._toRim(H), r = rightOf(fr);
     var side = d ? (((d.x - H.x) * r[0] + (d.z - H.z) * r[1]) > 0 ? -1 : 1) : (m.R() < 0.5 ? 1 : -1);
-    var w = { hook: 0.5 + (g(H.a, 'inside') - 60) / 40, drop: 0.45 + ((H.str || 60) - 60) / 60, spin: 0.2 + (g(H.a, 'dribble') - 55) / 50, fade: 0.1 + (g(H.a, 'mid') - 60) / 40, kick: 0.25 };
-    w.spin *= tm(H, 'spin', 0.3, 1.8); w.fade *= tm(H, 'fade', 0.25, 2); w.kick *= tm(H, 'share', 0.6, 1.5);   // v59 his tendencies
+    var ins = (g(H.a, 'inside') - 60) / 40, dr = (g(H.a, 'dribble') - 55) / 50, md = (g(H.a, 'mid') - 60) / 40, sg = ((H.str || 60) - 60) / 60;
+    var w = { hook: 0.45 + 0.9 * ins, drop: 0.3 + 0.5 * ins + 0.7 * sg, spin: 0.15 + 0.4 * ins + 0.6 * dr, fade: 0.1 + 0.55 * ins + 0.35 * md,
+      face: 0.12 + 0.6 * dr + 0.4 * md, kick: 0.25 };
+    w.hook *= tm(H, 'hook', 0.2, 1.9); w.drop *= tm(H, 'dropstep', 0.2, 1.9); w.spin *= tm(H, 'postSpin', 0.2, 2);
+    w.fade *= tm(H, 'postFade', 0.2, 2.2); w.face *= tm(H, 'faceUp', 0.2, 2.2); w.kick *= tm(H, 'share', 0.6, 1.5);
     Object.keys(w).forEach(function (k) { w[k] = Math.max(0.02, w[k]); });
-    if (dh > 4.4) { w.hook *= 0.3; w.fade *= 1.6; }
+    if (dh > 4.4) { w.hook *= 0.3; w.fade *= 1.6; w.face *= 1.4; }
+    if (m.shot < 2.5) { w.face *= 0.2; w.kick *= 0.4; }
     var tot = 0, k, pick = 'hook'; for (k in w) tot += w[k];
     var x = m.R() * tot; for (k in w) { x -= w[k]; if (x <= 0) { pick = k; break; } }
     if (pick === 'kick') {
@@ -3173,6 +3181,11 @@
     }
     if (pick === 'drop') { m._dropStep(H, side); return; }
     if (pick === 'spin') { m._spinMove(H, side, true); return; }
+    if (pick === 'face') {        // turns to face: from here it's his jab, his drive or his jumper, like any handler
+      m._postEnd(H, 'face'); H.faced = m.time; H.think = 0.25 + m.R() * 0.2; H.pTry = m.time;
+      m._ev('move', { who: H.name, move: 'faceup', label: 'FACE UP', team: H.team, me: false, q: 1 });
+      return;
+    }
     m._postEnd(H, 'shot'); H.src = 'post';
     if (pick === 'fade') H.fadeNext = true; else H.hookNext = true;
     m._shoot(H, e, e.d < 1.7 ? 'layup' : 'jumper');
@@ -3184,7 +3197,18 @@
     // a post player with it on the block, or a big with a mismatch: he posts up
     if (!forced && !H.act && !H.drive && !H.postUp && H.post && (!H.pTry || m.time - H.pTry > 4) && dHoop(H, T.s * HX) < 6.5) {
       H.pTry = m.time;
-      if (m.R() < 0.75 * tm(H, 'post', 0.35, 1.3) && m._postStart(H)) return;
+      if (m.R() < 0.8 * tm(H, 'post', 0.35, 1.3) && m._postStart(H)) return;
+    }
+    // v60: a big who catches it near the block, or any player with a smaller man on him down low, backs him down
+    // too (not just the one the play was for), the more so the better his Inside scoring and post tendency
+    if (!forced && !H.act && !H.drive && !H.postUp && !H.post && !m.street && m.off && (m.off.stage === 'set' || m.off.stage === 'action') && m.shot > 5 &&
+        (!H.pTry || m.time - H.pTry > 5) && !(H.faced && m.time - H.faced < 6)) {
+      var dh0 = dHoop(H, T.s * HX), md0 = m._defOf(H), small = md0 && (H.hIn || 78) - (md0.hIn || 78) >= 3;
+      if (dh0 < (small ? 6.5 : 5.2) && (H.big || small)) {
+        H.pTry = m.time;
+        var pc = (H.big ? 0.3 : 0.1) + (small ? 0.25 : 0) + clamp((g(H.a, 'inside') - 65) / 60, -0.2, 0.3);
+        if (m.R() < clamp(pc, 0.05, 0.9) * tm(H, 'post', 0.25, 1.5) && m._postStart(H)) return;
+      }
     }
     return c55H.call(this, T, D, H, dt, forced);
   };
@@ -3276,11 +3300,12 @@
     if (wasPost) m._postEnd(p, 'shot');
     var k0 = kind || (e.d < 1.6 ? 'layup' : 'jumper');
     // a computer shooter crowded in the mid-range who can shoot it fades on his own now and then
-    if (!fade && k0 === 'jumper' && !(p.isMe && !m.autoMe) && e.d > 2.6 && e.d < 7 && e.c > 0.22 && m.R() < (0.6 * clamp((g(p.a, 'mid') - 60) / 25, 0, 1) + (wasPost ? 0.2 : 0)) * tm(p, 'fade', 0.15, 1.8)) fade = true;
+    if (!fade && k0 === 'jumper' && !(p.isMe && !m.autoMe) && e.d > 2.6 && e.d < 7 && e.c > 0.22 && m.R() < (wasPost ? (0.2 + 0.4 * clamp((g(p.a, 'inside') - 60) / 25, 0, 1)) * tm(p, 'postFade', 0.15, 1.8) : 0.6 * clamp((g(p.a, 'mid') - 60) / 25, 0, 1) * tm(p, 'fade', 0.15, 1.8))) fade = true;
+    var fromPost = wasPost || p.src === 'post';
     c55Shoot.call(this, p, e, kind);
     var A = p.act; if (!A || A.type !== 'shot') return;
     var f = m._toRim(p);
-    A.face = f;
+    A.face = f; A.postShot = fromPost;
     if (A.kind === 'jumper') {
       if (fade) {
         A.fade = true; A.pose = 'fade';
@@ -3294,9 +3319,19 @@
   var c55EV = MP._shotEV;
   MP._shotEV = function (p, cb, kind) {
     var m = this, r = c55EV.call(this, p, cb, kind), A = p.act;
-    if (!A || A.type !== 'shot' || A.kind !== 'jumper') return r;
+    if (!A || A.type !== 'shot') return r;
     var b = r.base, c = r.c;
-    if (A.fade) { b *= 0.88 + clamp((g(p.a, 'mid') - 72) / 220, -0.08, 0.1); c *= 0.62; }
+    if (A.kind !== 'jumper') {   // v60 a finish out of a post move (drop step, post spin): half his layup, half his Inside scoring
+      if (A.postShot && A.kind === 'layup') { var rl = Math.max(g(p.a, 'layup'), p.canDunk ? g(p.a, 'dunk') * 0.95 : 0); b += (0.5 * rl + 0.5 * g(p.a, 'inside') - rl) * 0.0075; }
+      else return r;
+    } else if (A.postShot) {     // v60 a hook or a post fade: his Inside scoring, whatever the base read used at this distance
+      var dd = r.d != null ? r.d : dHoop(p, m.teams[p.team].s * HX), used = dd < 4.2 ? (p.post ? g(p.a, 'inside') : 0.6 * g(p.a, 'mid') + 0.4 * g(p.a, 'inside')) : g(p.a, 'mid');
+      var want = A.fade ? 0.7 * g(p.a, 'inside') + 0.3 * g(p.a, 'mid') : g(p.a, 'inside');
+      b += (want - used) * (dd < 4.2 ? 0.005 : 0.0055);
+    }
+    if (A.kind !== 'jumper') { /* finish: no shot-type change */ }
+    else if (A.fade && A.postShot) { b *= 0.9 + clamp((g(p.a, 'inside') - 72) / 220, -0.08, 0.1); c *= 0.62; }
+    else if (A.fade) { b *= 0.88 + clamp((g(p.a, 'mid') - 72) / 220, -0.08, 0.1); c *= 0.62; }
     else if (A.hook) { b *= 0.97 + clamp((g(p.a, 'inside') - 70) / 300, -0.05, 0.06); c *= 0.85; }
     else if (A.mom) b *= 1 - clamp((A.mom - 2.4) * 0.022, 0, 0.1);
     r.base = b; r.c = c; r.p = clamp(b * (1 - r.kc * c) + r.cb, 0.04, 0.93); r.ev = r.p * (r.three ? 3 : 2);
@@ -3454,14 +3489,15 @@
     if (!A || A.type !== 'shot') return 0.08;
     var e = m._shotEV(p, 0, A.kind), r;
     if (A.kind === 'dunk') r = g(a, 'dunk');
-    else if (A.kind === 'layup') r = Math.max(g(a, 'layup'), p.canDunk ? g(a, 'dunk') * 0.95 : 0);
+    else if (A.kind === 'layup') { r = Math.max(g(a, 'layup'), p.canDunk ? g(a, 'dunk') * 0.95 : 0); if (A.postShot) r = 0.5 * r + 0.5 * g(a, 'inside'); }
     else if (e.three) r = g(a, 'three');
+    else if (A.postShot) r = A.fade ? 0.7 * g(a, 'inside') + 0.3 * g(a, 'mid') : g(a, 'inside');   // v60 post shots: Inside scoring
     else if (e.d < 4.2) r = A.hook ? g(a, 'inside') : 0.6 * g(a, 'mid') + 0.4 * g(a, 'inside');
     else r = g(a, 'mid');
     w = clamp(0.07 + (r - 50) / 45 * 0.1, 0.045, 0.19);
     if (A.kind !== 'jumper') w += 0.03;
     w *= 1 - 0.45 * clamp(e.c || 0, 0, 1.2);
-    if (A.fade) w *= 0.82;
+    if (A.fade) w *= A.postShot ? 0.88 : 0.82;
     if (A.mom) w *= clamp(1.12 - A.mom * 0.05, 0.75, 1);
     if (e.three) w *= clamp(1 - Math.max(0, (e.d || 0) - 7.8) * 0.3, 0.35, 1);
     if (m.mc && m.mc.fire && m.mc.fire.on) w *= 1.3;
