@@ -327,7 +327,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var s = x.s, r = plan.roles[pid] || 'bench', t = x.ty.type, focal = r === 'star' || r === 'costar';
     var f = function (v, lo, span) { return clamp((v - lo) / span, 0, 2.5); };
     switch (playId) {
-      case 'iso': return (focal || r === 'scorer' || r === 'sixth') ? f(s.create, 66, 14) * (t === 'iso' ? 1.6 : 1) : 0.05;
+      case 'iso': return (focal || r === 'scorer' || r === 'sixth') && canIso(plan, x.p) ? f(s.create, 66, 14) * (t === 'iso' ? 1.6 : 1) : 0.02;
       case 'pnr': return s.big ? 0.05 : f(Math.max(s.play, s.drive, s.pull), 64, 14) * (r === 'creator' || (focal && t !== 'sniper') ? 1.6 : 0.6);
       case 'roll': return s.big ? f(s.roll, 60, 12) * (r === 'roller' || t === 'roller' ? 1.6 : 1) : 0;
       case 'pop': return s.big ? f(s.spot, 62, 10) * (t === 'stretch' || r === 'popper' ? 1.8 : 0.6) : 0;
@@ -591,6 +591,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     try { return T && p ? T.of(p).iso : null; } catch (e) { return null; }
   }
   function dribbles(p) { return g(p && p.attrs, 'dribble') >= 70; }
+  // v62: can he isolate? A handle and enough of a shot off the bounce (the same bar the game engine uses)
+  function canIso(plan, p) {
+    var a = p && p.attrs; if (!a || !dribbles(p)) return false;
+    var big = plan && plan.info && plan.info[p.id] ? plan.info[p.id].s.big : false;
+    return 0.45 * g(a, 'dribble') + 0.3 * Math.max(g(a, 'mid'), g(a, 'three')) + 0.25 * Math.max(g(a, 'layup'), g(a, 'dunk')) >= 72 && (!big || g(a, 'dribble') >= 75);
+  }
   function engineScore(plan, p) {
     var x = plan && plan.info[p.id], a = p.attrs || {}, s = x ? x.s : profile(p), r = plan ? plan.roles[p.id] : null, t = x ? x.ty.type : null;
     var dr = g(a, 'dribble'), v = 0.55 * dr + 0.45 * g(a, 'pass') + (POS_BRING[p.pos || p.position] || 0);
@@ -640,7 +646,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     var hIso = isoStar(plan, H), cmp = cmpOf(H);
     if (sh.id === H.id) {
-      if (cid === 'iso' || cid === 'late' || sit === 'iso' || sit === 'clutch') out.how = 'iso';
+      // (v62: a called iso is for a man who can create: a handle and a shot off the bounce; anyone else runs the set)
+      if (sit === 'iso' || sit === 'clutch' || ((cid === 'iso' || cid === 'late') && canIso(plan, H))) out.how = 'iso';
       else if (hIso && RELAY[cid]) {
         // the play sets the iso scorer up: he gives it to the point guard and gets it back coming off a screen
         var P2 = engineOf(plan, list, H);

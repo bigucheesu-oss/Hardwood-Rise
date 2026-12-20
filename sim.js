@@ -1485,6 +1485,43 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (touched.length) refreshSuperstars(st, false);
     st.hfModel = HF_MODEL;
   }
+  // v62 (Shine: "i dont want all these changes to work for this season and 3 seasons in and everyones just retarded"):
+  // the league keeps its handful of high-flyer guards for good. Each summer, once the draft and development are done,
+  // any open high-flyer slot (one who has aged out of the bounce, left the league, or never existed) goes to the most
+  // athletic guard who now meets the same rule as above (6'1"+, fast, a real finisher, a slasher's or scorer's game),
+  // 27 or younger. He takes the open tier (the fliers still in the air keep theirs, best first). Nobody already a high-flyer is touched again:
+  // age takes his bounce the normal way. No dice are rolled.
+  var HF_ACTIVE = 80, HF_MAX_AGE = 27;
+  function seasonHighFlyers(st) {
+    var me = st.player, list = [], fly = [];
+    (st.league && st.league.teams || []).forEach(function (t) { (t.roster || []).forEach(function (p) {
+      if (!p || !p.attrs || p.isMe || (me && p.id === me.id)) return;
+      if (p.highFlyer) { if (p.attrs.dunk >= HF_ACTIVE) fly.push(p.attrs.dunk); return; }
+      if ((p.pos !== 'PG' && p.pos !== 'SG') || !HF_FLAVORS[p.flavor] || (p.age || 25) > HF_MAX_AGE) return;
+      var a = p.attrs, h = (p.look && p.look.heightIn) || 75, spd = physicals(p.look, a, p.pos).speed;
+      if (h < 73 || spd < 80 || a.layup < 82 || a.dunk < 65) return;
+      list.push({ p: p, t: t, s: spd * 0.45 + a.layup * 0.35 + a.dunk * 0.35 + (((p.look && p.look.wingspanIn) || h + APE_DEF) - h) * 0.8 });
+    }); });
+    var free;
+    fly.sort(function (a, b) { return b - a; });
+    // a flier whose dunk is still at a tier keeps it; the tiers nobody holds are the open ones
+    free = HF_TIERS.slice(); fly.forEach(function (d) { if (!free.length) return; var j = 0; while (j < free.length - 1 && free[j] > d + 2) j++; free.splice(j, 1); });
+    if (!free.length || !list.length) return [];
+    list.sort(function (x, y) { return y.s - x.s || (String(x.p.id) < String(y.p.id) ? -1 : 1); });
+    var touched = [], made = [];
+    list.slice(0, free.length).forEach(function (x, i) {
+      var p = x.p, want = Math.min(free[i], buildCap(p.look, 'dunk'));
+      p.highFlyer = true;
+      if (p.attrs.dunk >= want) return;
+      p.attrs.dunk = want;
+      fitBudget(p.attrs, function (k) { return k === 'dunk' ? want : ATTR_MIN; });
+      p.ovr = ovrFor(p.attrs, p.pos);
+      setArch(p, p.pos); made.push(p);
+      if (touched.indexOf(x.t) < 0) touched.push(x.t);
+    });
+    touched.forEach(function (t) { refreshTeam(t); });
+    return made;
+  }
   function refreshSuperstars(st, announce) {
     var all = [];
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { all.push({ p: p, t: t }); }); });
@@ -4278,6 +4315,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       addNews(st, p.name + ' turns ' + p.age + '. The legs are a step slower.');
     }
     refreshArchetype(st);
+    seasonHighFlyers(st);   // v62: the league's high-flyer guards are a standing rule, not this season's five
     // keep numbers stable for players already on the roster, only fix clashes with yours
     st.league.teams.forEach(function (t) { t.w = 0; t.l = 0; t.roster.forEach(function (r) { r._fixedNum = true; }); });
     if (FOx && st.fo) {

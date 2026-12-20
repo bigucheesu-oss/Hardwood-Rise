@@ -1,0 +1,55 @@
+# v62: No pass loops, real isos, high-flyers every season
+
+Shine: "dash is passing it to the corner, corner passes it back, passes it to the other corner, passes it back to dash,
+over and over ... make him call another play or take it into his own hands ... when players call an iso their teammates
+should move out the way ... they should only pass the ball if there defender sticks on them and doesnt get cooked."
+"Not a player, just no loops, this league is gonna be automated for years of simulation."
+
+Everything here is a rule of the game. It reads ratings and what is happening on the floor, never names, teams or
+positions, so it holds for any five in any season, a team with no playmaker included.
+
+## Swing passes (match.js, v62 section)
+- Every half-court pass is either an advantage pass (from a drive, a post touch, a paint touch, after help came, to a
+  cutter or the roll man, or after his man went down) or a swing. Swings are counted per trip (`off.sw`, `off.swTot`), with
+  who has already swung it (`off.gave`) and how often each pair has swung it to each other (`off.pair`). An advantage pass
+  clears the count; a new set clears `off.sw` only.
+- ON THE CLOCK: three swings in a row, or the ball swung back to a man who already swung it (two swings), or six swings in
+  the trip. On the clock the only passes left are real looks: a cutter or roller, a sealed post, the user calling for it,
+  or (once a trip) a shooter whose defender has left him to help. Never straight back to the man who just passed it.
+- Two men who have swung it to each other twice don't do it a third time (a real look aside), clock or not.
+- On the clock with nothing there: a man who can create (`_canIso`, or the best creator on the floor) calls a new set
+  (45%, once, with time left) or takes it himself (`_takeover`: he is the attack man). Anyone else hands it to the best
+  creator on the floor (`_bestCreator`: highest create score of the five, whoever that is; up to two hand-offs a trip,
+  never to the same man twice), who must attack. With nobody better to hand it to he makes the simple play himself:
+  the lane, his shot, a move at his man.
+- Late (under 12 on the shot clock) a dead play by a man who can't create goes to the best creator, never an iso.
+
+## Isos
+- `_canIso`: Ball Handle 70+ (75+ for a big) and create score 72+ (45% handle, 30% best jumper, 25% best finish). Coach
+  calls (bring-up iso, the iso play) and dead-play isos need it. An iso call for a man who can't gets a pick and roll
+  (drive and kick with no big on the floor).
+- The iso belongs to one man (`off.isoMan`). When he gives it up, the iso is over.
+- Clear-out: the other four go to the far side. A non-shooting big to the weak-side dunker spot, shooters (best first)
+  to the corners and the deep wing, non-shooters high on the weak side. The side only flips when he really goes to the
+  other side.
+- The iso man attacks: a move at his man, the drive, his jumper. He may pass only when help comes (a second defender who
+  has left his man is on him) or his man has stayed in front through two tries (or 5.5 s).
+
+## High-flyer guards every season (sim.js)
+- `seasonHighFlyers` runs every summer in startNextSeason. Open high-flyer tiers (a flier has left the league or his dunk
+  has aged under 80) go to the most athletic guard who now meets the v61.4 rule, age 27 or under. Existing fliers are
+  never touched again: age takes their bounce the normal way.
+
+## Measured (16 AI games, same seeds)
+| | before | after |
+|---|---|---|
+| Trips with one pair passing back and forth 3+ times | 130 | 56 (mostly hand-offs to the creator, drive-and-kicks) |
+| Trips with 8+ passes | 60 | 12 |
+| Trips with 7+ passes | 6.5% | 2.6% |
+| Isos that end in a pass | 53% | 38% (over half of those when help came) |
+| Isos that end with his man still on him and a pass | 206 | 51 |
+| Points per iso trip vs all trips | below | above |
+| Teammates near the rim when the iso man drives | 1.92 | 1.30 |
+
+Generated league, 4 seasons on (old code / new code): 7+ pass trips 12.3% / 2.9%; back-and-forth trips 221 / 51.
+Eight seasons on: 2.1% and 34. Posters, post-ups, paint spacing and high-flyers all still there.
