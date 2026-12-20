@@ -913,7 +913,7 @@
       if (fw > 0 && fw < 1.6 && Math.abs(lat) < 0.75 && d.stun <= 0 && fw < wd) { wd = fw; wall = { d: d, lat: lat }; }
     });
     if (wall) {
-      var sd = wall.lat > 0 ? -1 : 1, aim = 1.3;
+      var sd = wall.lat > 0 ? -1 : 1, aim = dr.atkHelp && wall.d === dr.atkHelp ? 0.25 : 1.3;
       setT(H, H.x + ux * 1.6 + uz * sd * aim, clamp(H.z + uz * 1.6 - ux * sd * aim, -6.8, 6.8), 'sprint');
       // v14: a man on his hip, or still sorting his feet out after a fake, is not a wall: the driver brushes past him.
       // To stop a drive the defender has to have got his body in front of it.
@@ -944,6 +944,11 @@
         if (sp < 1.0 && m.R() < 0.03) { m._offFoul(H, wall.d); return; }          // he was set: charge
         if (sp >= 1.4 && m.R() < 0.14) { m._foul(wall.d, H, m.fouls[wall.d.team] >= 4 ? 2 : 0); return; }   // still moving: blocking foul
         if (m.R() < (0.045 + Math.max(0, 70 - g(H.a, 'dribble')) * 0.002) * (1 - sEdge) * (0.6 + 1.3 * WG.st)) { m._steal(wall.d, H); return; }   // stripped in traffic (quick hands do it more)
+        // v61 he was going at the help on purpose: up through him from here
+        if (dr.atkHelp === wall.d && dh < 3.8 && m.ball.holder === H) {
+          var yam2 = H.canDunk && g(H.a, 'dunk') >= 58 && dh < 3.1 && (g(H.a, 'dunk') - 45) / 50 + 0.25 * tk(H, 'poster') > m.R();
+          H.drive = null; H.src = 'drive'; m._shoot(H, m._shotEV(H, 0, yam2 ? 'dunk' : 'layup'), yam2 ? 'dunk' : 'layup'); return;
+        }
         // cut off: pull up, back it out, or keep attacking
         var pu = m._shotEV(H, 0), r = m.R();
         if (dh > 2.4 && !pu.three && (pu.c < TIGHT || m.shot < 4) && r < (pu.ev > 0.7 ? 0.55 : 0.2) * tm(H, 'pullup', 0.6, 1.35)) { H.drive = null; H.src = 'pullup'; m._shoot(H, pu, 'jumper'); return; }
@@ -958,7 +963,31 @@
     // waiting deep in the paint 4 m away isn't that yet: keep attacking until the lane really closes
     var dhH = dHoop(H, hx);
     D.p.forEach(function (d) { if (d === m._defOf(H)) return; var t = segT(d.x, d.z, H.x, H.z, hx, 0), dd = dist(d, H); if (t.d < 0.9 && t.t > 0.05 && dd < (dhH < 3.2 ? 2.0 : 1.7) && dHoop(d, hx) < dhH) help = d; });
-    if (help && dr.t > 0.3 && m.R() < dt * (1.6 + g(H.a, 'pass') / 45) * (dr.pnr && m._defOf(dr.pnr) === help ? 1.4 : 1)) {
+    // v61 (Shine: "the offensive player should know to dump it to the guy the big rotated off of, or try to yam it on the
+    // rotating big or lay on them"): the moment the help commits, a computer driver reads it once. Dump it to the man the
+    // help left (a good passer sees it more, and more when that man is open near the rim), go right at the help and finish
+    // through him (a strong finisher and a posterizer more), or play on as before (kick, pull up, reset)
+    if (help && !dr.hread && dr.t > 0.25 && !(H.isMe && !m.autoMe) && m.ball.holder === H) {
+      dr.hread = help;
+      var hm = m._manOf(help), wD = 0, wA = 0, wK = 1.3;
+      if (hm && hm !== H && !hm.act && m._laneClear(H, hm)) {
+        var od = 9; D.p.forEach(function (q) { if (q !== help) od = Math.min(od, dist(q, hm)); });
+        var mdh = dHoop(hm, hx), opn = clamp((od - 0.9) / 1.5, 0, 1) * (mdh < 3.2 ? 1.25 : mdh < 5.5 ? 0.85 : 0.45);
+        wD = opn * clamp(0.4 + (g(H.a, 'pass') - 60) / 40, 0.1, 1.2) * tm(H, 'share', 0.75, 1.35) * tm(H, 'finish', 1.5, 0.45) * (hm.big ? 1.15 : 1);
+      }
+      var rimR = Math.max(g(H.a, 'layup'), H.canDunk ? g(H.a, 'dunk') : 0);
+      wA = (dhH < 4.2 ? 1 : 0.55) * clamp(0.3 + (rimR - 62) / 45 + ((H.str || 60) - (help.str || 60)) / 120, 0.05, 1.1) * tm(H, 'finish', 0.45, 1.7) * (H.canDunk ? tm(H, 'poster', 0.75, 1.45) : 1);
+      var xr = m.R() * (wD + wA + wK);
+      if (xr < wD) { H.drive = null; hm.dumpT = m.time; m._passTo(H, hm, 'kick'); m._tagDump(D, hm, help, d0); m._ev('dump', { who: H.name, to: hm.name, by: help.name, team: H.team }); return; }
+      if (xr < wD + wA) dr.atkHelp = help;
+    }
+    if (dr.atkHelp && help === dr.atkHelp && dhH < (H.canDunk ? 3.1 : 2.8) && m.ball.holder === H && !H.act) {   // up through him
+      H.drive = null; H.src = 'drive';
+      var yam = H.canDunk && g(H.a, 'dunk') >= 58 && (g(H.a, 'dunk') - 45) / 50 + 0.25 * tk(H, 'poster') + 0.15 * tk(H, 'dunk') > m.R();
+      m._shoot(H, m._shotEV(H, 0, yam ? 'dunk' : 'layup'), yam ? 'dunk' : 'layup');
+      return;
+    }
+    if (help && !dr.atkHelp && dr.t > 0.3 && m.R() < dt * (1.6 + g(H.a, 'pass') / 45) * (dr.pnr && m._defOf(dr.pnr) === help ? 1.4 : 1)) {
       var open = m._manOf(help);
       // v26 (Shine: drive and kick-out if not open <-> drive and take the contested finish): his "when help comes" slider
       if (open && open !== H && m._laneClear(H, open) && m.R() < (0.35 + (g(H.a, 'pass') - 50) / 100 + (open === dr.pnr ? 0.2 : 0)) * tm(H, 'finish', 1.65, 0.3) * tm(H, 'share', 0.85, 1.2)) { H.drive = null; m._passTo(H, open, 'kick'); return; }
@@ -967,7 +996,7 @@
       H.drive = null;
       // v11.8 a big standing right there at the rim: dump it off / kick it to whoever's open instead of forcing it
       var fe = m._shotEV(H, 0);
-      if (fe.c >= 0.75 && m.shot > 3 && m.R() < 0.6 * tm(H, 'finish', 1.4, 0.3)) {
+      if (fe.c >= 0.75 && m.shot > 3 && !dr.atkHelp && m.R() < 0.6 * tm(H, 'finish', 1.4, 0.3)) {
         var dump = null, dq = 0.2;
         T.p.forEach(function (q) { if (q === H || q.act || !m._laneClear(H, q)) return; var qe = m._shotEV(q, 0.25); if (qe.c < dq) { dq = qe.c; dump = q; } });
         if (dump) { m._passTo(H, dump, 'kick'); return; }
@@ -1786,6 +1815,7 @@
         if (P.to.team === m.off.team && P.kind !== 'inbound' && P.kind !== 'tip' && !(P.to.isMe && !m.autoMe)) {
           var ce = m._shotEV(P.to, 0.25);
           if (ce.c < 0.3 && (ce.three ? g(P.to.a, 'three') >= 72 : ce.d > 2.6 && g(P.to.a, 'mid') >= 76)) P.to.think = 0.08 + m.R() * 0.12;
+          if (P.to.dumpT && m.time - P.to.dumpT < 2) { P.to.finishNow = true; P.to.think = 0; }   // v61 the dump-off: catch and go
         }
         if (P.kind === 'inbound' || P.kind === 'tip') { m.clockOn = true; m.shotOn = true; m.shot = Math.min(24, m.shot); }
         if (P.to.team !== m.off.team) { m._newPoss(P.to.team, 'advance'); }
@@ -3787,6 +3817,44 @@
   MP._liveTick = function (dt) {
     c592Live.call(this, dt);
     if (this.phase === 'live') this._lane3Tick(dt);
+  };
+
+  // ------------------------------------------------------------------ v61 the dump-off catch
+  // The man the help left catches it and goes straight up (near the rim) or straight at it (a step or two out): no
+  // dribbling around waiting for his man to recover
+  // the low man: when the help leaves his man, the nearest weak-side defender sinks to tag that man. A good interior
+  // defender who likes to help gets there; the rest are late, and the dump-off is a layup
+  MP._tagDump = function (D, hm, help, d0) {
+    var m = this, best = null, bd = 4.2;
+    D.p.forEach(function (q) { if (q === help || q === d0 || q.act || q.stun > 0 || (q.isMe && !m.autoMe)) return; var dd = dist(q, hm); if (dd < bd) { bd = dd; best = q; } });
+    if (!best) return;
+    var G = m._guard(best);
+    if (m.R() < clamp(0.25 + 0.45 * G.id + 0.2 * tk(best, 'help') - (bd - 2) * 0.12, 0.08, 0.8)) { best.tagOn = hm; best.tagT = m.time + 1.3; }
+  };
+  var c61Def = MP._defense;
+  MP._defense = function (D, O, dt) {
+    c61Def.call(this, D, O, dt);
+    var m = this, hx = O.s * HX;
+    D.p.forEach(function (q) {
+      if (!q.tagOn || !(q.tagT > m.time) || q.act || q.stun > 0 || (q.isMe && !m.autoMe)) { q.tagOn = null; return; }
+      var t = q.tagOn, l = dHoop(t, hx) || 1;
+      setT(q, t.x + (hx - t.x) / l * 0.7, t.z + (0 - t.z) / l * 0.7, 'sprint'); q.lookAt = t;
+    });
+  };
+  var c61H = MP._handler;
+  MP._handler = function (T, D, H, dt, forced) {
+    var m = this;
+    if (H.finishNow && !H.act && m.ball.holder === H) {
+      H.finishNow = false; H.dumpT = 0;
+      var dh = dHoop(H, T.s * HX);
+      if (dh < 2.7) {
+        var dk = H.canDunk && g(H.a, 'dunk') >= 55 && m.R() < 0.55 + (g(H.a, 'dunk') - 60) / 60 + 0.2 * tk(H, 'dunk');
+        H.src = 'dump'; m._shoot(H, m._shotEV(H, 0, dk ? 'dunk' : 'layup'), dk ? 'dunk' : 'layup'); return;
+      }
+      if (dh < 5.5 && !H.drive) { H.ai = null; H.seqB = null; m._startDrive(T, H); return; }
+    }
+    if (H.finishNow && m.ball.holder !== H) H.finishNow = false;
+    return c61H.call(this, T, D, H, dt, forced);
   };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
