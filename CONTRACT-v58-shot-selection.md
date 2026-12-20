@@ -41,3 +41,12 @@
   only the last 1.8 s of the shot clock (2.5 s of the game clock) is a free heave.
 - 8 exhibitions, release calls on threes: contested or worse 59% -> 35%; outside the last 4 s of the clock 7%
   contested, none heavily contested or smothered. Points per game 85 -> 67 in 4-min quarters (NBA pace is ~77).
+
+## v58.3: take the open lane (Shine: "the guard barely takes the screen and is already chucking it to the center")
+- `_pnrRead`: man caught on the screen + no help in the lane -> drive 95% (caught only 75%, lane only 55% + 30% x slasher).
+- `_bestPass`: the roll/pop bonus is off while the handler is past his man with an open lane.
+- `_handler`: past his man with an open lane (`openLane`) adds +0.35 (+0.15 x slasher) to the drive and attacks at once.
+- `_drive` kick-out: help counts only when it is ahead of him, nearer the rim, in his path and within 1.7 m (2.0 m near the
+  rim), and not in the first 0.3 s of the drive.
+- 8 exhibitions: pick-and-roll reads ending in a drive 79 -> 99 of ~130; kicks to the screener 47 -> 3; all kick-outs
+  144 -> 81; points per game 67 -> 76.

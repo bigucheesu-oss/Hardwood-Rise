@@ -687,6 +687,9 @@
     var slash = m._slashOf(H), edgeM = m._edgeOn(H, d0), rimP = m._rimGuard(D, hx);
     dev += 0.12 * slash + 0.15 * edgeM - Math.max(0, rimP - fin) / 220;
     if (me.three) mev -= (open3 ? (wide ? 0.04 : 0.1) : 0.16) * slash + 0.08 * Math.max(0, edgeM);
+    // v58.3 past his man with nobody in the lane: that's the rim. Take it until the lane closes
+    var openLane = beaten && lane && dh > 1.6;
+    if (openLane) dev += 0.35 + 0.15 * slash;
     // best pass
     var bp = m._bestPass(T, H), best = bp.p, bev = bp.ev;
     var passer = (g(H.a, 'pass') - 60) / 100 + clamp((trait(H.pl, 'compassion') - 55) / 200, -0.1, 0.15);
@@ -707,7 +710,7 @@
         // (v15, Shine: "they should start it up with a size up usually": only a man who is really gone, down, or flying
         // out at him is attacked on the spot; a man who is merely shaded off the line gets sized up first)
         var gone = !d0 || d0.stun > 0 || closing || dHoop(d0, hx) > dh - 0.2;
-        if (beaten && (gone || m.R() < 0.3 || !m._aiMay(H))) { m._aiStart(H, true); return; }
+        if (beaten && (gone || openLane || m.R() < 0.3 || !m._aiMay(H))) { m._aiStart(H, true); return; }
         if (m._aiMay(H)) { m._aiStart(H, false); return; }
       }
       if (pick[0] === 'pass') { m._passTo(H, best, 'pass'); return; }
@@ -740,7 +743,7 @@
       if (!m._laneClear(H, p)) return;
       var pe = m._shotEV(p, 0.25), e = pe.ev * 0.9 - (pe.three ? Math.max(0, 72 - g(p.a, 'three')) * 0.012 : 0) +
         (p === off.target && off.touches < 2 ? 0.12 : 0) + (p.cutT > 0 ? 0.12 : 0) + (p.isMe && m.user.call > 0 ? 0.25 : 0) +
-        (off.rollTo === p && m.time < off.rollUntil ? 0.22 : 0);
+        (off.rollTo === p && m.time < off.rollUntil && !(m._beaten(H, m._defOf(H), T.s * HX) && m._driveLane(H, T.s * HX)) ? 0.22 : 0);
       if (p.post) e = Math.max(e, 0.95 + (g(p.a, 'inside') - 70) / 100);
       if (pe.three && pe.c < 0.1 && g(p.a, 'three') >= 74) e += 0.1 + (pe.c < 0.05 ? 0.06 : 0);   // v58 the open shooter gets it
       // v15.1 (Shine): the man who just passed it looks open because his defender relaxed the moment he gave it up. That
@@ -763,7 +766,11 @@
     var m = this, hx = T.s * HX, d0 = m._defOf(H), off = m.off;
     var caught = d0 && (d0.hung > 0 || m._beaten(H, d0, hx)), lane = m._driveLane(H, hx), me = m._shotEV(H, 0);
     off.rollTo = S.by; off.rollUntil = m.time + 2.6;
-    if ((caught || lane) && m.R() < (caught ? 0.68 : 0.42)) { m._startDrive(T, H); H.drive.pnr = S.by; return; }
+    // v58.3 (Shine: "when players are driving and have an open lane to the basket they should take it until they don't
+    // have that lane anymore"): his man caught on the screen and nobody in the lane is a layup, not a pass to the popper.
+    // The roll/pop pass is for when the help comes (the kick-out in _drive) or the lane was never there.
+    if ((caught || lane) && m.R() < (caught && lane ? 0.95 : caught ? 0.75 : 0.55 + 0.3 * m._slashOf(H))) { m._startDrive(T, H); H.drive.pnr = S.by; return; }
+    if (caught && lane) off.rollUntil = m.time;   // (and he didn't go: he still isn't looking to dump it off)
     var shooter = me.three ? g(H.a, 'three') >= 78 : g(H.a, 'mid') >= 66;
     if (shooter && me.c < 0.35 && m.R() < 0.6) { H.src = 'pullup'; m._shoot(H, me, me.three ? undefined : 'jumper'); return; }
     H.think = 0.25;   // read it next: the pass to the roller is weighted up for a moment
@@ -945,8 +952,12 @@
     } else setT(H, hx - T.s * 0.9, H.z * 0.35, 'sprint');
     // a help defender steps in front: kick it out to his man, or finish through him
     var help = null;
-    D.p.forEach(function (d) { if (d === m._defOf(H)) return; var t = segT(d.x, d.z, H.x, H.z, hx, 0); if (t.d < 0.9 && dist(d, H) < 2.3) help = d; });
-    if (help && m.R() < dt * (2 + g(H.a, 'pass') / 40) * (dr.pnr && m._defOf(dr.pnr) === help ? 1.6 : 1)) {
+    // v58.3 (Shine: "the guard barely takes the screen and is already chucking it to the center"): help is help when it
+    // has actually stepped into his path ahead of him, close enough to stop him. A big hanging around the screen or
+    // waiting deep in the paint 4 m away isn't that yet: keep attacking until the lane really closes
+    var dhH = dHoop(H, hx);
+    D.p.forEach(function (d) { if (d === m._defOf(H)) return; var t = segT(d.x, d.z, H.x, H.z, hx, 0), dd = dist(d, H); if (t.d < 0.9 && t.t > 0.05 && dd < (dhH < 3.2 ? 2.0 : 1.7) && dHoop(d, hx) < dhH) help = d; });
+    if (help && dr.t > 0.3 && m.R() < dt * (1.6 + g(H.a, 'pass') / 45) * (dr.pnr && m._defOf(dr.pnr) === help ? 1.4 : 1)) {
       var open = m._manOf(help);
       // v26 (Shine: drive and kick-out if not open <-> drive and take the contested finish): his "when help comes" slider
       if (open && open !== H && m._laneClear(H, open) && m.R() < (0.35 + (g(H.a, 'pass') - 50) / 100 + (open === dr.pnr ? 0.2 : 0)) * tm(H, 'finish', 1.65, 0.3) * tm(H, 'share', 0.85, 1.2)) { H.drive = null; m._passTo(H, open, 'kick'); return; }
