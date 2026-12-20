@@ -2,11 +2,11 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '1d40a99ca629';
+const VERSION = 'b6c464bc855c';
 const FILES = {
 "./": "ac36ebbdf81f4174",
 "index.html": "ac36ebbdf81f4174",
-"sprites.js": "13dbd0884180f55e",
+"sprites.js": "488277e60d34ab6c",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
 "cityvoice.js": "8e8243bf0560dd25",
@@ -23,8 +23,8 @@ const FILES = {
 "endorse.js": "ff5a1a200be2ab68",
 "dribble.js": "de254e9454470765",
 "dribbleai.js": "1647c9b521ddc20a",
-"match.js": "89e5810b0e304e74",
-"scene.js": "e2569881553342a5",
+"match.js": "ced3a60f81be6636",
+"scene.js": "5d69cbd9849824a0",
 "simseason.js": "68e71d89ce02de6a",
 "tutorial.js": "fd1c77807df426bb",
 "tutorial-liga.js": "817fc1be34ff361c",
@@ -49,8 +49,8 @@ const FILES = {
 "datepov.js": "2207462ffb2e5c11",
 "actscene.js": "c91b3c24a9bdefa4",
 "offday.js": "4db82140d52caced",
-"ui.js": "11c0c1c40dd56131",
-"style.css": "6651fa899a6cf68a",
+"ui.js": "e7bb0c0e6b0690d6",
+"style.css": "704d6c4afbe9976b",
 "hall.css": "d16e955dcfd96f83",
 "music/chosen.mp3": "f2426b747af2d21d",
 "music/crowd_bed.mp3": "1a8560e8129673b4",

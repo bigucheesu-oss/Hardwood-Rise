@@ -2756,6 +2756,7 @@ window.HR = window.HR || {};
     else if (type === 'block') { shake(rm, 0.3); flash(rm, 0.4); }
     else if (type === 'ankles') { if (o.fall) { shake(rm, 0.4); flash(rm, o.team === 0 ? 0.5 : 0.25); } else if (o.byMe) shake(rm, 0.12); }   // v51
     else if (type === 'buzzer') flash(rm, 0.5);
+    else if (type === 'bump' && (o.me || o.byMe) && !o.post) shake(rm, 0.1);   // v55 contact on the drive
   };
   Scene._debug = function () { return { room: room, cam: cam, R: R, now: now }; };
   Scene.playAction = function (anim, o) {
