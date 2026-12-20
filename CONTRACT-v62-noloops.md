@@ -80,3 +80,15 @@ Everything runs off the handle's sell, (Dribble - 55) / 45, the same for you and
   after the 3rd or 4th for an elite one. Fumbles below a move's minimum are unchanged.
 Measured (16 AI games): freezes + falls per 100 moves 5.4 / 5.7 / 8.7 / 8.5 (<65 / 65-74 / 75-84 / 85+); steals 9.3 -> 7.6 a
 game; scoring 85.5 -> 88.5. Bite rate on fakes 27% (<70) to 48% (85+).
+
+## v62.3 Iso callers kept passing (Shine: "niggas calling an iso are still immediately passing the ball")
+Root cause: the iso man's "worked him long enough" clock (5.5 s) started when the iso was assigned during the walk-up, so
+by the time he sized his man up in the half court it had already run out and his passes were unlocked. 29 of the bring-up
+isos in 12 games ended with him passing within 3 s.
+- The clock now starts when he goes to work in the half court (his first decision with it).
+- Help is real help: a second defender inside 2 m, a metre or more off his own man, between him and the rim or on top of him.
+- The random "keep it moving" swing in the handler never fires for the man on an iso.
+- Clear-Out Iso run for a teammate: the call chip reads "CLEAR OUT: NAME", and from the entry pass it is that man's iso
+  (lock, clear-out, attack), shown with the ISO chip when he catches it.
+Measured (16 games): iso ends rim 104 / jumper 100 / pass 64, and of the passes only 4 with his man still on him and no
+second try (was 140 of 191). Bring-up iso callers passing within 3 s: 29 -> 2. Generated league 8 seasons on: 1 in 62.
