@@ -3039,9 +3039,9 @@
       if (m.ball.holder === H && H.drive === dr && !H.act && dHoop(H, T.s * HX) > 2.6 && m.R() < 0.6 * clamp((g(H.a, 'dribble') - 56) / 30, 0, 1.2)) m._spinMove(H, 0, false);
     }
   };
-  // which way a drawn loop spins him: anticlockwise on the thumb turns him off to his left as the camera sees it
+  // which way a drawn loop spins him: he turns the way you drew it, anticlockwise spins him back over his left shoulder and off to his right (v55.1 flipped, Shine)
   MP._spinSide = function (H, e, B) {
-    var f = this._toRim(H), r = rightOf(f), wx = B.rx * -e.turn, wz = B.rz * -e.turn, s = wx * r[0] + wz * r[1];
+    var f = this._toRim(H), r = rightOf(f), wx = B.rx * e.turn, wz = B.rz * e.turn, s = wx * r[0] + wz * r[1];
     return s > 0.05 ? 1 : s < -0.05 ? -1 : 0;
   };
   MP._aiBtb = function (T, H, hp) {
