@@ -3470,12 +3470,14 @@ window.HR = window.HR || {};
     // his rise, let go in the gold at the top of the jump. Free throws: hold anywhere, the bar fills, let go in the gold.
     const M = g.M, me = M.me, el = $('#smeter', ui); if (!el || !me) return;
     const ft = kind === 'ft', ftR = me.a && +me.a.ft || 60;
-    const A = me.act, rel = A && A.kind === 'dunk' ? 0.36 : A && A.kind === 'layup' ? 0.4 : 0.52, span = rel + 0.32;
-    const m = ft ? { zoneStart: 0.56, zoneWidth: clamp(0.16 + (ftR - 50) / 400, 0.12, 0.28), perfectWidth: 0.05, speed: 0.95 }
-      : { zoneStart: rel / span - 0.12, zoneWidth: 0.2, perfectWidth: 0.06, speed: 0 };
-    const c = m.zoneStart + m.zoneWidth / 2;
+    // v57 (Shine: "a meter with a green tip depending on your attributes, like 2K"): the meter fills while you hold; the
+    // green is the tip at the top and its size is the engine's call (the rating for this shot, the contest, fades, range,
+    // fire). Let go in the green for a green: the top of the jump is the middle of it.
+    const A = me.act, rel = A && A.kind === 'dunk' ? 0.36 : A && A.kind === 'layup' ? 0.4 : 0.52, TOP = 0.93;
+    const w = M.greenWindow ? M.greenWindow(ft ? 'ft' : null) : (ft ? clamp(0.06 + (ftR - 50) / 500, 0.04, 0.17) : 0.08);
+    const m = { zoneStart: TOP - w, zoneWidth: w, speed: 0.95 }, span = rel / (TOP - w / 2);
     el.className = 'smeter on' + (ft ? ' ft' : '');
-    el.innerHTML = `<i class="sm-z" style="bottom:${(m.zoneStart * 100).toFixed(1)}%;height:${(m.zoneWidth * 100).toFixed(1)}%"></i><i class="sm-p" style="bottom:${((c - m.perfectWidth / 2) * 100).toFixed(1)}%;height:${(m.perfectWidth * 100).toFixed(1)}%"></i><i class="sm-f"></i><b class="sm-j"></b>`;
+    el.innerHTML = `<i class="sm-f"></i><i class="sm-z" style="bottom:${(m.zoneStart * 100).toFixed(1)}%;height:${(m.zoneWidth * 100).toFixed(1)}%"></i><b class="sm-j"></b>`;
     const fill = $('.sm-f', el), judge = $('.sm-j', el);
     const G_ = g.meter = { done: false, kind, catcher: null, pos: 0, holding: false, pid: null, last: performance.now(), t0: performance.now() };
     const posNow = () => ft ? G_.pos : clamp(((me.act && me.act.t) || 0) / span, 0, 1);
@@ -3496,13 +3498,13 @@ window.HR = window.HR || {};
     const stop = () => {
       if (G_.done) return;
       G_.done = true; cancelAnimationFrame(G_.raf); if (G_.catcher) G_.catcher.remove();
-      const t = timingOf(posNow(), m);
+      const t = greenTiming(posNow(), m);
       fill.style.height = (posNow() * 100).toFixed(1) + '%'; el.classList.add('hit', t.cls);
       if (judge) judge.textContent = g.tut ? '' : t.label;
       if (!g.tut) {   // v18: the tutorial flashback lets the shot go without marking it
         bigText(t.label, t.cls + ' judge', 700);
         Snd.play(t.v >= 1 ? 'perfect' : t.v >= 0.7 ? 'tap' : 'bad');
-        if (t.v >= 1) flash('#ffd23f');
+        if (t.v >= 1) flash('#3ddc5a');
       }
       if (ft) { M.ftHold && M.ftHold(false); M.releaseFT(t.v); } else M.release(t.v);
       setTimeout(() => { if (g.meter === G_) closeLiveMeter(g); }, 500);
@@ -4011,6 +4013,15 @@ window.HR = window.HR || {};
     });
   }
   function closeSheet() { const sh = $('#sheet', ui); if (sh) sh.classList.remove('open'); }
+  // v57 the live meter: in the green is a green (1); just either side is slightly early / late (about as good as an
+  // average release); further out is early / late
+  function greenTiming(pos, m) {
+    const lo = m.zoneStart, hi = lo + m.zoneWidth, band = Math.max(0.06, m.zoneWidth);
+    if (pos >= lo && pos <= hi) return { v: 1, label: 'GREEN!', cls: 'green' };
+    const early = pos < lo, d = early ? lo - pos : pos - hi;
+    if (d <= band) return { v: 0.92 - 0.3 * d / band, label: early ? 'SLIGHTLY EARLY' : 'SLIGHTLY LATE', cls: 'teal' };
+    return { v: Math.max(0, 0.55 * (1 - (d - band) / 0.3)), label: early ? 'EARLY' : 'LATE', cls: 'coral' };
+  }
   function timingOf(pos, m) {
     const c = m.zoneStart + m.zoneWidth / 2, d = Math.abs(pos - c), hz = m.zoneWidth / 2, hp = Math.min(hz, m.perfectWidth / 2);
     if (d <= hp) return { v: 1, label: 'PERFECT!', cls: 'gold' };

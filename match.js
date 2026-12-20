@@ -1027,7 +1027,7 @@
   };
   MP.release = function (timing) {       // you let go of the shot button
     var me = this.me; if (!me || !me.act || me.act.type !== 'shot' || me.act.rel) return;
-    me.act.timing = clamp(+timing || 0, 0, 1); me.act.relNow = true;
+    me.act.timing = clamp(+timing || 0, 0, 1); me.act.relNow = true; me.act.green = +timing >= 0.999;
   };
   // v13.1 (Shine: hold and release). The UI says when your thumb is down on SHOOT. A shot that starts under a held thumb
   // waits for you to let go (hang on too long and it leaves late); a shot nobody is holding goes at the top, plain.
@@ -1046,7 +1046,8 @@
       e.c = lerp(A.c0, e.c, late); e.p = clamp(e.base * (1 - e.kc * e.c) + e.cb, 0.04, 0.93);
     }
     var pr = e.p;
-    if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.28 : A.timing >= 0.6 ? 1 + (A.timing - 0.6) * 0.25 : 0.55 + A.timing * 0.5), 0.03, 0.96);
+    if (A.green) pr = Math.max(clamp(pr * 1.45, 0.03, 0.97), clamp(0.95 - 0.5 * e.c, 0.45, 0.95));   // v57 a green: it's going in unless he's all over it
+    else if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.28 : A.timing >= 0.6 ? 1 + (A.timing - 0.6) * 0.25 : 0.55 + A.timing * 0.5), 0.03, 0.96);
     // blocks: a contesting defender in the air, at the rim mostly
     var blk = null;
     if (e.cd && e.cd.act && e.cd.act.type === 'contest' && e.cd.y > 0.2 && dist(e.cd, p) < 1.5) {
@@ -1270,7 +1271,8 @@
   MP._ftRelease = function (p) {
     var m = this, F = m.ftS, A = p.act, T = m.teams[p.team], hx = T.s * HX;
     var pr = clamp(0.56 + (g(p.a, 'ft') - 50) * 0.007, 0.42, 0.95);
-    if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.12 : A.timing >= 0.6 ? 1 : 0.7 + A.timing * 0.4), 0.2, 0.98);
+    if (A.green) pr = Math.max(pr, 0.97);   // v57 a green free throw
+    else if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.12 : A.timing >= 0.6 ? 1 : 0.7 + A.timing * 0.4), 0.2, 0.98);
     var make = m.R() < pr, b = m.ball;
     F.k++; F.wait = false; p.line.fta++;
     b.holder = null; b.st = 'shot'; b.last = p; b.x = p.x; b.z = 0; b.y = p.h + 0.3;
@@ -1526,7 +1528,7 @@
       if (A.t > 1.3) p.act = null;
     }
   };
-  MP.releaseFT = function (timing) { var me = this.me; if (me && me.act && me.act.type === 'ft' && !me.act.rel) { me.act.timing = clamp(+timing || 0, 0, 1); me.act.relNow = true; me.act.t = 0.62; } };
+  MP.releaseFT = function (timing) { var me = this.me; if (me && me.act && me.act.type === 'ft' && !me.act.rel) { me.act.timing = clamp(+timing || 0, 0, 1); me.act.green = +timing >= 0.999; me.act.relNow = true; me.act.t = 0.62; } };
 
   // ------------------------------------------------------------------ defense
   // v14 (Shine): defenders read the offence. They have four ratings and nothing else: P DEF is how well they read and
@@ -3409,6 +3411,30 @@
   MP._wrongFoot = function (d, H, bite) {
     c56WF.call(this, d, H, bite);
     if (d && H && !(d.act && d.act.type === 'ankle')) this._ev('crossed', { who: d.name, by: H.name, team: H.team, me: d.isMe && !this.autoMe, byMe: H.isMe && !this.autoMe });
+  };
+
+  // ------------------------------------------------------------------ v57 (Shine): the shot meter's green tip, like 2K
+  // How wide the green at the top of your meter is (a share of the meter, about 0.04 .. 0.2): the rating for the shot you
+  // are taking, how hard it's contested, a fade or a shot on the run, how deep it is, being on fire.
+  MP.greenWindow = function (kind) {
+    var m = this, p = m.me; if (!p) return 0.08;
+    var a = p.a, A = p.act, w;
+    if (kind === 'ft' || (A && A.type === 'ft')) return clamp(0.06 + (g(a, 'ft') - 50) / 45 * 0.09, 0.04, 0.17);
+    if (!A || A.type !== 'shot') return 0.08;
+    var e = m._shotEV(p, 0, A.kind), r;
+    if (A.kind === 'dunk') r = g(a, 'dunk');
+    else if (A.kind === 'layup') r = Math.max(g(a, 'layup'), p.canDunk ? g(a, 'dunk') * 0.95 : 0);
+    else if (e.three) r = g(a, 'three');
+    else if (e.d < 4.2) r = A.hook ? g(a, 'inside') : 0.6 * g(a, 'mid') + 0.4 * g(a, 'inside');
+    else r = g(a, 'mid');
+    w = clamp(0.07 + (r - 50) / 45 * 0.1, 0.045, 0.19);
+    if (A.kind !== 'jumper') w += 0.03;
+    w *= 1 - 0.45 * clamp(e.c || 0, 0, 1.2);
+    if (A.fade) w *= 0.82;
+    if (A.mom) w *= clamp(1.12 - A.mom * 0.05, 0.75, 1);
+    if (e.three) w *= clamp(1 - Math.max(0, (e.d || 0) - 7.8) * 0.3, 0.35, 1);
+    if (m.mc && m.mc.fire && m.mc.fire.on) w *= 1.3;
+    return clamp(w, 0.025, 0.22);
   };
 
   Match.NF = NF; Match.HX = HX;

@@ -3466,3 +3466,12 @@ body.mode-game.mc-on { --stage-h: 100%; }
   .mcb.xs { width: 44px; height: 44px; } .mcb.xs b { font-size: 6px; max-width: 38px; }
   .mcb.xp { bottom: 98px; } .mcb.xs2 { right: 50px; bottom: 102px; } .mcb.xs1 { right: 100px; bottom: 66px; } .mcb.xs1.xst { right: 96px; bottom: 18px; width: 52px; height: 52px; } .mcb.xsc { right: 104px; bottom: 114px; width: 40px; height: 40px; }
 }
+/* v57 the shot meter: taller, fills from the bottom, the green tip at the top sized by your ratings (2K style) */
+.smeter { width: 13px; height: 96px; border-radius: 3px; background: linear-gradient(#2a2244, #1b1430); }
+.smeter .sm-f { background: linear-gradient(0deg, rgba(244, 241, 255, .55), rgba(244, 241, 255, .95)); border-top: 2px solid #fff; opacity: 1; }
+.smeter .sm-z { background: #3ddc5a; box-shadow: 0 0 6px 1px rgba(61, 220, 90, .85), inset 0 0 0 1px rgba(10, 9, 24, .5); z-index: 1; }
+.smeter.ft .sm-f { background: linear-gradient(0deg, rgba(255, 210, 63, .45), rgba(255, 210, 63, .9)); border-top-color: var(--gold); }
+.smeter.hit.green .sm-f { background: #3ddc5a; border-top-color: #eaffef; }
+.smeter.hit.green { box-shadow: 0 0 0 2px var(--deep), 0 0 12px 3px rgba(61, 220, 90, .9); }
+.smeter .sm-j { z-index: 2; }
+.bigtxt.green, .judge.green { color: #4be36a; }
