@@ -3178,6 +3178,7 @@ window.HR = window.HR || {};
       if (!o.post) Snd.play('tap');
       return true;
     }
+    if (t === 'crossed') { if (o.byMe) mcCue(g, 'CROSSED', false); else if (o.me) mcCue(g, 'CROSSED', true); return true; }   // v56.2
     if (t === 'reachteach') {   // v56 a reach on the wrong side: the same small call as any other freeze, no banner (Shine)
       if (o.byMe) mcCue(g, 'FROZE HIM', false); else if (o.me) mcCue(g, 'FROZEN', true);
       return true;
@@ -3189,8 +3190,8 @@ window.HR = window.HR || {};
     }
     if (t === 'ankles') {   // v51: a fall is the moment of the game; a freeze is a beat
       if (o.fall) {
-        if (o.byMe) { bigText('ANKLES!', 'gold result ankles', 1400); Snd.play('cheer'); scene('crowd', { burst: 1 }); }
-        else if (o.me) mcCue(g, 'ANKLES BROKEN', true);
+        if (o.byMe) { bigText('DROPPED', 'gold result ankles', 1400); Snd.play('cheer'); scene('crowd', { burst: 1 }); }
+        else if (o.me) mcCue(g, 'DROPPED', true);
         else { onCourtCue(g, 'ankles', { side: o.team === 0 ? 'us' : 'them' }); if (o.team === 0) Snd.play('cheer'); }
       } else if (o.byMe) mcCue(g, 'FROZE HIM', false);
       else if (o.me) mcCue(g, 'FROZEN', true);
@@ -3611,7 +3612,7 @@ window.HR = window.HR || {};
     if (t === 'jump') { Snd.play('whistle'); return; }
     if (t === 'call') { onCourtCue(g, 'call', { name: o.name, side }); return; }
     if (t === 'iso') { onCourtCue(g, 'iso', { side }); return; }
-    if (t === 'ankles') { if (o.fall || o.byMe) onCourtCue(g, 'ankles', { side: o.team === 0 ? 'us' : 'them' }); if (o.fall && o.byMe) { bigText('ANKLES!', 'gold result ankles', 1400); Snd.play('cheer'); } return; }
+    if (t === 'ankles') { if (o.fall || o.byMe) onCourtCue(g, 'ankles', { side: o.team === 0 ? 'us' : 'them' }); if (o.fall && o.byMe) { bigText('DROPPED', 'gold result ankles', 1400); Snd.play('cheer'); } return; }
     if (t === 'reachteach') return;
     if (t === 'move' && o.me) { if (!o.label) bigText(MOVE_TXT[o.move] || 'MOVE', 'teal', 600); return; }   // v13: circle moves are named beside the circle
     if (t === 'focus') { if (o.on) { cue(g, o.why, o.fresh); if (o.fresh && !g.exh && (g.spd || 1) > 1.3 && o.why !== 'shot' && o.why !== 'board') g.slow = 0.45; } return; }
@@ -3840,7 +3841,7 @@ window.HR = window.HR || {};
   }
   // contract v10: camera choice (behind the ball handler / classic sideline) and the on-court cues of the bring-up
   const camMode = () => store.get('hr_cam') === 'side' ? 'side' : 'behind';
-  const CUE_TXT = { ankles: 'CROSSED UP', push: 'FAST BREAK', press: 'FULL-COURT PRESS', iso: 'ISO', feed: 'POST ENTRY', foul: 'AND THE FOUL' };
+  const CUE_TXT = { ankles: 'DROPPED', push: 'FAST BREAK', press: 'FULL-COURT PRESS', iso: 'ISO', feed: 'POST ENTRY', foul: 'AND THE FOUL' };
   function onCourtCue(g, type, c) {
     if (!g || G !== g || g.ended) return;
     if (type === 'release') { if (g.onRelease) { const f = g.onRelease; g.onRelease = null; f(); } return; }

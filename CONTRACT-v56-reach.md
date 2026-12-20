@@ -17,3 +17,6 @@ too. And implement the steal attribute into this."
 - STEAL button glows only when the ball is on your side and open. Small text now says BALL SIDE.
 - Engine: `_ballSide`, `_reachSide`, `_gamble` (replaced), `_teachCross`, `_userSteal` (replaced), `_swipeTick`,
   `_reachTeach`, `mcView` wrapper. Events: `reach`, `reachteach` {me, byMe}.
+
+## v56.2 (Shine: "also add a CROSSED and a DROPPED")
+- Small calls: FROZE HIM / FROZEN (a freeze), CROSSED (he bit, got wrong-footed, kept his feet: new `crossed` event), DROPPED (on the floor; replaces the ANKLES! banner and the CROSSED UP / ANKLES BROKEN calls).

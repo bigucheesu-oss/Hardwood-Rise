@@ -3404,6 +3404,13 @@
     return V;
   };
 
+  // v56.2 (Shine: "also add a CROSSED and a DROPPED"): a defender who bit and got wrong-footed but kept his feet is CROSSED
+  var c56WF = MP._wrongFoot;
+  MP._wrongFoot = function (d, H, bite) {
+    c56WF.call(this, d, H, bite);
+    if (d && H && !(d.act && d.act.type === 'ankle')) this._ev('crossed', { who: d.name, by: H.name, team: H.team, me: d.isMe && !this.autoMe, byMe: H.isMe && !this.autoMe });
+  };
+
   Match.NF = NF; Match.HX = HX;
   HR.Match = Match;
   if (typeof module !== 'undefined' && module.exports) module.exports = Match;
