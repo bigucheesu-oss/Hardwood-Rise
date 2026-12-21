@@ -3628,7 +3628,8 @@ window.HR = window.HR || {};
   const FIN_TXT = { dunk: 'ONE-HAND JAM', dunkweak: 'DUNK', dunk2: 'TWO-HAND JAM', tomahawk: 'TOMAHAWK', windmill: 'WINDMILL', dunkrev: 'REVERSE JAM', poster: 'POSTER ATTEMPT', layup: 'LAYUP', scoop: 'UNDERHAND SCOOP', revlay: 'REVERSE LAYUP', euro: 'EURO STEP' };
   function flashFor(g, t, o) {
     const nm = n => n ? String(n).toUpperCase() : '';
-    if (t === 'release') playFlash(g, 'shot', (o.fin && FIN_TXT[o.fin]) || (o.kind === 'dunk' ? 'DUNK ATTEMPT' : o.kind === 'layup' ? 'LAYUP' : o.three ? '3PT SHOT' : 'JUMP SHOT'), nm(o.who) + (o.look ? ' · ' + o.look : ''), o.team);   // v58 how contested it was, v59 the finish
+    if (t === 'release' && g.allstar && o.src === 'logo') playFlash(g, 'shot', Math.round(o.d * 3.28) + ' FEET', nm(o.who), o.team);
+    else if (t === 'release') playFlash(g, 'shot', (o.fin && FIN_TXT[o.fin]) || (o.kind === 'dunk' ? 'DUNK ATTEMPT' : o.kind === 'layup' ? 'LAYUP' : o.three ? '3PT SHOT' : 'JUMP SHOT'), nm(o.who) + (o.look ? ' · ' + o.look : ''), o.team);   // v58 how contested it was, v59 the finish
     else if (t === 'poster') { bigText('POSTERIZED!', 'gold result', 1400); Snd.play('cheer'); }   // v59 (Shine)
     else if (t === 'score' && o.kind !== 'ft') playFlash(g, 'made', (o.poster ? 'POSTERIZED' : o.kind === 'dunk' ? 'SLAM' : o.three ? 'SPLASH' : 'GOOD') + ' +' + o.pts, nm(o.who) + (o.poster ? ' ON ' + nm(o.poster) : '') + (o.and1 ? ' · AND ONE' : ''), o.team);
     else if (t === 'score') playFlash(g, 'made', 'FREE THROW +1', nm(o.who), o.team);
@@ -3667,7 +3668,7 @@ window.HR = window.HR || {};
     if (g.allstar) {   // v65 the All-Star Game's line changes and highlights
       if (t === 'subs') { scene('matchSubs', g.M); if (!g.mc) banner('LINE CHANGE', o.list.length + ' NEW ON THE FLOOR'); }
       else if (t === 'oop') { playFlash(g, 'shot', 'ALLEY-OOP', String(o.from).toUpperCase() + ' TO ' + String(o.to).toUpperCase(), o.team); Snd.play('whoosh'); }
-      else if (t === 'deep') playFlash(g, 'shot', 'FROM ' + o.ft + ' FEET', String(o.who).toUpperCase(), o.team);
+      else if (t === 'deep') playFlash(g, 'shot', o.logo ? 'LOGO 3' : 'FROM ' + o.ft + ' FEET', String(o.who).toUpperCase(), o.team);
       if (t === 'subs' || t === 'oop' || t === 'deep') return;
     }
     if (g.mc && mcEvent(g, t, o || {})) return;

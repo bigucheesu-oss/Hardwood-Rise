@@ -394,6 +394,7 @@
     else { m.ball.st = 'dead'; m.ball.holder = null; m.ball.pass = null; m.ball.shot = null; }
     m.all.forEach(function (p) { p.act = null; p.bite = null; p.anchor = false; p.scr = false; p.stun = 0; p.oob = false; });
     m._newPoss(team, 'inbound');
+    if (m.allstar && where === 'base') m._asWalkUp(T);
     var eng = m.off.engine, ibr = T.p.filter(function (p) { return p !== eng; }).sort(function (a, b) { return b.hIn - a.hIn; })[1] || T.p[1];
     var own = -T.s * HX, zs = m.R() < 0.5 ? 1 : -1;
     m.inb = { by: ibr, to: eng, where: where };
@@ -484,6 +485,7 @@
     if (H && H.team === T.t && !H.act) {
       ownHalf = T.s * H.x < 0.5;
       if (off.stage === 'advance' || off.stage === 'push') {
+        if (off.logoX != null && m._asLogoShot(T, H)) return;
         var myBring = m._mcBring(H);   // v50: your ball in the backcourt and your thumb on it: you bring it up
         if (H !== off.engine && !(m.mc && H.isMe) && (off.stage === 'advance') && H.hold > 0.4 && off.engine && !off.engine.act && dist(H, off.engine) < 14 && m._laneClear(H, off.engine)) {
           m._passTo(H, off.engine, 'outlet'); return;
@@ -4282,6 +4284,36 @@
     b.dumpT = m.time;
     m._ev('oop', { team: H.team, from: H.name, to: b.name });
     m._feed(H.name + ' throws it up for ' + b.name + '...', H.team);
+    return true;
+  };
+  // On a quiet trip even the center can wave off the point guard and walk it up.
+  // Roll once per baseline inbound, never once per frame. Leave the user's touches alone.
+  MP._asWalkUp = function (T) {
+    var m = this, off = m.off, guard = off.engine;
+    if (m.clock < 12 || m._asEffort() > 0.3 || (guard.isMe && !m.autoMe) ||
+        m.possN - (m.asLogoPoss || -10) < 4) return;
+    // Space these out more in full-length quarters.
+    if (m.R() >= 0.15 * Math.sqrt(180 / m.qlen)) return;
+    var pool = T.p.filter(function (p) { return (!p.isMe || m.autoMe) && p !== m.asLastLogo; });
+    if (!pool.length) return;
+    var nonShooters = pool.filter(function (p) { return g(p.a, 'three') < 70; });
+    if (nonShooters.length && m.R() < 0.7) pool = nonShooters;
+    var H = pool[Math.floor(m.R() * pool.length)];
+    guard.spot = H.spot; H.spot = 'top'; off.engine = H;
+    off.signaled = true;   // no play call on the way across the logo
+    off.logoX = m.R() * 1.75 - 0.45;
+  };
+  MP._asLogoShot = function (T, H) {
+    var m = this, off = m.off;
+    if (T.s * H.x < off.logoX) return false;
+    off.logoX = null;
+    if (H !== off.engine || (H.isMe && !m.autoMe) || H.hold < 0.4 || m._clockLeft() < 5 || m._asEffort() > 0.3) return false;
+    var e = m._shotEV(H, 0, 'jumper');
+    if (e.d < 10.5 || e.d > 13.5 || e.c > 0.18 || !m._jumperOK(H, e, 'jumper')) return false;
+    m.asLogoPoss = m.possN; m.asLastLogo = H;
+    m.asDeep++; H.src = 'logo';
+    m._ev('deep', { team: H.team, who: H.name, ft: Math.round(e.d * 3.28), logo: true });
+    m._shoot(H, e, 'jumper');
     return true;
   };
   MP._asPullUp = function (T, D, H, dt) {
