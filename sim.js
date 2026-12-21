@@ -4747,6 +4747,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function asFinish(st) {
     var A = asCur(st); if (!A || A.done || !A.contest || !A.game) return;
     A.done = true;
+    // A watched weekend and a bulk sim both count as one commissioner night.
+    if (st.commish) {
+      st.commish.n = (st.commish.n || 0) + 1;
+      st.commish.last = { phase: st.phase, games: [], label: 'All-Star Weekend',
+        allStar: { mvp: A.game.mvp ? A.game.mvp.name : null, contest: A.contest.winnerName || null } };
+    }
     st.player.energy = Math.min(100, st.player.energy + 30);
     st.league.asHist = st.league.asHist || [];
     st.league.asHist.unshift({ s: st.season, three: A.contest.winner ? { id: A.contest.winner, name: A.contest.winnerName } : null,
@@ -4884,10 +4890,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (st.phase === 'regular') {
       if (allStarDue(st)) {
         allStarSimAll(st);
-        var A = asCur(st) || {};
-        out.allStar = { mvp: A.game && A.game.mvp ? A.game.mvp.name || asNameOf(st, A.game.mvp.id || A.game.mvp) : null, contest: A.contest ? A.contest.winnerName || null : null };
-        out.label = 'All-Star Weekend';
-        st.commish.n = (st.commish.n || 0) + 1; st.commish.last = out; sv && save(st); return out;
+        return st.commish.last;
       }
       var g = nextGame(st);
       if (!g) { if (st.schedule.every(function (x) { return x.played; })) endRegularSeason(st); sv && save(st); return out; }
@@ -4928,7 +4931,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         }
       }
     }
-    if (out.games.length || out.allStar) st.commish.n = (st.commish.n || 0) + 1;   // nights played: the UI's progress counter
+    if (out.games.length) st.commish.n = (st.commish.n || 0) + 1;   // nights played: the UI's progress counter
     st.commish.last = out;
     sv && save(st);
     return out;

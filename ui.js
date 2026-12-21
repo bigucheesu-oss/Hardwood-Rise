@@ -3909,15 +3909,16 @@ window.HR = window.HR || {};
     const chip = (k) => `<span class="as-chip" style="--kc:${k.kit.primary}">${esc(k.name)}</span>`;
     const myRole = V.mineAS ? (V.sides.some(s => s.players.some(p => p.me && p.starter)) ? 'YOU START' : 'YOU COME OFF THE BENCH') : 'YOU WEREN\'T PICKED';
     const cTxt = C ? `<b class="as-win">🏆 ${esc(C.winner === 'me' ? 'YOU WIN IT!' : (C.winnerName || '').toUpperCase())}</b>` : `<small>${V.field.length} shooters${V.mine3 ? ' · <b class="g">YOU\'RE IN IT</b>' : ''}</small>`;
-    const gTxt = Gm ? `<b class="as-win">${esc(V.sides[Gm.win].name)} ${Math.max(Gm.score[0], Gm.score[1])}-${Math.min(Gm.score[0], Gm.score[1])}</b><small>MVP ${esc(Gm.mvp ? Gm.mvp.name : '-')}</small>` : `<small>${chip(s0)} vs ${chip(s1)} · <b class="${V.mineAS ? 'g' : 'dim'}">${myRole}</b></small>`;
+    const matchup = `${chip(s0)} vs ${chip(s1)}`;
+    const gTxt = Gm ? `<b class="as-win">${esc(V.sides[Gm.win].name)} ${Math.max(Gm.score[0], Gm.score[1])}-${Math.min(Gm.score[0], Gm.score[1])}</b><small>MVP ${esc(Gm.mvp ? Gm.mvp.name : '-')}</small>` : `<small>${matchup}${isCm() ? '' : ` · <b class="${V.mineAS ? 'g' : 'dim'}">${myRole}</b>`}</small>`;
     return `<div class="card as-card">
         <div class="as-h"><i>★</i><div><b>ALL-STAR WEEKEND</b><small>SEASON ${V.season} · THE SEASON STOPS FOR THE BREAK</small></div><i>★</i></div>
         <div class="as-ev ${C ? 'done' : ''}"><div class="as-day">SAT</div><div class="as-what"><b>THREE-POINT CONTEST</b>${cTxt}</div>
           ${C ? '' : `<div class="as-btns"><button class="btn gold" data-act="asC">${V.mine3 ? 'SHOOT' : 'WATCH'}</button><button class="btn sm" data-act="asCSim">SIM</button></div>`}</div>
         <div class="as-ev ${Gm ? 'done' : C ? '' : 'lock'}"><div class="as-day">SUN</div><div class="as-what"><b>ALL-STAR GAME</b>${gTxt}</div>
-          ${Gm ? '' : `<div class="as-btns"><button class="btn ${C ? 'coral' : 'off'}" data-act="asG">${V.mineAS ? 'PLAY' : 'WATCH'}</button><button class="btn sm ${C ? '' : 'off'}" data-act="asGSim">SIM</button></div>`}</div>
+          ${Gm ? '' : `<div class="as-btns"><button class="btn ${C ? 'coral' : 'off'}" data-act="asG" ${C ? '' : 'disabled'}>${V.mineAS ? 'PLAY' : 'WATCH'}</button><button class="btn sm ${C ? '' : 'off'}" data-act="asGSim" ${C ? '' : 'disabled'}>SIM</button></div>`}</div>
         <div class="row2"><button class="btn sm" data-act="asRos">ROSTERS</button><button class="btn sm" data-act="asField">3PT FIELD</button></div>
-        ${C && Gm ? '' : '<p class="dim sm center">The next game is after the weekend. Energy +30 when the break is over.</p>'}
+        ${isCm() ? (C ? '' : '<p class="dim sm center">Finish the contest to unlock the All-Star Game.</p>') : C && Gm ? '' : '<p class="dim sm center">The next game is after the weekend. Energy +30 when the break is over.</p>'}
       </div>`;
   }
   function asRosters() {
@@ -4861,6 +4862,7 @@ window.HR = window.HR || {};
     lv: (a, b, e) => { if (a === 'shoot' && e && e.detail !== 0) return; liveCmd(String(a || '')); },
     exh: () => goExh(),
     // v66 commissioner mode
+    cmDraft: () => cmDraft(), cmPick: (a, b) => cmPick(b.closest('.cm-draft'), a),
     cmGo: () => goCommish(), cmExit: () => exitCm(), cmSim: a => cmSim(a), cmStop: () => { if (cmRun) cmRun.stop = true; },
     cmTab: a => { if (a === cmTab) { const b = $('#hub-body', ui); if (b) b.scrollTop = 0; return; } cmTab = a; cmBody(); },
     cmSub: a => { cmSub = a; cmN = 40; cmBody(); }, cmPos: a => { cmPos = a; cmN = 40; cmBody(true); }, cmMore: () => { cmN += 60; cmBody(true); },
@@ -4877,8 +4879,8 @@ window.HR = window.HR || {};
     exhDone: () => leaveExh(),
     // v65 All-Star weekend
     asC: () => { if (asDue()) startContest(); }, asG: () => { const V = asView(); if (V && V.contest && !V.game) startASGame(); },
-    asCSim: () => { simQ('allStarContestSim', state); save(); Snd.play('coin'); refreshHub(); },
-    asGSim: () => { const V = asView(); if (!V || !V.contest || V.game) return; simQ('allStarGameSim', state); save(); Snd.play('coin'); refreshHub(); },
+    asCSim: () => { simQ('allStarContestSim', state); save(); Snd.play('coin'); isCm() ? cmRefresh() : refreshHub(); },
+    asGSim: () => { const V = asView(); if (!V || !V.contest || V.game) return; simQ('allStarGameSim', state); save(); Snd.play('coin'); isCm() ? cmRefresh() : refreshHub(); },
     asRos: () => asRosters(), asField: () => asFieldList(), asBack: () => asBack(),
     csTo: a => csSkip(a), csNext: () => { if (CT) { CT.C.next(); CT.key = null; } }, csSkip: () => csSkip('next'), csEnd: () => csEndAsk(),
     csFast: () => { if (!CT) return; CT.fast = !CT.fast; scene('setMatchSpeed', CT.fast ? 2 : 1); CT.key = null; csPanel(); },
@@ -5166,10 +5168,13 @@ window.HR = window.HR || {};
     } else if (S.phase === 'playoffs') {
       main = `<div class="cm-sims">${b('night', 'SIM NIGHT', 'gold')}${b('round', 'FINISH ROUND', 'teal')}${b('season', 'TO THE CHAMPION', 'coral')}</div>`;
     } else {
-      main = `<button class="btn big gold cm-next" data-act="cmSim" data-arg="next">DRAFT + FREE AGENCY<small>THEN START SEASON ${S.season + 1}</small></button>`;
+      main = `<button class="btn big gold cm-next" data-act="cmSim" data-arg="next">DRAFT + FREE AGENCY<small>VIEW PICKS · START SEASON ${S.season + 1}</small></button>`;
     }
     const tn = S.phase !== 'offseason' ? (simQ('cmTonight', state) || []) : [], tl = tn.filter(g => !g.done).length;
     if (tn.length) main = `<button class="btn big coral od-sched cm-sched" data-act="cmSched"><span>SCHEDULE</span><small>${tn.length} GAME${tn.length === 1 ? '' : 'S'} TONIGHT${tl ? ' · WATCH ONE' : ''}${tn.length - tl ? ' · ' + (tn.length - tl) + ' FINAL' : ''}</small></button>` + main;
+    if (S.allStarDue) main = asCard() + main;
+    const draft = state.fo && state.fo.lastDraft;
+    if (draft && draft.picks && draft.picks.length) main += `<button class="btn teal wide cm-draft-open" data-act="cmDraft">${yr(draft.s + 1)} DRAFT · ${draft.picks.length} PICKS</button>`;
     const last = S.last;
     let board = '';
     if (last && last.allStar) board = `<div class="sec">LAST NIGHT · ALL-STAR WEEKEND</div><div class="card cm-as">${last.allStar.contest ? `<p>${glyph('star', '#ffd23f')} Three-point contest: <b>${esc(last.allStar.contest)}</b></p>` : ''}${last.allStar.mvp ? `<p>${ico('trophy', 'sm')} All-Star Game MVP: <b>${esc(last.allStar.mvp)}</b></p>` : ''}</div>`;
@@ -5188,6 +5193,39 @@ window.HR = window.HR || {};
       <button class="btn danger wide" data-act="cmNew">NEW LEAGUE</button>`;
   }
   const sur = n => String(n || '').split(' ').slice(-1)[0];
+  // Replay the actual selections without running the offseason or modifying the save.
+  function cmDraft() {
+    const d = state.fo && state.fo.lastDraft;
+    if (!d || !d.picks || !d.picks.length) return;
+    modal({ title: `${yr(d.s + 1)} DRAFT`, cls: 'cm-draft',
+      html: '<div class="cm-picks"></div>', buttons: [{ label: 'BACK TO LEAGUE', cls: 'teal' }] });
+    cmPick($('.modal-bg:not(.out) .cm-draft', app), 0);
+  }
+  function cmPick(root, index) {
+    const picks = state.fo.lastDraft.picks, box = $('.cm-picks', root);
+    const button = (i, label, cls = '') => `<button class="btn ${cls}" data-act="cmPick" data-arg="${i}">${label}</button>`;
+    if (index === 'all') {
+      box.innerHTML = picks.map((d, i) => {
+        const t = teamById(d.tid);
+        return (i && picks[i - 1].round === d.round ? '' : `<div class="sec">ROUND ${d.round}</div>`) +
+          `<button class="cm-pick-row" data-act="cmPick" data-arg="${i}"><b>#${d.pick}</b>${logo(t, 'xs')}<span>${esc(d.name)}<small>${esc(t.abbr)} · ${esc(d.pos)} · ${d.ovr} OVR · ${d.pot} POT</small></span></button>`;
+      }).join('');
+    } else {
+      const i = +index, d = picks[i], t = teamById(d.tid), orig = teamById(d.orig);
+      const player = simQ('cmFind', state, d.pid);
+      const face = player && player.p.look ? `<img class="cm-rookie" alt="" src="${portraitURL(player.p.look, kitOf(t, player.p.number))}">` : logo(t);
+      box.innerHTML = `<div class="cm-selection" style="--tc:${t.primary}">
+          <small>ROUND ${d.round} · PICK #${d.pick}</small>
+          <div>${logo(t, 'xs')} ${esc(t.city)} ${esc(t.name)}${orig && orig.id !== t.id ? ' via ' + esc(orig.abbr) : ''}</div>
+          ${face}<strong>${esc(d.name)}</strong>
+          <div>${esc(d.pos)} · Age ${d.age}</div>
+          <b>${d.ovr} OVR &nbsp; ${d.pot} POT</b>
+        </div>
+        <div class="row2">${button(i ? i - 1 : picks.length - 1, i ? 'PREVIOUS' : 'LAST PICK')}${button(i + 1 < picks.length ? i + 1 : 'all', i + 1 < picks.length ? 'NEXT PICK' : 'FINISH', 'gold')}</div>
+        ${button('all', 'ALL ' + picks.length + ' PICKS', 'wide')}`;
+    }
+    box.parentElement.scrollTop = 0;
+  }
   // ---- tonight's games (the off day's SCHEDULE): tap one to watch it live on the 3D court; the score you see counts
   function cmSchedule() {
     const gs = simQ('cmTonight', state) || [], R = records();
@@ -5219,14 +5257,14 @@ window.HR = window.HR || {};
   function cmSim(kind) {
     if (cmRun || !isCm()) return;
     const S0 = CMS(), target = kind === 's1' ? S0.season + 1 : kind === 's5' ? S0.season + 5 : null;
-    let nights = 0, stuck = 0, lastKey = '', sawAS = false, champ = null, err = null;
+    let nights = 0, stuck = 0, champ = null, err = null;
     const key = () => { const S = CMS(); return S.season + ':' + S.phase + ':' + S.n + ':' + S.round + ':' + (state.playoff && state.playoff.pis); };
     const done = () => {
       const S = CMS();
       if (target) return S.season >= target && S.phase === 'regular';
       if (kind === 'night') return nights >= 1;
       if (kind === 'week') return nights >= 7 || S.phase !== S0.phase;
-      if (kind === 'allstar') return sawAS || S.phase !== 'regular';
+      if (kind === 'allstar') return S.allStarDue || S.phase !== 'regular';
       if (kind === 'playoffs') return S.phase !== 'regular';
       if (kind === 'round') return S.phase !== 'playoffs' || S.round !== S0.round;
       if (kind === 'season') return S.phase === 'offseason';
@@ -5248,6 +5286,7 @@ window.HR = window.HR || {};
       else if (champ) { const c = teamById(champ); if (c) toast(`${c.city} ${c.name} win the title!`, 'good'); }
       if (kind !== 'night') cmScene();
       cmRefresh();
+      if (!err && (kind === 'next' || kind === 's1') && state.season > S0.season) cmDraft();
     };
     const step = () => {
       const t1 = Date.now();
@@ -5256,9 +5295,8 @@ window.HR = window.HR || {};
           if (!cmRun || cmRun.stop || done()) return finish();
           const k = key();
           if (state.phase === 'offseason') { if (kind === 'next' || target) Sim().cmOffseason(state); else return finish(); }
-          else { const r = Sim().cmNight(state, { noSave: true }); nights++; if (r && r.allStar) sawAS = true; if (r && r.champion) champ = r.champion; }
+          else { const r = Sim().cmNight(state, { noSave: true }); nights++; if (r && r.champion) champ = r.champion; }
           if (key() === k) { if (++stuck > 2) return finish(); } else stuck = 0;
-          lastKey = k;
         }
       } catch (e) { console.error('commissioner sim', e); err = e; return finish(); }
       const S = CMS(), t = $('#cm-run-t', app), bar = $('#cm-run-i', app);

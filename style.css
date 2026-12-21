@@ -3678,3 +3678,34 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .cm-run-box small { font: 8px/1.4 var(--hd); color: var(--dim); text-align: center; }
 .cm-run-box .s20-bar { width: 100%; height: 12px; background: var(--deep); box-shadow: inset 0 0 0 2px var(--line); }
 .cm-run-box .s20-bar i { display: block; height: 100%; width: 3%; background: var(--gold); }
+
+/* Commissioner weekend and draft replay */
+.cm .as-card { display: grid; gap: 8px; }
+.cm .as-card .row2 { margin: 0; }
+.cm .as-card .row2 .btn { min-height: 44px; }
+@media (max-width: 370px) {
+  .cm .cm-top .tb-row { gap: 5px; }
+  .cm .cm-top .cm-crest { width: 30px; }
+  .cm .cm-top .btn.sm { padding-inline: 7px; }
+  .cm .cm-top .tb-name { font-size: 10px; }
+  .cm .cm-top .tb-sub { font-size: 11px; }
+  .cm .as-h b { font-size: 11px; }
+  .cm .as-ev { gap: 6px; }
+  .cm .as-what > b { font-size: 9px; }
+}
+.cm .as-what { overflow-wrap: anywhere; }
+.cm .as-btns .btn { min-height: 42px; }
+.cm-draft .m-title { text-align: center; }
+.cm-draft .m-scroll { margin-bottom: 10px; }
+.cm-picks { padding: 0 2px 6px; }
+.cm-picks .btn { font-size: 9px; min-height: 44px; padding: 0 4px; }
+.cm-picks .row2 { margin: 12px 0; }
+.cm-picks .btn.wide { margin: 0; }
+.cm-selection { text-align: center; padding: 14px 6px; background: linear-gradient(155deg,var(--tc),var(--deep) 68%); border: 2px solid var(--deep); text-shadow: 1px 2px var(--deep); }
+.cm-selection small, .cm-selection b { font: 10px/1.5 var(--hd); color: var(--gold); }
+.cm-selection div { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 6px 0; font-size: 17px; }
+.cm-selection strong { display: block; font: 14px/1.5 var(--hd); overflow-wrap: anywhere; }
+.cm-rookie { width: 100px; height: 100px; object-fit: contain; image-rendering: pixelated; }
+.cm-pick-row { display: grid; width: 100%; grid-template-columns: 36px 28px 1fr; align-items: center; text-align: left; padding: 8px 4px; border: 0; border-bottom: 2px solid var(--line); font: 600 17px/1.2 var(--bd); color: var(--ink); background: var(--deep); overflow-wrap: anywhere; }
+.cm-pick-row b { color: var(--gold); font: 9px var(--hd); }
+.cm-pick-row small { display: block; color: var(--dim); font-size: 14px; }
