@@ -1,4 +1,4 @@
-// Hardwood Rise — HR.UI v2: DOM screens, game flow, touch controls, boot.
+// Hardwood Rivals — HR.UI v2: DOM screens, game flow, touch controls, boot.
 window.HR = window.HR || {};
 (function () {
   'use strict';
@@ -1096,7 +1096,7 @@ window.HR = window.HR || {};
     G = null; setMode('title'); draft = draft || newDraft();
     scene('setScene', 'title', { look: draft.look, kit: draftKit() });
     scene('setPose', 'dribble');
-    show(`<div class="title-logo"><div class="tl-1">HARDWOOD</div><div class="tl-2">RISE</div><div class="tl-sub">A BASKETBALL CAREER</div></div>
+    show(`<div class="title-logo"><div class="tl-1">HARDWOOD</div><div class="tl-2">RIVALS</div><div class="tl-sub">A BASKETBALL CAREER</div></div>
       <button class="tap-start" data-act="openDraft"><span>TAP TO START</span></button>
       <div class="title-modes"><button class="btn teal" data-act="exh">EXHIBITION</button><button class="btn gold" data-act="cmGo">COMMISSIONER</button></div>
       <button class="btn sm mv-in" data-act="moveIn">LOAD CAREER</button>
@@ -1167,7 +1167,7 @@ window.HR = window.HR || {};
   function openCreate() {
     draft = draft || newDraft();
     draft.step = draft.step || 'look';
-    const root = show(`<div class="title-logo compact"><div class="tl-1">HARDWOOD</div><div class="tl-2">RISE</div></div>
+    const root = show(`<div class="title-logo compact"><div class="tl-1">HARDWOOD</div><div class="tl-2">RIVALS</div></div>
       <div class="cr-tag" id="cr-tag"></div>${createMarkup()}`, 'title creating');
     document.body.classList.add('creating');
     bindCreate(root);
@@ -2914,7 +2914,7 @@ window.HR = window.HR || {};
     const box = () => modal({ title: 'CAREER CODE', html: `<div class="m-body">Copy all of this, then open the other app and tap LOAD CAREER on its title screen.</div>
       <textarea id="mv-out" readonly style="width:100%;height:160px;font:11px monospace">${esc(raw)}</textarea>`, buttons: [{ label: 'DONE', value: true, cls: 'gold' }] });
     try {
-      navigator.clipboard.writeText(raw).then(() => modal({ title: 'CAREER COPIED', body: 'Open the Hardwood Rise app on your home screen, tap LOAD CAREER on the title screen, and paste.' }), box);
+      navigator.clipboard.writeText(raw).then(() => modal({ title: 'CAREER COPIED', body: 'Open the Hardwood Rivals app on your home screen, tap LOAD CAREER on the title screen, and paste.' }), box);
     } catch (e) { box(); }
   }
   function moveIn() {
@@ -4988,7 +4988,7 @@ window.HR = window.HR || {};
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('dblclick', e => e.preventDefault());
     try { const c = $('#scene'); if (window.HR.Scene && HR.Scene.init) HR.Scene.init(c); } catch (e) { console.error('Scene.init failed', e); }
-    if (!Sim()) { ui.innerHTML = '<div class="boot">HARDWOOD RISE<br><small>Game data failed to load.</small></div>'; return; }
+    if (!Sim()) { ui.innerHTML = '<div class="boot">HARDWOOD RIVALS<br><small>Game data failed to load.</small></div>'; return; }
     // v14.1 (Shine: "close the game and let me open a fresh thing"): once, the first time this build opens, the career in
     // the browser is moved aside (kept under SAVE_KEY + '-backup-1', nothing is deleted) so the game opens on a new one.
     try {
