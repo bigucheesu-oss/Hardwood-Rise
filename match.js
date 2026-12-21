@@ -4286,7 +4286,7 @@
     m._feed(H.name + ' throws it up for ' + b.name + '...', H.team);
     return true;
   };
-  // On a quiet trip even the center can wave off the point guard and walk it up.
+  // Use the same 3PT cutoff as other All-Star pull-ups, favoring elite shooters.
   // Roll once per baseline inbound, never once per frame. Leave the user's touches alone.
   MP._asWalkUp = function (T) {
     var m = this, off = m.off, guard = off.engine;
@@ -4294,10 +4294,10 @@
         m.possN - (m.asLogoPoss || -10) < 4) return;
     // Space these out more in full-length quarters.
     if (m.R() >= 0.15 * Math.sqrt(180 / m.qlen)) return;
-    var pool = T.p.filter(function (p) { return (!p.isMe || m.autoMe) && p !== m.asLastLogo; });
+    var pool = T.p.filter(function (p) { return (!p.isMe || m.autoMe) && p !== m.asLastLogo && g(p.a, 'three') >= 74; });
     if (!pool.length) return;
-    var nonShooters = pool.filter(function (p) { return g(p.a, 'three') < 70; });
-    if (nonShooters.length && m.R() < 0.7) pool = nonShooters;
+    var elite = pool.filter(function (p) { return g(p.a, 'three') >= 85; });
+    if (elite.length && m.R() < 0.7) pool = elite;
     var H = pool[Math.floor(m.R() * pool.length)];
     guard.spot = H.spot; H.spot = 'top'; off.engine = H;
     off.signaled = true;   // no play call on the way across the logo
