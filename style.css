@@ -3679,6 +3679,18 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .cm-run-box .s20-bar { width: 100%; height: 12px; background: var(--deep); box-shadow: inset 0 0 0 2px var(--line); }
 .cm-run-box .s20-bar i { display: block; height: 100%; width: 3%; background: var(--gold); }
 
+/* Keep the phase legible beside the Commissioner Tweeter shortcut. */
+@media (max-width: 440px) {
+  .cm .cm-top .tb-sub { font-size: 11px; }
+  .cm .cm-top .tb-sub b { display: block; }
+}
+@media (max-width: 389px) {
+  .cm .cm-top .tb-name { font-size: 10px; }
+}
+@media (max-width: 342px) {
+  .scr.cm .cm-top .tb-name { font-size: 9px; }
+}
+
 /* Commissioner weekend and draft replay */
 .cm .as-card { display: grid; gap: 8px; }
 .cm .as-card .row2 { margin: 0; }
@@ -3687,8 +3699,6 @@ body.mode-game.tp-on { --stage-h: 100%; }
   .cm .cm-top .tb-row { gap: 5px; }
   .cm .cm-top .cm-crest { width: 30px; }
   .cm .cm-top .btn.sm { padding-inline: 7px; }
-  .cm .cm-top .tb-name { font-size: 10px; }
-  .cm .cm-top .tb-sub { font-size: 11px; }
   .cm .as-h b { font-size: 11px; }
   .cm .as-ev { gap: 6px; }
   .cm .as-what > b { font-size: 9px; }
@@ -3709,3 +3719,14 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .cm-pick-row { display: grid; width: 100%; grid-template-columns: 36px 28px 1fr; align-items: center; text-align: left; padding: 8px 4px; border: 0; border-bottom: 2px solid var(--line); font: 600 17px/1.2 var(--bd); color: var(--ink); background: var(--deep); overflow-wrap: anywhere; }
 .cm-pick-row b { color: var(--gold); font: 9px var(--hd); }
 .cm-pick-row small { display: block; color: var(--dim); font-size: 14px; }
+
+/* Tweeter video: keep a compact poster in the feed, play the full portrait on tap. */
+.tw-film { position: relative; display: block; width: 100%; margin-top: 8px; aspect-ratio: 4/3; border-radius: 14px; overflow: hidden; border: 1px solid var(--tw-line); }
+.tw-film img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tw-film::before { content: ''; position: absolute; left: 10px; bottom: 10px; width: 42px; height: 42px; border-radius: 50%; background: #000c; border: 2px solid white; }
+.tw-film::after { content: ''; position: absolute; bottom: 21px; left: 25px; border: 10px solid transparent; border-left: 16px solid white; border-right: 0; }
+.tw-film span { position: absolute; right: 8px; bottom: 6px; color: white; background: #000d; border-radius: 4px; padding: 2px 5px; font-size: 12px; }
+.tw-player { background: black; color: white; margin: auto; padding: 0; border: 0; width: 100%; height: 100%; max-height: 100%; max-width: 100%; }
+.tw-player::backdrop { background: black; }
+.tw-player video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.tw-player .tw-x { position: absolute; top: calc(var(--sat) + 8px); left: calc(var(--sal) + 8px); z-index: 1; background: #171717dd; width: 44px; height: 44px; }

@@ -3443,6 +3443,48 @@
     else { var g = C0.S.nextGame(st); w.now = Math.max(w.now, g ? gameTime(st.season, g.week) - 3 * DAY : seasonStart(st.season)); if (g && g.week > 1) w.done['ss:' + st.season] = 1; }
   }
 
+  // One opening campaign per save. Only its short key lives in the post, never the video bytes.
+  function openingFilm(st) {
+    var w = mem(st);
+    if (w.done.swishFilm || st.season !== 1 || st.phase !== 'regular' || st.schedule.some(function (g) { return g.played; })) return 0;
+    var C = Batch(st, 'swishFilm', w.now), stars = [];
+    st.league.teams.forEach(function (t) {
+      t.roster.forEach(function (p) { if (p.name === 'Kingston Blaze' || p.name === 'Atlas Brandvold') stars.push('p:' + p.id); });
+    });
+    var p = post(C, 'swish', 'news', 'Kingston Blaze & Atlas Brandvold on their day off. 🍇\n\nWE DO IT DIFFERENT.', { dt: 0, k: 'film', ab: stars, mag: 3 });
+    if (p) p.video = 'swish';
+    var n = commit(C).length;
+    w.done.swishFilm = 1;
+    return n;
+  }
+
+  // Commissioner has no player. Use league posts and the most recent results, never the rookie draft or player events.
+  function commissionerFeed(st) {
+    var w = mem(st), cm = st.commish, key = st.season + ':' + (cm.n || 0);
+    if (w.cmKey === key) return 0;
+    var last = cm.last, played = st.schedule.filter(function (g) { return g.played; }).length;
+    var at = played ? gameTime(st.season, played) + 150 : seasonStart(st.season);
+    var C = Batch(st, 'cm:' + key, Math.max(w.now, at));
+    C.season = st.season;
+    if (!last) {
+      post(C, 'league', 'news', 'Opening night is here. Who takes home the ' + (yearOf(st.season) + 1) + ' title? #OpeningNight', { dt: 0, g: ['#OpeningNight'] });
+    } else if (last.allStar) {
+      var a = last.allStar;
+      post(C, 'league', 'news', 'All-Star Weekend ⭐' + (a.mvp ? ' Game MVP: ' + a.mvp + '.' : '') + (a.contest ? ' Three-point champion: ' + a.contest + '.' : ''), { dt: 0 });
+    } else if (last.games && last.games.length) {
+      var g = last.games.reduce(function (a, b) { return Math.abs(a.sa - a.sb) <= Math.abs(b.sa - b.sb) ? a : b; });
+      var winner = C.S.team(st, g.sa > g.sb ? g.a : g.b), loser = C.S.team(st, g.sa > g.sb ? g.b : g.a);
+      if (winner && loser) post(C, 'league', 'news', last.label + ' · ' + winner.name + ' beat the ' + loser.name + ', ' + Math.max(g.sa, g.sb) + '–' + Math.min(g.sa, g.sb) + '.', {
+        dt: 0, ab: ['t:' + winner.id, 't:' + loser.id], sc: { a: g.a, b: g.b, sa: g.sa, sb: g.sb, po: last.phase === 'playoffs' }
+      });
+    }
+    w.arc.gn = cm.n || 0;
+    leagueChatter(C);
+    var n = commit(C).length + openingFilm(st);
+    w.cmKey = key;
+    return n;
+  }
+
   // ------------------------------------------------------------------ the entry points
   function afterGame(st, night) {
     try {
@@ -3459,6 +3501,7 @@
     var n = 0;
     try {
       var w = mem(st);
+      if (st.commish) return commissionerFeed(st);
       catchUp(st);
       pruneDone(st);
       if (w.arc.myTid == null) w.arc.myTid = st.player.teamId;
@@ -3468,6 +3511,7 @@
       if (st.phase === 'offseason') { n += offOpen(st); n += offFA(st); n += offDone(st); }
       else { n += preSeason(st); n += preGame(st); }
       n += loose(st);
+      n += openingFilm(st);
     } catch (e) { warn(e); }
     return n;
   }
@@ -3525,6 +3569,7 @@
     var w = mem(st), p = byId(w, id); if (!p) return null;
     if (w.my.lk[p.id]) { delete w.my.lk[p.id]; p.l = Math.max(0, p.l - 1); return { on: false, l: p.l }; }
     w.my.lk[p.id] = 1; p.l++;
+    if (st.commish) return { on: true, l: p.l };
     var T = SimM().myTeam(st), x = p.x || {}, res = { on: true, l: p.l, fx: '' }, o = null, note = null;
     if (x.gm && x.gm === T.id) { o = { gm: -2, why: 'Liked a post roasting the front office' }; note = 'gm'; }
     else if (x.coach && x.coach === T.id) { o = { coach: -2, why: 'Liked a post blaming the coach' }; note = 'coach'; }
@@ -3694,11 +3739,11 @@
   function directory(st) {
     var w = mem(st), out = [], seen = {};
     var add = function (id, hint) { if (seen[id]) return; var a = acct(st, id, hint); if (!a) return; seen[id] = 1; out.push(a); };
-    add('me');
+    if (!st.commish) add('me');
     st.league.teams.forEach(function (t) { add('t:' + t.id); add('b:' + t.id); });
     Object.keys(CAST).forEach(function (k) { add(k); });
     add('loyal');
-    Object.keys(FANS).forEach(function (k) { add('f:' + k); });
+    Object.keys(FANS).forEach(function (k) { if (!st.commish || (k !== 'mestan' && k !== 'hater')) add('f:' + k); });
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { add('p:' + p.id); }); });
     try { var LV = window.HR && window.HR.Love; if (LV && LV.dirIds) LV.dirIds(st).forEach(function (id) { add(id); }); } catch (e) { warn(e); }   // v46 the Findr celebrities
     (st.fo && st.fo.pool || []).forEach(function (p) { add('p:' + p.id); });
@@ -3739,7 +3784,7 @@
   function followList(st) { var fl = mem(st).my.fl; return Object.keys(fl).map(function (k) { return acct(st, k); }).filter(Boolean); }
   function suggest(st) {
     var S = SimM(), T = S.myTeam(st), out = { team: null, mates: [] };
-    if (!T) return out;
+    if (!T || st.commish) return out;
     out.team = acct(st, 't:' + T.id);
     out.mates = T.roster.slice().sort(function (a, b) { return (b.ovr || 0) - (a.ovr || 0); }).slice(0, 3).map(function (p) { var a = acct(st, 'p:' + p.id); if (a) a.ovr = p.ovr; return a; }).filter(Boolean);
     return out;
@@ -3747,14 +3792,14 @@
   function teamsList(st) {
     var S = SimM(), T = S.myTeam(st), C = { S: S, st: st };
     return st.league.teams.slice().sort(function (a, b) { return (a.city + a.name).localeCompare(b.city + b.name); }).map(function (t) {
-      var a = acct(st, 't:' + t.id); a.rec = recStr(C, t.id); a.mine = !!T && T.id === t.id; return a;
+      var a = acct(st, 't:' + t.id); a.rec = recStr(C, t.id); a.mine = !st.commish && !!T && T.id === t.id; return a;
     });
   }
   function top25(st) {
     var S = SimM(), T = S.myTeam(st);
     return (S.leagueLeaders(st) || []).filter(function (x) { return x.rank <= 25; }).map(function (x) {
       var me = !!x.player.isMe, a = acct(st, me ? 'me' : 'p:' + x.player.id); if (!a) return null;
-      a.rank = x.rank; a.ovr = x.player.ovr; a.abbr = x.team ? x.team.abbr : ''; a.pos = x.player.position || x.player.pos || ''; a.mate = !me && !!T && !!x.team && x.team.id === T.id; a.me = me;
+      a.rank = x.rank; a.ovr = x.player.ovr; a.abbr = x.team ? x.team.abbr : ''; a.pos = x.player.position || x.player.pos || ''; a.mate = !st.commish && !me && !!T && !!x.team && x.team.id === T.id; a.me = me;
       return a;
     }).filter(Boolean);
   }

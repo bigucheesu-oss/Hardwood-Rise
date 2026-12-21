@@ -507,6 +507,29 @@
     const on = TW().follows && TW().follows(S, aid);
     return `<button class="tw-fb ${on ? 'on' : ''}" data-tw="fol" data-a="${esc(aid)}">${on ? 'Following' : 'Follow'}</button>`;
   }
+  // The feed loads a still only. Open the portrait film from a user tap, without losing feed position.
+  function playSwish() {
+    if (root.querySelector('.tw-player')) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'tw-player';
+    dialog.setAttribute('aria-label', 'Swish · We Do It Different');
+    dialog.innerHTML = `<button class="tw-x" aria-label="Close video" autofocus>✕</button>
+      <video controls playsinline poster="video/swish-poster.jpg" src="video/swish-we-do-it-different.mp4" aria-label="We Do It Different with Kingston Blaze and Atlas Brandvold"></video>`;
+    root.appendChild(dialog);
+    const video = dialog.querySelector('video'), music = HR.Music;
+    video.muted = !!opts.muted;
+    const track = music && music.now();
+    if (track) music.want(null);
+    dialog.querySelector('button').onclick = () => dialog.close();
+    dialog.onclose = () => {
+      video.pause();
+      dialog.remove();
+      if (track) music.want(track);
+    };
+    video.onerror = () => { dialog.close(); if (root) note('Video unavailable. Reconnect and try again.'); };
+    dialog.showModal();
+    video.play().catch(() => {}); // native controls remain available if autoplay is blocked
+  }
   function postHTML(p, big) {
     const a = acct(p.a, p.hint), lk = TW().mem(S).my.lk[p.id], isNew = p.id > seen0 && !big;
     const cat = p.c === 'ana' && a.tier === 'fan' ? ['FAN TAKE', '#c77dff'] : p.c === 'ana' && (a.tier === 'player' || a.tier === 'me') ? ['PLAYER', '#5ee08a'] : CAT[p.c] || CAT.ana;
@@ -522,10 +545,11 @@
         <div class="tw-txt">${rich(p.t)}</div>
         ${p.sc ? scoreCard(p.sc) : ''}${p.tr ? tradeCard(p.tr) : ''}${p.ct ? ctCard(p.ct) : ''}${p.ln ? lnCard(p.ln) : ''}${p.dr ? drCard(p.dr) : ''}${p.aw ? awCard(p.aw) : ''}
         ${p.img ? `<img class="tw-img" src="${memeURL(p.img)}" alt="meme">` : ''}
+        ${p.video === 'swish' ? `<button class="tw-film" data-tw="swish" aria-label="Play Swish commercial, 39 seconds"><img src="video/swish-poster.jpg" alt=""><span>0:39</span></button>` : ''}
         ${p.q ? quoteHTML(p.q) : ''}
         ${big ? `<div class="tw-stamp">${esc(TW().stamp(p.at))}</div>` : ''}
         <div class="tw-act">
-          <button data-tw="${big ? 'reply' : 'open'}" data-id="${p.id}"><i class="ic-rp"></i>${num(p.rp)}</button>
+          <button data-tw="${big ? (S.commish ? '' : 'reply') : 'open'}" ${big && S.commish ? 'disabled' : ''} data-id="${p.id}"><i class="ic-rp"></i>${num(p.rp)}</button>
           <span><i class="ic-rt"></i>${num(p.rt)}</span>
           <button class="tw-like ${lk ? 'on' : ''}" data-tw="like" data-id="${p.id}"><i class="ic-lk"></i><span>${num(p.l)}</span></button>
           ${big ? '' : (p.rep && p.rep.length ? `<em class="tw-more">${p.rep.length} in thread</em>` : '')}
@@ -544,7 +568,7 @@
     return `<div class="tw-hd">
         ${back ? '<button class="tw-x" data-tw="back" aria-label="Back">‹</button>' : '<button class="tw-x" data-tw="close" aria-label="Close">✕</button>'}
         <div class="tw-brand">${title ? `<b class="tw-vt">${esc(title)}</b>` : '<i class="tw-logo"></i><b>Tweeter</b>'}</div>
-        <button class="tw-me" data-tw="compose" aria-label="Post"><img src="${avatar(acct('me'))}" alt=""><i>+</i></button>
+        ${S.commish ? '<span class="tw-me"></span>' : `<button class="tw-me" data-tw="compose" aria-label="Post"><img src="${avatar(acct('me'))}" alt=""><i>+</i></button>`}
       </div>${inner}`;
   }
   // v32 the top of the Following tab: who you follow, and people to follow when it's empty
@@ -557,16 +581,19 @@
     const sg = TW().suggest(S), seen = {}, rows = [];
     const add = (a, sub) => { if (a && !seen[a.id] && a.id !== 'me') { seen[a.id] = 1; rows.push(folRow(a, sub)); } };
     add(sg.team, 'Your team'); (sg.mates || []).forEach(a => add(a, 'Teammate'));
-    ['dyn', 'deac', 'tripp', 'htv', 'memes'].forEach(id => { try { add(TW().acct(S, id)); } catch (e) { /* not on this app */ } });
+    (S.commish ? ['league', 'swish'] : ['dyn', 'deac', 'tripp', 'htv', 'memes']).forEach(id => { try { add(TW().acct(S, id)); } catch (e) { /* not on this app */ } });
     return `<div class="tw-empty sm">${fl.length ? 'The accounts you follow haven\'t posted yet.' : 'You\'re not following anyone yet. Tap Follow next to a name and their posts show up here.'}</div><div class="tw-sh2">Who to follow</div>${rows.join('')}`;
   }
   function renderFeed() {
     const tab = view.tab || 'home', list = TW().feed(S, tab, shown), w = TW().mem(S);
-    const tabs = `<nav class="tw-tabs">${TABS.map(([id, lab]) => `<button class="${id === tab ? 'on' : ''}" data-tw="tab" data-t="${id}">${lab}</button>`).join('')}</nav>`;
+    const available = S.commish ? TABS.slice(0, 3) : TABS;
+    const tabs = `<nav class="tw-tabs">${available.map(([id, lab]) => `<button class="${id === tab ? 'on' : ''}" data-tw="tab" data-t="${id}">${lab}</button>`).join('')}</nav>`;
     let top = '';
     if (tab === 'home') {
       const tr = TW().trending(S, 3);
       if (tr.length) top += `<div class="tw-trend"><small>Trending in the Hardwood League</small>${tr.map((x, i) => `<button data-tw="tag" data-t="${esc(x.tag)}"><span>${i + 1}</span><b>${esc(x.tag)}</b><em>${x.posts} posts</em></button>`).join('')}</div>`;
+    }
+    if (tab === 'home' && !S.commish) {
       const pr = TW().prompts(S);
       top += `<button class="tw-whats" data-tw="compose"><img src="${avatar(acct('me'))}" alt=""><span>${pr.length ? 'What\'s on your mind, ' + esc(S.player.name.split(' ')[0]) + '?' : 'Nothing to post right now'}</span>${pr.length ? `<em>${pr.length}</em>` : ''}</button>`;
     }
@@ -583,7 +610,7 @@
   function renderPost() {
     const p = TW().get(S, view.id); if (!p) { goBack(); return; }
     const reps = (p.rep || []).map(replyHTML).join('');
-    root.innerHTML = frame(`<div class="tw-scroll">${postHTML(p, true)}<button class="tw-replybar" data-tw="reply" data-id="${p.id}"><img src="${avatar(acct('me'))}" alt=""><span>Post your reply</span></button><div class="tw-reps">${reps || '<div class="tw-empty sm">No replies yet.</div>'}</div></div>`, 'Post', true);
+    root.innerHTML = frame(`<div class="tw-scroll">${postHTML(p, true)}${S.commish ? '' : `<button class="tw-replybar" data-tw="reply" data-id="${p.id}"><img src="${avatar(acct('me'))}" alt=""><span>Post your reply</span></button>`}<div class="tw-reps">${reps || '<div class="tw-empty sm">No replies yet.</div>'}</div></div>`, 'Post', true);
   }
   function renderProfile() {
     const pf = TW().profile(S, view.a); if (!pf) { goBack(); return; }
@@ -621,11 +648,11 @@
   function searchBody(q) {
     if (!String(q || '').trim()) {
       const sg = TW().suggest(S), n = S.league.teams.length;
-      return `<div class="tw-sh2">Suggested</div>${sg.team ? rowHTML(sg.team, { box: 'YOUR TEAM', boxc: 'team' }) : ''}${sg.mates.map(a => rowHTML(a, { box: 'TEAMMATE' })).join('')}
+      return `<div class="tw-sh2">Suggested</div>${S.commish ? rowHTML(acct('league')) + rowHTML(acct('swish')) : ''}${sg.team ? rowHTML(sg.team, { box: 'YOUR TEAM', boxc: 'team' }) : ''}${sg.mates.map(a => rowHTML(a, { box: 'TEAMMATE' })).join('')}
         ${glassRow('teams', 'Teams', 'All ' + n + ' team accounts')}${glassRow('top', 'Top 25 players', 'The highest-rated players in the league')}`;
     }
     if (!dir) dir = TW().directory(S);
-    const T = S.league.teams.find(t => t.id === S.player.teamId), res = TW().search(S, q, 40, dir);
+    const T = !S.commish && S.league.teams.find(t => t.id === S.player.teamId), res = TW().search(S, q, 40, dir);
     if (!res.length) return `<div class="tw-empty">No accounts match "${esc(q)}".</div>`;
     return res.map(a => rowHTML(a, a.id === 'me' ? { box: 'YOU', boxc: 'me' } : T && a.tid === T.id && a.tier === 'team' ? { box: 'YOUR TEAM', boxc: 'team' } : T && a.tid === T.id && a.tier === 'player' && !a.gone ? { box: 'TEAMMATE' } : null)).join('');
   }
@@ -699,6 +726,7 @@
     const b = e.target.closest('[data-tw]'); if (!b || !root.contains(b)) return;
     const k = b.dataset.tw; if (!k) return;
     e.stopPropagation();
+    if (k === 'swish') { playSwish(); return; }
     if (k === 'close') { close(); return; }
     if (k === 'back') { goBack(); return; }
     if (k === 'tab') { view.tab = b.dataset.t; view.y = 0; shown = 25; render(); const sc = root.querySelector('.tw-scroll'); if (sc) sc.scrollTop = 0; return; }
@@ -763,7 +791,11 @@
     if (nt) { saveNow(); setTimeout(() => { if (root) note(nt); }, 350); }
   }
   function close(quiet) {
-    if (root) { root.remove(); root = null; }
+    if (root) {
+      const player = root.querySelector('.tw-player');
+      if (player) player.close();
+      root.remove(); root = null;
+    }
     if (!quiet && opts.onClose) { const f = opts.onClose; opts = {}; f(); }
   }
   function badgeCount(st) { try { return TW() ? TW().unread(st) : 0; } catch (e) { return 0; } }

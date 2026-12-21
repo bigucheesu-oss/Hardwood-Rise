@@ -4541,7 +4541,7 @@ window.HR = window.HR || {};
   function twBadges() { $$('.tw-btn', app).forEach(b => { const n = TwUI() ? TwUI().badge(state) : 0; b.innerHTML = n ? `<b>${n > 99 ? '99+' : n}</b>` : ''; }); }
   function openTweeter(profile) {
     const U = TwUI(); if (!U || !state) return;
-    U.open(state, { save, profile: profile || null, onClose: () => { twBadges(); if (document.body.classList.contains('mode-hub') && tab === 'today') renderTab(true); } });
+    U.open(state, { save, muted: Snd.muted, profile: profile || null, onClose: () => { twBadges(); if (!isCm() && document.body.classList.contains('mode-hub') && tab === 'today') renderTab(true); } });
   }
   function twCard() {
     const U = TwUI(); if (!U || !state) return '';
@@ -5140,10 +5140,12 @@ window.HR = window.HR || {};
   }
   const cmPhase = S => S.phase === 'regular' ? (S.allStarDue ? 'ALL-STAR BREAK' : 'REGULAR SEASON') : S.phase === 'playoffs' ? String(S.roundName || 'PLAYOFFS').toUpperCase() : 'OFFSEASON';
   function cmTop() {
+    twSync();
     const el = $('#topbar', ui); if (!el) return;
     const S = CMS(), pct = S.phase === 'regular' ? S.night / Math.max(1, S.nights) : S.phase === 'playoffs' ? 0.15 + (S.round || 0) * 0.17 : 1;
     el.innerHTML = `<div class="tb-row"><div class="cm-crest">${glyph('crown', '#ffd23f')}</div>
         <div class="tb-id"><div class="tb-name">COMMISSIONER</div><div class="tb-sub">${esc(String(yr(S.season)))} · S${S.season} · <b>${esc(cmPhase(S))}</b></div></div>
+        ${twBtn('')}
         <button class="btn sm" data-act="cmExit">EXIT</button>
         <button class="btn ibtn" data-act="mute" aria-label="Sound">${glyph(Snd.muted ? 'mute' : 'sound')}</button></div>
       <div class="tb-row2 cm-prog"><div class="cm-bar"><i style="width:${Math.round(clamp(pct, 0, 1) * 100)}%"></i>${S.phase === 'regular' && S.nights ? `<em style="left:${Math.round(S.allStarAt / S.nights * 100)}%" title="All-Star break"></em>` : ''}</div>

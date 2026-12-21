@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '8fa1773540929795451f';
+const VERSION = 'c48085d0446dac830365';
 const FILES = {
 "./": "7ffb2e315bebef1b",
 "index.html": "7ffb2e315bebef1b",
@@ -19,7 +19,7 @@ const FILES = {
 "hall.js": "206a1fa86243e668",
 "sim.js": "d25d3013eba7c2b1",
 "dynamite.js": "d808a2bd34a3738d",
-"tweeter.js": "7e777c07c8e7a21d",
+"tweeter.js": "0b248cafb8a98dd0",
 "endorse.js": "ff5a1a200be2ab68",
 "dribble.js": "0b5763417e800b61",
 "dribbleai.js": "7cec8a349433fab8",
@@ -35,7 +35,7 @@ const FILES = {
 "studio.js": "6b4f085dfc3395ed",
 "dynshow.js": "4853ba16fd91bb6d",
 "music.js": "10ac6bea09d0e5f2",
-"tweeterui.js": "e814f1a2cfd5c014",
+"tweeterui.js": "c4e9c809fdafb332",
 "endorseui.js": "59b040e993b02d17",
 "arrival.js": "e7e7844760f71f29",
 "city.js": "37613aafbfba8dfc",
@@ -50,9 +50,11 @@ const FILES = {
 "datepov.js": "2207462ffb2e5c11",
 "actscene.js": "c91b3c24a9bdefa4",
 "offday.js": "4db82140d52caced",
-"ui.js": "d4339900597f0a0d",
-"style.css": "79a300677f19a1e4",
+"ui.js": "9a9c339a1bd85552",
+"style.css": "b92cc141f73ba7c7",
 "hall.css": "d16e955dcfd96f83",
+"video/swish-poster.jpg": "6b8f81ccf059db3c",
+"video/swish-we-do-it-different.mp4": "ae1898dcf692cbc0",
 "music/chosen.mp3": "f2426b747af2d21d",
 "music/crowd_bed.mp3": "1a8560e8129673b4",
 "music/crowd_cheer.mp3": "6f1719ff6353d999",
