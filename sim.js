@@ -4894,13 +4894,15 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var me = myTeam(st), op = g.opp, F = FOMod();
       out.label = 'Night ' + g.week + ' of ' + st.schedule.length;
       st._cap = [];
-      var r = simGame(st, me, op, g.home);
+      var slk = (weekSlate(st) || {}).key, w = st.commish.mine;   // tonight's other games (some may already be watched)
+      var r = w && w.n === (st.commish.n || 0) ? (w.a === me.id ? { a: w.sa, b: w.sb, aWin: w.sa > w.sb } : { a: w.sb, b: w.sa, aWin: w.sb > w.sa }) : simGame(st, me, op, g.home);
+      delete st.commish.mine;
       var gm = st.schedule[g.week - 1], e = curEntry(st);
       gm.played = true; gm.result = { us: r.a, them: r.b, win: r.aWin, myPts: 0, sat: true };
       if (r.aWin) { me.w++; op.l++; e.w++; } else { me.l++; op.w++; e.l++; }
       recordAIGame(st, me, op, r, g.home, false);
+      simWeek(st, [me.id, op.id], slk);
       st.slate = null;
-      simWeek(st, [me.id, op.id], null);
       out.games = st._cap; delete st._cap;
       if (F && st.fo) { try { F.afterWeek(st, g.week); } catch (e1) { if (typeof console !== 'undefined') console.warn('trade deadline', e1); } }
       if (st.schedule.every(function (x) { return x.played; })) { endRegularSeason(st); out.regularDone = true; }
@@ -4909,7 +4911,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var round = pf.round, live = poList(pf).filter(function (m) { return m && !m.winner; });
       out.label = (PO_ROUNDS[round] || 'Playoffs');
       st._cap = [];
-      live.forEach(function (m) { poSimGame(st, m); });
+      var wd = st.commish.po && st.commish.po.n === (st.commish.n || 0) ? st.commish.po : null;   // games watched tonight already count
+      live.forEach(function (m) { var k = m.a + ':' + m.b; if (wd && wd.done[k]) { if (wd.cap[k]) st._cap.push(wd.cap[k]); return; } poSimGame(st, m); });
+      delete st.commish.po;
       out.games = st._cap; delete st._cap;
       if (poList(pf).every(function (m) { return !m || m.winner; })) {
         poAdvance(st);
@@ -4928,6 +4932,56 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     st.commish.last = out;
     sv && save(st);
     return out;
+  }
+  // tonight's games (the off day's SCHEDULE, for the commissioner): home, away, odds, and a final once it is played.
+  // idx: a slate index, 'm' (the placeholder's team's game) or 'p<i>' (a playoff matchup)
+  function cmTonight(st) {
+    if (!cmOn(st) || allStarDue(st)) return [];
+    var out = [], n = st.commish.n || 0, odds = function (h, a) { try { return simOdds(st, h, a, true); } catch (e) { return 0.5; } };
+    var push = function (idx, hId, aId, done, hs, as) { var h = team(st, hId), a = team(st, aId); if (h && a) out.push({ idx: idx, home: h, away: a, odds: odds(h, a), done: !!done, res: done ? { home: hs, away: as } : null }); };
+    if (st.phase === 'regular') {
+      var g = nextGame(st); if (!g) return out;
+      var me = myTeam(st), w = st.commish.mine && st.commish.mine.n === n ? st.commish.mine : null;
+      if (w) push('m', w.a, w.b, true, w.sa, w.sb); else push('m', g.home ? me.id : g.opp.id, g.home ? g.opp.id : me.id, false);
+      var sl = weekSlate(st);
+      (sl && sl.games || []).forEach(function (gm, i) {
+        var hId = gm[2] ? gm[0] : gm[1], aId = gm[2] ? gm[1] : gm[0], c = gm[4];
+        push(i, hId, aId, gm[3], c ? (gm[2] ? c.sa : c.sb) : 0, c ? (gm[2] ? c.sb : c.sa) : 0);
+      });
+    } else if (st.phase === 'playoffs' && st.playoff && st.playoff.bracket) {
+      var wd = st.commish.po && st.commish.po.n === n ? st.commish.po : { done: {}, res: {} };
+      poList(st.playoff).forEach(function (m, i) {
+        if (!m || m.winner && !wd.done[m.a + ':' + m.b]) return;
+        var aH = poHomeA(m), k = m.a + ':' + m.b, r = wd.res[k];
+        if (wd.done[k]) push('p' + i, r.h, r.v, true, r.hs, r.vs); else push('p' + i, aH ? m.a : m.b, aH ? m.b : m.a, false);
+      });
+    }
+    return out;
+  }
+  // a game the commissioner watched: the score he saw is the real result
+  function cmWatched(st, idx, homeScore, awayScore) {
+    var gs = cmTonight(st), x = gs.filter(function (q) { return String(q.idx) === String(idx); })[0];
+    if (!x || x.done) return false;
+    homeScore = Math.round(+homeScore) || 0; awayScore = Math.round(+awayScore) || 0;
+    if (homeScore === awayScore) homeScore++;
+    var n = st.commish.n || 0;
+    if (idx === 'm') st.commish.mine = { n: n, a: x.home.id, b: x.away.id, sa: homeScore, sb: awayScore };
+    else if (String(idx).charAt(0) === 'p') {
+      var m = poList(st.playoff)[+String(idx).slice(1)]; if (!m || m.winner) return false;
+      var aH = poHomeA(m), A = team(st, m.a), B = team(st, m.b), aIsHome = x.home.id === m.a;
+      var r = { a: aIsHome ? homeScore : awayScore, b: aIsHome ? awayScore : homeScore }; r.aWin = r.a > r.b;
+      var keep = st._cap; st._cap = [];
+      recordAIGame(st, A, B, r, aH, true);
+      poAddGame(m, r.a, r.b, aH);
+      var po = st.commish.po && st.commish.po.n === n ? st.commish.po : (st.commish.po = { n: n, done: {}, res: {}, cap: {} });
+      var k = m.a + ':' + m.b; po.done[k] = 1; po.res[k] = { h: x.home.id, v: x.away.id, hs: homeScore, vs: awayScore }; po.cap[k] = st._cap[0] || null;
+      st._cap = keep; if (!keep) delete st._cap;
+    } else {
+      var gm = (weekSlate(st) || {}).games[+idx]; if (!gm) return false;
+      playSlateGame(st, +idx, gm[2] ? { a: homeScore, b: awayScore } : { a: awayScore, b: homeScore });
+    }
+    save(st);
+    return true;
   }
   // the summer: aging, retirements, the draft (with the commissioner's prospects), free agency, trades, then a new season
   function cmOffseason(st) {
@@ -5146,7 +5200,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     financeView: foCall('financeView'), gmView: foCall('gmView'), relView: foCall('relView'), myContract: foCall('myContractView'),
     foMoves: foCall('movesView'), leagueFinance: foCall('leagueFinance'), playerContract: foCall('playerContract'), myRole: myRole,
     // v66 commissioner mode
-    CM_KEY: CM_KEY, cmNew: cmNew, cmLoad: cmLoad, cmReset: cmReset, cmNight: cmNight, cmOffseason: cmOffseason, cmFind: cmFind, cmList: cmList,
+    CM_KEY: CM_KEY, cmNew: cmNew, cmTonight: cmTonight, cmWatched: cmWatched, cmLoad: cmLoad, cmReset: cmReset, cmNight: cmNight, cmOffseason: cmOffseason, cmFind: cmFind, cmList: cmList,
     cmEdit: cmEdit, cmPlace: cmPlace, cmCreate: cmCreate, cmRetire: cmRetire, cmStatus: cmStatus, cmSetOvr: cmSetOvr, refreshSuperstars: refreshSuperstars
   };
   if (typeof window !== 'undefined') window.HR.Sim = Sim;

@@ -3865,13 +3865,14 @@ window.HR = window.HR || {};
   }
   function exhFinal(g) {
     if (g.attend) return attendFinal(g);
+    if (g.cmWatch != null && !g.cmDone) { g.cmDone = 1; if (!simQ('cmWatched', state, g.cmWatch, g.M.score[0], g.M.score[1])) toast('That game was already played', 'bad'); }   // v66: it counts
     const M = g.M, s = g.s, sc = M.score, top = team => M.teams[team].p.slice().sort((a, b) => b.line.pts - a.line.pts).slice(0, 3);
     const tm = (t, v, win) => `<div class="pg-team ${win ? 'win' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><span class="pg-sc">${v}</span></div>`;
     const lines = (team, t) => `<div class="exh-box"><div class="exh-bh" style="--tc:${t.primary}">${esc(t.abbr)}</div>${top(team).map(p => `<div class="exh-bl"><b>${esc(p.pl.name || p.name)}</b><span>${p.line.pts} PTS · ${p.line.reb} REB · ${p.line.ast} AST</span></div>`).join('')}</div>`;
     show(`<div class="post"><div class="pg-head">FINAL${M.ot ? ' / OT' : ''}</div>
         <div class="card pg-score">${tm(s.my, sc[0], sc[0] > sc[1])}<div class="pg-dash">-</div>${tm(s.opp, sc[1], sc[1] > sc[0])}</div>
         <div class="card">${lines(0, s.my)}${lines(1, s.opp)}</div>
-        <div class="row2 pg-btns"><button class="btn teal" data-act="exhAgain">NEW MATCHUP</button><button class="btn big gold" data-act="exhDone">DONE</button></div>
+        ${g.cmWatch != null ? '<div class="row2 pg-btns"><button class="btn big gold" data-act="exhDone">BACK TO THE LEAGUE</button></div>' : '<div class="row2 pg-btns"><button class="btn teal" data-act="exhAgain">NEW MATCHUP</button><button class="btn big gold" data-act="exhDone">DONE</button></div>'}
       </div>`, 'game post-scr');
     Snd.play('cheer');
   }
@@ -4863,7 +4864,7 @@ window.HR = window.HR || {};
     cmGo: () => goCommish(), cmExit: () => exitCm(), cmSim: a => cmSim(a), cmStop: () => { if (cmRun) cmRun.stop = true; },
     cmTab: a => { if (a === cmTab) { const b = $('#hub-body', ui); if (b) b.scrollTop = 0; return; } cmTab = a; cmBody(); },
     cmSub: a => { cmSub = a; cmN = 40; cmBody(); }, cmPos: a => { cmPos = a; cmN = 40; cmBody(true); }, cmMore: () => { cmN += 60; cmBody(true); },
-    cmCreate: () => cmCreateAct(), cmNew: () => cmNewAsk(), cmEdit: a => cmEditor(a),
+    cmSched: () => cmSchedule(), cmCreate: () => cmCreateAct(), cmNew: () => cmNewAsk(), cmEdit: a => cmEditor(a),
     exhSlot: a => { if (!exhPick) return; exhPick.slot = a === 'b' ? 'b' : 'a'; renderExh(); },
     exhTeam: a => {
       if (!exhPick) return; const k = exhPick.slot, o = k === 'a' ? 'b' : 'a';
@@ -5167,6 +5168,8 @@ window.HR = window.HR || {};
     } else {
       main = `<button class="btn big gold cm-next" data-act="cmSim" data-arg="next">DRAFT + FREE AGENCY<small>THEN START SEASON ${S.season + 1}</small></button>`;
     }
+    const tn = S.phase !== 'offseason' ? (simQ('cmTonight', state) || []) : [], tl = tn.filter(g => !g.done).length;
+    if (tn.length) main = `<button class="btn big coral od-sched cm-sched" data-act="cmSched"><span>SCHEDULE</span><small>${tn.length} GAME${tn.length === 1 ? '' : 'S'} TONIGHT${tl ? ' · WATCH ONE' : ''}${tn.length - tl ? ' · ' + (tn.length - tl) + ' FINAL' : ''}</small></button>` + main;
     const last = S.last;
     let board = '';
     if (last && last.allStar) board = `<div class="sec">LAST NIGHT · ALL-STAR WEEKEND</div><div class="card cm-as">${last.allStar.contest ? `<p>${glyph('star', '#ffd23f')} Three-point contest: <b>${esc(last.allStar.contest)}</b></p>` : ''}${last.allStar.mvp ? `<p>${ico('trophy', 'sm')} All-Star Game MVP: <b>${esc(last.allStar.mvp)}</b></p>` : ''}</div>`;
@@ -5185,6 +5188,33 @@ window.HR = window.HR || {};
       <button class="btn danger wide" data-act="cmNew">NEW LEAGUE</button>`;
   }
   const sur = n => String(n || '').split(' ').slice(-1)[0];
+  // ---- tonight's games (the off day's SCHEDULE): tap one to watch it live on the 3D court; the score you see counts
+  function cmSchedule() {
+    const gs = simQ('cmTonight', state) || [], R = records();
+    if (!gs.length) { toast('No games tonight', ''); return; }
+    const row = g => `<button class="od-g ${g.done ? 'done' : ''}" ${g.done ? '' : `data-pick="${esc(String(g.idx))}"`}>
+        <span class="tip">${g.done ? 'FINAL' : Math.round(g.odds * 100) + '%<br>HOME'}</span>
+        <span class="mu">${logo(g.away)}<span>${esc(g.away.abbr)}<small> ${rec(R, g.away)}</small></span><small>@</small>${logo(g.home)}<span>${esc(g.home.abbr)}<small> ${rec(R, g.home)}</small></span></span>
+        <span class="st">${g.done && g.res ? `FINAL<br><b style="color:#fff">${g.res.away}-${g.res.home}</b>` : 'TAP TO<br>WATCH'}</span>
+        <span class="od-bar"><i style="width:${Math.round((1 - g.odds) * 100)}%;background:${g.away.primary}"></i><i style="left:${Math.round((1 - g.odds) * 100)}%;right:0;width:auto;background:${g.home.primary}"></i></span></button>`;
+    const S = CMS();
+    modal({ title: "TONIGHT'S GAMES", cls: 'picker', buttons: [{ label: 'CLOSE', value: null }],
+      html: `<div class="m-body" style="font-size:15px">${esc(S.phase === 'playoffs' ? String(S.roundName || 'Playoffs') : 'Night ' + (S.night + 1) + ' of ' + S.nights)}. Tap a game to watch it live. The score you see is the real result; SIM NIGHT plays the rest.</div><div class="od-sc">${gs.map(row).join('')}</div>` })
+      .then(idx => { if (idx == null) return; cmWatch(idx); });
+  }
+  function cmWatch(idx) {
+    const x = (simQ('cmTonight', state) || []).find(q => String(q.idx) === String(idx)); if (!x || x.done) return;
+    let s = null; try { s = sim('exhibition', state, x.home.id, x.away.id); } catch (e) { console.warn(e); }
+    if (!s) { toast('That game cannot be shown', 'bad'); return; }
+    G = { s, exh: true, cmWatch: String(idx), speed: store.get('hr_speed') === '2' ? 2 : 1, ended: false, paused: false, feed: [] };
+    G.skipP = new Promise(r => { G.skipR = r; });
+    setMode('game');
+    scene('setCamMode', camMode());
+    scene('onCue', (type, c) => onCourtCue(G, type, c));
+    scene('setScene', 'arena', { look: state.player.look, kit: kitOf(s.my, 0), oppKit: kitOf(s.opp, 0), team: s.my, opp: s.opp, lineups: s.lineups });
+    if (!startLive(G)) { G = null; toast('Watching needs the 3D court (WebGL)', 'bad'); renderCm(true); return; }
+    Snd.play('whistle');
+  }
   // the sims run in short slices so the screen stays alive; STOP keeps everything played so far
   function cmSim(kind) {
     if (cmRun || !isCm()) return;
