@@ -2,10 +2,10 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '4c24444ca188';
+const VERSION = '7ffb2e315bebef1ba6d1';
 const FILES = {
-"./": "1e11fbfcf5f9a8a7",
-"index.html": "1e11fbfcf5f9a8a7",
+"./": "7ffb2e315bebef1b",
+"index.html": "7ffb2e315bebef1b",
 "sprites.js": "7f36754e4b500a26",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
@@ -236,7 +236,7 @@ const FILES = {
 "icons/icon-1024.png": "a8b0d43157ee8875",
 "icons/icon-192.png": "d30c3104ed22cdf9",
 "icons/icon-512.png": "2ffd3f6acc271ae9",
-"manifest.webmanifest": "a3dbe78add15a81d"
+"manifest.webmanifest": "a6d150ba875e3db9"
 };
 const CACHE = 'hardwood-rise-' + VERSION;
 const HASH_HDR = 'x-hr-hash';
