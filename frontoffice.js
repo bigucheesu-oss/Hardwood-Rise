@@ -62,7 +62,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function maxFor(exp) { return exp >= 10 ? MAX_10 : exp >= 6 ? MAX_6 : MAX_STD; }
   function maxLabel(exp) { return exp >= 10 ? '10-year max' : exp >= 6 ? '6-year max' : 'standard max'; }
   function rookieScale(pick) { return Math.max(1800, round50(MAX_ROOKIE * Math.pow(0.925, clamp(pick, 1, 60) - 1))); }
-  function meOn(st, t) { return st.player && st.player.teamId === t.id && !st.player._fa; }
+  function meOn(st, t) { return st.player && !st.commish && st.player.teamId === t.id && !st.player._fa; }   // v66: a commissioner league has nobody of yours on a roster
   function payroll(st, t, S) {
     S = S || curS(st);
     var sum = 0;
@@ -630,7 +630,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var F = fo(st), S = st.season;
     if (F.off && F.off.s === S) return F.off;
     F.off = { s: S, stage: 'resign', day: 0, offers: {}, talk: {}, signed: [], fromTeam: st.player.teamId };
-    F.pool = [];
+    F.pool = st.commish ? F.pool.slice() : [];   // v66: a commissioner league keeps its free agents on the market (see finishOffseason)
     F.ext = null;
     F.snap = { s: S, pay: {} };
     st.league.teams.forEach(function (t) { F.snap.pay[t.id] = payroll(st, t, S); });
@@ -648,7 +648,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
     // your deal
     var c = st.player.contract;
-    if (!c || c.end < S + 1) myResignStart(st); else F.off.mine = { under: 1 };
+    if (!st.commish && (!c || c.end < S + 1)) myResignStart(st); else F.off.mine = { under: 1 };
     draft(st);
     tradeWindow(st, { max: 6 });
     if (!(F.off.offers.me && F.off.offers.me.length && F.off.offers.me[0].own && F.off.stage === 'resign')) startFA(st);   // free agency opens unless you are in talks with your own team
@@ -1106,7 +1106,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var F = fo(st), S = st.season, order = draftOrder(st);
     order.forEach(function (o) { o.round = 1; });
     order = order.concat(draftOrder2(st, order));
-    var cls = draftClass(st, order.length + DRAFT_EXTRA), stars = cls.filter(function (r) { return r.pot >= 90; });
+    var cls = draftClass(st, order.length + DRAFT_EXTRA);
+    if (F.adds && F.adds.length) {   // v66: prospects the commissioner added join the class and the big board
+      cls = cls.concat(F.adds.filter(function (r) { return r && r.attrs; })); F.adds = [];
+      cls.sort(function (a, b) { return boardValue(b) - boardValue(a); });
+      cls.forEach(function (r, k) { r.board = k + 1; });
+    }
+    var stars = cls.filter(function (r) { return r.pot >= 90; });
     F.lastDraft = { s: S, picks: [], stars: stars.length };
     if (stars.length) H.addNews(st, 'DRAFT CLASS: The scouts see ' + (stars.length === 1 ? 'one franchise talent' : stars.length + ' franchise talents') + ' this year: ' +
       stars.map(function (r) { return r.name + ' (' + r.pos + ', ' + r.age + ', POT ' + r.pot + ')'; }).join(', '));
@@ -1134,6 +1140,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       logMove(st, 'draft', '#' + slot.pick + ' ' + t.name + trd + ': ' + best.name + ' (' + best.pos + ', ' + best.ovr + ' OVR, POT ' + best.pot + ')' + (slot.moved ? ' · pick moved by the apron' : ''), [t.id], { pid: best.id });
     });
     cls.filter(function (r) { return r.ovr >= 58 || r.pot >= 72; }).slice(0, 8).forEach(function (r) { r.undrafted = 1; F.pool.push(r); });   // undrafted free agents
+    cls.forEach(function (r) { if (r._cm && F.pool.indexOf(r) < 0) { r.undrafted = 1; F.pool.push(r); } });   // v66: and every commissioner prospect nobody took
     order.forEach(function (slot) { if (slot.moved) { var t = H.team(st, slot.orig); H.addNews(st, 'APRON PENALTY: The ' + t.name + "' pick drops " + (slot.moved === 'end' ? 'to the end of the round' : '10 spots') + ' for a payroll above $205M'); } });
     delete F.picks[S];
     ensurePicks(st, S + 1); ensurePicks(st, S + 2);
@@ -1394,10 +1401,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     tradeWindow(st, { max: 3 });
     fillRosters(st);
     // leftovers leave the league (overseas, retirement)
-    var gone = F.pool.filter(function (p) { return p.ovr >= 74; }).slice(0, 3);
+    // v66: in a commissioner league the free agents the commissioner placed wait for a team, and so do the 20 best
+    // leftovers (a pool he can sign from during the season); the rest leave as usual
+    var keep = st.commish ? F.pool.filter(function (p) { return p._cm; }).concat(F.pool.filter(function (p) { return !p._cm; }).sort(function (a, b) { return b.ovr - a.ovr; }).slice(0, 20)) : [];
+    var left = F.pool.filter(function (p) { return keep.indexOf(p) < 0; });
+    var gone = left.filter(function (p) { return p.ovr >= 74; }).slice(0, 3);
     gone.forEach(function (p) { H.addNews(st, 'UNSIGNED: ' + p.name + ' (' + p.ovr + ' OVR) finds no deal and heads overseas'); });
-    if (H.leaveLeague) F.pool.forEach(function (p) { H.leaveLeague(st, p, null, 'overseas'); });   // v37: their Tweeter accounts stay
-    F.pool = [];
+    if (H.leaveLeague) left.forEach(function (p) { H.leaveLeague(st, p, null, 'overseas'); });   // v37: their Tweeter accounts stay
+    F.pool = keep;
     st.league.teams.forEach(function (t) {
       t.fo.dead = t.fo.dead.filter(function (d) { return d.end >= st.season + 1; });
     });
@@ -1493,7 +1504,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     extensionView: extensionView, extensionAct: extensionAct, requestTrade: requestTrade, tradeLocked: tradeLocked, seasonsWithTeam: seasonsWithTeam,
     gmView: gmView, financeView: financeView, myContractView: myContractView, relView: relView, offseasonView: offseasonView,
     takeNotices: takeNotices, movesView: movesView, playerContract: playerContract, leagueFinance: leagueFinance, fmtM: fmtM, relWord: relWord, relAdj: relAdj, offerUtility: offerUtility,
-    _tradeWindow: tradeWindow, _ctxBump: bump, audit: function (a) { AUDIT = a; }
+    _tradeWindow: tradeWindow, _ctxBump: bump, _addToTeam: addToTeam, _removeFromTeam: removeFromTeam, _setContract: setContract, _boardValue: boardValue, audit: function (a) { AUDIT = a; }
   };
   if (typeof window !== 'undefined') window.HR.FO = FO;
   if (typeof module !== 'undefined' && module.exports) module.exports = FO;

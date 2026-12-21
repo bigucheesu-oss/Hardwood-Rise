@@ -7,6 +7,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   'use strict';
 
   var SAVE_KEY = 'hardwood-rise-v3';
+  var CM_KEY = 'hardwood-rise-commish-v1';   // v66: the commissioner league is its own save; your career is never touched
   var ATTR_KEYS = ['layup', 'dunk', 'inside', 'mid', 'three', 'ft', 'dribble', 'pass', 'reb', 'perD', 'intD', 'steal', 'block'];
   var ATTR_LABELS = { layup: 'Layup', dunk: 'Dunk', inside: 'Inside Finishing', mid: 'Mid Range', three: 'Three Pointer',
     ft: 'Free Throw', dribble: 'Dribbling', pass: 'Pass Accuracy', reb: 'Rebound', perD: 'Perimeter Defence',
@@ -1730,7 +1731,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var sc = (q.yrs || 0) * 0.3 + (q.as || 0) + (q.rings || 0) * 3;
       if (sc > best) { best = sc; watch = { name: q.name, id: q.id, nick: q.nickname || null, yrs: q.yrs || 0, as: q.as || 0, rings: q.rings || 0, isMe: false }; }
     });
-    if (st.player.teamId === t.id && !st.player.legendOf) {
+    if (!st.commish && st.player.teamId === t.id && !st.player.legendOf) {
       var h = myHonors(st, t.id), sc = h.yrs * 0.3 + h.as + h.rings * 3;
       if (h.yrs >= 1 && sc >= best) watch = { name: st.player.name, id: 'me', nick: st.player.nickname || null, yrs: h.yrs, as: h.as, rings: h.rings, isMe: true };
     }
@@ -1947,7 +1948,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var t = team(st, teamId || st.player.teamId);
     if (!t) return [];
     var list = t.roster.map(function (p) { var c = copy(p); c.teamId = t.id; c.nickWhy = nickWhy(p); return c; });
-    if (t.id === st.player.teamId) {
+    if (t.id === st.player.teamId && !st.commish) {   // v66: commissioner mode has no player of yours
       var me = meEntry(st); me.teamId = t.id;
       me.superstar = me.ovr >= superCut(st);
       list.push(me);
@@ -1959,9 +1960,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function leagueLeaders(st) {
     var all = [];
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { all.push({ player: p, team: t }); }); });
-    var me = meEntry(st), mt = myTeam(st);
-    me.superstar = me.ovr >= superCut(st);
-    all.push({ player: me, team: mt });
+    var me = st.commish ? null : meEntry(st), mt = myTeam(st);
+    if (me) { me.superstar = me.ovr >= superCut(st); all.push({ player: me, team: mt }); }
     all.sort(function (a, b) { return b.player.ovr - a.player.ovr || (b.player.isMe ? 1 : 0) - (a.player.isMe ? 1 : 0); });
     var out = [], myRank = 0;
     all.forEach(function (x, i) { if (x.player.isMe) myRank = i + 1; });
@@ -2125,7 +2125,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var ls = getLS(); if (!ls || !st) return false;
       var names = st.league && st.league._names;
       if (st.league) delete st.league._names;
-      ls.setItem(SAVE_KEY, JSON.stringify(st));
+      ls.setItem(st.commish ? CM_KEY : SAVE_KEY, JSON.stringify(st));
       if (names) st.league._names = names;
       return true;
     } catch (e) { return false; }
@@ -2147,12 +2147,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     refreshSuperstars(st, false);
     st.attrModel = ATTR_MODEL;
   }
-  function load() {
+  function load(key) {
     try {
       var ls = getLS(); if (!ls) return null;
-      var raw = ls.getItem(SAVE_KEY); if (!raw) return null;
+      var raw = ls.getItem(key || SAVE_KEY); if (!raw) return null;
       var st = JSON.parse(raw);
       if (!st || st.version !== 3 || !st.player || !st.player.attrs || !st.league || !st.league.teams || !st.schedule) return null;
+      if (!!st.commish !== (key === CM_KEY)) return null;   // v66: a career never opens as a commissioner league, or the other way round
       st.rng = (st.rng >>> 0) || 12345;
       st.news = st.news || [];
       st.player.owned = st.player.owned || [];
@@ -3737,7 +3738,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       all.push({ id: isMe ? 'me' : p.id, isMe: isMe, name: p.name, teamId: t.id, abbr: t.abbr, val: a[key], g: a.g });
     };
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { push(p, t, false); }); });
-    push(st.player, myTeam(st), true);
+    if (!st.commish) push(st.player, myTeam(st), true);
     all.sort(function (a, b) { return b.val - a.val; });
     return all.slice(0, n || 10);
   }
@@ -4056,7 +4057,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
 
   function rivalLines(st) {
-    return st.league.teams.filter(function (t) { return t.id !== st.player.teamId; }).map(function (t) {
+    return st.league.teams.filter(function (t) { return st.commish || t.id !== st.player.teamId; }).map(function (t) {
       var star = t.roster[0], pct = (t.w + t.l) ? t.w / (t.w + t.l) : 0.5, a = star.attrs;
       // contract v9: the real season line when there is one
       var real = star.sx && star.sx.s === st.season && (star.sx.r[0] || 0) >= 5 ? avgOf(star.sx.r) : null;
@@ -4105,6 +4106,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
     // v64: the conference seeds decide it. 1-6 are in, 7-10 play the play-in, 11-15 go home.
     startPlayoffs(st);
+    if (st.commish) { st.playoff.alive = false; st.phase = 'playoffs'; addNews(st, 'PLAYOFFS: The regular season is over. The play-in tips off next'); return; }
     var pf = st.playoff, mySeed = pf.seed, tag = me.w + '-' + me.l;
     if (pf.alive) {
       poCatchUp(st);
@@ -4309,7 +4311,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // for the UI: the bracket as it stands (null before the regular season ends, and for old 8-team brackets)
   function playoffView(st) {
     var pf = st && st.playoff; if (!pf || !pf.fmt || !pf.bracket) return null;
-    var me = st.player.teamId, b = pf.bracket;
+    var me = st.commish ? null : st.player.teamId, b = pf.bracket;
     var mv = function (m) {
       if (!m) return null;
       return { a: team(st, m.a), b: team(st, m.b), seedA: m.seedA, seedB: m.seedB, wa: m.wa, wb: m.wb, need: m.need, pi: m.pi, conf: m.conf,
@@ -4323,7 +4325,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         r1: (b.r1 || []).filter(function (m) { return m.conf === c; }).map(mv), r2: (b.r2 || []).filter(function (m) { return m.conf === c; }).map(mv),
         r3: (b.r3 || []).filter(function (m) { return m.conf === c; }).map(mv) };
     });
-    var my = myPlayoffMatch(st);
+    var my = st.commish ? null : myPlayoffMatch(st);
     return { round: pf.round, roundName: PO_ROUNDS[pf.round] || 'Champions', rounds: PO_ROUNDS.slice(), conf: pf.conf, seed: pf.seed, alive: !!pf.alive, made: !!pf.made,
       confs: confs, final: mv(b.final), champion: b.champion ? team(st, b.champion) : null, mine: my ? mv(my) : null, over: pf.round >= 5 };
   }
@@ -4342,6 +4344,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     st.offersCache = null;
     if (!st.fo && st.player.contract) st.player.contract.years = Math.max(0, (st.player.contract.years || 1) - 1);
     var c = st.player.contract, last = st.fo ? c && c.end <= st.season : !c || !c.years;
+    if (st.commish) { cmSeasonDone(st); return; }
     addNews(st, 'Season ' + st.season + ' is in the books: ' + e.w + '-' + e.l + ', ' + result + '. ' + (last ? 'Your contract is up. Offers are coming in…' : 'The front offices go to work…'));
   }
 
@@ -4495,9 +4498,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var MnP = MoneyMod(); if (MnP) { try { MnP.payday(st, true); } catch (e0) { if (typeof console !== 'undefined') console.warn('payday', e0); } }   // v35: if nobody opened the summary
     if (FOx && st.fo) FOx.finishOffseason(st);   // v24: re-signings, the draft, free agency, trades, waivers
     st.season++; p.age++;
+    if (st.commish) p.age = 25;   // v66: the commissioner league's placeholder never ages out of anything
     p.fame = Math.round(p.fame * 0.9); // buzz fades a little every summer
     ageTraits(st, p, p.age, deepRun);   // contract v8: experience calms you down, age slows the legs
-    if (p.age > 31) {
+    if (p.age > 31 && !st.commish) {
       ATTR_KEYS.forEach(function (k) {
         var athletic = k === 'dunk' || k === 'perD' || k === 'steal' || k === 'block' || k === 'layup';
         var d = athletic ? ri(st, 1, 3) : ri(st, 0, 1);
@@ -4523,6 +4527,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     archiveAll(st); st.gameLog = [];   // contract v9: last season's lines move into each player's career
     p.energy = 100;
     curEntry(st);
+    if (st.commish) cmNewSeason(st); else
     addNews(st, 'Season ' + st.season + ' tips off! ' + p.name + ' (OVR ' + ovr(p) + ', ' + p.archetype.name + ') leads the ' + myTeam(st).name + ' into a new year');
     save(st);
     return st;
@@ -4544,7 +4549,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (!p) { fixNumberClash(st, t, st.player.number); return; }
     var used = {};
     t.roster.forEach(function (q) { if (q !== p) used[q.number] = 1; });
-    if (t.id === st.player.teamId) used[st.player.number] = 1;
+    if (t.id === st.player.teamId && !st.commish) used[st.player.number] = 1;
     if (p.number == null || used[p.number]) {
       var n, tries = 0;
       do { n = tries < 30 ? pick(st, COMMON_NUMS) : ri(st, 0, 99); tries++; } while (used[n] && tries < 300);
@@ -4664,7 +4669,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var tp = (t.w + t.l) ? t.w / (t.w + t.l) : 0.5;
       t.roster.forEach(function (q) { pool.push({ id: q.id, pos: q.pos, tid: t.id, conf: t.conf || null, s: q.ovr + (tp - 0.5) * 8 + asForm(asLineOf(st, q)) + gauss(st) * 1.0 }); });
     });
-    if (my.g >= Math.max(1, Math.ceil(played * 0.5))) {
+    if (!st.commish && my.g >= Math.max(1, Math.ceil(played * 0.5))) {
       var mp = (me.w + me.l) ? me.w / (me.w + me.l) : 0.5;
       pool.push({ id: 'me', pos: st.player.position, tid: me.id, conf: me.conf || null, s: ovr(st.player) + (mp - 0.5) * 8 + asForm(my) + gauss(st) * 1.0 });
     }
@@ -4694,7 +4699,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       return three + clamp((pct - 36) * 0.3, -4, 5) + clamp((tpa - 3.5) * 0.5, -2, 3) + gauss(st) * 1.2;
     };
     st.league.teams.forEach(function (t) { t.roster.forEach(function (q) { if ((q.attrs.three || 0) >= 60) pool.push({ id: q.id, s: sc(q.attrs.three, asLineOf(st, q)) }); }); });
-    if ((st.player.attrs.three || 0) >= 60 && my.g >= 1) pool.push({ id: 'me', s: sc(st.player.attrs.three, my) });
+    if (!st.commish && (st.player.attrs.three || 0) >= 60 && my.g >= 1) pool.push({ id: 'me', s: sc(st.player.attrs.three, my) });
     pool.sort(function (a, b) { return b.s - a.s; });
     return pool.slice(0, AS_FIELD).map(function (x) { return x.id; });
   }
@@ -4840,6 +4845,248 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return out.length ? out : null;
   }
 
+  // ------------------------------------------------------------------ v66 (Shine): COMMISSIONER MODE
+  // "instead of being a player you're the commissioner and can sim through games, the season, edit players ... add
+  // players to the draft, teams, or free agency" / "more of a creative mode". The league is an ordinary league (the same
+  // sims, front offices, trade deadline, All-Star weekend, playoffs, drafts and free agency, season after season) with
+  // nobody of yours in it: st.commish marks it, and st.player is a placeholder kept off every roster, payroll, award, list
+  // and jersey number. It is saved under its own key (CM_KEY), so a career in the same browser is never touched.
+  function cmOn(st) { return !!(st && st.commish); }
+  function cmNew(opts) {
+    opts = opts || {};
+    var st = newCareer({ name: 'Commissioner', noSave: true, seed: opts.seed });
+    var p = st.player, F = FOMod();
+    st.commish = { v: 1, last: null, started: st.season };
+    p.ghost = 1; p.number = -1; p.age = 25; p.energy = 100;
+    if (F && st.fo) p.contract = { amt: F.MIN_SAL, start: 1, end: 99999, signed: 1, team: p.teamId, role: 'Starter' };
+    st.fo && (st.fo.adds = []);
+    st.news = [];
+    addNews(st, 'COMMISSIONER: Season ' + st.season + ' is yours. Sim it, edit anybody, add players anywhere');
+    if (!opts.noSave) save(st);
+    return st;
+  }
+  function cmLoad() { var st = load(CM_KEY); return st && st.commish ? st : null; }
+  function cmReset() { try { var ls = getLS(); if (ls) ls.removeItem(CM_KEY); } catch (e) { /* ignore */ } }
+  function cmSeasonDone(st) {
+    var b = st.playoff && st.playoff.bracket, c = b && b.champion ? team(st, b.champion) : null;
+    addNews(st, 'Season ' + st.season + ' is in the books' + (c ? ': the ' + teamName(c) + ' are champions' : '') + '. The draft and free agency are next');
+  }
+  function cmNewSeason(st) {
+    var best = st.league.teams.slice().sort(function (a, b) { return b.rating - a.rating; })[0];
+    addNews(st, 'Season ' + st.season + ' tips off! The ' + teamName(best) + ' (' + best.rating + ') are the team to beat');
+  }
+  // one night of the league. Regular season: every team plays once (a 24-night schedule). The All-Star weekend is a night
+  // of its own at the break. Playoffs: one game of every matchup still going; a finished stage opens the next one.
+  function cmNight(st, o) {
+    if (!cmOn(st)) return null;
+    var sv = !(o && o.noSave);   // a long sim saves once at the end
+    var out = { phase: st.phase, games: [], label: '' };
+    if (st.phase === 'regular') {
+      if (allStarDue(st)) {
+        allStarSimAll(st);
+        var A = asCur(st) || {};
+        out.allStar = { mvp: A.game && A.game.mvp ? A.game.mvp.name || asNameOf(st, A.game.mvp.id || A.game.mvp) : null, contest: A.contest ? A.contest.winnerName || null : null };
+        out.label = 'All-Star Weekend';
+        st.commish.n = (st.commish.n || 0) + 1; st.commish.last = out; sv && save(st); return out;
+      }
+      var g = nextGame(st);
+      if (!g) { if (st.schedule.every(function (x) { return x.played; })) endRegularSeason(st); sv && save(st); return out; }
+      var me = myTeam(st), op = g.opp, F = FOMod();
+      out.label = 'Night ' + g.week + ' of ' + st.schedule.length;
+      st._cap = [];
+      var r = simGame(st, me, op, g.home);
+      var gm = st.schedule[g.week - 1], e = curEntry(st);
+      gm.played = true; gm.result = { us: r.a, them: r.b, win: r.aWin, myPts: 0, sat: true };
+      if (r.aWin) { me.w++; op.l++; e.w++; } else { me.l++; op.w++; e.l++; }
+      recordAIGame(st, me, op, r, g.home, false);
+      st.slate = null;
+      simWeek(st, [me.id, op.id], null);
+      out.games = st._cap; delete st._cap;
+      if (F && st.fo) { try { F.afterWeek(st, g.week); } catch (e1) { if (typeof console !== 'undefined') console.warn('trade deadline', e1); } }
+      if (st.schedule.every(function (x) { return x.played; })) { endRegularSeason(st); out.regularDone = true; }
+    } else if (st.phase === 'playoffs') {
+      var pf = st.playoff; if (!pf || !pf.bracket) { sv && save(st); return out; }
+      var round = pf.round, live = poList(pf).filter(function (m) { return m && !m.winner; });
+      out.label = (PO_ROUNDS[round] || 'Playoffs');
+      st._cap = [];
+      live.forEach(function (m) { poSimGame(st, m); });
+      out.games = st._cap; delete st._cap;
+      if (poList(pf).every(function (m) { return !m || m.winner; })) {
+        poAdvance(st);
+        if (pf.round >= 5) {
+          var c = team(st, pf.bracket.champion), f = pf.bracket.final, o = f ? team(st, f.winner === f.a ? f.b : f.a) : null;
+          addNews(st, 'CHAMPIONS! The ' + teamName(c) + ' win the title' + (o ? ', ' + Math.max(f.wa, f.wb) + '-' + Math.min(f.wa, f.wb) + ' over the ' + o.name : ''));
+          out.champion = c.id;
+          finalizeSeason(st, 'Season over');
+        } else if (pf.round !== round || pf.pis === 2) {
+          out.stage = PO_ROUNDS[pf.round];
+          if (pf.round !== round) addNews(st, PO_ROUNDS[pf.round].toUpperCase() + ': ' + poList(pf).map(function (m) { return team(st, m.a).abbr + ' vs ' + team(st, m.b).abbr; }).join(', '));
+        }
+      }
+    }
+    if (out.games.length || out.allStar) st.commish.n = (st.commish.n || 0) + 1;   // nights played: the UI's progress counter
+    st.commish.last = out;
+    sv && save(st);
+    return out;
+  }
+  // the summer: aging, retirements, the draft (with the commissioner's prospects), free agency, trades, then a new season
+  function cmOffseason(st) {
+    if (!cmOn(st) || st.phase !== 'offseason') return st;
+    if (st.fo) st.fo.pool = (st.fo.pool || []).filter(function (p) {   // free agents get older too; nobody waits past 38
+      p.age = (p.age || 25) + 1;
+      if (p.age < 38) return true;
+      leaveLeague(st, p, null, 'retired'); return false;
+    });
+    startNextSeason(st);
+    st.player.energy = 100;
+    st.commish.last = null;
+    save(st);
+    return st;
+  }
+  // where a player is: on a team, in free agency (st.fo.pool) or in next draft's class (st.fo.adds)
+  function cmFind(st, id) {
+    var ts = st.league.teams;
+    for (var i = 0; i < ts.length; i++) for (var j = 0; j < ts[i].roster.length; j++) if (ts[i].roster[j].id === id) return { p: ts[i].roster[j], t: ts[i], where: 'team' };
+    var F = st.fo || {}, k;
+    for (k = 0; k < (F.pool || []).length; k++) if (F.pool[k].id === id) return { p: F.pool[k], t: null, where: 'fa' };
+    for (k = 0; k < (F.adds || []).length; k++) if (F.adds[k].id === id) return { p: F.adds[k], t: null, where: 'draft' };
+    return null;
+  }
+  function cmList(st, where) {
+    var out = [], F = st.fo || {};
+    if (!where || where === 'team') st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { out.push({ p: p, t: t, where: 'team' }); }); });
+    if (!where || where === 'fa') (F.pool || []).forEach(function (p) { out.push({ p: p, t: null, where: 'fa' }); });
+    if (!where || where === 'draft') (F.adds || []).forEach(function (p) { out.push({ p: p, t: null, where: 'draft' }); });
+    return out.sort(function (a, b) { return b.p.ovr - a.p.ovr; });
+  }
+  function cmTouch(st, p, t) {
+    p.ovr = ovrFor(p.attrs, p.pos);
+    if (p.pot && p.pot < p.ovr) p.pot = p.ovr;
+    setArch(p, p.pos, null);
+    if (t) refreshTeam(t);
+    var F = FOMod(); if (F && F._ctxBump) F._ctxBump();
+  }
+  // set the OVR: the ratings move the way the player's development would (his shape kept); past what his body allows,
+  // every rating is pushed together until it gets there
+  function cmSetOvr(p, tgt) {
+    tgt = clamp(Math.round(tgt), 40, 99);
+    developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
+    var guard = 0;
+    while (ovrFor(p.attrs, p.pos) < tgt && guard++ < 80) ATTR_KEYS.forEach(function (k) { if (p.attrs[k] < ATTR_MAX) p.attrs[k]++; });
+    while (ovrFor(p.attrs, p.pos) > tgt && guard++ < 160) ATTR_KEYS.forEach(function (k) { if (p.attrs[k] > ATTR_MIN) p.attrs[k]--; });
+    if (p.peak) delete p.peak;   // the old projection no longer applies
+  }
+  // ch: { name, age, pos, number, height, weight, ovr, pot, attrs: { key: value } }
+  function cmEdit(st, id, ch) {
+    var hit = cmFind(st, id); if (!hit || !ch) return null;
+    var p = hit.p, t = hit.t;
+    if (ch.name != null && String(ch.name).trim()) {
+      var nm = String(ch.name).trim().replace(/\s+/g, ' ').slice(0, 24), parts = nm.split(' ');
+      p.name = nm; p.first = parts[0]; p.last = parts.length > 1 ? parts.slice(1).join(' ') : nm;
+      try { claimName(st, nm); } catch (e) { /* ignore */ }
+    }
+    if (ch.age != null) p.age = clamp(Math.round(+ch.age) || p.age, 17, 45);
+    if (ch.pos && POSITIONS.indexOf(ch.pos) >= 0) p.pos = ch.pos;
+    if (ch.number != null) {
+      var n = clamp(Math.round(+ch.number) || 0, 0, 99);
+      if (t) t.roster.forEach(function (q) { if (q !== p && q.number === n) { q.number = p.number; } });
+      p.number = n;
+    }
+    if (ch.height != null) {
+      var h = clamp(Math.round(+ch.height) || p.look.heightIn, HEIGHT_MIN, HEIGHT_MAX), d = h - p.look.heightIn;
+      p.look.heightIn = h; p.look.wingspanIn = clamp((p.look.wingspanIn || h + APE_DEF) + d, h + APE_MIN, h + APE_MAX);
+    }
+    if (ch.weight != null) p.look.weightLb = clamp(Math.round(+ch.weight) || p.look.weightLb, WEIGHT_MIN, WEIGHT_MAX);
+    if (ch.attrs) ATTR_KEYS.forEach(function (k) { if (ch.attrs[k] != null) p.attrs[k] = clamp(Math.round(+ch.attrs[k]) || ATTR_MIN, ATTR_MIN, ATTR_MAX); });
+    if (ch.attrs) delete p.peak;
+    if (ch.ovr != null) cmSetOvr(p, +ch.ovr);
+    cmTouch(st, p, t);
+    if (ch.pot != null) {
+      p.pot = clamp(Math.round(+ch.pot) || p.ovr, p.ovr, 99);
+      if (p.potX == null) p.potX = 0;
+    }
+    refreshSuperstars(st, false);
+    save(st);
+    return p;
+  }
+  // move a player: dest = a team id, 'fa' (free agency) or 'draft' (next draft's class)
+  function cmPlace(st, id, dest) {
+    var hit = typeof id === 'object' ? { p: id, t: null, where: null } : cmFind(st, id); if (!hit) return { ok: false, why: 'Player not found' };
+    var p = hit.p, F = FOMod(), fo = st.fo, S = F ? F.curS(st) : st.season, to = dest !== 'fa' && dest !== 'draft' ? team(st, dest) : null;
+    if (dest !== 'fa' && dest !== 'draft' && !to) return { ok: false, why: 'No such team' };
+    if (hit.where === 'team' && hit.t === to) return { ok: true, p: p };
+    if (hit.where === 'team' && st.phase !== 'offseason' && hit.t.roster.length <= 8) return { ok: false, why: 'The ' + hit.t.name + ' need at least 8 players during the season' };
+    // take him out of where he is
+    if (hit.where === 'team') {
+      splitSeason(st, p);
+      if (F) F._removeFromTeam(st, hit.t, p); else { hit.t.roster.splice(hit.t.roster.indexOf(p), 1); refreshTeam(hit.t); }
+      p._from = hit.t.id;
+    } else if (hit.where === 'fa') fo.pool.splice(fo.pool.indexOf(p), 1);
+    else if (hit.where === 'draft') fo.adds.splice(fo.adds.indexOf(p), 1);
+    if (to) {
+      if (F) F._addToTeam(st, to, p); else { to.roster.push(p); fitNumber(st, to, p); refreshTeam(to); }
+      delete p.undrafted;
+      if (F) {
+        var yrs = p.age >= 33 ? 1 : p.age >= 29 ? 2 : 3, amt = p.ct && p.ct.end >= S ? p.ct.amt : F.marketValue(st, p, yrs);
+        F._setContract(st, p, to.id, amt, p.ct && p.ct.end >= S ? Math.max(1, p.ct.end - S + 1) : yrs);
+      }
+      if (p.exp == null) p.exp = clamp((p.age || 22) - 21, 0, 15);
+      addNews(st, 'COMMISSIONER: ' + p.name + ' (' + p.pos + ', ' + p.ovr + ' OVR) joins the ' + teamName(to));
+    } else if (dest === 'fa') {
+      p.ct = null; p._cm = 1; fo.pool.push(p);
+      if (p.exp == null) p.exp = clamp((p.age || 22) - 21, 0, 15);
+    } else {
+      p.ct = null; p._cm = 1; p.exp = 0; delete p.draft;
+      if (!p.pot) { p.pot = clamp(p.ovr + Math.max(0, 24 - (p.age || 22)) * 3, p.ovr, 99); p.potX = 0; }
+      fo.adds = fo.adds || []; fo.adds.push(p);
+    }
+    if (F && F._ctxBump) F._ctxBump();
+    refreshSuperstars(st, false);
+    save(st);
+    return { ok: true, p: p };
+  }
+  // a new player. o: { name, pos, age, ovr, pot, height, dest }
+  function cmCreate(st, o) {
+    o = o || {};
+    var pos = POSITIONS.indexOf(o.pos) >= 0 ? o.pos : pick(st, POSITIONS), dest = o.dest || 'fa';
+    var age = clamp(Math.round(+o.age) || (dest === 'draft' ? 19 : 24), 17, 45), ovr0 = clamp(Math.round(+o.ovr) || 70, 40, 99);
+    var pot = o.pot != null && +o.pot > ovr0 ? clamp(Math.round(+o.pot), ovr0, 99) : null;
+    var sn = {}; st.league.teams.forEach(function (t) { t.roster.forEach(function (q) { sn[q.last] = 1; }); });
+    var p = pot ? genProspect(st, pos, ovr0, age, pot) : genPlayer(st, { pos: pos, ovr: ovr0, age: age }, sn);
+    p.age = age;
+    if (p.ovr !== ovr0) { cmSetOvr(p, ovr0); p.ovr = ovrFor(p.attrs, pos); }
+    if (pot) { p.pot = Math.max(pot, p.ovr); if (p.peak && ovrFor(p.peak, pos) < p.pot) delete p.peak; }
+    p.exp = dest === 'draft' ? 0 : clamp(age - 21, 0, 15);
+    p._cm = 1;
+    if (o.height) { p.look.heightIn = clamp(Math.round(+o.height), HEIGHT_MIN, HEIGHT_MAX); p.look = lookWithBody(p.look, pos); }
+    setArch(p, pos, null);
+    if (o.name && String(o.name).trim()) { var nm = String(o.name).trim().replace(/\s+/g, ' ').slice(0, 24), parts = nm.split(' '); p.name = nm; p.first = parts[0]; p.last = parts.length > 1 ? parts.slice(1).join(' ') : nm; p.nickname = null; }
+    claimName(st, p.name);
+    var r = cmPlace(st, p, dest);
+    return r.ok ? p : null;
+  }
+  // gone from the league for good (he retires: kept in the history and judged for the Hall of Fame like anyone)
+  function cmRetire(st, id) {
+    var hit = cmFind(st, id); if (!hit) return false;
+    if (hit.where === 'team' && st.phase !== 'offseason' && hit.t.roster.length <= 8) return false;
+    var F = FOMod();
+    if (hit.where === 'team') { splitSeason(st, hit.p); if (F) F._removeFromTeam(st, hit.t, hit.p); else hit.t.roster.splice(hit.t.roster.indexOf(hit.p), 1); refreshTeam(hit.t); }
+    else if (hit.where === 'fa') st.fo.pool.splice(st.fo.pool.indexOf(hit.p), 1);
+    else st.fo.adds.splice(st.fo.adds.indexOf(hit.p), 1);
+    if (hit.where !== 'draft') leaveLeague(st, hit.p, hit.t, 'retired');
+    addNews(st, 'COMMISSIONER: ' + hit.p.name + ' retires');
+    refreshSuperstars(st, false);
+    save(st);
+    return true;
+  }
+  function cmStatus(st) {
+    if (!cmOn(st)) return null;
+    var played = (st.schedule || []).filter(function (g) { return g.played; }).length, n = (st.schedule || []).length;
+    return { season: st.season, year: yearOf(st.season), phase: st.phase, night: played, nights: n, allStarDue: allStarDue(st), allStarAt: asBreakAt(st),
+      round: st.playoff && st.playoff.fmt ? st.playoff.round : null, roundName: st.playoff && st.playoff.fmt ? PO_ROUNDS[st.playoff.round] || 'Over' : null,
+      deadline: (FOMod() && st.fo) ? FOMod().deadlineWeek(st) : null, last: st.commish.last, n: st.commish.n || 0, fa: ((st.fo && st.fo.pool) || []).length, adds: ((st.fo && st.fo.adds) || []).length };
+  }
+
   var Sim = {
     ATTR_KEYS: ATTR_KEYS, ATTR_LABELS: ATTR_LABELS, ATTR_GROUPS: ATTR_GROUPS, POSITIONS: POSITIONS, HAIRS: HAIRS, HAIR_COLORS: HAIR_COLORS,
     ARCHETYPES: ARCH_DEFS.map(function (a) {
@@ -4897,7 +5144,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foNotices: foCall('takeNotices', true),
     extView: foCall('extensionView'), extAct: foCall('extensionAct', true), requestTrade: foCall('requestTrade', true),
     financeView: foCall('financeView'), gmView: foCall('gmView'), relView: foCall('relView'), myContract: foCall('myContractView'),
-    foMoves: foCall('movesView'), leagueFinance: foCall('leagueFinance'), playerContract: foCall('playerContract'), myRole: myRole
+    foMoves: foCall('movesView'), leagueFinance: foCall('leagueFinance'), playerContract: foCall('playerContract'), myRole: myRole,
+    // v66 commissioner mode
+    CM_KEY: CM_KEY, cmNew: cmNew, cmLoad: cmLoad, cmReset: cmReset, cmNight: cmNight, cmOffseason: cmOffseason, cmFind: cmFind, cmList: cmList,
+    cmEdit: cmEdit, cmPlace: cmPlace, cmCreate: cmCreate, cmRetire: cmRetire, cmStatus: cmStatus, cmSetOvr: cmSetOvr, refreshSuperstars: refreshSuperstars
   };
   if (typeof window !== 'undefined') window.HR.Sim = Sim;
   if (typeof module !== 'undefined' && module.exports) module.exports = Sim;
