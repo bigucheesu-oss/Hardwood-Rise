@@ -2970,7 +2970,7 @@ window.HR = window.HR || {};
   // MOVE CAREER copies the whole save; LOAD CAREER on the other app's title screen pastes it in.
   function moveOut() {
     let raw = null;
-    try { raw = localStorage.getItem(Sim().SAVE_KEY || 'hardwood-rise-v3'); } catch (e) { raw = null; }
+    try { raw = HR.Saves.getItem(Sim().SAVE_KEY || 'hardwood-rise-v3'); } catch (e) { raw = null; }
     if (!raw) { toast('No saved career to move', 'bad'); return; }
     const box = () => modal({ title: 'CAREER CODE', html: `<div class="m-body">Copy all of this, then open the other app and tap LOAD CAREER on its title screen.</div>
       <textarea id="mv-out" readonly style="width:100%;height:160px;font:11px monospace">${esc(raw)}</textarea>`, buttons: [{ label: 'DONE', value: true, cls: 'gold' }] });
@@ -2982,12 +2982,12 @@ window.HR = window.HR || {};
     modal({ title: 'LOAD CAREER', html: `<div class="m-body">Paste the career code from MOVE CAREER (bottom of the PLAYER tab in the other app).</div>
       <textarea id="mv-in" style="width:100%;height:140px;font:16px monospace" autocomplete="off" spellcheck="false"></textarea>`,
       buttons: [{ label: 'CANCEL', value: false, cls: 'teal' }, { label: 'LOAD', value: true, cls: 'gold' }] })
-      .then(ok => {
+      .then(async ok => {
         const el = document.getElementById('mv-in'), txt = el ? el.value.trim() : '';
         if (!ok || !txt) return;
         let st = null; try { st = JSON.parse(txt); } catch (e) { st = null; }
-        if (!st || st.version !== 3 || !st.player || !st.league) { Snd.play('bad'); toast('That code is not a full career. Copy it again.', 'bad'); return; }
-        try { localStorage.setItem(Sim().SAVE_KEY || 'hardwood-rise-v3', txt); } catch (e) { toast('Could not save on this phone', 'bad'); return; }
+        if (!st || st.version !== 3 || st.commish || !st.player?.attrs || !st.league?.teams || !st.schedule) { Snd.play('bad'); toast('That code is not a full career. Copy it again.', 'bad'); return; }
+        try { HR.Saves.setItem(Sim().SAVE_KEY, txt); if (!await HR.Saves.flush()) return; } catch (e) { toast('Could not save on this phone', 'bad'); return; }
         try { state = Sim().load(); } catch (e) { state = null; }
         if (!state) { toast('That career could not be opened', 'bad'); return; }
         draft = null; Snd.play('coin'); toast('Career loaded!', 'good'); goHub('today');
@@ -5042,7 +5042,7 @@ window.HR = window.HR || {};
   }
 
   // ------------------------------------------------------------------ boot
-  function boot() {
+  async function boot() {
     app = $('#app'); ui = $('#ui');
     if (!app || !ui) return;
     if (ODm()) {   // v46 the off-day screens borrow the hub's helpers
@@ -5078,16 +5078,30 @@ window.HR = window.HR || {};
     document.addEventListener('dblclick', e => e.preventDefault());
     try { const c = $('#scene'); if (window.HR.Scene && HR.Scene.init) HR.Scene.init(c); } catch (e) { console.error('Scene.init failed', e); }
     if (!Sim()) { ui.innerHTML = '<div class="boot">HARDWOOD RIVALS<br><small>Game data failed to load.</small></div>'; return; }
-    // v14.1 (Shine: "close the game and let me open a fresh thing"): once, the first time this build opens, the career in
-    // the browser is moved aside (kept under SAVE_KEY + '-backup-1', nothing is deleted) so the game opens on a new one.
+    const indicator = document.createElement('button');
+    indicator.className = 'btn sm';
+    indicator.style.cssText = 'position:fixed;z-index:99999;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;transform:translateX(-50%);max-width:92vw;white-space:normal';
+    indicator.hidden = true;
+    document.body.appendChild(indicator);
+    indicator.onclick = () => HR.Saves.retry();
+    const status = () => {
+      const slot = HR.Saves.status();
+      indicator.style.display = slot ? 'block' : 'none';
+      indicator.hidden = !slot;
+      if (!slot) return;
+      indicator.disabled = !!slot.pending;
+      indicator.classList.toggle('coral', !slot.pending);
+      indicator.textContent = slot.pending ? 'SAVING…' : 'UNSAVED · ' + slot.error + ' TAP TO RETRY';
+      if (slot.error && cmRun) cmRun.stop = true;
+    };
     try {
-      const K = Sim().SAVE_KEY || 'hardwood-rise-v3', F = 'hr_fresh_1';
-      if (!localStorage.getItem(F)) {
-        const old = localStorage.getItem(K);
-        if (old) { localStorage.setItem(K + '-backup-1', old); localStorage.removeItem(K); }
-        localStorage.setItem(F, '1');
-      }
-    } catch (e) { /* storage unavailable: carry on with whatever loads */ }
+      await HR.Saves.init([Sim().SAVE_KEY, Sim().CM_KEY], status);
+    } catch (err) {
+      console.error('Opening saves', err);
+      ui.innerHTML = '<div class="boot">SAVES UNAVAILABLE<br><small>Check device storage and close other game windows.</small><br><button class="btn sm">RETRY</button></div>';
+      ui.querySelector('button').onclick = () => location.reload();
+      return;
+    }
     try { state = Sim().load(); } catch (e) { state = null; }
     if (state && state.player && sim20Due()) { runSim20(); return; }
     if (state && state.player && (state.player.attrs || state.player.stats)) goHub('today');
@@ -5119,7 +5133,7 @@ window.HR = window.HR || {};
   function runSim20() {
     const S = Sim(), K = S.SAVE_KEY || 'hardwood-rise-v3', target = state.season + 20, recap = [];
     let st = state, stuck = 0, backup = false;
-    try { const raw = localStorage.getItem(K); if (raw) { localStorage.setItem(K + '-backup-pre20', raw); backup = true; } } catch (e) { backup = false; }
+    try { const raw = HR.Saves.getItem(K); if (raw) { localStorage.setItem(K + '-backup-pre20', raw); backup = true; } } catch (e) { backup = false; }
     ui.innerHTML = `<div class="boot s20"><div>SIMULATING 20 SEASONS</div><small id="s20-y">${esc(state.player.name)}</small><div class="s20-bar"><i id="s20-i"></i></div><small id="s20-n">Don't close the game.</small></div>`;
     const upAll = () => { const p = st.player; for (let k = 0; k < 14; k++) {
       const ks = S.ATTR_KEYS.filter(a => p.skillPoints >= S.upgradeCost(p, a) && p.attrs[a] < S.attrCap(p, a)); if (!ks.length) break;
@@ -5372,10 +5386,10 @@ window.HR = window.HR || {};
       ov.innerHTML = `<div class="cm-run-box"><b>SIMULATING</b><small id="cm-run-t">SEASON ${S0.season}</small><div class="s20-bar"><i id="cm-run-i"></i></div><button class="btn sm" data-act="cmStop">STOP</button></div>`;
       app.appendChild(ov);
     }
-    const finish = () => {
+    const finish = async () => {
+      if (!Sim().save(state) || !await HR.Saves.flush()) err = new Error('League not saved. Check device storage.');
       const ov = $('#cm-run', app); if (ov) ov.remove();
       cmRun = null;
-      if (!Sim().save(state)) toast('This browser is out of storage: the league may not stay saved', 'bad');
       if (err) toast('The sim stopped: ' + err.message, 'bad');
       else if (champ) { const c = teamById(champ); if (c) toast(`${c.city} ${c.name} win the title!`, 'good'); }
       if (kind !== 'night') cmScene();

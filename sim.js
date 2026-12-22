@@ -1,6 +1,6 @@
 // Hardwood Rise — HR.Sim v2: career state, 30-team league with full rosters + coaches, 13 attributes,
 // archetypes, progression and the interactive GameSession.
-// Plain script, no DOM (localStorage only inside save/load/reset). Also runs in Node via require().
+// Plain script, no DOM (storage adapter in browsers, localStorage fallback in Node). Also runs in Node via require().
 if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
 (function () {
@@ -2123,14 +2123,15 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return st;
   }
 
-  function getLS() { try { return (typeof localStorage !== 'undefined' && localStorage) ? localStorage : null; } catch (e) { return null; } }
+  function getLS() { if (typeof window !== "undefined" && window.HR.Saves) return window.HR.Saves; try { return (typeof localStorage !== 'undefined' && localStorage) ? localStorage : null; } catch (e) { return null; } }
   function save(st) {
     try {
       var ls = getLS(); if (!ls || !st) return false;
       var names = st.league && st.league._names;
-      if (st.league) delete st.league._names;
-      ls.setItem(st.commish ? CM_KEY : SAVE_KEY, JSON.stringify(st));
-      if (names) st.league._names = names;
+      try {
+        if (st.league) delete st.league._names;
+        ls.setItem(st.commish ? CM_KEY : SAVE_KEY, JSON.stringify(st));
+      } finally { if (names) st.league._names = names; }
       return true;
     } catch (e) { return false; }
   }

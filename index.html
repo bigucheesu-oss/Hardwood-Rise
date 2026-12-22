@@ -34,6 +34,7 @@
 <script src="nicknames.js"></script>
 <script src="origins.js"></script>
 <script src="hall.js"></script>
+<script src="saves.js"></script>
 <script src="sim.js"></script>
 <script src="dynamite.js"></script>
 <script src="tweeter.js"></script>
@@ -79,7 +80,7 @@
   navigator.serviceWorker.addEventListener('controllerchange', function () {
     if (reloading || !window.__hrSwitch) return; reloading = true; location.reload();
   });
-  function go(w) { window.__hrSwitch = 1; w.postMessage('hr-skip-waiting'); }
+  async function go(w) { if (window.HR && HR.Saves && !await HR.Saves.flush()) return; window.__hrSwitch = 1; w.postMessage('hr-skip-waiting'); }
   function banner(w) {
     if (document.getElementById('hr-upd')) return;
     var b = document.createElement('button'); b.id = 'hr-upd'; b.type = 'button';
