@@ -130,6 +130,15 @@
     var maxS = p.gait === 'sprint' ? p.top : p.gait === 'run' ? Math.min(p.top, GAIT.run) : (GAIT[p.gait] != null ? GAIT[p.gait] : 4);
     if (p.gait === 'jog' || p.gait === 'walk') maxS *= clamp(p.top / 7.1, 0.9, 1.1);
     if (p.capV != null) { maxS = Math.min(p.top, p.capV); p.capV = null; }   // v67 the stick says exactly how fast (no gears)
+    // v69 (Shine: "going one way, cross, going other direction"): a change of direction with the ball is a plant and a
+    // push-off, not a turn. While he's planted his momentum dies in a few hundredths of a second; then he leaves the other
+    // way at speed, all at once.
+    var C = p.plant, planted = false;
+    if (C) {
+      if (this.ball.holder !== p || p.stun > 0 || (p.act && p.act.type !== 'stepb')) C = p.plant = null;
+      else if ((C.t -= dt) > 0) planted = true;
+      else { var cv = Math.min(C.v, p.top * 0.92); p.vx = C.dx * cv; p.vz = C.dz * cv; p.burst = Math.max(p.burst || 0, 0.3); p.going = true; p.plant = null; }
+    }
     var live = p.footT === this.time;                                        // v67 he is working the ball: his feet answer the handle, not a spot on the floor
     if (this.ball.holder === p) maxS *= 0.92;
     if (p.stun > 0) { p.stun -= dt; maxS = 0.4; }
@@ -150,8 +159,9 @@
     var lim = (want < sp - 0.1 || cosT < 0.75 ? dec : p.accel) * dt * (p.burst > 0 ? 1.7 : live ? 1.5 : 1);
     if (p.burst > 0) p.burst -= dt;
     if (dv > lim) { dvx *= lim / dv; dvz *= lim / dv; }
+    if (planted) { var kq = Math.exp(-dt / 0.022); p.vx = (p.vx - dvx) * kq; p.vz = (p.vz - dvz) * kq; dvx = dvz = 0; }
     p.vx += dvx; p.vz += dvz;
-    if (want === 0 && hyp(p.vx, p.vz) < 0.35) { p.vx = 0; p.vz = 0; }       // planted
+    if (want === 0 && !planted && hyp(p.vx, p.vz) < 0.35) { p.vx = 0; p.vz = 0; }       // planted
     p.x += p.vx * dt; p.z += p.vz * dt;
     if (!p.oob) { p.x = clamp(p.x, -BASE + 0.25, BASE - 0.25); p.z = clamp(p.z, -SIDE + 0.25, SIDE - 0.25); }
     if (p.y > 0 || p.vy > 0) { p.vy -= 20 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; } }
@@ -2045,8 +2055,16 @@
       e = evs[i];
       if (e.type === 'in') { hd.on = true; H.dribT = 1; }
       else if (e.type === 'move') { if (m._hdlMove(H, d0, e, B) === false) return; }
-      else if (e.type === 'commit') { m._hdlCommit(T, H, d0, e); if (H.act) { H.hdl = m._hdlOut(H, dt); return; } }
-      else if (e.type === 'back') { if (H.drive) m._hdlStop(H); hd.on = true; }
+      else if (e.type === 'commit') {
+        // v69 out of one side and straight out of the other: that was a crossover, even if the thumb was too quick to read
+        var sl = e.dir[0], ol = hd.backDir ? hd.backDir[0] * B.rx + hd.backDir[1] * B.rz : 0;
+        if (hd.backDir && m.time - hd.backT < 0.3 && hd.crossT < hd.backT && e.dir[1] > -0.62 && sl * ol < 0 && Math.abs(sl) > 0.3 && Math.abs(ol) > 0.3) {
+          I.side = sl > 0 ? 1 : -1;
+          if (m._hdlMove(H, d0, { type: 'move', id: 'cross', side: I.side, dir: [I.side, 0], from: [-I.side, 0], amp: 0.9, speed: 6, q: 0.85 }, B) === false) return;
+        }
+        m._hdlCommit(T, H, d0, e); if (H.act) { H.hdl = m._hdlOut(H, dt); return; }
+      }
+      else if (e.type === 'back') { if (H.drive) { hd.backV = [H.vx, H.vz]; hd.backT = m.time; hd.backDir = H.drive.dir; m._hdlStop(H); } hd.on = true; }
       else if (e.type === 'hold') { var hs = settle(H); hd.on = false; hd.jx = hd.jz = 0; hd.ax = clamp(hs[0], -BASE + 0.8, BASE - 0.8); hd.az = clamp(hs[1], -SIDE + 0.6, SIDE - 0.6); hd.creep = 0; }   // you let go: he settles where he is
       else if (e.type === 'drop') { if (H.drive) H.drive.held = false; }
       else if (e.type === 'spin' && m._spinMove && m._spinMove(H, m._spinSide(H, e, B), false)) { H.hdl = m._hdlOut(H, dt); return; }   // v55.1 drawn
@@ -2169,8 +2187,10 @@
       var cs = (1.0 + 0.55 * hd.sell) * (hd.creep - 0.5) * 2 * dt;
       hd.ax = clamp(hd.ax + (B.rx * sx + B.fx * sy) / mag * cs, -BASE + 0.8, BASE - 0.8); hd.az = clamp(hd.az + (B.rz * sx + B.fz * sy) / mag * cs, -SIDE + 0.6, SIDE - 0.6);
     }
+    var fl = hd.lat, ff = hd.fwd;
+    if (on && this.time - (hd.cutT || -9) < 0.3) { fl = sx; ff = sy; }   // v69 off a crossover his feet go where the thumb is now, not where the lean has eased to
     if (!on) reach = 0;                                                  // v67 the thumb is up: the weight settles over his feet, the feet stay
-    setT(H, clamp(hd.ax + (B.rx * hd.lat + B.fx * hd.fwd) * reach, -BASE + 0.4, BASE - 0.4), clamp(hd.az + (B.rz * hd.lat + B.fz * hd.fwd) * reach, -SIDE + 0.4, SIDE - 0.4), 'run');
+    setT(H, clamp(hd.ax + (B.rx * fl + B.fx * ff) * reach, -BASE + 0.4, BASE - 0.4), clamp(hd.az + (B.rz * fl + B.fz * ff) * reach, -SIDE + 0.4, SIDE - 0.4), 'run');
     H.footT = this.time;   // his feet follow the ball straight away (_move)
   };
   // the ball and the numbers the sprite is drawn from (scene.js hands p.hdl to HR.Sprites.handle)
@@ -2240,6 +2260,11 @@
     // v15 (Shine: "they shouldn't be stationary... each move should be feinting in a direction"): a computer player's
     // move carries his feet with it: a hard step the way the ball went and at his man, a stutter forward on the
     // hesitation, a real step back on the snatch-back. (Never into his man's chest.)
+    var cutOn = M.on === 'cross' && !H.postUp;
+    if (cutOn && hd.user) {            // v69 yours: the way the ball went, and up or back the floor with your thumb
+      var Iu = hd.I, sd = e.side || (e.dir[0] >= 0 ? 1 : -1), gs = unit2(sd * Math.max(0.6, Math.abs(Iu.rx)), clamp(Iu.ry, -0.7, 0.9));
+      m._crossFeet(H, hd, unit2(B.rx * gs[0] + B.fx * gs[1], B.rz * gs[0] + B.fz * gs[1]), e.q, null);
+    }
     if (!hd.user) {
       var Tm = m.teams[H.team], ff = unit2(Tm.s * HX - hd.ax, -hd.az), PJ = m._dribP(H), kj = (0.55 + 0.4 * PJ.t.agi) * (0.8 + 0.45 * Math.min(1.1, hd.sell || 0)), jx, jz;   // v62.2 the handle carries it further
       if (M.fake === 'freeze') { jx = ff[0] * 0.65 * kj; jz = ff[1] * 0.65 * kj; }
@@ -2248,9 +2273,26 @@
       if (d && hyp(d.x - (hd.ax + jx), d.z - (hd.az + jz)) < 1.05) {
         if (M.fake === 'freeze') jx = jz = 0; else if (M.fake !== 'pull') { jx = w[0] * 0.9 * kj; jz = w[1] * 0.9 * kj; }
       }
-      hd.jx = (hd.jx || 0) + jx; hd.jz = (hd.jz || 0) + jz;
+      var jl = hyp(jx, jz);
+      if (cutOn && jl > 0.2) m._crossFeet(H, hd, [jx / jl, jz / jl], e.q, jl);   // v69 the same plant and push-off you have
+      else { hd.jx = (hd.jx || 0) + jx; hd.jz = (hd.jz || 0) + jz; }
     }
     m._hdlFake(H, d, w, M, e.q, e.amp);
+  };
+  // v69 the feet of a crossover. He plants (shorter with a better handle), then pushes off the way the ball went: quicker
+  // with a better handle, a faster man, a sharper move, and with more to push against if he was really going the other way.
+  // Where the push carries him is where his feet settle unless the thumb takes him further, or out of the circle into a drive.
+  MP._crossFeet = function (H, hd, dir, q, step) {
+    var m = this, sell = Math.min(1, hd.sell || 0), bv = hd.backV && m.time - hd.backT < 0.3 ? hd.backV : null;
+    var vin = Math.max(0, -(H.vx * dir[0] + H.vz * dir[1]), bv ? -(bv[0] * dir[0] + bv[1] * dir[1]) : 0);
+    var v = H.top * (0.5 + 0.17 * sell) * (0.8 + 0.2 * clamp(q, 0, 1)) + 0.12 * vin;
+    if (step == null) step = 0.7 + 0.6 * sell + 0.1 * vin;
+    H.plant = { t: 0.09 - 0.03 * sell, dx: dir[0], dz: dir[1], v: v };
+    hd.cutT = m.time; hd.jx = hd.jz = 0; hd.creep = 0;
+    var px = H.x + dir[0] * step, pz = H.z + dir[1] * step, I = hd.I, B = hd.B, reach = 0.3 + (hd.sell || 0) * 0.85, on = I.st === 'in';
+    if (hd.user) { px -= on ? (B.rx * I.x + B.fx * I.y) * reach : 0; pz -= on ? (B.rz * I.x + B.fz * I.y) * reach : 0; }
+    else { px = hd.ax + dir[0] * step; pz = hd.az + dir[1] * step; }
+    hd.ax = clamp(px, -BASE + 0.8, BASE - 0.8); hd.az = clamp(pz, -SIDE + 0.6, SIDE - 0.6);
   };
   // ---- v14 (Shine): the defender's read of a shift of weight. He sees what the handler has just done (never what is
   // coming) and decides whether it is real. P DEF is that judgement: a good perimeter defender buys fewer fakes, commits
@@ -2314,6 +2356,9 @@
     var bite = d && d.bite && d.bite.on && d.bite.usr ? d.bite : null;
     if (bite) { if (bite.kind !== 'side' || w[0] * bite.dir[0] + w[1] * bite.dir[1] < 0.35) m._wrongFoot(d, H, bite); else bite.on = false; }
     hd.push = 1; hd.on = true; hd.creep = 0; H.dribT = 1; hd.mv = null; hd.goDir = w; hd.stopT = m.time;
+    // v69 out of the circle off a crossover: the push-off is the first step of the drive, the way the thumb went
+    if (H.plant) { H.plant.dx = w[0]; H.plant.dz = w[1]; }
+    else if (m.time - (hd.cutT || -9) < 0.3) { var sp0 = hyp(H.vx, H.vz); H.vx = w[0] * sp0; H.vz = w[1] * sp0; }
     // which way he went, for the man guarding him to remember
     if (d) { var lr = w[0] * -f[1] + w[1] * f[0], mem = d.mem || (d.mem = {}), mm = mem[H.id] || (mem[H.id] = { side: 0, n: 0 }); mm.side += ((lr > 0.2 ? 1 : lr < -0.2 ? -1 : 0) - mm.side) * 0.45; mm.n++; }
     if (!hd.user) {            // a computer player: his legs take it from here (_drive), the handle stays his body through the first step
@@ -2325,7 +2370,7 @@
     }
     // straight back out of the bottom of the circle (as you see it) is the step-back, whatever the camera angle
     if (e.dir[1] < -0.62 && cf < 0.2) {
-      H.act = { type: 'stepb', pose: 'stepback', t: 0, T: 0.44, frame: 0, dir: w, user: true }; H.burst = 0.25;
+      H.act = { type: 'stepb', pose: 'stepback', t: 0, T: 0.44, frame: 0, dir: w, user: true }; H.burst = 0.25; H.plant = null;
       H.vx = H.vx * 0.3 + w[0] * 2.4; H.vz = H.vz * 0.3 + w[1] * 2.4;          // v14: the push off the front foot (the hop covers real ground)
       if (d) d.hopSee = m.time + 0.1 + 0.3 * (1 - Math.max(0, m._guard(d).pd)) + (d.biteRec > 0 || (d.bite && d.bite.on) ? 0.14 : 0);
       m._ev('move', { who: H.name, move: 'step', label: 'STEP-BACK', team: H.team, me: true });

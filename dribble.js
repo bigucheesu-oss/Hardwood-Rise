@@ -87,7 +87,13 @@
     };
     I.move = function (x, y) {
       if (I.st === 'idle') return;
-      if (x !== I.rx || y !== I.ry) { I.q.push(x, y); if (I.q.length > 16) I.q.splice(0, 2); }
+      if (x !== I.rx || y !== I.ry) {
+        // v69 a swipe quicker than the screen reports it (right across the circle between two samples): the path in between
+        // is filled in, so going out of one side and out of the other still passes through the middle
+        var d = hyp(x - I.rx, y - I.ry), n = d > 0.5 ? Math.min(5, Math.ceil(d / 0.4)) : 1, i;
+        for (i = 1; i <= n; i++) I.q.push(I.rx + (x - I.rx) * i / n, I.ry + (y - I.ry) * i / n);
+        while (I.q.length > 32) I.q.splice(0, 2);
+      }
       I.rx = x; I.ry = y;
     };
     // v67 a thumb that is already down when the ball arrives, wherever it is: in the circle it's the handle, outside he goes

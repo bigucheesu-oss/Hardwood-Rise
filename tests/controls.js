@@ -75,4 +75,33 @@ for (let n = 0; n < 8; n++) {
 }
 assert(met >= 4 && drove === met, `met his man ${met} times, drove ${drove}`);
 
-console.log('Dribble circle and bring-up controls passed');
+// a crossover is a change of direction: going one way, a plant, going the other way at speed. Never a slow slide across.
+// Leaning inside the circle, and out of a drive (thumb through the circle and out of the far side).
+for (const [name, out, gap] of [['inside the circle', 0.8, 10], ['out of a drive', 1.25, 5]]) {
+  let tried = 0, sharp = 0;
+  for (let n = 0; n < 12; n++) {
+    const five = t => JSON.parse(JSON.stringify(rosters[t % rosters.length]));
+    const us = five(n), them = five(n + 7); us[0].isMe = true;
+    let seed = n + 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const m = new Match({ us, them, coach: Coach, qlen: 180, mc: true, rnd, onEvent() {} }), me = m.me;
+    for (let i = 0; i < 24000 && !(m.phase === 'live' && m.off && m.off.team === me.team && m.off.stage === 'action' && m.ball.st === 'held' && m.ball.holder === me && !me.act); i++) m.tick(DT);
+    const mine = () => m.ball.holder === me && m.phase === 'live' && !me.act;
+    const side = () => { const B = m._basis(); return me.vx * B.rx + me.vz * B.rz; };
+    if (!mine()) continue;
+    m.pad('down', 0, 0);
+    for (let i = 0; i < 30 && mine(); i++) { m.pad('move', out * Math.min(1, i / 5), 0.15); m.tick(DT); }
+    if (!mine() || side() < (out > 1 ? 3 : -1)) continue;
+    tried++;
+    let stop = null, gone = null;
+    for (let i = 0; i < 30 && mine(); i++) {
+      const u = Math.min(1, (i + 1) / 6);
+      m.pad('move', out * (1 - 2 * (u - 1 / 12)), 0.15); m.pad('move', out * (1 - 2 * u), 0.15); m.tick(DT);
+      if (stop == null && side() < 0.5) stop = i;
+      if (stop != null && gone == null && side() < -3) gone = i;
+    }
+    if (gone != null && gone - stop <= gap && gone < 12) sharp++;   // frames: from no longer going right to 3 m/s left, and all of it inside 0.2 s
+  }
+  assert(tried >= 5 && sharp >= tried * 0.8, `crossover ${name}: ${sharp} of ${tried} were a sharp change of direction`);
+}
+
+console.log('Dribble circle, bring-up and crossover controls passed');
