@@ -4878,7 +4878,7 @@ window.HR = window.HR || {};
     cmGo: () => goCommish(), cmExit: () => exitCm(), cmSim: a => cmSim(a), cmStop: () => { if (cmRun) cmRun.stop = true; },
     cmTab: a => { if (a === cmTab) { const b = $('#hub-body', ui); if (b) b.scrollTop = 0; return; } cmTab = a; cmBody(); },
     cmSub: a => { cmSub = a; cmN = 40; cmBody(); }, cmPos: a => { cmPos = a; cmN = 40; cmBody(true); }, cmMore: () => { cmN += 60; cmBody(true); },
-    cmSched: () => cmSchedule(), cmCreate: () => cmCreateAct(), cmNew: () => cmNewAsk(), cmEdit: a => cmEditor(a),
+    cmSched: () => cmSchedule(), cmCreate: () => cmCreateAct(), cmSkills: (a, b) => cmSkills(a, b), cmNew: () => cmNewAsk(), cmEdit: a => cmEditor(a),
     exhSlot: a => { if (!exhPick) return; exhPick.slot = a === 'b' ? 'b' : 'a'; renderExh(); },
     exhTeam: a => {
       if (!exhPick) return; const k = exhPick.slot, o = k === 'a' ? 'b' : 'a';
@@ -5342,16 +5342,28 @@ window.HR = window.HR || {};
     return `${sub}${posBar}${note}<div class="plist">${rows || `<div class="card dim center">${empty}</div>`}</div>
       ${L.length > cmN ? `<button class="btn wide" data-act="cmMore">SHOW MORE · ${L.length - cmN}</button>` : ''}`;
   }
+  function cmSkills(view, button) {
+    const box = button.closest('.cm-skills');
+    $$('.cm-switch button', box).forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+    $$('[data-ratings]', box).forEach(panel => { panel.hidden = panel.dataset.ratings !== view; });
+    if (view === 'cmCaps') {
+      $$('[data-group="attrs"]', box).forEach(input => {
+        const note = $('[data-now="' + input.dataset.cm + '"]', box);
+        note.textContent = input.value;
+      });
+    }
+  }
   function cmDetails(p) {
     const l = p ? p.look : {}, phys = p ? physOf({ ...l, cmSpeed: null, cmStrength: null }, p.attrs, p.pos) : {};
     const tends = p ? TND().natural(p) : {}, years = p && FOc() && FOc().yearsLeft(state, p.ct);
-    const label = (text, control) => `<label class="cm-f ${text === 'Origin' || text === 'Nickname' ? 'full' : ''}"><small>${esc(text.toUpperCase())}</small>${control}</label>`;
-    const num = (key, text, v, min = 25, max = 99, group = '', auto) => label(text,
-      `<input type="number" inputmode="numeric" data-cm="${key}" data-group="${group}" min="${min}" max="${max}" value="${esc(v)}" placeholder="Auto${auto == null ? '' : ' · ' + auto}">`);
+    const label = (text, control, now) => `<label class="cm-f ${text === 'Origin' || text === 'Nickname' ? 'full' : ''}"><small>${esc(text.toUpperCase())}${now ? `<span data-now="${now}"></span>` : ''}</small>${control}</label>`;
+    const num = (key, text, v, min = 25, max = 99, group = '', auto, now) => label(text,
+      `<input type="number" inputmode="numeric" data-cm="${key}" data-group="${group}" min="${min}" max="${max}" value="${esc(v)}" placeholder="Auto${auto == null ? '' : ' · ' + auto}">`, now);
     const select = (key, text, v, options) => label(text, `<select data-cm="${key}">
       ${v == null ? '<option value="">Auto</option>' : ''}${options.map(([id, name]) => `<option value="${esc(id)}" ${id === v ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`);
     const section = (title, fields, hint, open) => `<details class="full cm-detail" ${open ? 'open' : ''}><summary>${title}</summary>
       ${hint ? `<p class="sm dim">${hint}</p>` : ''}<div class="cm-attrs">${fields}</div></details>`;
+    const skillName = k => ({ inside: 'Inside', perD: 'Perim D', intD: 'Interior D', pass: 'Passing', three: '3PT Shot' })[k] || CM_LAB(k);
     const colors = ['Black', 'Brown', 'Chestnut', 'Caramel', 'Blond', 'Red', 'Silver', 'Blue'];
     const gear = [['#f4f1ff','White'], ['#14122b','Black'], ['#ff5a4e','Red'], ['#2ec4b6','Teal'], ['#ffd23f','Gold'], ['#3a6df0','Blue'], ['#8e44ad','Purple'], ['#e8702a','Orange'], ['#1f9e6e','Green']];
     return label('Nickname', `<input data-cm="nickname" maxlength="24" value="${esc(p && p.nickname)}" placeholder="Optional">`) +
@@ -5362,8 +5374,19 @@ window.HR = window.HR || {};
         num('weight', 'Weight (lb)', l.weightLb, 160, 300) + num('wingspan', 'Wingspan (in)', l.wingspanIn, 66, 98) +
         num('speed', 'Speed', l.cmSpeed, 25, 99, '', phys.speed) + num('strength', 'Strength', l.cmStrength, 25, 99, '', phys.strength),
         'Weight 160–300 lb. Wingspan can run from 2 inches shorter to 10 inches longer than height. Set speed and strength from 25–99 or clear for Auto.', true) +
-      section('SKILLS', CM_ATTRS().map(k => num(k, CM_LAB(k), p && p.attrs[k], 25, 99, 'attrs')).join(''),
-        'OVR sets the starting ratings. Individual edits (25–99) apply last and can change OVR.', !!p) +
+      `<details class="full cm-detail cm-skills" ${p ? 'open' : ''}><summary>SKILLS</summary>
+        <div class="cm-switch" role="group" aria-label="Skill ratings">
+          <button type="button" data-act="cmSkills" data-arg="attrs" aria-pressed="true">CURRENT</button>
+          <button type="button" data-act="cmSkills" data-arg="cmCaps" aria-pressed="false">POTENTIAL</button>
+        </div>
+        <div data-ratings="attrs"><p class="sm dim">Set ratings from 25–99. Individual edits apply after OVR and can change it.</p>
+          <div class="cm-attrs">${CM_ATTRS().map(k => num(k, skillName(k), p && p.attrs[k], 25, 99, 'attrs')).join('')}</div>
+        </div>
+        <div data-ratings="cmCaps" hidden><p class="sm dim">Gold shows current ratings. Set ceilings up to 99, at least as high as current ratings. Clear for Auto.</p>
+          <div class="cm-attrs">${CM_ATTRS().map(k => num(k, skillName(k), p && p.cmCaps && p.cmCaps[k], 25, 99, 'cmCaps',
+            p ? Math.max(p.attrs[k], p.peak ? p.peak[k] : Sim().capWithOrigin(p.look, k, p.pos, p.origin)) : null, k)).join('')}</div>
+        </div>
+      </details>` +
       section('PERSONALITY', Sim().TRAIT_KEYS.map(k => num(k, k, p && p.traits && p.traits[k], 25, 99, 'traits')).join(''), 'Traits range from 25–99.') +
       section('TENDENCIES', TND().KEYS.map(k => num(k.id, k.label, p && p.tendOv && p.tendOv[k.id], 0, 100, 'tendOv', tends && tends[k.id])).join(''),
         'Set each tendency from 0–100. Clear a value to follow the player’s natural style.') +
@@ -5381,7 +5404,7 @@ window.HR = window.HR || {};
       const { cm, group } = el.dataset;
       const initial = el.tagName === 'SELECT' ? Array.from(el.options).find(o => o.defaultSelected)?.value || '' : el.defaultValue;
       if (el.value === initial) return;
-      if (el.value === '' && !['nickname', 'speed', 'strength'].includes(cm) && group !== 'tendOv') return;
+      if (el.value === '' && !['nickname', 'speed', 'strength'].includes(cm) && group !== 'tendOv' && group !== 'cmCaps') return;
       const target = group ? (changes[group] || (changes[group] = {})) : changes;
       target[cm] = el.type === 'number' ? (el.value === '' ? null : +el.value) : el.value;
     });
@@ -5398,7 +5421,7 @@ window.HR = window.HR || {};
         <label class="cm-f"><small>POSITION</small><select id="cma-pos">${['PG', 'SG', 'SF', 'PF', 'C'].map(p => opt(p, p, p === 'SF')).join('')}</select></label>
         <label class="cm-f"><small>AGE</small>${num('cma-age', cmWhere === 'draft' ? 19 : 24, 17, 45)}</label>
         <label class="cm-f"><small>OVR</small>${num('cma-ovr', cmWhere === 'draft' ? 64 : 75, 40, 99)}</label>
-        <label class="cm-f"><small>POTENTIAL</small>${num('cma-pot', cmWhere === 'draft' ? 88 : '', 40, 99)}</label>
+        <label class="cm-f"><small>OVR POTENTIAL</small>${num('cma-pot', cmWhere === 'draft' ? 88 : '', 40, 99)}</label>
         <label class="cm-f full"><small>ADD TO</small>${where}</label>
         <p class="dim sm full">Potential is optional: a young player with a potential grows toward it each summer. Empty means a normal career arc.</p>
         ${cmDetails(null)}
@@ -5433,7 +5456,7 @@ window.HR = window.HR || {};
         <label class="cm-f"><small>POSITION</small><select id="cme-pos">${['PG', 'SG', 'SF', 'PF', 'C'].map(x => `<option ${x === p.pos ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
         <label class="cm-f"><small>AGE</small>${num('cme-age', p.age, 17, 45)}</label>
         <label class="cm-f"><small>OVR</small>${num('cme-ovr', p.ovr, 40, 99)}</label>
-        <label class="cm-f"><small>POTENTIAL</small>${num('cme-pot', p.pot || '', 40, 99)}</label>
+        <label class="cm-f"><small>OVR POTENTIAL</small>${num('cme-pot', p.pot || '', 40, 99)}</label>
         <label class="cm-f full"><small>PLAYS FOR</small><select id="cme-where">${opt('fa', 'Free agency')}${opt('draft', 'Next draft class')}<optgroup label="Teams">${T.map(t => opt(t.id, t.city + ' ' + t.name)).join('')}</optgroup></select></label>
         ${cmDetails(p)}</div>`,
       buttons: [{ label: 'CANCEL', value: false, cls: 'teal' }, { label: 'RETIRE', value: 'retire', cls: 'danger' }, { label: 'SAVE', value: 'save', cls: 'gold' }] })

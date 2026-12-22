@@ -3736,3 +3736,8 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .cm-detail p { margin-bottom: 10px; }
 .cm-detail .cm-f small { white-space: normal; line-height: 1.5; }
 .cm-detail .cm-attrs, .cm-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cm-switch { display: flex; margin-bottom: 12px; border: 2px solid var(--line); }
+.cm-switch button { flex: 1; min-width: 0; min-height: 44px; font: 8px var(--hd); color: var(--dim); background: var(--deep); }
+.cm-switch button[aria-pressed="true"] { color: var(--deep); background: var(--gold); }
+.cm-skills [data-now] { float: right; color: var(--gold); }
+.cm-skills .cm-f { justify-content: flex-end; }

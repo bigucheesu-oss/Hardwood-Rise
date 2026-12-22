@@ -352,6 +352,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function posOf(p) { return (p && (p.position || p.pos)) || 'SF'; }
   function attrCap(player, key) {
     if (!player) return 99;
+    if (player.cmCaps && player.cmCaps[key] != null) return player.cmCaps[key];
     // v16: a built player grows up to his build, never past it
     if (player.build && typeof player.build === 'object' && player.build[key] != null) return clamp(Math.round(+player.build[key]), ATTR_MIN, 99);
     var c0 = capWithOrigin(player.look, key, posOf(player), player.origin), m2 = player.origin2 ? originCapMod(player.origin2, key) : 0;   // v20: a second origin (The Miss) counts too
@@ -1028,9 +1029,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function growthFor(age) { return age == null || age <= 24 ? 1 : clamp((31 - age) / 7, 0, 1); }
   // age (optional): older players have less growth left. The current family is kept unless the projection clearly points elsewhere.
-  function potentialOf(attrs, look, pos, age) {
+  function potentialOf(attrs, look, pos, age, caps) {
     var cur = archetypeOf(attrs, look, pos);
-    var pot = archetypeOf(projectAttrs(attrs, look, growthFor(age), normPos(pos)), look, pos, cur.tier >= 2 ? cur.id : null, 6);
+    var projected = projectAttrs(attrs, look, growthFor(age), normPos(pos));
+    if (caps) Object.keys(caps).forEach(function (k) { projected[k] = caps[k]; });
+    var pot = archetypeOf(projected, look, pos, cur.tier >= 2 ? cur.id : null, 6);
     // same family: keep the hybrid word the player already earned so potential follows their current path
     if (pot.id === cur.id && cur.modifier && pot.modifier !== cur.modifier) {
       var o = {}; for (var k in pot) o[k] = pot[k];
@@ -1047,7 +1050,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function setArch(p, pos, keepId) {
     p.archetype = archetypeOf(p.attrs, p.look, pos, keepId);
-    p.potential = potentialOf(p.attrs, p.look, pos, p.age);
+    p.potential = potentialOf(p.attrs, p.look, pos, p.age, p.cmCaps);
     return p.archetype;
   }
 
@@ -4440,7 +4443,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
           tgt = clamp(p.ovr + d, 38, p.superstar ? 99 : 92);
         }
         p.look = lookWithBody(p.look, p.pos);
+        var before = p.cmCaps && copy(p.attrs);
         if (p.peak) growTo(p, tgt); else developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
+        if (before) cmGrowSkills(p, before);
         p.ovr = ovrFor(p.attrs, p.pos);
         if (p.peak && p.age >= 28) delete p.peak;   // his prime: the peak has done its job
         if (p.pot && p.ovr > p.pot) p.pot = p.ovr;   // outgrew the scouts' projection
@@ -4453,6 +4458,16 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // he closes part of the gap to pot + potX, a bigger part the older he gets, with a little noise: a 19-year-old 92 is a
   // 90ish player by 24-26. From 28 on it is the same prime and decline as every other player in the league.
   var POT_STEP = { 20: 0.28, 21: 0.3, 22: 0.33, 23: 0.36, 24: 0.4, 25: 0.45, 26: 0.5, 27: 0.55 };
+  // Custom skills follow the same age curve independently of the overall scouting estimate.
+  // Leave normal development intact for every other skill, and preserve veteran decline.
+  function cmGrowSkills(p, before) {
+    Object.keys(p.cmCaps).forEach(function (k) {
+      var cap = p.cmCaps[k], gap = cap - before[k];
+      if (p.age <= 27 && gap > 0) {
+        p.attrs[k] = before[k] + Math.max(1, Math.round(gap * POT_STEP[clamp(p.age, 20, 27)]));
+      } else p.attrs[k] = Math.min(cap, p.attrs[k]);
+    });
+  }
   function potGrowth(st, p) {
     var a = p.age;
     if (a >= 28) return a <= 29 ? ri(st, -1, 1) : a <= 32 ? ri(st, -3, 0) : ri(st, -5, -1);
@@ -5054,7 +5069,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     else F._setContract(st, p, t.id, salary, years);
   }
   // Creation and editing use the same rules. Explicit ratings win over generated values.
-  function cmConfigure(st, p, t, ch) {
+  function cmConfigure(st, p, t, ch, creating) {
     if (ch.name != null && String(ch.name).trim()) {
       var nm = String(ch.name).trim().replace(/\s+/g, ' ').slice(0, 24), parts = nm.split(' ');
       p.name = nm; p.first = parts[0]; p.last = parts.length > 1 ? parts.slice(1).join(' ') : nm;
@@ -5106,6 +5121,21 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (ch.ovr != null && +ch.ovr !== p.ovr) cmSetOvr(p, +ch.ovr);
     if (ch.attrs) ATTR_KEYS.forEach(function (k) { if (ch.attrs[k] != null) p.attrs[k] = clamp(Math.round(+ch.attrs[k]) || ATTR_MIN, ATTR_MIN, ATTR_MAX); });
     if (ch.attrs) delete p.peak;
+    if (ch.cmCaps || p.cmCaps) {
+      var caps = p.cmCaps || {};
+      ATTR_KEYS.forEach(function (k) {
+        var v = ch.cmCaps && ch.cmCaps[k];
+        if (v === null) delete caps[k];
+        else if (v != null && isFinite(+v)) {
+          caps[k] = clamp(Math.round(+v), ATTR_MIN, ATTR_MAX);
+          // A random starting roll must fit the requested ceiling. Explicit ratings take priority.
+          if (creating && (!ch.attrs || ch.attrs[k] == null)) p.attrs[k] = Math.min(p.attrs[k], caps[k]);
+        }
+        if (caps[k] != null) caps[k] = Math.max(p.attrs[k], caps[k]);
+      });
+      if (Object.keys(caps).length) p.cmCaps = caps;
+      else delete p.cmCaps;
+    }
     if (ch.pot === null || (ch.pot != null && +ch.pot !== p.pot)) delete p.peak;
     if (ch.pot === null) { delete p.pot; delete p.potX; }
     cmTouch(st, p, t);
@@ -5171,7 +5201,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     p.exp = dest === 'draft' ? 0 : clamp(age - 21, 0, 15);
     p._cm = 1;
     if (o.name && String(o.name).trim()) p.nickname = null;
-    cmConfigure(st, p, null, Object.assign({}, o, { ovr: ovr0, pot: pot, dest: dest }));
+    cmConfigure(st, p, null, Object.assign({}, o, { ovr: ovr0, pot: pot, dest: dest }), true);
     claimName(st, p.name);
     var r = cmPlace(st, p, dest, o);
     return r.ok ? p : null;
