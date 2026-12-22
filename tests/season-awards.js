@@ -1,0 +1,88 @@
+// Run with node tests/season-awards.js. No browser or live save files required.
+'use strict';
+const assert = require('node:assert/strict');
+const S = require('../sim.js');
+const db = new Map();
+global.localStorage = { getItem: k => db.get(k), setItem: (k, v) => db.set(k, v) };
+
+function checkBallot(s) {
+  const b = s.broadcast;
+  assert.deepEqual(b.ids.map(ids => ids.length), [1, 1, 1, 5, 5, 5, 1]);
+  assert.equal(new Set(b.ids.slice(3, 6).flat()).size, 15);
+  assert.equal(b.ids[6][0], b.ids[3][0]);
+  const qualified = Object.values(s.playoff.cseeds).flatMap(ids => ids.slice(0, 6));
+  assert.equal(new Set(b.stars.map(id => b.photos[id].tid)).size, 4);
+  for (const id of b.stars) assert(qualified.includes(b.photos[id].tid));
+  for (const id of b.ids.flat()) assert(b.photos[id].g > 0);
+  assert.equal(s.player.career.seasons.at(-1).honors[6][0][0], b.ids[6][0]);
+}
+
+let s = S.cmNew({seed: 5});
+assert.equal(S.endRegularSeason(s, true), false);
+for (let i = 0; i < 30 && !S.seasonReady(s); i++) S.cmNight(s, {noSave: true});
+assert(S.seasonReady(s));
+assert.equal(s.phase, 'regular');
+assert(!s.broadcast);
+// A bench player's two stints, taken together, should beat a higher rated starter.
+// Neither a gigantic playoff line nor the RNG seed should affect this award.
+const t = s.league.teams[0], bench = t.roster.at(-1);
+const line = [12,0,300,720,0,60,48,48,36,12,300,510,100,200,20,24];
+bench.exp = 0;
+bench.cx = [{s:s.season, t:s.league.teams[1].id, r:line}];
+bench.sx = {s:s.season, t:t.id, r:line};
+t.roster[0].sx.p = line.map(n => n * 100);
+const clone = JSON.parse(JSON.stringify(s));
+clone.rng = 987;
+assert(S.endRegularSeason(clone, true));
+assert(S.endRegularSeason(s, true));
+checkBallot(s);
+assert.deepEqual(s.broadcast.ids, clone.broadcast.ids);
+assert.equal(s.broadcast.ids[0][0], bench.id);
+assert.equal(s.broadcast.ids[6][0], bench.id);
+assert.equal(s.broadcast.photos[bench.id].g, 24);
+assert(s.broadcast.photos[s.broadcast.ids[2][0]].change.split);
+s.broadcast.step = 4;
+S.save(s);
+s = S.cmLoad();
+assert.equal(s.broadcast.step, 4);
+const sealed = JSON.stringify(s);
+assert.equal(S.endRegularSeason(s, true), false);
+assert.equal(S.cmNight(s), null);
+assert.equal(JSON.stringify(s), sealed);
+assert(S.releasePlayoffs(s));
+assert(!S.releasePlayoffs(s));
+for (let i=0; i<40 && s.phase === 'playoffs'; i++) S.cmNight(s, {noSave:true});
+assert(s.playoff.bracket.champion);
+S.cmOffseason(s);
+assert(!s.broadcast);
+assert.equal(s.player.career.seasons[0].honors[6][0][0], bench.id);
+for (let i=0; i<90 && s.phase !== 'offseason'; i++) S.cmNight(s, {noSave:true, autoEnd:true});
+checkBallot(s);
+assert(!s.broadcast.photos[s.broadcast.ids[2][0]].change.split);
+assert.equal(s.phase, 'offseason');
+
+for (const wins of [0, 24]) {
+  const career = S.newCareer({seed:2, name:'Test Player', position:'PG'});
+  for (let i=0; i<career.schedule.length; i++) {
+    career.player.energy=100;
+    S.startGame(career).simToEnd();
+  }
+  S.myTeam(career).w=wins;
+  S.myTeam(career).l=24-wins;
+  assert(S.seasonReady(career));
+  assert(S.endRegularSeason(career, true));
+  const resumed=S.load();
+  checkBallot(resumed);
+  assert(!S.startGame(resumed));
+  assert(!resumed.playoff.bracket.champion);
+  assert(S.releasePlayoffs(resumed));
+  if (wins) assert(S.nextGame(resumed));
+  else assert.equal(resumed.phase, 'offseason');
+  for (let i=0; i<40 && resumed.phase==='playoffs'; i++) {
+    resumed.player.energy=100;
+    S.startGame(resumed).simToEnd();
+  }
+  assert(resumed.playoff.bracket.champion);
+  assert.equal(resumed.phase, 'offseason');
+}
+console.log('Season awards and playoff progression passed');

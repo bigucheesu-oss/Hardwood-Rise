@@ -82,15 +82,15 @@
   }
 
   // ------------------------------------------------------------------ the season's awards for the league's players
-  // riv: one line per team (its best player), sorted best award score first. myAwards: what you won.
+  // riv is the ranked ballot including the user. Career honors are counted from the season entry.
   function seasonAwards(st, riv, myAwards) {
     var L = mem(st);
     if (L.hofAw === st.season) return;
     L.hofAw = st.season;
     myAwards = myAwards || [];
     if (myAwards.indexOf('MVP') < 0 && riv[0] && riv[0].player) riv[0].player.mvp = (riv[0].player.mvp || 0) + 1;
-    var slots = myAwards.indexOf('All-League') >= 0 ? 4 : 5;
-    riv.slice(0, slots).forEach(function (r) { if (r.player) r.player.alg = (r.player.alg || 0) + 1; });
+    var slots = 15;   // three five-player teams, including the career player
+    riv.slice(0, slots).forEach(function (r) { if (r.id !== 'me' && r.player) r.player.alg = (r.player.alg || 0) + 1; });
   }
 
   // ------------------------------------------------------------------ leaving the league

@@ -3741,3 +3741,89 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .cm-switch button[aria-pressed="true"] { color: var(--deep); background: var(--gold); }
 .cm-skills [data-now] { float: right; color: var(--gold); }
 .cm-skills .cm-f { justify-content: flex-end; }
+
+/* Hardwood League awards night. The broadcast fills the viewport beyond the phone shell. */
+#hr-awards {
+  position:fixed; inset:0; z-index:100000; isolation:isolate; overflow:hidden;
+  background:#070615; color:var(--ink); --aw:min(100vw, 65dvh); --rail:min(92vw, 66dvh, 620px);
+  font:clamp(8px,1.95vmin,12px) var(--hd); transition:opacity .38s; animation:awFade .42s both;
+}
+#hr-awards canvas { position:absolute; inset:0; width:100%; height:100%; z-index:-2; animation:awFade .42s both; }
+#hr-awards::before { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(#060510b0,transparent 28%,transparent 59%,#080613ed 78%,#070615),repeating-linear-gradient(transparent 0 3px,#0001 3px 4px); }
+#hr-awards.aw-out { animation:none; opacity:0; }
+.aw-top,.aw-foot { display:flex; align-items:center; position:absolute; left:max(4vw,var(--sal)); right:max(4vw,var(--sar)); gap:12px; }
+.aw-top { top:var(--sat); justify-content:space-between; height:max(44px,8dvh); font-size:.87em; }
+.aw-top span { color:var(--gold); display:flex; align-items:center; gap:8px; }
+.aw-top button { border:0; padding:0; background:none; font:inherit; height:44px; cursor:pointer; }
+.aw-foot { bottom:max(2.5dvh,var(--sab)); justify-content:flex-end; }
+.aw-foot .btn { font-size:1em; min-height:46px; padding:0 14px; }
+.aw-foot>div { display:flex; gap:3px; margin-right:auto; }
+.aw-foot i { width:clamp(5px,2vw,15px); height:5px; background:var(--line); }
+.aw-foot .lit { background:var(--gold); }
+.aw-title { position:absolute; top:max(9%,calc(var(--sat) + 46px)); width:100%; text-align:center; color:var(--gold); }
+.aw-title h1 { margin:1.25dvh auto 0; font:clamp(10px,min(3.38vw,3.8dvh),36px)/1.42 var(--hd); max-width:96%; color:white; text-shadow:0 2px var(--tc),0 4px #070615; animation:awName .62s both; }
+.aw-mvp .aw-title span { font-size:clamp(15px,3.1dvh,32px); text-shadow:0 3px #884300; }
+.aw-mvp h1 { color:#fff1ad; animation-delay:.58s; text-shadow:0 2px #8f4c10,0 4px #25102c; }
+.aw-hero { position:absolute; inset:67% 0 auto; text-align:center; animation:awUp .55s .25s both; }
+.aw-mvp .aw-hero { animation-delay:.87s; }
+.aw-hero strong { display:block; color:white; font:700 clamp(22px,min(7.6vw,4.65dvh),56px)/1 var(--bd); text-shadow:0 3px 0 #0b0617,0 0 8px black; }
+.aw-hero>div { display:flex; align-items:center; justify-content:center; gap:6px; font:600 clamp(13px,2.25dvh,24px) var(--bd); margin:.6dvh auto 1.2dvh; }
+.aw-hero section { width:var(--rail); margin:auto; display:flex; justify-content:center; border-top:3px solid var(--tc); padding:1.4dvh 0; background:#080615b5; }
+.aw-hero section div { flex:1; color:var(--gold); }
+.aw-hero section div+div { border-left:2px solid #454062; }
+.aw-hero section b { display:block; color:white; font-size:clamp(13px,2.65dvh,27px); margin-bottom:1dvh; }
+.aw-hero small { color:#c4bfdb; }
+.aw-team { position:absolute; inset:23% 0 13%; width:var(--rail); margin:auto; display:grid; grid-template-rows:repeat(5,1fr); gap:1dvh; }
+.aw-pick { min-height:0; display:flex; align-items:center; gap:3%; padding:0 3% 0 0; border-left:4px solid var(--tc); background:linear-gradient(108deg,var(--tc) 0 19%,#0f0c24f5 19.4%); animation:awRow .55s calc(.12s + var(--i)*.17s) both; }
+.aw-pick .pf { width:20%; height:100%; object-fit:contain; align-self:end; }
+.aw-pick>div { flex:1; min-width:0; }
+.aw-pick b { display:block; font:700 clamp(15px,min(5.2vw,3.1dvh),30px)/1 var(--bd); }
+.aw-pick small { display:block; margin:1dvh 0 .55dvh; color:var(--gold); }
+.aw-pick span { font:500 clamp(11px,min(3.4vw,2.15dvh),20px) var(--bd); }
+.aw-pick .logo { width:11%; height:auto; }
+.aw-record { margin-bottom:10px; }
+.aw-record summary { cursor:pointer; color:var(--gold); }
+.aw-type { position:absolute; top:50%; width:100%; transform:translateY(-50%) rotate(-4deg); text-align:center; }
+.aw-type i { display:block; font:italic bold clamp(24px,min(9vw,6dvh),64px)/1 var(--bd); text-shadow:0 3px black,0 0 8px black; animation:awUp .52s 2.08s both; }
+.aw-type strong { display:inline-block; font:clamp(17px,min(6.65vw,6.8dvh),86px)/1.25 var(--hd); padding:.27em .46em .17em; margin-top:.09em; color:#fff5cd; text-shadow:0 .09em #a65d1b; background:#080618f7; border-block:.09em solid var(--gold); box-shadow:.13em .15em #9c581b; animation:awPunch .55s 2.46s both; }
+@keyframes awFade { from { opacity:0; } to { opacity:1; } }
+@keyframes awName { from { opacity:0; transform:translateY(-15px) scale(1.15); } }
+@keyframes awUp { from { opacity:0; transform:translateY(2.8dvh); } }
+@keyframes awRow { from { opacity:0; transform:translateX(-12%); } }
+@keyframes awPunch { 0% { opacity:0; transform:scale(1.85); } 55% { opacity:1; transform:scale(.96); } 100% { transform:scale(1); } }
+#hr-awards.aw-quick, #hr-awards.aw-quick * { animation:none; transition:none; }
+@media(max-height:540px) {
+  .aw-title { top:44px; }
+  .aw-hero { top:62%; }
+  .aw-hero strong { font-size:21px; }
+  .aw-hero section { padding:4px 0; }
+  .aw-hero>div { margin:2px 0; }
+  .aw-team { top:26%; bottom:16%; width:min(94vw,570px); }
+  .aw-pick { background:#0f0c24ed; }
+  .aw-pick .pf,.aw-pick .logo { width:9%; max-height:100%; }
+  .aw-pick>div { display:grid; grid-template-columns:1fr 1fr; align-items:center; }
+  .aw-pick small { grid-column:1; margin:2px 0 0; }
+  .aw-pick span { grid-column:2; grid-row:1/3; }
+  .aw-foot { bottom:var(--sab); }
+}
+.aw-missed .hub-body { top:var(--sat); }
+.aw-missed .btn.wide { position:absolute; bottom:calc(var(--sab) + 8px); left:4%; width:92%; }
+.aw-black::after { content:""; position:absolute; inset:0; background:#03020a; animation:awFade .4s both; }
+.aw-pick b { overflow-wrap:anywhere; }
+@media (max-width:360px) {
+  .aw-foot .btn { padding:0 8px; }
+  .aw-foot { gap:7px; }
+  .aw-foot i { width:5px; }
+}
+@media (max-height:440px) {
+  .aw-top { height:34px; }
+  .aw-title { top:33px; }
+  .aw-title h1 { font-size:11px; margin-top:3px; }
+  .aw-mvp .aw-title span { font-size:10px; }
+  .aw-hero { top:61%; }
+  .aw-hero small { font-size:6px; }
+  .aw-hero>div { font-size:11px; }
+  .aw-foot .btn { min-height:38px; }
+}
+.aw-mvp [data-go="next"] { animation:awInvite .28s 1.32s both; }
+@keyframes awInvite { from { visibility:hidden; opacity:0; } to { visibility:visible; opacity:1; } }

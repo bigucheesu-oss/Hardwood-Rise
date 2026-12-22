@@ -4043,7 +4043,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (win) { me.w++; op.l++; e2.w++; } else { me.l++; op.w++; e2.l++; }
       simWeek(st, [me.id, op.id], wkKey);
       if (FOa && st.fo) { try { FOa.afterWeek(st, g.week); } catch (e6) { if (typeof console !== 'undefined') console.warn('trade deadline', e6); } }
-      if (st.schedule.every(function (x) { return x.played; })) endRegularSeason(st);
+      // The final box score is saved before the user confirms the awards.
     } else if (st.phase === 'playoffs') {
       var ser = playoffResult(st, win, us, them);
     }
@@ -4064,61 +4064,128 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return result;
   }
 
-  function rivalLines(st) {
-    return st.league.teams.filter(function (t) { return st.commish || t.id !== st.player.teamId; }).map(function (t) {
-      var star = t.roster[0], pct = (t.w + t.l) ? t.w / (t.w + t.l) : 0.5, a = star.attrs;
-      // contract v9: the real season line when there is one
-      var real = star.sx && star.sx.s === st.season && (star.sx.r[0] || 0) >= 5 ? avgOf(star.sx.r) : null;
-      if (real) return { name: star.name, player: star, team: t, ppg: real.pts, rpg: real.reb, apg: real.ast, pct: pct };
-      var ppg = clamp(8 + (star.ovr - 60) * 0.5 + (t.rating - 72) * 0.08 + gauss(st) * 2, 8, 32);
-      return { name: star.name, player: star, team: t, ppg: ppg, rpg: 2 + a.reb / 12 + gauss(st), apg: 1 + a.pass / 14 + (star.pos === 'PG' ? 2 : 0) + gauss(st) * 0.8, pct: pct };
-    });
+  function seasonReady(st) {
+    return !!(st && st.phase === 'regular' && st.schedule && st.schedule.length && st.schedule.every(function (g) { return g.played; }));
   }
-  function awardScore(x) { return x.ppg + x.rpg * 0.5 + x.apg * 0.7 + x.pct * 12; }
-
-  function endRegularSeason(st) {
-    var p = st.player, e = curEntry(st), sl = st.seasonLine, gp = Math.max(1, sl.gp), me = myTeam(st);
-    var mine = { ppg: sl.pts / gp, rpg: sl.reb / gp, apg: sl.ast / gp, pct: me.w / Math.max(1, me.w + me.l) };
-    var riv = rivalLines(st), awards = [];
-    var myScore = awardScore(mine), elig = sl.gp >= 14;
-    var better = riv.filter(function (r) { return awardScore(r) > myScore; }).length;
-    var maxPpg = Math.max.apply(null, riv.map(function (r) { return r.ppg; }));
-    statLeaders(st, 'pts', 2).forEach(function (x) { if (!x.isMe) maxPpg = Math.max(maxPpg, x.val); });   // v9: the real scoring race
-    if (elig && better === 0) awards.push('MVP');
-    if (elig && st.season === 1 && p.career.seasons.length === 1 && mine.ppg >= 9 + rnd(st) * 5) awards.push('Rookie of the Year');
-    if (elig && better <= 4) awards.push('All-League');
-    if (elig && mine.ppg > maxPpg) awards.push('Scoring title');
-    // contract v7: All-Star selections, the 24 best seasons in the league (you need 14+ games played)
-    var asPool = [];
-    st.league.teams.forEach(function (t) {
-      var tp = (t.w + t.l) ? t.w / (t.w + t.l) : 0.5;
-      t.roster.forEach(function (q) { asPool.push({ p: q, t: t, s: q.ovr + (tp - 0.5) * 8 + gauss(st) * 1.2 }); });
+  // One row per player, including the games before a trade. Never use generated career
+  // history, playoff games, the commissioner's ghost, or the player's overall rating.
+  function awardBallot(st) {
+    var rows = [], min = Math.ceil(st.schedule.length * 0.55);
+    function impact(a) { return a.pts + 0.7 * a.reb + 1.25 * a.ast + 2 * (a.stl + a.blk) - a.tov - 0.35 * (a.fga - a.fgm); }
+    function collect(p, t) {
+      var me = p === st.player, now = zline(), prev = zline();
+      function count(x) {
+        if (!x || !x.r || x.g) return;
+        if (x.s === st.season) addLine(now, x.r);
+        if (x.s === st.season - 1) addLine(prev, x.r);
+      }
+      (p.cx || []).forEach(count);
+      count(p.sx);
+      if (!now[0]) return;
+      var a = avgOf(now), pct = t.w / Math.max(1, t.w + t.l), id = me ? 'me' : p.id;
+      var row = { id: id, player: p, team: t, a: a, rookie: me ? st.season === 1 : p.exp === 0 && !prev[0],
+        score: impact(a) + pct * 8, defense: 2.8 * a.blk + 3 * a.stl + 0.45 * a.dreb + pct * 2 };
+      if (prev[0] >= 8) {
+        row.from = avgOf(prev); row.to = a;
+      } else if (a.g >= min) {
+        // Launch seasons have no played baseline. Compare the last five appearances
+        // to the earlier games, using the same window for the user and the league.
+        var recent = me ? (st.gameLog || []).filter(function (g) { return g.s === st.season && !g.po && g.line && g.line[0]; }).slice(-5).map(function (g) { return g.line; }) :
+          (p.gl || []).filter(function (g) { return g[0] === st.season && !g[1]; }).slice(0, 5).map(function (g) { return g.slice(7); });
+        if (recent.length === 5 && a.g > 5) {
+          var last = recent.reduce(addLine, zline());
+          row.from = avgOf(now.map(function (v, i) { return v - last[i]; }));
+          row.to = avgOf(last); row.split = true;
+        }
+      }
+      if (row.from) row.gain = impact(row.to) - impact(row.from);
+      rows.push(row);
+    }
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { collect(p, t); }); });
+    if (!st.commish) collect(st.player, myTeam(st));
+    function rank(list, key) {
+      return list.slice().sort(function (a, b) { return b[key] - a[key] || b.a.g - a.a.g || (a.id < b.id ? -1 : 1); });
+    }
+    var eligible = rows.filter(function (x) { return x.a.g >= min; });
+    var leaders = rank(eligible.length >= 15 ? eligible : rows, 'score');
+    var rookies = rows.filter(function (x) { return x.rookie; });
+    var regulars = rookies.filter(function (x) { return x.a.g >= min; });
+    var improved = leaders.filter(function (x) { return x.from && !x.split; });
+    if (!improved.length) improved = leaders.filter(function (x) { return x.from; });
+    var picks = [rank(regulars.length ? regulars : rookies, 'score').slice(0, 1),
+      rank(leaders, 'defense').slice(0, 1), rank(improved, 'gain').slice(0, 1),
+      leaders.slice(0, 5), leaders.slice(5, 10), leaders.slice(10, 15), leaders.slice(0, 1)];
+    var photos = {}, ids = picks.map(function (group) { return group.map(snapshot); });
+    function snapshot(x) {
+      var p = x.player, a = x.a;
+      photos[x.id] = { name: p.name, pos: p.pos || p.position, number: p.number, tid: x.team.id, look: copy(p.look),
+        pts: a.pts, ast: a.ast, reb: a.reb, stl: a.stl, blk: a.blk, dreb: a.dreb, g: a.g };
+      return x.id;
+    }
+    // Feature one standout per clinched team. Play-in teams haven't qualified yet.
+    var stars = [];
+    CONFS.forEach(function (c) {
+      var seeds = confStandings(st, c).slice(0, 6).map(function (r) { return r.team.id; });
+      var best = seeds.map(function (id) {
+        return leaders.find(function (r) { return r.team.id === id; }) || rank(rows.filter(function (r) { return r.team.id === id; }), 'score')[0];
+      }).filter(Boolean);
+      stars = stars.concat(rank(best, 'score').slice(0, 2).map(snapshot));
     });
-    if (elig) asPool.push({ me: true, t: me, s: ovr(p) + (mine.pct - 0.5) * 8 + clamp((mine.ppg - 14) * 0.25, -3, 4) + gauss(st) * 1.2 });
-    asPool.sort(function (a, b) { return b.s - a.s; });
+    var mip = picks[2][0];
+    if (mip) photos[mip.id].change = { before: mip.from.pts, after: mip.to.pts, gain: Math.round(mip.gain * 10) / 10, split: !!mip.split };
+    var scoring = leaders.slice().sort(function (a, b) { return b.a.pts - a.a.pts; })[0];
+    var mine = [];
+    ['Rookie of the Year', 'Defensive Player of the Year', 'Most Improved Player', 'All-League', 'All-League', 'All-League', 'MVP'].forEach(function (label, i) {
+      if (ids[i].indexOf('me') >= 0) mine.push(label);
+    });
+    if (scoring && scoring.id === 'me') mine.push('Scoring title');
+    var e = curEntry(st);
+    e.honors = ids.map(function (group) { return group.map(function (id) { return [id, photos[id].name, photos[id].tid]; }); });
+    st.broadcast = { season: st.season, step: 0, ids: ids, photos: photos, stars: stars };
+    return { mine: mine, leaders: leaders };
+  }
+
+  function endRegularSeason(st, present) {
+    if (!seasonReady(st) || curEntry(st).honors) return false;
+    var p = st.player, e = curEntry(st), sl = st.seasonLine, me = myTeam(st);
+    var ballot = awardBallot(st), awards = ballot.mine, top = ballot.leaders[0];
+    var mine = { ppg: sl.pts / Math.max(1, sl.gp) };
+    // Keep the actual All-Star weekend selections, with a performance fallback for old saves.
+    var asPool = ballot.leaders.map(function (x) { return { me: x.id === 'me', p: x.player, t: x.team }; });
     var asMid = asMidSel(st, asPool), asSel = asMid || asPool.slice(0, ALL_STARS);   // v65: the All-Star weekend's picks
     asSel.forEach(function (x) { if (x.me) awards.push('All-Star'); else x.p.as = (x.p.as || 0) + 1; });
     st.league.allStars = { season: st.season, ids: asSel.map(function (x) { return x.me ? 'me' : x.p.id; }) };
     if (!asMid) addNews(st, 'ALL-STARS named for season ' + st.season + ': ' + asSel.filter(function (x) { return !x.me; }).slice(0, 3).map(function (x) {
       return x.p.name + (x.p.nickname ? " '" + x.p.nickname + "'" : ''); }).join(', ') + ' and more');
-    var bonus = { MVP: [10, 250], 'Rookie of the Year': [6, 120], 'All-League': [4, 100], 'Scoring title': [4, 100], 'All-Star': [3, 60] };
+    var bonus = { 'Defensive Player of the Year': [6, 0], 'Most Improved Player': [4, 0], MVP: [10, 250], 'Rookie of the Year': [6, 120], 'All-League': [4, 100], 'Scoring title': [4, 100], 'All-Star': [3, 60] };
     var MnA = MoneyMod();
     awards.forEach(function (a) { p.fame = clamp(p.fame + bonus[a][0], 0, 100); if (MnA) MnA.award(st, a);
       if (a === 'All-Star') { var asN = myHonors(st).asAll + 1; addNews(st, 'ALL-STAR: ' + p.name + ' is named an All-Star' + (asN > 1 ? ' for the ' + ordinal(asN) + ' time' : ' for the first time') + '!'); }
       else addNews(st, 'AWARD: ' + p.name + ' wins ' + a + '! (' + mine.ppg.toFixed(1) + ' ppg)'); });
     checkMyNickname(st);
-    var rivSorted = riv.slice().sort(function (a, b) { return awardScore(b) - awardScore(a); }), bestRival = rivSorted[0];
-    var HlA = HallMod(); if (HlA) { try { HlA.seasonAwards(st, rivSorted, awards); } catch (eH) { if (typeof console !== 'undefined') console.warn('hall', eH); } }   // v37: MVPs + All-League picks for the league
-    if (awards.indexOf('MVP') < 0) addNews(st, bestRival.name + (bestRival.player.nickname ? " '" + bestRival.player.nickname + "'" : '') + ' of the ' + bestRival.team.name + ' takes home MVP (' + bestRival.ppg.toFixed(1) + ' ppg)');
+    var hall = HallMod();
+    if (hall) hall.seasonAwards(st, ballot.leaders, awards);
+    if (top && top.id !== 'me') addNews(st, top.player.name + ' of the ' + top.team.name + ' takes home MVP (' + top.a.pts.toFixed(1) + ' ppg)');
     e.awards = awards; st.awards = awards;
 
     // v64: the conference seeds decide it. 1-6 are in, 7-10 play the play-in, 11-15 go home.
     startPlayoffs(st);
-    if (st.commish) { st.playoff.alive = false; st.phase = 'playoffs'; addNews(st, 'PLAYOFFS: The regular season is over. The play-in tips off next'); return; }
+    st.phase = 'playoffs';
+    if (st.commish) st.playoff.alive = false;
+    if (present) { save(st); return true; }
+    return releasePlayoffs(st);
+  }
+  function releasePlayoffs(st) {
+    var show = st.broadcast;
+    if (!show || show.season !== st.season || show.done || st.phase !== 'playoffs') return false;
+    show.done = true;
+    var p = st.player, me = myTeam(st);
+    if (st.commish) { addNews(st, 'PLAYOFFS: The regular season is over. The play-in tips off next'); return true; }
     var pf = st.playoff, mySeed = pf.seed, tag = me.w + '-' + me.l;
     if (pf.alive) {
       poCatchUp(st);
-      st.phase = 'playoffs';
+      var days = DaysMod();
+      if (days && st.days && !st.days.off) { st.days.day++; days.startOff(st); }
       p.energy = Math.min(100, p.energy + 40);
       if (mySeed <= 6) addNews(st, 'PLAYOFFS! The ' + me.name + ' clinch the #' + mySeed + ' seed in the ' + pf.conf + ' (' + tag + '). A few days off first: energy +40');
       else addNews(st, 'PLAY-IN! The ' + me.name + ' finish ' + ordinal(mySeed) + ' in the ' + pf.conf + ' (' + tag + ') and head to the play-in tournament' +
@@ -4128,6 +4195,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       simRestOfPlayoffs(st);
       finalizeSeason(st, 'Missed playoffs');
     }
+    return true;
   }
 
   // ------------------------------------------------------------------ v64 Playoffs (NBA format)
@@ -4543,7 +4611,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     st.phase = 'regular';
     st.playoff = { round: 0, alive: false, seed: null, seeds: null, bracket: null };
     st.seasonLine = emptyLine();
-    st.offersCache = null; st.awards = [];
+    st.offersCache = null; st.awards = []; delete st.broadcast;
     archiveAll(st); st.gameLog = [];   // contract v9: last season's lines move into each player's career
     p.energy = 100;
     curEntry(st);
@@ -4554,7 +4622,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
 
   function startGame(st) {
-    if (!st || !nextGame(st) || st.player.energy < 25) return null;
+    if (!st || (st.broadcast && !st.broadcast.done) || !nextGame(st) || st.player.energy < 25) return null;
     if (allStarDue(st)) allStarSimAll(st);   // v65: nobody plays through the All-Star break (a skipped weekend is simulated)
     return new GameSession(st);
   }
@@ -4904,7 +4972,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // one night of the league. Regular season: every team plays once (a 24-night schedule). The All-Star weekend is a night
   // of its own at the break. Playoffs: one game of every matchup still going; a finished stage opens the next one.
   function cmNight(st, o) {
-    if (!cmOn(st)) return null;
+    if (!cmOn(st) || (st.broadcast && !st.broadcast.done)) return null;
     var sv = !(o && o.noSave);   // a long sim saves once at the end
     var out = { phase: st.phase, games: [], label: '' };
     if (st.phase === 'regular') {
@@ -4913,7 +4981,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         return st.commish.last;
       }
       var g = nextGame(st);
-      if (!g) { if (st.schedule.every(function (x) { return x.played; })) endRegularSeason(st); sv && save(st); return out; }
+      if (!g) { if (o && o.autoEnd) endRegularSeason(st); sv && save(st); return out; }
       var me = myTeam(st), op = g.opp, F = FOMod();
       out.label = 'Night ' + g.week + ' of ' + st.schedule.length;
       st._cap = [];
@@ -4928,7 +4996,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       st.slate = null;
       out.games = st._cap; delete st._cap;
       if (F && st.fo) { try { F.afterWeek(st, g.week); } catch (e1) { if (typeof console !== 'undefined') console.warn('trade deadline', e1); } }
-      if (st.schedule.every(function (x) { return x.played; })) { endRegularSeason(st); out.regularDone = true; }
+      if (seasonReady(st)) { if (o && o.autoEnd) endRegularSeason(st); out.regularDone = true; }
     } else if (st.phase === 'playoffs') {
       var pf = st.playoff; if (!pf || !pf.bracket) { sv && save(st); return out; }
       var round = pf.round, live = poList(pf).filter(function (m) { return m && !m.winner; });
@@ -4959,7 +5027,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // tonight's games (the off day's SCHEDULE, for the commissioner): home, away, odds, and a final once it is played.
   // idx: a slate index, 'm' (the placeholder's team's game) or 'p<i>' (a playoff matchup)
   function cmTonight(st) {
-    if (!cmOn(st) || allStarDue(st)) return [];
+    if (!cmOn(st) || (st.broadcast && !st.broadcast.done) || allStarDue(st)) return [];
     var out = [], n = st.commish.n || 0, odds = function (h, a) { try { return simOdds(st, h, a, true); } catch (e) { return 0.5; } };
     var push = function (idx, hId, aId, done, hs, as) { var h = team(st, hId), a = team(st, aId); if (h && a) out.push({ idx: idx, home: h, away: a, odds: odds(h, a), done: !!done, res: done ? { home: hs, away: as } : null }); };
     if (st.phase === 'regular') {
@@ -5245,6 +5313,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     newCareer: newCareer, load: load, save: save, reset: reset, ovr: ovr, level: level, upgradeCost: upgradeCost,
     upgrade: upgrade, myTeam: myTeam, team: team, nextGame: nextGame, standings: standings, train: train,
     restDay: restDay, buy: buy, startGame: startGame, seasonOver: seasonOver, seasonSummary: seasonSummary,
+    seasonReady: seasonReady, endRegularSeason: endRegularSeason, releasePlayoffs: releasePlayoffs,
     offers: offers, signOffer: signOffer, startNextSeason: startNextSeason,
     archetypeOf: archetypeOf, potentialOf: potentialOf, exhibition: exhibition, setMyTend: setMyTend, attrCap: attrCap, previewAttrs: previewAttrs, teamRoster: teamRoster, leagueLeaders: leagueLeaders,
     // extras (not in contract, optional for UI)

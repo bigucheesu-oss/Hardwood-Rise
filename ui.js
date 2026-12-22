@@ -2245,7 +2245,56 @@ window.HR = window.HR || {};
     } catch (e) { console.warn('locker opts', e); }
     return o;
   }
+  // Persist a cursor, never an animation clock. A reload can repeat a reveal but
+  // cannot issue a second set of awards or simulate a second postseason.
+  function pendingShow() {
+    const b = state && state.broadcast;
+    return b && b.season === state.season && !b.done;
+  }
+  function endSeason() {
+    if (dynBusy || cmRun || !Sim().seasonReady(state)) return;
+    if (!Sim().endRegularSeason(state, true)) return;
+    if (G && G.ended) leaveGate(); else playAwards();
+  }
+  function playAwards() {
+    if (!pendingShow() || document.getElementById('hr-awards')) return;
+    const b = state.broadcast;
+    const persist = () => { if (!Sim().save(state)) toast('Storage full. Awards may not stay saved.', 'bad'); };
+    const finish = () => {
+      if (!Sim().releasePlayoffs(state)) return;
+      persist();
+      leagueSub = 'standings';
+      if (isCm()) { cmTab = 'league'; renderCm(true); }
+      else goHub('league');
+    };
+    function missedBracket() {
+      // A career outside the top ten can inspect the play-in bracket before the
+      // normal CPU postseason runs. Do not show next year's office early.
+      setMode('hub');
+      show(`<div class="hub-body"><div class="tabpage"><p class="dim">${esc(myTeam().name)} finished outside the play-in.</p>
+        ${bracketHTML(Sim().playoffView(state))}</div></div>
+        <button class="btn gold wide" data-act="watchFinish">SIM PLAYOFFS</button>`, 'hub aw-missed');
+    }
+    if (b.step === 8) return missedBracket();
+    scene('sleep', true);
+    window.HR.Awards.play({ b, teamById, kitOf, esc, logo, pfImg, ico, Snd, year: yr(state.season), persist,
+      complete() {
+        scene('sleep', false);
+        if (!isCm() && !state.playoff.alive) { b.step = 8; persist(); missedBracket(); }
+        else finish();
+      }
+    });
+  }
+  function awardHistory() {
+    const seasons = state.player.career.seasons.filter(e => e.honors).reverse();
+    if (!seasons.length) return '';
+    return `<div class="sec">SEASON AWARDS</div>` + seasons.map(e => `<details class="card aw-record">
+      <summary>${ico('trophy', 'sm')} ${yr(e.season)} · ${esc(e.honors[6][0]?.[1] || '—')} MVP</summary>
+      ${e.honors.map((group, i) => `<div class="sec">${window.HR.Awards.titles[i]}</div>${group.map(([, name, tid]) =>
+        `<p>${esc(name)} · ${esc(teamById(tid)?.abbr)}</p>`).join('') || 'No eligible players'}`).join('')}</details>`).join('');
+  }
   function goHub(t) {
+    if (pendingShow()) { playAwards(); return; }
     if (isCm()) { renderCm(true); return; }   // v66: the commissioner league has its own screens
     G = null; if (t) tab = t;
     if (sim('seasonOver', state)) { goOffseason(); return; }
@@ -2491,6 +2540,7 @@ window.HR = window.HR || {};
   }
   function tabToday() {
     const p = state.player, ng = sim('nextGame', state), my = myTeam(), R = records();
+    if (Sim().seasonReady(state)) return '<button class="btn big gold wide" data-act="endSeason">END SEASON?</button>';
     if (ng && asDue()) {   // v65: the All-Star break: the weekend comes before the next game
       const nw = (state.news || []).slice(0, 8).map(n => esc(n.text)).join('<i>★</i>');
       return `${asCard()}<div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${nw}</span><span>${nw}</span></div></div></div>`;
@@ -2617,7 +2667,7 @@ window.HR = window.HR || {};
         <span class="fh-lid"><b class="fh-nick">“${esc(L.nick)}”</b><span class="fh-name">${esc(L.name)}${L.isMe ? ' <span class="tag you">YOU</span>' : ''}</span>
         <span class="fh-res">${logo(t, 'xs')}${esc(t.abbr)} · S${L.season} · ${L.yrs} yrs · ${L.as}× AS · ${L.rings} title${L.rings === 1 ? '' : 's'}</span></span></button>`; }).join('');
       const ch = (H.champions || []).map(c => `<tr data-act="teamm" data-arg="${esc(c.team.id)}" class="${c.team.id === meTid() ? 'me' : ''}"><td class="n">${c.season}</td><td class="l tm">${logo(c.team, 'sm')}<b>${esc(c.team.abbr)}</b><span>${esc(c.team.name)}</span></td><td class="n">${(c.team.titles || []).filter(s => s <= c.season).length}</td></tr>`).join('');
-      return `${sub}${hallHTML()}<div class="sec">FRANCHISE LEGENDS · ${(H.legends || []).length} OF 30</div>
+      return `${sub}${hallHTML()}${awardHistory()}<div class="sec">FRANCHISE LEGENDS · ${(H.legends || []).length} OF 30</div>
         ${legs || '<div class="card dim center">No franchise legends yet. It takes 20 seasons with one team, plus 12 All-Star picks and a title, 14 All-Star picks, or 2 titles.</div>'}
         <div class="sec">CHAMPIONS</div>
         ${ch ? `<div class="card flush"><table class="tbl stand"><thead><tr><th>S</th><th class="l">TEAM</th><th>#</th></tr></thead><tbody>${ch}</tbody></table></div>` : '<div class="card dim center">The first champion is crowned at the end of this season.</div>'}`;
@@ -4411,6 +4461,7 @@ window.HR = window.HR || {};
   }
   function renderPost(g, r) {
     const s = g.s, l = r.myLine || s.myLine || {}, lv = sim('level', state) || {};
+    const lastRegular = Sim().seasonReady(state);
     const lvUp = g.lv0 != null && lv.level > g.lv0;
     const tm = (t, sc, win) => `<div class="pg-team ${win ? 'win' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><span class="pg-sc" data-count="${sc}">${sc}</span></div>`;
     const cell = (k, v) => `<div><b>${v}</b><small>${k}</small></div>`;
@@ -4434,7 +4485,7 @@ window.HR = window.HR || {};
         <p class="pg-held">Salary, bonuses and endorsement money are paid at the end of the season.</p>
         ${mindHTML(r.mind)}
         ${lvUp ? `<div class="lvup">LEVEL UP! LV ${lv.level} <small>+${Math.max(0, state.player.skillPoints - g.sp0)} SKILL POINTS</small></div>` : ''}
-        <div class="row2 pg-btns">${r.box != null ? `<button class="btn teal bxb" data-act="box" data-arg="${r.box}">BOX SCORE</button>` : ''}<button class="btn big gold" data-act="continue">CONTINUE</button></div>
+        <div class="row2 pg-btns">${r.box != null ? `<button class="btn teal bxb" data-act="box" data-arg="${r.box}">BOX SCORE</button>` : ''}<button class="btn big gold" data-act="${lastRegular ? 'endSeason' : 'continue'}">${lastRegular ? 'END SEASON?' : 'CONTINUE'}</button></div>
       </div>`, 'game post-scr');
     if (r.win) { Snd.play('cheer'); scene('setPose', 'celebrate'); }
     if (lvUp) setTimeout(() => { Snd.play('perfect'); flash('#ffd23f'); }, 900);
@@ -4444,7 +4495,7 @@ window.HR = window.HR || {};
     const a0 = G && G.a0;
     if (G && G.live) { cancelAnimationFrame(G.raf); scene('stopMatch'); }
     G = null;
-    const go = () => { if (sim('seasonOver', state)) goOffseason(); else { goHub('today'); archCheck(a0); } };
+    const go = () => { if (pendingShow()) playAwards(); else if (sim('seasonOver', state)) goOffseason(); else { goHub('today'); archCheck(a0); } };
     if (enWaiting()) enPlay(go); else go();   // v31: a company at the door, after the final buzzer and the Fallout
   }
 
@@ -4954,6 +5005,9 @@ window.HR = window.HR || {};
         .then(ok => { g.paused = false; if (ok && !g.ended) { g.skip = true; g.skipR(); } });
     },
     opt: a => { if (G && G.pick) G.pick(+a); },
+    endSeason, watchFinish: () => {
+      if (pendingShow() && state.broadcast.step === 8 && Sim().releasePlayoffs(state)) { save(); goOffseason(); }
+    },
     continue: leaveGate,
   };
   function onClick(e) {
@@ -5072,6 +5126,7 @@ window.HR = window.HR || {};
         while (Date.now() - t1 < 150) {
           if (st.season >= target && st.phase !== 'offseason') return finish();
           if (st.phase === 'offseason') { summer(); continue; }
+          if (S.seasonReady(st)) { S.endRegularSeason(st); continue; }
           st.player.energy = 100; upAll();
           const g = S.startGame(st);
           if (!g) { if (++stuck > 3) return finish('stuck'); continue; }
@@ -5143,6 +5198,7 @@ window.HR = window.HR || {};
     scene('setPose', 'dribble');
   }
   function renderCm(full) {
+    if (pendingShow()) { playAwards(); return; }
     G = null; setMode('hub');
     if (full) cmScene();
     show(`<div class="topbar cm-top" id="topbar"></div><div class="hub-body" id="hub-body"></div>
@@ -5184,6 +5240,8 @@ window.HR = window.HR || {};
     } else {
       main = `<button class="btn big gold cm-next" data-act="cmSim" data-arg="next">DRAFT + FREE AGENCY<small>VIEW PICKS · START SEASON ${S.season + 1}</small></button>`;
     }
+    const ready = Sim().seasonReady(state);
+    if (ready) main = '<button class="btn big gold wide" data-act="endSeason">END SEASON?</button>';
     const tn = S.phase !== 'offseason' ? (simQ('cmTonight', state) || []) : [], tl = tn.filter(g => !g.done).length;
     if (tn.length) main = `<button class="btn big coral od-sched cm-sched" data-act="cmSched"><span>SCHEDULE</span><small>${tn.length} GAME${tn.length === 1 ? '' : 'S'} TONIGHT${tl ? ' · WATCH ONE' : ''}${tn.length - tl ? ' · ' + (tn.length - tl) + ' FINAL' : ''}</small></button>` + main;
     if (S.allStarDue) main = asCard() + main;
@@ -5201,7 +5259,7 @@ window.HR = window.HR || {};
     }
     const news = (state.news || []).slice(0, 14).map(n => `<li>${esc(n.text)}</li>`).join('');
     return `${main}
-      <div class="cm-sims two">${b('s1', 'SIM 1 SEASON')}${b('s5', 'SIM 5 SEASONS')}</div>
+      ${ready ? '' : `<div class="cm-sims two">${b('s1', 'SIM 1 SEASON')}${b('s5', 'SIM 5 SEASONS')}</div>`}
       ${board}
       <div class="sec">NEWS</div><div class="card cm-news"><ul>${news || '<li>Nothing yet.</li>'}</ul></div>
       <button class="btn danger wide" data-act="cmNew">NEW LEAGUE</button>`;
@@ -5269,12 +5327,13 @@ window.HR = window.HR || {};
   }
   // the sims run in short slices so the screen stays alive; STOP keeps everything played so far
   function cmSim(kind) {
-    if (cmRun || !isCm()) return;
+    if (cmRun || !isCm() || pendingShow()) return;
     const S0 = CMS(), target = kind === 's1' ? S0.season + 1 : kind === 's5' ? S0.season + 5 : null;
     let nights = 0, stuck = 0, champ = null, err = null;
     const key = () => { const S = CMS(); return S.season + ':' + S.phase + ':' + S.n + ':' + S.round + ':' + (state.playoff && state.playoff.pis); };
     const done = () => {
       const S = CMS();
+      if (!target && kind !== 'season' && Sim().seasonReady(state)) return true;
       if (target) return S.season >= target && S.phase === 'regular';
       if (kind === 'night') return nights >= 1;
       if (kind === 'week') return nights >= 7 || S.phase !== S0.phase;
@@ -5309,7 +5368,7 @@ window.HR = window.HR || {};
           if (!cmRun || cmRun.stop || done()) return finish();
           const k = key();
           if (state.phase === 'offseason') { if (kind === 'next' || target) Sim().cmOffseason(state); else return finish(); }
-          else { const r = Sim().cmNight(state, { noSave: true }); nights++; if (r && r.champion) champ = r.champion; }
+          else { const r = Sim().cmNight(state, { noSave: true, autoEnd: !!target || kind === 'season' }); nights++; if (r && r.champion) champ = r.champion; }
           if (key() === k) { if (++stuck > 2) return finish(); } else stuck = 0;
         }
       } catch (e) { console.error('commissioner sim', e); err = e; return finish(); }
