@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '9110c054a45e72fa0f85';
+const VERSION = 'e810cbba6516431d0c40';
 const FILES = {
 "./": "c909827b49dc99bc",
 "index.html": "c909827b49dc99bc",
@@ -16,9 +16,9 @@ const FILES = {
 "frontoffice.js": "9da21deb4f44394b",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "efd198236b8acc4e",
-"hall.js": "ad3a82cd1a29d08d",
-"sim.js": "b235ccfeb77bd62c",
-"dynamite.js": "d808a2bd34a3738d",
+"hall.js": "707138c3662679b5",
+"sim.js": "a548671980fb2955",
+"dynamite.js": "70c46e09cdcde59b",
 "tweeter.js": "0b248cafb8a98dd0",
 "endorse.js": "ff5a1a200be2ab68",
 "dribble.js": "0b5763417e800b61",
@@ -51,8 +51,8 @@ const FILES = {
 "actscene.js": "c91b3c24a9bdefa4",
 "offday.js": "4db82140d52caced",
 "awards.js": "562a411854ecc4b2",
-"ui.js": "ceaad16fde550120",
-"style.css": "e6d76d7dfd9aabc2",
+"ui.js": "e4d1c911273e8687",
+"style.css": "02602a942efdae72",
 "hall.css": "d16e955dcfd96f83",
 "video/swish-poster.jpg": "6b8f81ccf059db3c",
 "video/swish-we-do-it-different.mp4": "ae1898dcf692cbc0",

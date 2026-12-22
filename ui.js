@@ -2543,7 +2543,7 @@ window.HR = window.HR || {};
     if (Sim().seasonReady(state)) return '<button class="btn big gold wide" data-act="endSeason">END SEASON?</button>';
     if (ng && asDue()) {   // v65: the All-Star break: the weekend comes before the next game
       const nw = (state.news || []).slice(0, 8).map(n => esc(n.text)).join('<i>★</i>');
-      return `${asCard()}<div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${nw}</span><span>${nw}</span></div></div></div>`;
+      return `${asCard()}${leagueDeskCard()}<div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${nw}</span><span>${nw}</span></div></div></div>`;
     }
     let card, matchup = '';
     if (!ng) {
@@ -2678,7 +2678,7 @@ window.HR = window.HR || {};
       L = L.filter(e => e && e.player);
       const top = L.filter((e, i) => (e.rank || i + 1) <= 25), rest = L.filter((e, i) => (e.rank || i + 1) > 25);
       const row = (e, i) => personRow(e.player, e.team || teamById(e.player.teamId), e.rank || i + 1);
-      return `${sub}${leadersCard()}<div class="sec">TOP ${top.length} PLAYERS · SEASON ${state.season}</div>
+      return `${sub}${leagueDeskCard()}${leadersCard()}<div class="sec">TOP ${top.length} PLAYERS · SEASON ${state.season}</div>
         <div class="plist">${top.map(row).join('') || '<div class="card dim center">No data yet.</div>'}</div>
         ${rest.length ? `<div class="sec">YOUR RANK</div><div class="plist">${rest.map(row).join('')}</div>` : ''}`;
     }
@@ -4518,14 +4518,14 @@ window.HR = window.HR || {};
   function playDyn(kind, then) {
     const D = Dyn(), SH = DynShow(), done = () => { if (then) then(); };
     let ep = null;
-    try { ep = D && SH ? (kind === 'post' ? D.post(state) : D.pre(state)) : null; } catch (e) { console.warn('dynamite', e); }
+    try { ep = D && SH ? (kind === 'league' ? D.league(state) : kind === 'post' ? D.post(state) : D.pre(state)) : null; } catch (e) { console.warn('dynamite', e); }
     if (!ep || dynBusy) { done(); return; }
     dynBusy = true; save();
     $$('.modal-bg', app).forEach(m => m.remove());
     scene('sleep', true);
     const end = () => {
       if (!dynBusy) return; dynBusy = false;
-      try { D.markSeen(state, kind); save(); } catch (e) { console.warn('dynamite', e); }
+      try { if (kind === 'league') state.dyn.seen.desk = ep.key; else D.markSeen(state, kind); save(); } catch (e) { console.warn('dynamite', e); }
       scene('sleep', false); done();
       if (!document.body.classList.contains('mode-game')) music('menu');   // v23: back on the menus
     };
@@ -4548,7 +4548,13 @@ window.HR = window.HR || {};
   function dynWatch(kind) {
     if (dynBusy) return;
     Snd.play('tap');
-    playDyn(kind === 'post' ? 'post' : 'pre', () => { if (ui && $('#hub-body', ui)) renderTab(true); });
+    playDyn(kind, () => {
+      if (ui && $('#hub-body', ui)) renderTab(true);
+      else if (kind === 'league') {
+        const button = $('.league-desk button', ui);
+        if (button) { button.textContent = 'REWATCH HTV'; button.classList.remove('coral'); }
+      }
+    });
   }
   function dynToggle() { store.set('hr_dyn', dynAuto() ? '0' : '1'); Snd.play('tap'); renderTab(true); toast(dynAuto() ? 'Dynamite airs before and after your games' : 'Dynamite only airs when you tap WATCH', 'good'); }
   function dynFace(w, mood) { try { return DynShow() && DynShow().face ? DynShow().face(w, mood) : ''; } catch (e) { return ''; } }
@@ -4614,6 +4620,20 @@ window.HR = window.HR || {};
       <div class="tw-pvh"><i class="tw-logo"></i><b>Tweeter</b><span>${n ? n + ' NEW' : 'OPEN'} ›</span></div>
       ${pv.map(p => `<div class="tw-pvp"><img src="${p.av}" alt=""><div><small><b>${esc(p.name)}</b> @${esc(p.handle)} · ${esc(p.ago)}</small><p>${esc(p.t)}</p></div></div>`).join('')}</button>`;
   }
+  function leagueDeskCard() {
+    const D = Dyn();
+    if (!D || !DynShow() || pendingShow()) return '';
+    const ep = D.league(state);
+    if (!ep) return '';
+    const seen = state.dyn.seen.desk === ep.key;
+    const faces = D.SEATS.map(w => `<img alt="" src="${dynFace(w, 'smile')}">`).join('');
+    return `<div class="card dyn-card league-desk">
+      <div class="dyn-hd"><b>DYNAMITE</b><span>${esc(ep.sub)}<br>${ep.result ? 'SEASON ' + state.season : 'AFTER GAME ' + ep.night}</span></div>
+      <p class="dyn-line">${esc(ep.head.title)}<small>${esc(ep.head.line)}</small></p>
+      <div class="desk-controls"><div>${faces}</div>
+        <button class="btn sm ${seen ? '' : 'coral'}" data-act="dynWatch" data-arg="league">${seen ? 'REWATCH' : 'WATCH'} HTV</button></div>
+    </div>`;
+  }
   function dynCard() {
     const st = dynStatus(), D = Dyn(); if (!st || !D || !DynShow()) return '';
     let pre = null, post = null;
@@ -4667,6 +4687,7 @@ window.HR = window.HR || {};
         ${paydayCard()}
         ${s.legend ? `<div class="card legend-won" style="--tc:${s.legend.team.primary}"><small>${glyph('crown', '#ffd23f')} FRANCHISE LEGEND</small><b>“${esc(s.legend.nick)}”</b><p>20 seasons with the ${esc(s.legend.team.name)}. Nobody else in team history can ever wear this name.</p></div>` : ''}
         <div class="sec">AWARDS</div>
+        ${leagueDeskCard()}
         ${(s.awards || []).length ? `<div class="card awards">${s.awards.map(a => `<div class="aw">${ico('trophy')}<span>${esc(a)}</span></div>`).join('')}</div>` : '<div class="card dim center">No awards this season.</div>'}
         <button class="btn big gold" data-act="offers">${ico('contract')} ${FOc() ? 'FRONT OFFICE' : 'SEE OFFERS'}</button>
       </div>`, 'office');
@@ -5260,7 +5281,7 @@ window.HR = window.HR || {};
     const news = (state.news || []).slice(0, 14).map(n => `<li>${esc(n.text)}</li>`).join('');
     return `${main}
       ${ready ? '' : `<div class="cm-sims two">${b('s1', 'SIM 1 SEASON')}${b('s5', 'SIM 5 SEASONS')}</div>`}
-      ${board}
+      ${leagueDeskCard()}${board}
       <div class="sec">NEWS</div><div class="card cm-news"><ul>${news || '<li>Nothing yet.</li>'}</ul></div>
       <button class="btn danger wide" data-act="cmNew">NEW LEAGUE</button>`;
   }

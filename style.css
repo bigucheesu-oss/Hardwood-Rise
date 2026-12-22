@@ -3827,3 +3827,10 @@ body.mode-game.tp-on { --stage-h: 100%; }
 }
 .aw-mvp [data-go="next"] { animation:awInvite .28s 1.32s both; }
 @keyframes awInvite { from { visibility:hidden; opacity:0; } to { visibility:visible; opacity:1; } }
+
+.league-desk { margin:12px 0; }
+.league-desk .dyn-hd { justify-content:space-between; }
+.league-desk .dyn-hd span { text-align:right; }
+.desk-controls { display:flex; align-items:center; justify-content:space-between; }
+.desk-controls img { width:clamp(24px,8vw,36px); }
+.desk-controls .btn { min-height:44px; }

@@ -141,7 +141,7 @@
     var hof = L.ret.filter(function (r) { return r.hof; }).map(function (r) {
       return { pid: r.id, name: r.name, nick: r.nickname, pos: r.pos, number: r.number, look: r.look, team: teamById(st, r.tid), cls: r.hof,
         yrs: r.yrs, as: r.as, alg: r.alg, mvp: r.mvp, rings: r.rings, pts: r.pts != null ? r.pts : points(r), res: resume(r) };
-    }).sort(function (a, b) { return b.cls - a.cls || b.pts - a.pts; });
+    }).sort(function (a, b) { return b.pts - a.pts || b.cls - a.cls || a.name.localeCompare(b.name); });
     var act = [];
     L.teams.forEach(function (t) { t.roster.forEach(function (p) { var h = honors(p), pts = points(h); if (pts > 0) act.push({ pid: p.id, name: p.name, nick: p.nickname, pos: p.pos, number: p.number, look: p.look, team: t, age: p.age, yrs: p.yrs || 0, as: h.as, alg: h.alg, mvp: h.mvp, rings: h.rings, pts: pts, res: resume(h) }); }); });
     if (me.pts > 0) act.push({ pid: 'me', isMe: true, name: st.player.name, nick: st.player.nickname, pos: st.player.position, number: st.player.number, look: st.player.look, team: myT, age: st.player.age, as: me.as, alg: me.alg, mvp: me.mvp, rings: me.rings, pts: me.pts, res: resume(me) });

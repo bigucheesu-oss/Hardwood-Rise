@@ -162,11 +162,6 @@
     var byPf = F.order.filter(function (x) { return x.pf != null; }).slice().sort(function (a, b) { return b.pf - a.pf; });
     var byPa = F.order.filter(function (x) { return x.pa != null; }).slice().sort(function (a, b) { return a.pa - b.pa; });
     byPf.forEach(function (x, i) { x.offRank = i + 1; }); byPa.forEach(function (x, i) { x.defRank = i + 1; });
-    // the award race, the way the league itself scores it
-    var race = [];
-    F.order.forEach(function (tf) { tf.ps.slice(0, 2).forEach(function (x) { if (x.a && x.g >= Math.max(2, Math.floor(F.gmax / 2))) race.push({ x: x, s: x.a.pts + (x.a.reb || 0) * 0.5 + (x.a.ast || 0) * 0.7 + tf.pct * 12 }); }); });
-    race.sort(function (a, b) { return b.s - a.s; });
-    F.mvp = race.slice(0, 6).map(function (r) { return r.x; });
     var all = []; Object.keys(F.P).forEach(function (k) { all.push(F.P[k]); });
     F.best = all.slice().sort(function (a, b) { return b.ovr - a.ovr; });
     F.scorers = all.filter(function (x) { return x.a && x.g >= Math.max(1, Math.floor(F.gmax / 2)); }).sort(function (a, b) { return b.a.pts - a.a.pts; });
@@ -1264,21 +1259,6 @@
       gfx(c, { type: 'picks', title: 'TITLE PICKS', rows: ['tone', 'deac', 'tripp', 'duke'].map(function (w) { return { who: w, abbr: T[w].abbr, color: T[w].color, id: T[w].id }; }) });
       c.fx.push(function (m) { m.title = { deac: T.deac.id, tone: T.tone.id, duke: T.duke.id, tripp: T.tripp.id }; });
     } },
-    { id: 'mvp', w: function (c) { return c.F.mvp.length >= 3 && c.F.gmax >= 4 ? 10 : 0; }, run: function (c) {
-      var L = c.F.mvp, p1 = L[0], p2 = L[1], b = c.m.bias, guy = c.F.P[b.guy], R = c.R, mi = L.indexOf(c.F.me);
-      gfx(c, { type: 'list', kicker: 'THE RACE', title: 'MVP LADDER', rows: L.slice(0, 5).map(function (x, i) { return { n: i + 1, name: x.name, team: x.t.abbr, color: x.t.color, val: f1(x.a.pts) + ' PPG', isMe: x.isMe }; }) });
-      say(c, 'deac', ["MVP. If the season ended tonight, it's {p}. {ppg} points, {rpg} rebounds, {apg} assists for a {rec} team. That's the list. It's one name long.",
-        "The MVP race. Stop me when I say something wrong: {p}, {ppg} a night, on a team that's {rec}. I'll wait."], { p: p1.name, ppg: f1(p1.a.pts), rpg: f1(p1.a.reb || 0), apg: f1(p1.a.ast || 0), rec: recSay(p1.t) }, { m: 'flat', g: 'point', cam: 'wide' });
-      if (p1.id === b.nemesis) {
-        say(c, 'tripp', "{p} isn't the MVP of his own *driveway*. Give me {guy}.", { p: p1.last, guy: guy ? guy.name : 'anybody else' }, { to: 'deac', m: 'smirk', g: 'palm' });
-        if (guy && guy.a) say(c, 'deac', "{guy} averages {g}! You'd have to hold the trophy upside down and *shake* it!", { guy: guy.last, g: f1(guy.a.pts) }, { to: 'tripp', m: 'mad', g: 'wide', rx: { tone: 'laugh', duke: 'laugh' } });
-      } else if (p1.isMe) {
-        say(c, 'tripp', c.m.me.tripp > 0 ? "I've been saying it since the draft. Everyone at this desk laughed. Roll the tape." : "{p}? The MVP? Of *what*? The pregame layup line?", { p: p1.last }, { to: 'deac', m: 'smirk', g: 'palm' });
-      } else say(c, 'tripp', ["It's {guy}. It's been {guy} since the summer. I don't know why we keep having this meeting.", "Wrong. It's {guy}. The voters will figure it out in about four years."], { guy: guy ? guy.name : p2.name }, { to: 'deac', m: 'smirk', g: 'palm' });
-      say(c, 'tone', ["I'd go {p}. {ppg} a night, and he do it without lookin' tired. That's the tell, nephew.", "Gimme {p}. I know an MVP when I see one. I seen one in the mirror for years."], { p: (R.chance(0.5) ? p2 : p1).last, ppg: Math.round(p2.a.pts) }, { m: 'smile', g: 'lean' });
-      say(c, 'duke', ["The MVP the best player on the team with the most wins. That's the whole formula. I oughta charge for this.", "I vote for whoever I seen last. So, {p}. That's my answer."], { p: dukeName(c, p1) }, { m: 'open', g: 'shrug' });
-      if (mi > 0) say(c, 'deac', "And look who's sitting {o} on that list. {me}. In year {yr}.", { o: ordW(mi + 1), me: c.F.me.name, yr: numW(c.st.season) }, { m: 'smile', g: 'point' });
-    } },
     { id: 'fraud', w: function (c) { var t = fraudTeam(c); return t && !c.m.bias.fraud ? 9 : 0; }, run: function (c) {
       var T = fraudTeam(c), soft = T.sos < 0.47, v = { T: T.name, rec: recSay(T), sosrec: T.ow + '-' + T.ol, diff: f1(Math.max(0, T.diff)), city: T.city };
       topic(c, 'CONTENDER OR PRETENDER', T.full.toUpperCase(), recSay(T) + ' · ' + ord(T.rank) + ' IN THE LEAGUE');
@@ -1460,6 +1440,195 @@
     c._tt = opts.length ? wpick(R, opts.map(function (o) { return [o, o.w || 1]; })) : null;
     return c._tt;
   }
+  // League cut-ins are shared by the tip-off show and the on-demand studio.
+  // Script once per checkpoint. Watching a replay never changes the desk's opinions.
+  function raceShape(L) {
+    var scale = Math.max(1, Math.abs(L[0].score)), lead = (L[0].score - L[1].score) / scale;
+    if (lead >= 0.10) return 'RUNAWAY';
+    if (lead <= 0.02 || (L[0].score - L[2].score) / scale <= 0.04) return 'TOSS-UP';
+    return 'CLOSE RACE';
+  }
+  function deskPicks(L, bias) {
+    var picks = {}, first = L[0];
+    WHO.forEach(function (w) {
+      var best = -Infinity;
+      L.forEach(function (x) {
+        var a = x.a, pct = x.w / Math.max(1, x.w + x.l), score = x.score;
+        if (w === 'tone') score += 0.42 * a.reb + 0.7 * a.blk + 4 * pct + (x.id === bias.big ? 0.6 : 0);
+        if (w === 'duke') score += 16 * pct + 0.23 * a.pts + (x.tid === bias.old ? 1 : 0);
+        if (w === 'tripp') {
+          score += 0.7 * (a.ast - a.tov) + 0.17 * a.fgp + (x.id === first.id ? -3 : 0);
+          if (x.id === bias.guy) score += 2;
+          if (x.id === bias.nemesis) score -= 1.5;
+        }
+        if (score > best) { picks[w] = x; best = score; }
+      });
+    });
+    return picks;
+  }
+  function rollCall(c, picks, winner) {
+    gfx(c, { type: 'list', kicker: 'DYNAMITE', title: winner ? 'WHO CALLED IT?' : 'OUR MVP PICKS',
+      rows: WHO.map(function (w) {
+        var x = picks[w];
+        return { n: winner ? (winner === x.id ? '✓' : '×') : '·', name: x.name, color: x.color, team: x.abbr, val: nm(w).toUpperCase(), isMe: winner === x.id };
+      }) });
+  }
+  function raceTalk(c, L, old) {
+    var shape = raceShape(L), front = L[0], next = L[1], votes = deskPicks(L, c.m.bias);
+    var last = old && old.picks, v = { p: front.name, q: next.name, pts: f1(front.a.pts), reb: f1(front.a.reb), ast: f1(front.a.ast), rec: recSay(front) };
+    c.epData.shape = shape;
+    c.epData.second = { id: next.id, name: next.name };
+    c.epData.sub = 'MVP RACE';
+    c.epData.head = { title: shape, line: front.name + ' leads after ' + c.epData.night + ' games' };
+    c.epData.picks = {};
+    WHO.forEach(function (w) {
+      var x = votes[w];
+      c.epData.picks[w] = { id: x.id, name: x.name, abbr: x.abbr, color: x.color };
+    });
+    gfx(c, { type: 'list', kicker: 'MVP LADDER', title: shape, rows: L.map(function (x, i) {
+      return { n: i + 1, name: x.name, team: x.abbr, color: x.color, val: f1(x.a.pts) + ' PPG', isMe: x.id === 'me' };
+    }) });
+    var opening = shape === 'RUNAWAY' ? ["{p} is running away with this MVP. Somebody tell me how we catch him.", "I keep hearing about a race. {p} is out there running by himself."] :
+      shape === 'TOSS-UP' ? ["MVP is a toss-up. {p} leads, but one great night could flip this whole board.", "You want a sure thing? Wrong show. {p} and {q} are in a fight for that trophy."] :
+      ["It's close. {p} has the edge. {q} is right there.", "You can make a real case for {q}. I've still got {p} on top."];
+    if (last && last.deac.id !== front.id) {
+      v.old = last.deac.name;
+      say(c, 'deac', "Put the old board up. {old} had the lead. {p} just took it.", v, { g: 'point', cam: 'wide' });
+    } else if (old && old.shape === 'RUNAWAY' && shape !== old.shape) {
+      say(c, 'deac', "Last time I said runaway. Look at that gap now. {q} made this a race.", v, { g: 'count', cam: 'wide' });
+    } else if (old && old.shape && old.shape === shape) {
+      var prev = old.second;
+      v.was = prev && prev.name;
+      if (prev && prev.id !== next.id) say(c, 'deac', "Look at number two. {q} has moved past {was}. Anybody see that coming?", v, { g: 'point', cam: 'wide' });
+      else say(c, 'deac', shape === 'RUNAWAY' ? "Same man on top. {q} is second, and I still need binoculars to see him." :
+        shape === 'TOSS-UP' ? "We're still splitting hairs here. I've got {p} by a whisker." :
+        "Same two names up top. {q} is close enough to make me check the numbers twice.", v, { cam: 'wide' });
+    } else say(c, 'deac', opening, v, { m: 'flat', g: 'chop', cam: 'wide' });
+    say(c, 'deac', ["My vote is {p}. {pts} points, {reb} boards, {ast} assists. Put my name on it.",
+      "{p}. {pts} a night and they're {rec}. That's my MVP. Next question.",
+      "I'm voting {p}. Y'all keep talking about the {pts} points. Count the {ast} assists, too.",
+      "Write it down. {p}. {rec} with him giving you {reb} rebounds and {ast} assists a game."], v, { g: 'count' });
+    var tr = votes.tripp, tone = votes.tone, duke = votes.duke;
+    var tv = { p: tr.name, fg: f1(tr.a.fgp), a: f1(tr.a.ast), to: f1(tr.a.tov) };
+    say(c, 'tripp', tr === front ?
+      ["I checked every decimal for a way out. {fg} percent from the floor. Fine. {p}. Please delete the tape.",
+       "I'm agreeing with Deacon. Somebody check the moon. {p} gives you {a} assists with {to} turnovers."] :
+      ["I want {p}. {a} assists, {to} turnovers. I like a man who can lend you his car and get the keys back.",
+       "My MVP is {p}. Shooting {fg} percent. I like my offense the way I like my flights. Fewer wasted trips.",
+       "Pass me the eraser. It's {p}. {a} assists per game. All those points are on somebody else's résumé."],
+      tv, { to: 'deac', m: 'smirk', g: 'palm', rx: { deac: 'flat' } });
+    if (last && last.tripp.id !== tr.id) {
+      say(c, 'deac', "Last show it was {old}. You want the tape?", { old: last.tripp.name }, { to: 'tripp', g: 'point' });
+      say(c, 'tripp', ["My opinion has a very short lease.", "New evidence, Deacon. Try it sometime."], {}, { m: 'smirk', rx: { tone: 'laugh' } });
+    }
+    say(c, 'tone', ["Gimme {p}. {reb} boards a night. Everybody wants the big plate. That man cleans the table too.",
+      "I got four rings, nephew. You get those finishing possessions. {reb} rebounds for {p}. That's my guy.",
+      "I'm taking {p}. {pts} points and {reb} boards. That's dinner and a plate to take home."],
+      { p: tone.name, reb: f1(tone.a.reb), pts: f1(tone.a.pts) }, { m: 'smile', g: 'lean' });
+    rollCall(c, votes);
+    say(c, 'duke', ["I got {p}! {wins} wins and he gives you {pts} a game. What else y'all want, a handwritten invitation?",
+      "Y'all keep the fractions. {p} puts up {pts} a night and they're {rec}. Put a big ol' check by his name!",
+      "Put me down for {p}. He scores {pts} a night. Try guarding that for a whole season, Deacon.",
+      "{p}! The {team} got {wins} wins. I can count wins, Tone. Don't start."],
+      { p: duke.name, pts: f1(duke.a.pts), rec: recSay(duke), wins: duke.w, team: c.S.team(c.st, duke.tid).name }, { m: 'open', g: 'wide' });
+    if (WHO.every(function (w) { return votes[w] === front; })) {
+      say(c, 'tone', ["Four of us ordered the same thing. First time that's happened since the wings were free.", "We all agree? Check on Tripp. Somebody bring him some water."], {}, { m: 'laugh', rx: { duke: 'laugh' } });
+    } else {
+      say(c, 'deac', c.epData.night === c.st.schedule.length - 1 ? "One game left. Save that graphic. Nobody gets to change their answer." :
+        ["Keep that board. When they hand out the trophy, we're playing this back.", "Those are our four picks. Nobody touch that tape."], {}, { g: 'point', cam: 'wide' });
+    }
+  }
+
+  function trophyTalk(c, old) {
+    var b = c.st.broadcast, id = b.ids[6][0], p = b.photos[id];
+    if (!p) return;
+    var t = c.S.team(c.st, p.tid);
+    c.epData.sub = 'MVP VERDICT';
+    c.epData.head = { title: p.name, line: t.name + ' · ' + f1(p.pts) + ' points per game' };
+    gfx(c, { type: 'stat', name: p.name, team: t.abbr, color: t.primary, label: 'MOST VALUABLE PLAYER',
+      cells: [['PTS', f1(p.pts)], ['REB', f1(p.reb)], ['AST', f1(p.ast)]] });
+    say(c, 'deac', "It's official. {p} is your MVP. {pts} a night for the {team}.", { p: p.name, pts: f1(p.pts), team: t.name }, { g: 'point', cam: 'wide' });
+    if (!old || !old.picks) return;
+    var picks = old.picks;
+    c.epData.picks = picks; c.epData.winner = id;
+    var hits = WHO.filter(function (w) { return picks[w].id === id; });
+    c.epData.head.line = hits.length + ' of 4 called it · Game ' + old.night + ' picks';
+    say(c, 'tone', hits.length === 4 ? "Four for four. We finally got a team picture we can hang up." :
+      hits.length ? "Roll it back. {right} got it right. I know somebody wants that tape gone." :
+      "All four of us missed. Anybody know a good recipe for crow?", { right: hits.map(nm).join(' and ') }, { m: 'smile' });
+    rollCall(c, picks, id);
+    say(c, 'tripp', picks.tripp.id === id ? "I would like an apology in writing. Large print, for the wall." :
+      "I did say {p}. The voters and I are seeing other people.", { p: picks.tripp.name }, { m: 'smirk', g: 'shrug' });
+    say(c, 'duke', picks.duke.id === id ? "I told y'all! Make that check mark bigger!" :
+      "I had {p}. I stand by it. Turn that screen off.", { p: picks.duke.name }, { m: 'open', g: 'wide', rx: { tone: 'laugh' } });
+  }
+
+  // Check the tightest conference cutoff as well as the stars at the top.
+  function standingsTalk(c) {
+    var n = c.epData.night, cut = n < 10 ? 1 : n % 2 ? 10 : 6;
+    var pair = c.S.CONFS.map(function (conf) {
+      var table = c.S.confStandings(c.st, conf);
+      return { a: table[cut - 1], b: table[cut], conf: conf };
+    }).sort(function (x, y) { return (x.a.pct - x.b.pct) - (y.a.pct - y.b.pct); })[0];
+    var a = pair.a, b = pair.b, title = cut === 1 ? 'TOP SEED' : cut === 6 ? 'TOP SIX' : 'PLAY-IN';
+    var v = { a: a.team.name, b: b.team.name, ar: recSay(a), br: recSay(b), spot: ordW(cut), conf: pair.conf };
+    if (!c.epData.head) {
+      c.epData.sub = 'LEAGUE WATCH';
+      c.epData.head = { title: pair.conf.toUpperCase() + ' · ' + title, line: a.team.name + ' ' + v.ar + ' vs ' + b.team.name + ' ' + v.br };
+    }
+    gfx(c, { type: 'list', kicker: pair.conf.toUpperCase(), title: title, rows: [a,b].map(function (r,i) {
+      return { n: cut + i, name: r.team.name, team: r.team.abbr, color: r.team.primary, val: recSay(r) };
+    }) });
+    say(c, 'deac', "Look at the {conf}. The {a} sit {spot} at {ar}. Right behind them, the {b} at {br}.", v, { g: 'point', cam: 'wide' });
+    if (cut === 1) {
+      var scorers = Facts(c.st, c.S, c.m).scorers;
+      var star = function (t) { return scorers.find(function (x) { return x.t.id === t.id; }); };
+      var first = star(a.team), second = star(b.team);
+      if (first && second) {
+        v.p = first.name; v.pts = f1(first.a.pts); v.q = second.name; v.fg = f1(second.a.fgp); v.ast = f1(second.a.ast);
+        say(c, 'duke', ["I'll take the {a}! It's a tie game, you hand it to {p}. That's {pts} a night!",
+          "How you moving the {a} out of first? Who's got {p}? That's {pts} points you gotta find an answer for."], v, { m: 'open', g: 'wide' });
+        say(c, 'tripp', n < 7 ? "I'm taking the {b}. {q} shoots {fg} percent. You can keep the last shot. I like the first forty." :
+          "Double him. Now try that on {q}. He's already giving you {ast} assists. You just made his job easier.", v, { to: 'duke', m: 'smirk', g: 'point' });
+      }
+    }
+    say(c, 'tone', cut === 6 ? "Six gets you some rest. Seven gets you a play-in game. My knees remember the difference." :
+      cut === 10 ? "Ten still gets a shot. Eleven gets a fishing trip. That's a long ride home." :
+      n === 4 && first && second ? "We're four games in and Duke's drawn up the last play of the playoffs. Let me get my popcorn." :
+      "I want that top seed. Game seven in my own building, dinner at my own house.", v, { m: 'smile' });
+  }
+
+  function updateLeague(st, S) {
+    var n = st.schedule.filter(function (g) { return g.played; }).length, half = S.allStarBreakAt(st);
+    var result = st.broadcast && st.broadcast.season === st.season && st.phase !== 'regular';
+    var m = memOf(st), old = m.desk && m.desk.season === st.season ? m.desk : null;
+    var key = st.season + ':desk:' + (result ? 'result' : n);
+    if (old && old.key === key) return old;
+    // Keep the last pregame picks intact until the winner has actually been announced.
+    var checkpoint = n === 7 || n === half - 2 || n === st.schedule.length - 1 || (n >= half && (n - half) % 3 === 0);
+    if (!result && (n < 4 || n === st.schedule.length || (old && !checkpoint))) return old;
+    var ep = { key: key, season: st.season, night: n, kind: 'pre', title: 'DYNAMITE', beats: [], result: !!result };
+    var c = { st: st, S: S, m: m, epData: ep, beats: ep.beats, said: {}, ep: m.eps, R: mkRng(strHash(key)) };
+    if (result) trophyTalk(c, old);
+    else if (n >= half - 2) {
+      var L = S.mvpLadder(st);
+      if (L.length < 3) return old;
+      // Commissioner seasons have no career pregame to set the hosts' favorites.
+      if (st.commish && (!old || !old.picks)) {
+        c.F = Facts(st, S, m);
+        biasOf(c);
+      }
+      raceTalk(c, L, old);
+    }
+    if (!result && (!ep.head || n >= half + 3)) standingsTalk(c);
+    if (!ep.beats.length) return old;
+    // Keep a repeatable show on reload and let the existing line picker avoid recent jokes.
+    Object.keys(c.said).forEach(function (h) { m.used[h] = m.eps; });
+    gfx(c, { type: 'clear' });
+    m.desk = ep;
+    return ep;
+  }
+
   function runSegment(c, only) {
     var pool = [];
     SEGS.forEach(function (s) { var w = 0; try { w = s.w(c); } catch (e) { w = 0; } if (!w || c.ran[s.id]) return; if (only && only !== s.id) return; var last = c.m.seg[s.id], age = last == null ? 9 : c.ep - last; if (age < 3 && w < 30 && !only) return; pool.push([s, w * Math.min(3, 0.6 + age * 0.3)]); });
@@ -1570,8 +1739,16 @@
     // -- the matchup, then whatever else is on the rundown
     var mu = findMatchup(c, c.games, c.myG);
     if (mu && (mu.mine || R.chance(0.8))) matchupSeg(c, mu);
-    runSegment(c, o.seg);
-    if (c.beats.length < 34 && R.chance(0.6) && !o.seg) runSegment(c);
+    var desk = updateLeague(st, S);
+    var cutIn = desk && (o.seg === 'mvp' ? desk.shape : !o.seg &&
+      (po ? desk.result && g.week === st.schedule.length + 1 : desk.night === g.week - 1));
+    if (cutIn) {
+      c.beats = c.beats.concat(desk.beats);
+      ep.deskKey = desk.key;
+    } else {
+      runSegment(c, o.seg);
+      if (c.beats.length < 34 && R.chance(0.6) && !o.seg) runSegment(c);
+    }
     if (!o.seg) eggMid(c, { T: (c.gotw || c.myG).fav.name });   // v27 once in a while, something nobody planned
     var rest = c.games.filter(function (G) { return G !== c.gotw; });
     if (rest.length >= 2 && c.beats.length < 46 && R.chance(0.65)) {
@@ -3175,8 +3352,10 @@
     // v32: the debrief is written right after the game (sim.js), watched or not, so its jokes, takes and the desk's
     // memory move on exactly as if somebody had been watching
     wrap: function (st) { try { return !!Dyn.post(st); } catch (e) { if (typeof console !== 'undefined') console.warn('dynamite', e); return false; } },
+    updateLeague: updateLeague,
+    league: function (st) { return updateLeague(st, SimMod()); },
     afterGame: afterGame,
-    markSeen: function (st, kind) { var m = memOf(st), k = kind === 'pre' ? (m.pre && m.pre.key) : (m.post && m.post.key); if (k) { m.seen[kind] = k; eggSeen(m, kind, k); } },
+    markSeen: function (st, kind) { var m = memOf(st), k = kind === 'pre' ? (m.pre && m.pre.key) : (m.post && m.post.key); if (k) { m.seen[kind] = k; if (kind === 'pre' && m.epPre && m.epPre.ep.deskKey) m.seen.desk = m.epPre.ep.deskKey; eggSeen(m, kind, k); } },
     // v27 the rare moments: their ids, and a debug hook that makes one happen on the next show it fits
     EGGS: EGG_IDS,
     force: function (st, id) { if (!st) return false; var e = eggMem(memOf(st)); e.force = id || null; return !id || EGG_IDS.indexOf(id) >= 0; },
@@ -3190,7 +3369,7 @@
       return { preKey: key, preSeen: !!key && m.seen.pre === key, postKey: m.post ? m.post.key : null, postSeen: !!m.post && m.seen.post === m.post.key, hasPost: !!(m.post && m.post.my),
         records: rows, cone: m.cone ? m.cone.who : null, episodes: m.eps, me: m.me ? JSON.parse(JSON.stringify(m.me)) : null };
     },
-    _segs: SEGS.map(function (s) { return s.id; }), _mem: memOf
+    _segs: SEGS.map(function (s) { return s.id; }).concat('mvp'), _mem: memOf
   };
   if (isBrowser) window.HR.Dynamite = Dyn;
   if (typeof module !== 'undefined' && module.exports) module.exports = Dyn;
