@@ -106,4 +106,33 @@ for (const [name, out] of [['inside the circle', 0.8], ['out of a drive', 1.25]]
   assert(tried >= 5 && sharp >= tried * 0.8, `crossover ${name}: ${sharp} of ${tried} were going one way, a plant, then gone the other way`);
 }
 
-console.log('Dribble circle, bring-up and crossover controls passed');
+// finishing: past the free throw line and going at the rim, FINISH is a layup or a dunk (never a pull-up), it starts
+// right there and it leaves his hand at the rim. With the lane open and no button he gathers by himself, well before the rim.
+for (const press of [true, false]) {
+  let tried = 0, good = 0;
+  for (let n = 0; n < 10; n++) {
+    const five = t => JSON.parse(JSON.stringify(rosters[t % rosters.length]));
+    const us = five(n), them = five(n + 7); us[0].isMe = true;
+    let seed = n + 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const m = new Match({ us, them, coach: Coach, qlen: 180, mc: true, rnd, onEvent() {} }), me = m.me, s = m.teams[me.team].s, hx = s * 12.4;
+    for (let i = 0; i < 24000 && !(m.phase === 'live' && m.off && m.off.team === me.team && m.off.stage === 'action' && m.ball.st === 'held' && m.ball.holder === me && !me.act); i++) m.tick(DT);
+    if (m.ball.holder !== me || m.phase !== 'live') continue;
+    const rim = () => Math.hypot(me.x - hx, me.z), clear = () => m.teams[1 - me.team].p.forEach((d, i) => { d.x = hx - s * (9 + i); d.z = 6; d.vx = d.vz = 0; });
+    me.x = hx - s * 8.5; me.z = 0; me.vx = me.vz = 0; clear();
+    m.pad('down', 0, 0);
+    let start = null, left = null, kind = null, pressed = false;
+    for (let i = 0; i < 240 && m.phase === 'live'; i++) {
+      if (!me.act) { clear(); const B = m._basis(), f = [(hx - me.x) / rim(), -me.z / rim()]; m.pad('move', 1.25 * (f[0] * B.rx + f[1] * B.rz), 1.25 * (f[0] * B.fx + f[1] * B.fz)); }
+      if (press && !pressed && me.drive && rim() < 4.6) { pressed = true; m.command('shoot'); }
+      m.tick(DT);
+      if (start == null && me.act && me.act.type === 'shot') { start = rim(); kind = me.act.kind; }
+      if (start != null && left == null && me.act && me.act.rel) { left = rim(); break; }
+    }
+    if (start == null) continue;
+    tried++;
+    if (kind !== 'jumper' && left != null && left < 1.8 && start > (press ? 4 : 3)) good++;
+  }
+  assert(tried >= 6 && good >= tried * 0.9, `finish ${press ? 'on the button' : 'by himself'}: ${good} of ${tried} were a layup or dunk started early and let go at the rim`);
+}
+
+console.log('Dribble circle, bring-up, crossover and finishing controls passed');

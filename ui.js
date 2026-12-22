@@ -3616,7 +3616,7 @@ window.HR = window.HR || {};
     // v57 (Shine: "a meter with a green tip depending on your attributes, like 2K"): the meter fills while you hold; the
     // green is the tip at the top and its size is the engine's call (the rating for this shot, the contest, fades, range,
     // fire). Let go in the green for a green: the top of the jump is the middle of it.
-    const A = me.act, rel = A && A.kind === 'dunk' ? 0.36 : A && A.kind === 'layup' ? 0.4 : 0.52, TOP = 0.96;
+    const A = me.act, rel = A && A.relT ? A.relT : A && A.kind === 'dunk' ? 0.36 : A && A.kind === 'layup' ? 0.4 : 0.52, TOP = 0.96;   // v70 a finish from further out takes longer to get up
     const w = M.greenWindow ? M.greenWindow(ft ? 'ft' : null) : (ft ? clamp(0.06 + (ftR - 50) / 500, 0.04, 0.17) : 0.08);
     const m = { zoneStart: TOP - w, zoneWidth: w, speed: 0.95 }, span = rel / (TOP - w / 2);
     el.className = 'smeter on' + (ft ? ' ft' : '');
@@ -3626,7 +3626,7 @@ window.HR = window.HR || {};
     const fillP = $('.sm-f', el), judge = $('.sm-j', el);
     const fill = { style: {} }; Object.defineProperty(fill.style, 'height', { set(v) { const k = parseFloat(v) / 100; fillP.setAttribute('d', k > 0.002 ? meterSeg(0, Math.min(1, k)) : ''); } });
     const G_ = g.meter = { done: false, kind, catcher: null, pos: 0, holding: false, pid: null, last: performance.now(), t0: performance.now() };
-    const posNow = () => ft ? G_.pos : clamp(((me.act && me.act.t) || 0) / span, 0, 1);
+    const posNow = () => ft ? G_.pos : clamp(((me.act && me.act.t) || 0) / (me.act && me.act.relT ? me.act.relT / (TOP - w / 2) : span), 0, 1);
     const place = () => {      // beside your player, on whichever side has room
       const q = scene('project', me.x, 1.15, me.z), cv = $('#scene'), ar = app.getBoundingClientRect(), cr = cv && cv.getBoundingClientRect();
       if (!q || !cr || !cr.width) return;

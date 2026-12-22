@@ -1604,6 +1604,7 @@
     if (A.type === 'shot') {
       // gather -> rise -> release at the top
       var gT = A.kind === 'dunk' ? 0.2 : A.kind === 'layup' ? 0.22 : 0.24, rel = A.kind === 'dunk' ? 0.36 : A.kind === 'layup' ? 0.4 : 0.52;
+      if (A.relT) { gT = A.gT; rel = A.relT; }   // v70 a finish started from further out
       if (A.t < gT) A.frame = 0;
       else {
         if (!A.jumped) { A.jumped = true; p.vy = A.kind === 'dunk' ? (A.pose === 'dunk' ? 7.8 : 6.6) : A.kind === 'layup' ? 6 : 5.2; }
@@ -1939,7 +1940,7 @@
     if (st === 'ball' || st === 'drive') {
       if (me.act && me.act.type === 'stepb') { if (cmd === 'shoot') { me.act.then = 'shoot'; return true; } return false; }
       if (cmd === 'shoot') {
-        var e = m._shotEV(me, me.hold < 0.6 ? 0.3 : 0), run = !!me.drive || !!(me.hd && me.hd.free && m._hdlOn(me) && hyp(me.vx, me.vz) > 3), kind = e.d < 1.7 || (run && e.d < 3.4) ? 'layup' : 'jumper';
+        var e = m._shotEV(me, me.hold < 0.6 ? 0.3 : 0), run = !!me.drive || !!(me.hd && me.hd.free && m._hdlOn(me) && hyp(me.vx, me.vz) > 3), kind = e.d < 1.7 || (run && e.d < 3.4) || (run && m._atRim(me, e.d)) ? 'layup' : 'jumper';
         if (kind === 'layup' && me.canDunk && e.d < 2.7 && (g(me.a, 'dunk') - 40) / 60 + (run ? 0.1 : -0.1) > m.R()) kind = 'dunk';
         if (run) me.src = kind === 'jumper' ? 'pullup' : 'drive'; else if (me.dribT) me.src = 'offdrib';
         me.drive = null; m._shoot(me, e, kind); return true;
@@ -4556,6 +4557,101 @@
     if (m.time > Q.until || m.phase !== 'live' || !m.me || m.autoMe || (m.ball.holder !== m.me)) { m.user.q = null; return; }
     if (m.me.act && m.me.act.type !== 'stepb') return;
     m.user.q = null; c67Cmd.call(m, Q.cmd, Q.arg);
+  };
+
+  // ------------------------------------------------------------------ v70 the finish starts earlier
+  // Shine: "the layup should be triggered much earlier ... im driving around my guy and its making me pull up, when im
+  // driving and im like past the free throw line like it should put me into layup animation pretty quickly".
+  // FINISH on a drive only meant a layup inside 3.4 m (and by itself at 2 m); anything further was a pull-up jumper.
+  //  - Going at the rim from inside the free throw line (4.8 m with a step to spare), FINISH is the finish.
+  //  - With the lane open he gathers by himself at 3.9 m instead of 2.
+  //  - A finish started out there keeps his speed through the gather and the jump and is timed to get him to the rim
+  //    (`act.gT`, `act.relT`; the meter fills over the same time). One let go short of it is a runner, and harder.
+  var FIN_FAR = 4.8, FIN_AUTO = 3.9, FIN_LAY = 1.25, FIN_DUNK = 0.8;   // where a finish can start, where he gathers by himself, and how far from the rim it leaves his hand
+  // is he attacking the rim: moving, and moving at it (round his man and turning in counts; along the baseline or away doesn't)
+  // and with nobody standing square in the way of his next two steps: cut off, it's still the pull-up
+  MP._atRim = function (p, d, straight) {
+    var hx = this.teams[p.team].s * HX, f = unit2(hx - p.x, -p.z), sp = hyp(p.vx, p.vz);
+    // (slowed by a man on his hip, it's the way he's driving that counts, not the speed he has left)
+    var u = sp > 3 ? [p.vx / sp, p.vz / sp] : !straight && p.drive && p.drive.dir ? p.drive.dir : null;
+    if (!u || !(d < FIN_FAR && u[0] * f[0] + u[1] * f[1] > (straight ? 0.6 : 0.3))) return false;
+    var ux = u[0], uz = u[1], cut = false;
+    this._opp(p).p.forEach(function (o) {
+      var rx = o.x - p.x, rz = o.z - p.z, fw = rx * ux + rz * uz, lat = rx * uz - rz * ux;
+      if (fw > 0 && fw < 1.1 && Math.abs(lat) < 0.4 && o.stun <= 0 && !(o.act && o.act.type === 'ankle')) cut = true;
+    });
+    return !cut;
+  };
+  var c70Shoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this, sp = hyp(p.vx, p.vz), r0 = c70Shoot.call(this, p, e, kind), A = p.act;
+    if (!A || A.type !== 'shot' || A.kind === 'jumper' || A.pre > 0) return r0;
+    var hx = m.teams[p.team].s * HX, dd = dHoop(p, hx), dunk = A.kind === 'dunk';
+    if (dd < 3.0) return r0;
+    // how long it takes to get there at the speed he's carrying; the last of it is in the air
+    var t = (dd - (dunk ? FIN_DUNK : FIN_LAY)) / clamp(sp + 0.6, 4.5, p.top), rel0 = dunk ? 0.36 : 0.4, fly = dunk ? 0.2 : 0.2;
+    A.relT = clamp(t, rel0, 0.62); A.gT = A.relT - fly; A.far = true; A.pose0 = A.pose; A.pdir0 = A.pdir || null;
+    var cd = e && e.cd;
+    if (cd && cd.act && cd.act.type === 'contest' && cd.act.t === 0) { cd.act.jumpAt += A.relT - rel0; cd.act.T += A.relT - rel0; }   // his man goes up when he does
+    return r0;
+  };
+  var c70Act = MP._act;
+  MP._act = function (p, dt) {
+    var A = p.act;
+    // still on the floor and not going to get there in time (he came in on an angle, or somebody slowed him): another step
+    if (A && A.type === 'shot' && A.far && !A.jumped && !A.stuck) {
+      // a defender square in his way while he's still on the floor: he doesn't run through him. It goes up from there.
+      var m = this, sp = hyp(p.vx, p.vz), ux = sp > 0.5 ? p.vx / sp : 0, uz = sp > 0.5 ? p.vz / sp : 0;
+      m._opp(p).p.forEach(function (d) {
+        var rx = d.x - p.x, rz = d.z - p.z, fw = rx * ux + rz * uz, lat = rx * uz - rz * ux;
+        if (!A.stuck && fw > 0 && fw < 0.75 && Math.abs(lat) < 0.45 && d.stun <= 0 && !(d.act && d.act.type === 'ankle')) {
+          A.stuck = true; p.vx *= 0.4; p.vz *= 0.4; A.gT = Math.min(A.gT, A.t + 0.06); A.relT = A.gT + 0.2;
+          m._ev('bump', { who: p.name, by: d.name, me: p.isMe && !m.autoMe, front: true });
+        }
+      });
+    }
+    if (A && A.type === 'shot' && A.far && !A.jumped && !A.stuck && A.relT < 0.85) {
+      var late = (dHoop(p, this.teams[p.team].s * HX) - (A.kind === 'dunk' ? FIN_DUNK : FIN_LAY)) / Math.max(4, hyp(p.vx, p.vz)) - (A.relT - A.t);
+      if (late > 0.02) { late = Math.min(dt, late); A.relT += late; A.gT += late; }
+    }
+    c70Act.call(this, p, dt);
+    if (A && p.act === A && A.far && !A.stuck && !A.rel && !(A.fin === 'revlay' && A.tx != null)) {   // still coming: at the rim, flat out
+      var T = this.teams[p.team], hx = T.s * HX;
+      if (dHoop(p, hx) > 1.7) { setT(p, hx - T.s * 0.5, p.z * 0.4, 'sprint'); p.going = true; }
+    }
+    // more than a gather's worth of floor still to cover: those are strides, the ball comes up for the last two steps
+    if (A && p.act === A && A.far && A.pose0) {
+      if (!A.jumped && !A.stuck && A.t < A.gT - 0.22) { A.pose = 'drivef'; A.pdir = null; p.phase += hyp(p.vx, p.vz) * dt / STRIDE.drivef; A.frame = Math.floor(p.phase * NF.drivef) % NF.drivef; }
+      else if (A.pose !== A.pose0) { A.pose = A.pose0; A.pdir = A.pdir0; A.frame = 0; }
+    }
+  };
+  // let go from further out than a layup is laid up from, it's a runner
+  var c70EV = MP._shotEV;
+  MP._shotEV = function (p, cb, kind) {
+    var r = c70EV.call(this, p, cb, kind);
+    if (kind === 'layup' && r.d > 2.4 && p.act && p.act.type === 'shot' && p.act.far) {
+      r.base -= 0.2 * (r.d - 2.4); r.p = clamp(r.base * (1 - r.kc * r.c) + r.cb, 0.04, 0.95); r.ev = r.p * 2;
+    }
+    return r;
+  };
+  // the lane is open and he's past the free throw line: he gathers
+  var c70UD = MP._userDrive;
+  MP._userDrive = function (T, D, H, dt) {
+    var m = this, dr = H.drive, hx = T.s * HX, dh = dHoop(H, hx);
+    if (dr && dr.t > 0.2 && dh < FIN_AUTO && dh > 2.2 && !H.plant && m._atRim(H, dh, true)) {
+      var f = unit2(hx - H.x, -H.z), open = true, help = null;
+      D.p.forEach(function (d) {
+        var rx = d.x - H.x, rz = d.z - H.z, fw = rx * f[0] + rz * f[1], lat = Math.abs(rx * f[1] - rz * f[0]);
+        if (fw > 0.2 && fw < dh + 0.3 && lat < 0.85 && d.stun <= 0 && !(d.act && d.act.type === 'ankle')) open = false;
+        if (d !== m._defOf(H) && dist(d, H) < 1.6) help = d;
+      });
+      if (open) {
+        var dunk = H.canDunk && g(H.a, 'dunk') >= 60 && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) + 0.22 * tk(H, 'dunk') > m.R();
+        H.drive = null; H.src = 'drive'; m._shoot(H, m._shotEV(H, 0), dunk ? 'dunk' : 'layup');
+        return;
+      }
+    }
+    return c70UD.call(this, T, D, H, dt);
   };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
