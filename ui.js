@@ -3131,6 +3131,7 @@ window.HR = window.HR || {};
     const M = g.M, me = M.me;
     if (st === 'ball' && me && me.postUp) return 'ballp';   // v55 in the post the buttons change
     if (st === 'ball' || st === 'drive') return st;
+    if (st === 'off' && M.incoming && M.incoming()) return 'catch';   // v67 the pass is on its way: SHOOT is up already
     if (st === 'off' || st === 'def') return st;
     if (M.ball.holder === me) return me && me.postUp ? 'ballp' : 'ball';
     return M.off && me && M.off.team !== me.team ? 'def' : 'off';
@@ -3143,6 +3144,7 @@ window.HR = window.HR || {};
     // v55.1 (Shine): no SPIN button: draw a circle inside the dribble circle to spin, in the post too
     const moves = side === 'ballp' ? `${b('post', 'FACE UP', 'xs xp on')}`
       : `${b('post', 'POST UP', 'xs xp')}${b('btb', 'BEHIND BACK', 'xs xs2')}`;
+    if (side === 'catch') return `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>SHOOT</b><small>ON THE CATCH</small></button>`;   // v67
     if (g.street) {   // v54 one on one: nobody to pass to or screen for
       if (side === 'ball' || side === 'drive' || side === 'ballp') return shoot + moves;
       if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'BALL SIDE')}`;
@@ -3228,7 +3230,9 @@ window.HR = window.HR || {};
     if (!on) { if (box.childElementCount) box.innerHTML = ''; return; }
     const M = g.M, me = M.me, T = M.teams[me.team], tgs = M.passTargets(), best = M.bestPass();
     if (!box.childElementCount) box.innerHTML = tgs.map(t => `<button class="mcbub" data-bub="${t.i}"><b>${esc(t.pos || '')}</b><small>${esc(String(t.name || '').slice(0, 9))}</small></button>`).join('');
-    const cv = $('#scene'), ar = app.getBoundingClientRect(), cr = cv && cv.getBoundingClientRect(); if (!cr || !cr.width) return;
+    const now = performance.now();
+    if (!g.boxes || now - g.boxes.t > 400) { const cv = $('#scene'); g.boxes = { t: now, ar: app.getBoundingClientRect(), cr: cv && cv.getBoundingClientRect() }; }   // v67 the page isn't measured every frame
+    const ar = g.boxes.ar, cr = g.boxes.cr; if (!cr || !cr.width) return;
     tgs.forEach(t => {
       const p = T.p[t.i], el = $(`[data-bub="${t.i}"]`, box); if (!p || !el) return;
       const q = scene('project', p.x, p.h + 0.5 + (p.y || 0), p.z);
@@ -3255,7 +3259,7 @@ window.HR = window.HR || {};
     else ok = M.command(a);
     retrigger(btn, ok ? 'hit' : 'no');
     if (!ok && a === 'post' && M.me && M.ball.holder === M.me) mcCue(g, 'GET CLOSER TO POST UP', true);
-    if (ok) { Snd.play('tap'); if (a === 'call') mcCue(g, 'CALLING FOR IT', false); else if (a === 'cut') mcCue(g, 'CUTTING', false); }
+    if (ok) { Snd.play('tap'); if (a === 'call') { g.callAt = performance.now(); mcCue(g, 'CALLING FOR IT', false); } else if (a === 'cut') mcCue(g, 'CUTTING', false); }
     if (a === 'steal' && !g.v56Used) { g.v56Used = true; store.set('hr_v56tip', String((+store.get('hr_v56tip') || 0) + 1)); }
     if (!g.mcUsed) { g.mcUsed = true; store.set('hr_mctip', String((+store.get('hr_mctip') || 0) + 1)); }
   }
@@ -3446,8 +3450,9 @@ window.HR = window.HR || {};
   // the circle stops and holds a stationary dribble. The reading of the gesture is HR.Dribble (dribble.js); this only
   // measures the finger against the circle, sends it on, and draws the knob and the trail.
   function dzPoint(g, e) {
-    const c = $('#dcirc', ui); if (!c) return null;
-    const r = c.getBoundingClientRect(), R = r.width / 2;
+    let r = g.dp && g.dp.down && g.dp.rect;   // v67 measured once when the thumb lands, not on every move
+    if (!r) { const c = $('#dcirc', ui); if (!c) return null; r = c.getBoundingClientRect(); if (g.dp) g.dp.rect = r; }
+    const R = r.width / 2;
     if (R < 4) return null;
     return { x: (e.clientX - (r.left + R)) / R, y: -(e.clientY - (r.top + R)) / R };
   }
@@ -3462,6 +3467,7 @@ window.HR = window.HR || {};
   function dzDown(e) {
     const g = G; if (!g || !g.live || g.ended || g.exh || !g.dp) return;
     const c = e.target.closest && e.target.closest('#dcirc'); if (!c || g.dp.down) return;
+    g.dp.rect = null;
     const pt = dzPoint(g, e); if (!pt || Math.hypot(pt.x, pt.y) > 1.02) return;
     e.preventDefault();
     const dp = g.dp; dp.down = true; dp.id = e.pointerId; dp.x = pt.x; dp.y = pt.y; dp.trail.length = 0;
@@ -3474,7 +3480,7 @@ window.HR = window.HR || {};
     const pt = dzPoint(g, e); if (!pt) return;
     // the browser batches fast finger moves: feed every sample so a quick crossover isn't lost between frames
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
-    if (evs && evs.length > 1) for (let i = 0; i < evs.length - 1; i++) { const q = dzPoint(g, evs[i]); if (q) g.dp.trail.push([q.x, q.y, performance.now()]); }
+    if (evs && evs.length > 1) for (let i = 0; i < evs.length - 1; i++) { const q = dzPoint(g, evs[i]); if (q) { g.dp.trail.push([q.x, q.y, performance.now()]); g.dp.x = q.x; g.dp.y = q.y; dzSend(g, 'move'); } }   // v67 the engine gets them too, not just the trail
     g.dp.x = pt.x; g.dp.y = pt.y; g.dp.trail.push([pt.x, pt.y, performance.now()]);
     dzSend(g, 'move');
   }
@@ -3657,7 +3663,9 @@ window.HR = window.HR || {};
     const b = e.target.closest && e.target.closest('[data-arg="shoot"]'); if (!b || !ui.contains(b)) return;
     if (e.button != null && e.button > 0) return;
     const M = g.M, st = M.userState();
-    if (st !== 'ball' && st !== 'drive' && st !== 'shot') return;
+    const early = st !== 'ball' && st !== 'drive' && st !== 'shot';
+    if (early && (g.tut || !M.mayQueue || !M.mayQueue('shoot'))) return;   // v67 pressed a beat early (mid-spin, the pass still in the air): he shoots the moment he can
+    if (g.callAt && performance.now() - g.callAt < 450) return;            // that was the end of tapping CALL, not a shot
     if (g.tut && !(g.tut.shoot && g.tut.shoot())) return;   // v18: the lesson says when the button is live
     e.preventDefault();
     g.sh.down = true; g.sh.id = e.pointerId; g.sh.b = b; b.classList.add('held');

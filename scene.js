@@ -208,7 +208,7 @@ window.HR = window.HR || {};
   }
   function setCam(rm, x, y, z, d, h, yaw, snap) {
     var g = rm.goal; g.x = x; g.y = y; g.z = z; g.d = d; g.h = h; g.yaw = yaw || 0;
-    if (snap) { var c = rm.cam; c.x = x; c.y = y; c.z = z; c.d = d; c.h = h; c.yaw = g.yaw; }
+    if (snap) { var c = rm.cam; c.x = x; c.y = y; c.z = z; c.d = d; c.h = h; c.yaw = g.yaw; rm.camV = null; }
   }
   function add(rm, o, x, y, z) { if (x != null) o.position.set(x, y, z); rm.scene.add(o); return o; }
   function box(rm, w, h, d, mat, x, y, z) { return add(rm, new T.Mesh(new T.BoxGeometry(w, h, d), mat), x, y, z); }
@@ -1746,7 +1746,7 @@ window.HR = window.HR || {};
       if (rm.match) {
         var MB = rm.match.ball, MH = MB.holder;
         ball.holder = null; ball.fl = null; ball.loose = false;
-        ball.p.set(MB.x, Math.max(BR, MB.y), MB.z);
+        var MP_ = rm.mBall || MB; ball.p.set(MP_.x, Math.max(BR, MP_.y), MP_.z);
         ball.mesh.visible = ball.refl.visible = !(MH && rm.match.ballInSprite(MH) && spritesOK()) && !(rm.match.contest && !MH);   // v65 the contest draws its own balls
         if (MB.st === 'shot' || MB.st === 'pass') ball.spin += dt * 12; else if (MB.st === 'loose') ball.spin += dt * 6;
         if (rm.haloK || rm.halo) {   // v18: a light caught behind the ball (the shot that hangs in the tutorial flashback)
@@ -2437,7 +2437,12 @@ window.HR = window.HR || {};
     if (rm.cine) { var ci = rm.cine; setCam(rm, ci.x, ci.y, ci.z, ci.d, ci.h, ci.yaw, ci.snap); ci.snap = false; rm.camK = ci.k || 3; }   // v18: a directed shot (the tutorial flashback)
     else if (rm.name === 'arena' && (rm.camMode === 'behind' || rm.sideFollow || rm.match) && rm.ball) followGoal(rm);
     var c = rm.cam, g = rm.goal, k = 1 - Math.exp(-dt * rm.camK);
-    ['x', 'y', 'z', 'd', 'h', 'yaw'].forEach(function (p) { c[p] += (g[p] - c[p]) * k; });
+    if (rm.match && !rm.cine && dt < 0.5) {
+      // v67: in a live game the camera has weight. It follows as closely as before, but it eases into a move as well as out
+      // of one, so a pass, a cut or a change of ends no longer starts with a jerk
+      var V = rm.camV || (rm.camV = { x: 0, y: 0, z: 0, d: 0, h: 0, yaw: 0 }), om = 2 * rm.camK, q = om * dt, ex = 1 / (1 + q + 0.48 * q * q + 0.235 * q * q * q);
+      ['x', 'y', 'z', 'd', 'h', 'yaw'].forEach(function (p) { var e = c[p] - g[p], w = (V[p] + om * e) * dt; V[p] = (V[p] - om * w) * ex; c[p] = g[p] + (e + w) * ex; });
+    } else { rm.camV = null; ['x', 'y', 'z', 'd', 'h', 'yaw'].forEach(function (p) { c[p] += (g[p] - c[p]) * k; }); }
     var yaw = c.yaw + Math.sin(now * 0.31) * rm.sway * 0.3;
     var px = c.x + Math.sin(yaw) * c.d, pz = c.z + Math.cos(yaw) * c.d, py = c.y + c.h;
     var sh = rm.shake; rm.shake = Math.max(0, sh - dt * 1.6);
@@ -2624,18 +2629,35 @@ window.HR = window.HR || {};
   // ------------------------------------------------------------------ v11 live game
   function matchStep(rm, dt) {
     var M = rm.match;
-    var k = rm.mSpeed || 1, tot = dt * k, n = Math.min(16, Math.max(1, Math.ceil(tot / (1 / 60) - 0.01)));
-    if (!rm.matchPaused) { try { for (var i = 0; i < n; i++) M.tick(tot / n); } catch (e) { if (!rm.matchErr) { rm.matchErr = true; if (window.console) console.warn('HR.Match tick', e); } } }
+    // v67 (smoother live play): the engine always steps in sixtieths of a second, whatever the screen does, and the picture
+    // is drawn between the last two steps when they don't line up (a 120 Hz screen, a dropped frame). It used to split
+    // uneven frames into uneven steps, which made players' feet and defenders' reactions depend on the phone.
+    var k = rm.mSpeed || 1, tot = dt * k, H = 1 / 60, n, step = H, al = 1, i;
+    if (k < 0.95) { n = Math.max(1, Math.ceil(tot / H - 0.01)); step = tot / n; rm.mAhead = 0; }   // slow motion: every frame gets its own step
+    else {
+      // mAhead: how far the engine is past the moment being drawn (0 on a 60 Hz screen: one frame, one step, no added delay)
+      var ah = rm.mAhead || 0, even = Math.abs(dt - H) < 0.003; if (even) { tot = H * k; ah *= 0.9; }
+      n = clamp(Math.ceil((tot - ah) / H - 1e-4), 0, 16); ah = clamp(ah + n * H - tot, 0, H); if (ah < 1e-4) ah = 0;
+      rm.mAhead = ah; al = 1 - ah / H;
+    }
+    var pv = rm.mPrev || (rm.mPrev = new Map()), keep = function (p) { var v = pv.get(p); if (!v) pv.set(p, v = {}); v.x = p.x; v.y = p.y || 0; v.z = p.z; };
+    var mid = function (p, q) { var v = pv.get(p); if (al >= 1 || !v || Math.abs(v.x - p.x) + Math.abs(v.z - p.z) + Math.abs(v.y - (p.y || 0)) > 1.2) { q.x = p.x; q.y = p.y || 0; q.z = p.z; } else { q.x = lerp(v.x, p.x, al); q.y = lerp(v.y, p.y || 0, al); q.z = lerp(v.z, p.z, al); } return q; };
+    if (!rm.matchPaused) {
+      try {
+        for (i = 0; i < n; i++) { if (i === n - 1) { (M.all || []).forEach(keep); (M.refs || []).forEach(keep); keep(M.ball); } M.tick(step); }
+      } catch (e) { if (!rm.matchErr) { rm.matchErr = true; if (window.console) console.warn('HR.Match tick', e); } }
+    } else { rm.mAhead = 0; al = 1; }
+    rm.mBall = mid(M.ball, rm.mBall || {});
     (rm.mMap || []).forEach(function (pr) {
       var p = pr[0], a = pr[1], D = a.drv || (a.drv = {});
-      D.x = p.x; D.z = p.z; D.y = p.y; D.vx = p.vx; D.vz = p.vz; D.fx = p.fx; D.fz = p.fz; D.pose = p.pose; D.frame = p.frame;
+      mid(p, D); D.vx = p.vx; D.vz = p.vz; D.fx = p.fx; D.fz = p.fz; D.pose = p.pose; D.frame = p.frame;
       var A = p.act; if (A && A.lat) { D.lx = A.lat[0]; D.lz = A.lat[1]; }
       D.pdir = p.pdir || null; D.hand = p.hand || 1; D.hdl = p.pose === 'handle' ? p.hdl : null;
       D.noSide = !!p.noSide; a.hidden = !!p.hidden;   // v19: a player the scene is told not to draw, or never to draw in profile
     });
     (rm.refMap || []).forEach(function (pr) {
       var r = pr[0], a = pr[1], D = a.drv || (a.drv = {});
-      D.x = r.x; D.z = r.z; D.y = 0; D.vx = r.vx; D.vz = r.vz; D.fx = r.fx; D.fz = r.fz; D.pose = r.pose; D.frame = r.frame; D.pdir = null; D.hand = 1;
+      mid(r, D); D.y = 0; D.vx = r.vx; D.vz = r.vz; D.fx = r.fx; D.fz = r.fz; D.pose = r.pose; D.frame = r.frame; D.pdir = null; D.hand = 1;
     });
   }
   Scene.startMatch = function (M) {
@@ -2662,7 +2684,7 @@ window.HR = window.HR || {};
       rm.refMap = [[M.refs[0], rm.ref], [M.refs[1], rm.ref2]];
       rm.refMap.forEach(function (pr) { pr[1].view = 'f'; pr[1].drv = null; });
     }
-    rm.match = M; rm.matchErr = false; rm.matchPaused = false;
+    rm.match = M; rm.mPrev = null; rm.mAhead = 0; rm.matchErr = false; rm.matchPaused = false;
     if (M.contest) {   // v65: the three-point contest
       var mapped = rm.mMap.map(function (pr) { return pr[1]; });
       rm.us.concat(rm.them).forEach(function (a) { if (mapped.indexOf(a) < 0) a.hidden = true; });

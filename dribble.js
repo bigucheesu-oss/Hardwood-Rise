@@ -67,7 +67,8 @@
       side: 1,              // which side of him the ball is on (+1 = his right hand)
       stroke: null, prev: null, t: 0, ev: [], armed: true, leanDir: null, midY: 0,
       ext: 0, extY: 0, extT: -9,
-      loop: { acc: 0, t0: 0, still: 0, hx: 0, hy: 0, on: false, cool: 0 }   // v55.1 a circle drawn inside the circle: the spin move
+      q: [],                // v67 every sample the screen reported since the last step, in order
+      loop: { acc: 0, t0: 0, still: 0, hx: 0, hy: 0, on: false, cool: 0, area: 0, len: 0, px: 0, py: 0 }   // v55.1 a circle drawn inside the circle: the spin move
     };
     function emit(e) { I.ev.push(e); }
     function endStroke(why) {
@@ -80,19 +81,42 @@
     }
     I.down = function (x, y) {
       var r = hyp(x, y); if (r > EDGE) return false;
-      I.rx = x; I.ry = y;
+      I.rx = x; I.ry = y; I.q.length = 0;
       if (I.st === 'idle') { I.x = x * 0.5 + I.x * 0.5; I.y = y * 0.5 + I.y * 0.5; I.vx = I.vy = 0; I.stroke = null; I.armed = true; }
       I.st = 'in'; emit({ type: 'in' }); return true;
     };
-    I.move = function (x, y) { if (I.st === 'idle') return; I.rx = x; I.ry = y; };
+    I.move = function (x, y) {
+      if (I.st === 'idle') return;
+      if (x !== I.rx || y !== I.ry) { I.q.push(x, y); if (I.q.length > 16) I.q.splice(0, 2); }
+      I.rx = x; I.ry = y;
+    };
+    // v67 a thumb that is already down when the ball arrives, wherever it is: in the circle it's the handle, outside he goes
+    I.grab = function (x, y) {
+      var r = hyp(x, y), k = r > 0.9 ? 0.9 / r : 1;
+      if (!I.down(x * k, y * k)) return false;
+      I.x = x * k; I.y = y * k; I.move(x, y); return true;
+    };
+    // v67 he is in the middle of something: follow the thumb without reading a move into it
+    I.hold = function (x, y) {
+      var r = hyp(x, y), k = r > 0.9 ? 0.9 / r : 1; I.st = 'in'; I.q.length = 0;
+      I.rx = I.x = x * k; I.ry = I.y = y * k; I.vx = I.vy = 0; I.stroke = I.prev = null; I.armed = false; I.leanDir = r > 0.05 ? [x / r, y / r] : null; I.ext = 0; I.loop.on = false; I.loop.acc = 0;
+      if (Math.abs(I.x) > MID) I.side = I.x > 0 ? 1 : -1;
+    };
     I.up = function () {
       if (I.st === 'in') { endStroke('lift'); emit({ type: 'hold' }); }
       else if (I.st === 'out') emit({ type: 'drop' });
       I.st = 'idle'; I.stroke = null;
     };
-    I.reset = function (side) { I.loop.on = false; I.loop.acc = 0; I.st = 'idle'; I.x = I.y = I.vx = I.vy = I.rx = I.ry = 0; I.stroke = I.prev = null; I.ev.length = 0; I.armed = true; I.leanDir = null; I.ext = 0; I.extY = 0; if (side) I.side = side; };
+    I.reset = function (side) { I.q.length = 0; I.loop.on = false; I.loop.acc = 0; I.st = 'idle'; I.x = I.y = I.vx = I.vy = I.rx = I.ry = 0; I.stroke = I.prev = null; I.ev.length = 0; I.armed = true; I.leanDir = null; I.ext = 0; I.extY = 0; if (side) I.side = side; };
     // one step of the clock. Returns the events since the last call (and clears them).
+    // v67: walked through every sample in between, so a crossover quicker than the screen redraws keeps its whole path
     I.tick = function (dt) {
+      var n = I.q.length / 2; if (n < 2 || I.st === 'idle') { I.q.length = 0; return step(dt); }
+      var L = I.q.splice(0), ev = [], i;
+      for (i = 0; i < n; i++) { I.rx = L[i * 2]; I.ry = L[i * 2 + 1]; ev = ev.concat(step(dt / n)); }
+      return ev;
+    };
+    function step(dt) {
       I.t += dt;
       if (I.st === 'idle') {   // no finger: the stick eases home (the stationary dribble)
         var k0 = 1 - Math.exp(-dt / 0.09); I.x += (0 - I.x) * k0; I.y += (0 - I.y) * k0; I.vx = I.vy = 0; I.speed = 0;
@@ -114,20 +138,24 @@
       var k = 1 - Math.exp(-dt / TAU_IN), ox = I.x, oy = I.y;
       I.x += (I.rx - I.x) * k; I.y += (I.ry - I.y) * k;
       var ivx = (I.x - ox) / dt, ivy = (I.y - oy) / dt;
-      I.vx += (ivx - I.vx) * 0.5; I.vy += (ivy - I.vy) * 0.5;
+      var kv = 1 - Math.pow(0.5, dt * 60); I.vx += (ivx - I.vx) * kv; I.vy += (ivy - I.vy) * kv;
       var sp = I.speed = hyp(I.vx, I.vy), S = I.stroke;
       // 5. a loop: the finger's heading turns all the way round one way (anywhere inside the circle, any size) -> 'spin'
       var L = I.loop; L.cool = Math.max(0, L.cool - dt);
       if (sp > 0.9) {
         var hx = I.vx / sp, hy = I.vy / sp;
-        if (!L.on) { L.on = true; L.acc = 0; L.t0 = I.t; }
+        if (!L.on) { L.on = true; L.acc = 0; L.t0 = I.t; L.area = L.len = 0; }
         else {
           var da = Math.atan2(L.hx * hy - L.hy * hx, L.hx * hx + L.hy * hy);
-          if (Math.abs(da) > 1.3 || (L.acc && da * L.acc < 0 && Math.abs(da) > 0.25) || I.t - L.t0 > 1.4) { L.acc = 0; L.t0 = I.t; }   // a snap back or the other way round: not a loop
-          else L.acc += da;
+          if (Math.abs(da) > 1.3 || (L.acc && da * L.acc < 0 && Math.abs(da) > 0.25) || I.t - L.t0 > 1.4) { L.acc = 0; L.t0 = I.t; L.area = L.len = 0; }   // a snap back or the other way round: not a loop
+          else { L.acc += da; L.area += (ox - L.px) * (I.y - L.py) - (I.x - L.px) * (oy - L.py); L.len += hyp(I.x - ox, I.y - oy); }
+          if (!L.len) { L.px = I.x; L.py = I.y; }
         }
         L.hx = hx; L.hy = hy; L.still = 0;
-        if (Math.abs(L.acc) >= Math.PI * 1.7 && !L.cool) {
+        // v67 it has to be round. A thumb going back and forth for crossovers draws a flat oval, and that used to spin him
+        var round = L.len > 0 ? 2 * Math.PI * Math.abs(L.area) / (L.len * L.len) : 0;
+        if (Math.abs(L.acc) >= Math.PI * 1.7 && round < 0.76) { L.acc = 0; L.area = L.len = 0; L.t0 = I.t; }
+        else if (Math.abs(L.acc) >= Math.PI * 1.7 && !L.cool) {
           emit({ type: 'spin', turn: L.acc > 0 ? 1 : -1, at: [I.x, I.y], q: clamp(sp / 5, 0.5, 1) });
           L.acc = 0; L.on = false; L.cool = 0.6;
         }
@@ -173,7 +201,7 @@
         }
       }
       return I.ev.splice(0);
-    };
+    }
     return I;
   }
 
