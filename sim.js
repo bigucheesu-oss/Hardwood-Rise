@@ -252,7 +252,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var speed = 75 - (b.h - 78) * 1.6 - Math.max(0, b.h - 81) * 1.2 + wt + (ath - 65) * 0.35;
     speed = Math.min(speed, 99 - Math.max(0, b.h - 76) * 2.3);
     var strength = 60 + (b.w - 215) * 0.35 + dw * 0.25 + (b.h - 78) * 0.6 + ((at('inside') + at('intD')) / 2 - 65) * 0.15;
-    return { build: buildOf(b.h, b.w), speed: Math.round(clamp(speed, 40, 99)), strength: Math.round(clamp(strength, 35, 99)) };
+    return { build: buildOf(b.h, b.w), speed: look && look.cmSpeed != null ? look.cmSpeed : Math.round(clamp(speed, 40, 99)),
+      strength: look && look.cmStrength != null ? look.cmStrength : Math.round(clamp(strength, 35, 99)) };
   }
   function weightForBuild(h, build) { return clamp(Math.round(expWeight(h) + (BUILD_MID[build] || 0)), WEIGHT_MIN, WEIGHT_MAX); }
   function apeIndex(look) { var b = normLook(look); return b.ape; }
@@ -3666,6 +3667,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // career view: { season, year, cur {reg, po}, seasons [...], career, poSeasons, poCareer, games, generated }
   function playerStats(st, id) {
     var p = id === 'me' || (id && id.isMe) ? st.player : findPlayer(st, id && id.id ? id.id : id);
+    if (!p) {
+      var retired = findRetired(st, id && id.id ? id.id : id);
+      if (retired && retired.hof) p = retired;
+    }
     if (!p) return null;
     var isMe = p === st.player, rows = (p.cx || []).slice();
     if (p.sx && p.sx.s !== st.season) rows.push({ s: p.sx.s, t: p.sx.t, r: p.sx.r, p: p.sx.p });
@@ -5033,10 +5038,23 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     while (ovrFor(p.attrs, p.pos) > tgt && guard++ < 160) ATTR_KEYS.forEach(function (k) { if (p.attrs[k] > ATTR_MIN) p.attrs[k]--; });
     if (p.peak) delete p.peak;   // the old projection no longer applies
   }
-  // ch: { name, age, pos, number, height, weight, ovr, pot, attrs: { key: value } }
-  function cmEdit(st, id, ch) {
-    var hit = cmFind(st, id); if (!hit || !ch) return null;
-    var p = hit.p, t = hit.t;
+  // Apply roster-specific edits after placement so the old team keeps its numbers.
+  function cmAssignment(st, p, t, ch) {
+    if (ch.number != null) {
+      var n = clamp(Math.round(+ch.number) || 0, 0, 99);
+      if (t) t.roster.forEach(function (q) { if (q !== p && q.number === n) { q.number = p.number; } });
+      p.number = n;
+    }
+    var F = FOMod();
+    if (!t || !F || (ch.salary == null && ch.years == null)) return;
+    var left = F.yearsLeft(st, p.ct);
+    var years = ch.years == null ? left || 1 : clamp(Math.round(+ch.years), 1, 5);
+    var salary = ch.salary == null ? (left ? p.ct.amt : F.marketValue(st, p, years)) : clamp(Math.round(+ch.salary / 50) * 50, F.MIN_SAL, F.MAX_10);
+    if (left) { p.ct.amt = salary; p.ct.end = F.curS(st) + years - 1; }
+    else F._setContract(st, p, t.id, salary, years);
+  }
+  // Creation and editing use the same rules. Explicit ratings win over generated values.
+  function cmConfigure(st, p, t, ch) {
     if (ch.name != null && String(ch.name).trim()) {
       var nm = String(ch.name).trim().replace(/\s+/g, ' ').slice(0, 24), parts = nm.split(' ');
       p.name = nm; p.first = parts[0]; p.last = parts.length > 1 ? parts.slice(1).join(' ') : nm;
@@ -5044,30 +5062,68 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     if (ch.age != null) p.age = clamp(Math.round(+ch.age) || p.age, 17, 45);
     if (ch.pos && POSITIONS.indexOf(ch.pos) >= 0) p.pos = ch.pos;
-    if (ch.number != null) {
-      var n = clamp(Math.round(+ch.number) || 0, 0, 99);
-      if (t) t.roster.forEach(function (q) { if (q !== p && q.number === n) { q.number = p.number; } });
-      p.number = n;
-    }
+    if (!ch.dest) cmAssignment(st, p, t, ch);
     if (ch.height != null) {
       var h = clamp(Math.round(+ch.height) || p.look.heightIn, HEIGHT_MIN, HEIGHT_MAX), d = h - p.look.heightIn;
       p.look.heightIn = h; p.look.wingspanIn = clamp((p.look.wingspanIn || h + APE_DEF) + d, h + APE_MIN, h + APE_MAX);
     }
     if (ch.weight != null) p.look.weightLb = clamp(Math.round(+ch.weight) || p.look.weightLb, WEIGHT_MIN, WEIGHT_MAX);
+    var l = p.look, O = OriginMod(), T = TendMod();
+    if (ch.wingspan != null) l.wingspanIn = clamp(Math.round(+ch.wingspan), l.heightIn + APE_MIN, l.heightIn + APE_MAX);
+    if (ch.nickname != null) { p.nickname = String(ch.nickname).trim().slice(0, 24) || null; delete p.nickWhy; delete p.nickSrc; }
+    if (ch.skin != null) l.skin = clamp(Math.round(+ch.skin), 0, 5);
+    if (HAIRS.indexOf(ch.hair) >= 0) l.hair = ch.hair;
+    if (ch.beard != null) l.beard = !!+ch.beard;
+    ['hairColor', 'shoes', 'headband'].forEach(function (k) {
+      if (/^#[0-9a-f]{6}$/i.test(ch[k])) l[k] = ch[k];
+    });
+    if (ch.headband === 'none') l.headband = null;
+    function physical(k, key) {
+      if (ch[k] === null) delete l[key];
+      else if (ch[k] != null && isFinite(+ch[k])) l[key] = clamp(Math.round(+ch[k]), 25, 99);
+    }
+    physical('speed', 'cmSpeed');
+    physical('strength', 'cmStrength');
+    if (!p.traits) p.traits = {};
+    if (O && ch.origin && O.BY_ID[ch.origin] && ch.origin !== p.origin) {
+      TRAIT_KEYS.forEach(function (k) {
+        p.traits[k] = clamp(trait(p, k) - O.traitMod(p.origin || 'normal', k) + O.traitMod(ch.origin, k), TRAIT_MIN, TRAIT_MAX);
+      });
+      p.origin = ch.origin;
+    }
+    if (ch.traits) TRAIT_KEYS.forEach(function (k) {
+      if (ch.traits[k] != null) p.traits[k] = clamp(Math.round(+ch.traits[k]), TRAIT_MIN, TRAIT_MAX);
+    });
+    if (T && ch.tendOv) {
+      p.tendOv = p.tendOv || {};
+      T.KEYS.forEach(function (k) {
+        var v = ch.tendOv[k.id];
+        if (v === null) delete p.tendOv[k.id];
+        else if (v != null && isFinite(+v)) p.tendOv[k.id] = clamp(Math.round(+v), 0, 100);
+      });
+      if (!Object.keys(p.tendOv).length) delete p.tendOv;
+    }
+    if (ch.ovr != null && +ch.ovr !== p.ovr) cmSetOvr(p, +ch.ovr);
     if (ch.attrs) ATTR_KEYS.forEach(function (k) { if (ch.attrs[k] != null) p.attrs[k] = clamp(Math.round(+ch.attrs[k]) || ATTR_MIN, ATTR_MIN, ATTR_MAX); });
     if (ch.attrs) delete p.peak;
-    if (ch.ovr != null) cmSetOvr(p, +ch.ovr);
+    if (ch.pot === null || (ch.pot != null && +ch.pot !== p.pot)) delete p.peak;
+    if (ch.pot === null) { delete p.pot; delete p.potX; }
     cmTouch(st, p, t);
     if (ch.pot != null) {
       p.pot = clamp(Math.round(+ch.pot) || p.ovr, p.ovr, 99);
       if (p.potX == null) p.potX = 0;
     }
+  }
+  function cmEdit(st, id, ch) {
+    var hit = cmFind(st, id); if (!hit || !ch) return null;
+    var p = hit.p;
+    cmConfigure(st, p, hit.t, ch);
     refreshSuperstars(st, false);
     save(st);
     return p;
   }
   // move a player: dest = a team id, 'fa' (free agency) or 'draft' (next draft's class)
-  function cmPlace(st, id, dest) {
+  function cmPlace(st, id, dest, edits) {
     var hit = typeof id === 'object' ? { p: id, t: null, where: null } : cmFind(st, id); if (!hit) return { ok: false, why: 'Player not found' };
     var p = hit.p, F = FOMod(), fo = st.fo, S = F ? F.curS(st) : st.season, to = dest !== 'fa' && dest !== 'draft' ? team(st, dest) : null;
     if (dest !== 'fa' && dest !== 'draft' && !to) return { ok: false, why: 'No such team' };
@@ -5097,6 +5153,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (!p.pot) { p.pot = clamp(p.ovr + Math.max(0, 24 - (p.age || 22)) * 3, p.ovr, 99); p.potX = 0; }
       fo.adds = fo.adds || []; fo.adds.push(p);
     }
+    if (edits) cmAssignment(st, p, to, edits);
     if (F && F._ctxBump) F._ctxBump();
     refreshSuperstars(st, false);
     save(st);
@@ -5111,15 +5168,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var sn = {}; st.league.teams.forEach(function (t) { t.roster.forEach(function (q) { sn[q.last] = 1; }); });
     var p = pot ? genProspect(st, pos, ovr0, age, pot) : genPlayer(st, { pos: pos, ovr: ovr0, age: age }, sn);
     p.age = age;
-    if (p.ovr !== ovr0) { cmSetOvr(p, ovr0); p.ovr = ovrFor(p.attrs, pos); }
-    if (pot) { p.pot = Math.max(pot, p.ovr); if (p.peak && ovrFor(p.peak, pos) < p.pot) delete p.peak; }
     p.exp = dest === 'draft' ? 0 : clamp(age - 21, 0, 15);
     p._cm = 1;
-    if (o.height) { p.look.heightIn = clamp(Math.round(+o.height), HEIGHT_MIN, HEIGHT_MAX); p.look = lookWithBody(p.look, pos); }
-    setArch(p, pos, null);
-    if (o.name && String(o.name).trim()) { var nm = String(o.name).trim().replace(/\s+/g, ' ').slice(0, 24), parts = nm.split(' '); p.name = nm; p.first = parts[0]; p.last = parts.length > 1 ? parts.slice(1).join(' ') : nm; p.nickname = null; }
+    if (o.name && String(o.name).trim()) p.nickname = null;
+    cmConfigure(st, p, null, Object.assign({}, o, { ovr: ovr0, pot: pot, dest: dest }));
     claimName(st, p.name);
-    var r = cmPlace(st, p, dest);
+    var r = cmPlace(st, p, dest, o);
     return r.ok ? p : null;
   }
   // gone from the league for good (he retires: kept in the history and judged for the Hall of Fame like anyone)

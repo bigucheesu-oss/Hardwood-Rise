@@ -433,15 +433,22 @@ window.HR = window.HR || {};
     if (!entry) return;
     const x = person(entry.p, entry.team), t = entry.team || (x.isMe ? myTeam() : null), kit = kitOf(t, x.number);
     const w = x.look.weightLb, amHTML = (x.arch.desc ? `<p>${esc(x.arch.desc)}</p>` : '') + archFacts(x.raw, x.arch, { cls: 'sm', short: true, hint: x.isMe }) + potLine(x.raw, x.arch, { cls: 'sm' });
-    const cmEd = isCm() && !x.isMe && x.raw && x.raw.id;   // v66: the commissioner can edit anybody
-    modal({ title: '', cls: 'pcm' + (x.superstar ? ' sup' : ''), buttons: cmEd ? [{ label: 'CLOSE', value: true, cls: 'teal' }, { label: 'EDIT', value: 'cmedit', cls: 'gold' }] : [{ label: 'CLOSE', value: true }],
+    const retired = x.raw.hof;
+    const history = retired && x.raw.cx && statsOf(x.raw.id);
+    const tw = retired && window.HR.Tweeter && window.HR.Tweeter.acct(state, 'p:' + x.raw.id);
+    const cmEd = !retired && isCm() && !x.isMe && x.raw && x.raw.id;   // v66: the commissioner can edit anybody
+    modal({ title: '', cls: 'pcm' + (x.superstar ? ' sup' : ''), buttons: cmEd ? [{ label: 'CLOSE', value: true, cls: 'teal' }, { label: 'EDIT', value: 'cmedit', cls: 'gold' }] : [{ label: 'CLOSE', value: true }, ...(tw ? [{ label: 'TWEETER', value: 'tweets', cls: 'teal' }] : [])],
       html: `<div class="pc-head">${pfImg(x.look, kit, 'big')}
           <div class="pc-id"><div class="pc-name">${esc(x.name)}</div>
             ${x.nick ? `<div class="pc-nick ${x.legend ? 'lg' : ''}">“${esc(x.nick)}”</div>${x.nickWhy ? `<div class="pc-why">${esc(x.nickWhy)}</div>` : ''}` : ''}
             <div class="pc-bdg">${x.legend ? legendTag() : ''}${x.superstar ? `<span class="tag gold">${glyph('crown', '#14122b')}SUPERSTAR</span>` : ''}${x.star && !x.superstar ? `<span class="tag gold">${glyph('star', '#14122b')}TEAM STAR</span>` : ''}${x.isMe ? '<span class="tag teal">YOU</span>' : ''}</div>
             <div class="pc-team">${t ? `<img class="logo xs" src="${logoURL(t)}" alt="">` : ''}<span>${t ? esc(t.abbr) + ' · ' : ''}#${esc(x.number)} · ${esc(x.pos)}${x.age ? ' · AGE ' + x.age : ''}</span></div></div>
           ${ovrBox(x.ovr, 'lg')}</div>
-        ${statsHTML(x.isMe ? 'me' : x.raw.id, x.isMe)}
+        ${retired ? `<div class="pst"><div class="sec">HALL OF FAME · CLASS OF S${retired}</div>
+          <p>${esc(window.HR.Hall.resume(x.raw))} · ${x.raw.pts ?? window.HR.Hall.points(x.raw)} PTS</p>
+          ${history ? careerBlock(history, true) + (history.games.length ? gamesBlock(history, false) : '') :
+            '<p class="dim sm">This save recorded honors only. Season statistics are unavailable.</p>'}</div>` : statsHTML(x.isMe ? 'me' : x.raw.id, x.isMe)}
+        ${retired && !x.raw.attrs ? '' : `
         <div class="pc-body">
           <div class="pc-fig">${bodyImg(x.look, kit, 2)}<i class="floor"></i></div>
           <div class="pc-info">
@@ -451,12 +458,14 @@ window.HR = window.HR || {};
             <div class="am-id t${x.arch.tier || 0}"><div class="am-top"><small>ARCHETYPE</small>${tierTag(x.arch)}</div><b class="am-name">${esc(x.arch.name)}</b></div>
           </div>
         </div>
-        ${honorsHTML(x, t)}
-        ${pcFront(x)}
+        ${retired ? '' : honorsHTML(x, t) + pcFront(x)}
         <div class="pc-orig">${originChip(x.raw.origin)}${traitsHTML(x.raw, x.isMe)}</div>
         ${amHTML ? `<div class="arch-mini t${x.arch.tier || 0}">${amHTML}</div>` : ''}
         <div class="pc-attrs">${attrBars(x)}</div>
-        ${tendHTML(x.raw, x.isMe)}` }).then(v => { if (v === 'cmedit') cmEditor(x.raw.id); });
+        ${tendHTML(x.raw, x.isMe)}`}` }).then(v => {
+          if (v === 'cmedit') cmEditor(x.raw.id);
+          if (v === 'tweets') openTweeter('p:' + x.raw.id);
+        });
   }
   // ---------------------------------------------------------------- contract v9: stats, career table, game log, box scores
   const f1 = v => v == null ? '–' : (+v).toFixed(1);
@@ -515,7 +524,7 @@ window.HR = window.HR || {};
   function gamesBlock(S, mine, open) {
     if (!S) return '';
     const n = S.games.length;
-    return `<details class="st-drop st-gl" ${open ? 'open' : ''}><summary><span>${mine ? 'GAME LOG' : 'LAST ' + (n || 5) + ' GAMES'}</span><small>${mine ? n + ' GAME' + (n === 1 ? '' : 'S') : ''}</small><i class="chev"></i></summary>
+    return `<details class="st-drop st-gl" ${open ? 'open' : ''}><summary><span>${mine ? 'GAME LOG' : n === 1 ? 'LAST GAME' : 'LAST ' + (n || 5) + ' GAMES'}</span><small>${mine ? n + ' GAME' + (n === 1 ? '' : 'S') : ''}</small><i class="chev"></i></summary>
       ${gameTable(S.games, mine, { played: !!(S.cur && S.cur.reg) })}${mine && n ? '<p class="st-hint">Tap a game for the full box score.</p>' : ''}</details>`;
   }
   function statsHTML(id, mine) {
@@ -558,6 +567,8 @@ window.HR = window.HR || {};
     for (const t of (state.league && state.league.teams) || []) {
       if (t.roster.some(p => p.id === id)) { const p = rosterOf(t.id).find(x => x && x.id === id); if (p) openPlayerCard({ p, team: t }); return; }
     }
+    const r = window.HR.Hall && window.HR.Hall.find(state, id);
+    if (r && r.hof) { openPlayerCard({ p: r, team: teamById(r.tid) }); return; }
     toast('That player has left the league', 'bad');
   }
   function stView(a, b) {
@@ -2664,15 +2675,15 @@ window.HR = window.HR || {};
       </div>`;
   }
   // v37 (Shine): the Hall of Fame. All-Star 1 · All-League 3.5 · MVP 10 · title 5; 15 points gets a player in when he
-  // retires. Your own case, the inductees (tap one for his Tweeter, which stays up after he retires), and the active locks.
+  // retires. Your own case, the inductees, and the active locks.
   function hallHTML() {
     const V = simQ('hallView', state); if (!V) return '';
     const P = V.pts, me = V.me, pct = clamp(me.pts / V.bar * 100, 0, 100);
-    const row = (x, tag) => { const t = x.team, kit = kitOf(t, x.number), TW = window.HR && window.HR.Tweeter, tw = TW && x.pid !== 'me' ? TW.acct(state, 'p:' + x.pid) : null;
-      return `<button class="card fh-row hof-row ${tag === 'in' ? 'in' : ''}" ${tw ? `data-act="hofTw" data-arg="p:${esc(x.pid)}"` : t ? `data-act="teamm" data-arg="${esc(t.id)}"` : ''} style="--tc:${t ? t.primary : '#9d97c9'}">${pfImg(x.look || {}, kit, 'sm')}
+    const row = (x, tag) => { const t = x.team, kit = kitOf(t, x.number);
+      return `<button class="card fh-row hof-row ${tag === 'in' ? 'in' : ''}" data-act="pcid" data-arg="${esc(x.pid)}" style="--tc:${t ? t.primary : '#9d97c9'}">${pfImg(x.look || {}, kit, 'sm')}
         <span class="fh-lid">${x.nick ? `<b class="fh-nick">“${esc(x.nick)}”</b>` : ''}<span class="fh-name">${esc(x.name)}${x.isMe ? ' <span class="tag you">YOU</span>' : ''}</span>
         <span class="fh-res">${t ? logo(t, 'xs') + esc(t.abbr) + ' · ' : ''}${tag === 'in' ? 'CLASS OF S' + x.cls : 'ACTIVE · AGE ' + x.age}</span>
-        <span class="hof-res">${esc(x.res)}</span>${tw ? `<span class="hof-tw">@${esc(tw.handle)} ›</span>` : ''}</span><span class="hof-pts"><b>${x.pts}</b><small>PTS</small></span></button>`; };
+        <span class="hof-res">${esc(x.res)}</span><span class="hof-tw">VIEW PROFILE ›</span></span><span class="hof-pts"><b>${x.pts}</b><small>PTS</small></span></button>`; };
     return `<div class="sec">${glyph('crown', '#ffd23f')} HALL OF FAME · ${V.hof.length} INDUCTED</div>
       <div class="card hof-case ${me.locked ? 'lock' : ''}"><small class="co-lab">YOUR HALL OF FAME CASE</small>
         <div class="hof-meter"><b>${me.pts}</b><span>/ ${V.bar} PTS</span></div>
@@ -5331,6 +5342,50 @@ window.HR = window.HR || {};
     return `${sub}${posBar}${note}<div class="plist">${rows || `<div class="card dim center">${empty}</div>`}</div>
       ${L.length > cmN ? `<button class="btn wide" data-act="cmMore">SHOW MORE · ${L.length - cmN}</button>` : ''}`;
   }
+  function cmDetails(p) {
+    const l = p ? p.look : {}, phys = p ? physOf({ ...l, cmSpeed: null, cmStrength: null }, p.attrs, p.pos) : {};
+    const tends = p ? TND().natural(p) : {}, years = p && FOc() && FOc().yearsLeft(state, p.ct);
+    const label = (text, control) => `<label class="cm-f ${text === 'Origin' || text === 'Nickname' ? 'full' : ''}"><small>${esc(text.toUpperCase())}</small>${control}</label>`;
+    const num = (key, text, v, min = 25, max = 99, group = '', auto) => label(text,
+      `<input type="number" inputmode="numeric" data-cm="${key}" data-group="${group}" min="${min}" max="${max}" value="${esc(v)}" placeholder="Auto${auto == null ? '' : ' · ' + auto}">`);
+    const select = (key, text, v, options) => label(text, `<select data-cm="${key}">
+      ${v == null ? '<option value="">Auto</option>' : ''}${options.map(([id, name]) => `<option value="${esc(id)}" ${id === v ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`);
+    const section = (title, fields, hint, open) => `<details class="full cm-detail" ${open ? 'open' : ''}><summary>${title}</summary>
+      ${hint ? `<p class="sm dim">${hint}</p>` : ''}<div class="cm-attrs">${fields}</div></details>`;
+    const colors = ['Black', 'Brown', 'Chestnut', 'Caramel', 'Blond', 'Red', 'Silver', 'Blue'];
+    const gear = [['#f4f1ff','White'], ['#14122b','Black'], ['#ff5a4e','Red'], ['#2ec4b6','Teal'], ['#ffd23f','Gold'], ['#3a6df0','Blue'], ['#8e44ad','Purple'], ['#e8702a','Orange'], ['#1f9e6e','Green']];
+    return label('Nickname', `<input data-cm="nickname" maxlength="24" value="${esc(p && p.nickname)}" placeholder="Optional">`) +
+      select('origin', 'Origin', p && p.origin, ORI().LIST.map(o => [o.id, o.name])) +
+      section('BUILD & PHYSICALS',
+        num('number', 'Jersey #', p && p.number, 0) +
+        select('height', 'Height', l.heightIn, Array.from({length: 21}, (_, i) => [68 + i, ht(68 + i)])) +
+        num('weight', 'Weight (lb)', l.weightLb, 160, 300) + num('wingspan', 'Wingspan (in)', l.wingspanIn, 66, 98) +
+        num('speed', 'Speed', l.cmSpeed, 25, 99, '', phys.speed) + num('strength', 'Strength', l.cmStrength, 25, 99, '', phys.strength),
+        'Weight 160–300 lb. Wingspan can run from 2 inches shorter to 10 inches longer than height. Set speed and strength from 25–99 or clear for Auto.', true) +
+      section('SKILLS', CM_ATTRS().map(k => num(k, CM_LAB(k), p && p.attrs[k], 25, 99, 'attrs')).join(''),
+        'OVR sets the starting ratings. Individual edits (25–99) apply last and can change OVR.', !!p) +
+      section('PERSONALITY', Sim().TRAIT_KEYS.map(k => num(k, k, p && p.traits && p.traits[k], 25, 99, 'traits')).join(''), 'Traits range from 25–99.') +
+      section('TENDENCIES', TND().KEYS.map(k => num(k.id, k.label, p && p.tendOv && p.tendOv[k.id], 0, 100, 'tendOv', tends && tends[k.id])).join(''),
+        'Set each tendency from 0–100. Clear a value to follow the player’s natural style.') +
+      section('TEAM CONTRACT', num('salary', 'Salary ($K)', years ? p.ct.amt : null, 1500, 60000) +
+        num('years', 'Years left', years || null, 1, 5), 'For team rosters only. Enter annual pay in thousands (1500–60000, rounded to the nearest 50) and 1–5 years.') +
+      section('APPEARANCE', select('skin', 'Skin tone', l.skin, Array.from({length: 6}, (_, i) => [i, 'Tone ' + (i + 1)])) +
+        select('hair', 'Hair', l.hair, Sim().HAIRS.map(h => [h, h])) +
+        select('hairColor', 'Hair color', l.hairColor, Sim().HAIR_COLORS.map((c, i) => [c, colors[i]])) +
+        select('beard', 'Beard', p ? +!!l.beard : null, [[0, 'Off'], [1, 'On']]) +
+        select('headband', 'Headband', p ? l.headband || 'none' : null, [['none','Off'], ...gear]) +
+        select('shoes', 'Shoes', l.shoes, gear));
+  }
+  function cmRead(box, changes) {
+    $$('[data-cm]', box).forEach(el => {
+      const { cm, group } = el.dataset;
+      const initial = el.tagName === 'SELECT' ? Array.from(el.options).find(o => o.defaultSelected)?.value || '' : el.defaultValue;
+      if (el.value === initial) return;
+      if (el.value === '' && !['nickname', 'speed', 'strength'].includes(cm) && group !== 'tendOv') return;
+      const target = group ? (changes[group] || (changes[group] = {})) : changes;
+      target[cm] = el.type === 'number' ? (el.value === '' ? null : +el.value) : el.value;
+    });
+  }
   // ---- ADD: a new player for a team, free agency or the next draft
   function cmAdd() {
     const T = (state.league.teams || []).slice().sort((a, b) => (a.city + a.name).localeCompare(b.city + b.name));
@@ -5346,6 +5401,7 @@ window.HR = window.HR || {};
         <label class="cm-f"><small>POTENTIAL</small>${num('cma-pot', cmWhere === 'draft' ? 88 : '', 40, 99)}</label>
         <label class="cm-f full"><small>ADD TO</small>${where}</label>
         <p class="dim sm full">Potential is optional: a young player with a potential grows toward it each summer. Empty means a normal career arc.</p>
+        ${cmDetails(null)}
         <button class="btn gold wide full" data-act="cmCreate">CREATE PLAYER</button>
       </div>`;
   }
@@ -5354,6 +5410,7 @@ window.HR = window.HR || {};
     const dest = v('cma-where') || 'fa';
     cmWhere = dest;
     const o = { name: v('cma-name').trim(), pos: v('cma-pos'), age: +v('cma-age') || 24, ovr: +v('cma-ovr') || 70, pot: v('cma-pot') === '' ? null : +v('cma-pot'), dest };
+    cmRead(ui, o);
     if (dest === 'draft' && (!o.pot || o.pot <= o.ovr)) o.pot = Math.min(99, o.ovr + 12);
     let p = null;
     try { p = Sim().cmCreate(state, o); } catch (e) { console.error(e); }
@@ -5371,19 +5428,14 @@ window.HR = window.HR || {};
     const cur = hit.where === 'team' ? hit.t.id : hit.where;
     const opt = (v, lab) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(lab)}</option>`;
     const num = (id2, v, min, max) => `<input id="${id2}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${v == null ? '' : v}">`;
-    const hts = []; for (let h = 66; h <= 90; h++) hts.push(`<option value="${h}" ${h === p.look.heightIn ? 'selected' : ''}>${ht(h)}</option>`);
-    const at = CM_ATTRS().map(k => `<label class="cm-a"><small>${esc(CM_LAB(k))}</small><input data-k="${k}" type="number" inputmode="numeric" min="25" max="99" value="${p.attrs[k]}"></label>`).join('');
     modal({ title: 'EDIT PLAYER', cls: 'cm-edm', html: `<div class="cm-form ed">
         <label class="cm-f full"><small>NAME</small><input id="cme-name" maxlength="24" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(p.name)}"></label>
         <label class="cm-f"><small>POSITION</small><select id="cme-pos">${['PG', 'SG', 'SF', 'PF', 'C'].map(x => `<option ${x === p.pos ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
         <label class="cm-f"><small>AGE</small>${num('cme-age', p.age, 17, 45)}</label>
-        <label class="cm-f"><small>NUMBER</small>${num('cme-num', p.number, 0, 99)}</label>
-        <label class="cm-f"><small>HEIGHT</small><select id="cme-ht">${hts.join('')}</select></label>
         <label class="cm-f"><small>OVR</small>${num('cme-ovr', p.ovr, 40, 99)}</label>
         <label class="cm-f"><small>POTENTIAL</small>${num('cme-pot', p.pot || '', 40, 99)}</label>
         <label class="cm-f full"><small>PLAYS FOR</small><select id="cme-where">${opt('fa', 'Free agency')}${opt('draft', 'Next draft class')}<optgroup label="Teams">${T.map(t => opt(t.id, t.city + ' ' + t.name)).join('')}</optgroup></select></label>
-        <p class="dim sm full">Changing OVR moves every rating together. Or set the ratings one by one below.</p>
-        <div class="cm-attrs full">${at}</div></div>`,
+        ${cmDetails(p)}</div>`,
       buttons: [{ label: 'CANCEL', value: false, cls: 'teal' }, { label: 'RETIRE', value: 'retire', cls: 'danger' }, { label: 'SAVE', value: 'save', cls: 'gold' }] })
       .then(v => {
         if (v === 'retire') { cmRetireAsk(p); return; }
@@ -5394,18 +5446,19 @@ window.HR = window.HR || {};
         if (nm && nm !== p.name) ch.name = nm;
         if (+val('#cme-age') && +val('#cme-age') !== p.age) ch.age = +val('#cme-age');
         if (val('#cme-pos') !== p.pos) ch.pos = val('#cme-pos');
-        if (val('#cme-num') !== '' && +val('#cme-num') !== p.number) ch.number = +val('#cme-num');
-        if (+val('#cme-ht') !== p.look.heightIn) ch.height = +val('#cme-ht');
-        const attrs = {}; let anyA = false;
-        $$('.cm-attrs input', box).forEach(el => { const k = el.dataset.k, x = +el.value; if (el.value !== '' && x !== p.attrs[k]) { attrs[k] = x; anyA = true; } });
-        if (anyA) ch.attrs = attrs;
+        cmRead(box, ch);
         const o0 = p.ovr, ov = +val('#cme-ovr');
         if (val('#cme-ovr') !== '' && ov !== o0) ch.ovr = ov;
         const pv = val('#cme-pot');
+        if (pv === '' && p.pot) ch.pot = null;
         if (pv !== '' && +pv !== (p.pot || null)) ch.pot = +pv;
         const where = val('#cme-where');
         let res = null;
-        try { if (Object.keys(ch).length) Sim().cmEdit(state, id, ch); if (where && where !== cur) res = Sim().cmPlace(state, id, where); } catch (e) { console.error(e); toast('Could not save that', 'bad'); return; }
+        try {
+          if (where && where !== cur) ch.dest = where;
+          if (Object.keys(ch).length) Sim().cmEdit(state, id, ch);
+          if (ch.dest) res = Sim().cmPlace(state, id, where, ch);
+        } catch (e) { console.error(e); toast('Could not save that', 'bad'); return; }
         if (res && !res.ok) toast(res.why || 'Could not move him', 'bad');
         else { Snd.play('coin'); toast(res ? `${p.name} ${where === 'fa' ? 'is a free agent' : where === 'draft' ? 'enters the next draft' : 'joins the ' + (teamById(where) || {}).name}` : 'Saved', 'good'); }
         cmRefresh(true);
