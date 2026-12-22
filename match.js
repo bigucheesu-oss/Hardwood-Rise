@@ -137,7 +137,7 @@
     if (C) {
       if (this.ball.holder !== p || p.stun > 0 || (p.act && p.act.type !== 'stepb')) C = p.plant = null;
       else if ((C.t -= dt) > 0) planted = true;
-      else { var cv = Math.min(C.v, p.top * 0.92); p.vx = C.dx * cv; p.vz = C.dz * cv; p.burst = Math.max(p.burst || 0, 0.3); p.going = true; p.plant = null; }
+      else { var cv = Math.min(C.v, p.top * 0.92); p.vx = C.dx * cv; p.vz = C.dz * cv; p.burst = Math.max(p.burst || 0, C.b); p.going = true; p.plant = null; }
     }
     var live = p.footT === this.time;                                        // v67 he is working the ball: his feet answer the handle, not a spot on the floor
     if (this.ball.holder === p) maxS *= 0.92;
@@ -159,7 +159,7 @@
     var lim = (want < sp - 0.1 || cosT < 0.75 ? dec : p.accel) * dt * (p.burst > 0 ? 1.7 : live ? 1.5 : 1);
     if (p.burst > 0) p.burst -= dt;
     if (dv > lim) { dvx *= lim / dv; dvz *= lim / dv; }
-    if (planted) { var kq = Math.exp(-dt / 0.022); p.vx = (p.vx - dvx) * kq; p.vz = (p.vz - dvz) * kq; dvx = dvz = 0; }
+    if (planted) { var kq = Math.exp(-dt / 0.03); p.vx *= kq; p.vz *= kq; dvx = dvz = 0; }
     p.vx += dvx; p.vz += dvz;
     if (want === 0 && !planted && hyp(p.vx, p.vz) < 0.35) { p.vx = 0; p.vz = 0; }       // planted
     p.x += p.vx * dt; p.z += p.vz * dt;
@@ -2279,15 +2279,19 @@
     }
     m._hdlFake(H, d, w, M, e.q, e.amp);
   };
-  // v69 the feet of a crossover. He plants (shorter with a better handle), then pushes off the way the ball went: quicker
+  // v69 the feet of a crossover. He plants (shorter with a better handle), then pushes off the way the ball went: harder
   // with a better handle, a faster man, a sharper move, and with more to push against if he was really going the other way.
   // Where the push carries him is where his feet settle unless the thumb takes him further, or out of the circle into a drive.
   MP._crossFeet = function (H, hd, dir, q, step) {
     var m = this, sell = Math.min(1, hd.sell || 0), bv = hd.backV && m.time - hd.backT < 0.3 ? hd.backV : null;
     var vin = Math.max(0, -(H.vx * dir[0] + H.vz * dir[1]), bv ? -(bv[0] * dir[0] + bv[1] * dir[1]) : 0);
-    var v = H.top * (0.5 + 0.17 * sell) * (0.8 + 0.2 * clamp(q, 0, 1)) + 0.12 * vin;
-    if (step == null) step = 0.7 + 0.6 * sell + 0.1 * vin;
-    H.plant = { t: 0.09 - 0.03 * sell, dx: dir[0], dz: dir[1], v: v };
+    // v69.1 (Shine: "missing the slight pause of the cross, like drive plant cross" and "my character had a 67 dribble and
+    // was flying"): the plant is a beat you can see, the ball coming across while he's stopped, and what he leaves with is
+    // his handle: a loose one gets a step out of it, an average one a start, only a real one a burst.
+    var v = H.top * (0.24 + 0.42 * sell) * (0.8 + 0.2 * clamp(q, 0, 1)) + 0.13 * vin * sell;
+    if (step == null) step = 0.45 + 0.75 * sell + 0.1 * vin * sell;
+    else step *= 0.6 + 0.4 * sell;
+    H.plant = { t: 0.2 - 0.07 * sell + Math.min(0.04, 0.007 * vin), dx: dir[0], dz: dir[1], v: v, b: 0.08 + 0.22 * sell };
     hd.cutT = m.time; hd.jx = hd.jz = 0; hd.creep = 0;
     var px = H.x + dir[0] * step, pz = H.z + dir[1] * step, I = hd.I, B = hd.B, reach = 0.3 + (hd.sell || 0) * 0.85, on = I.st === 'in';
     if (hd.user) { px -= on ? (B.rx * I.x + B.fx * I.y) * reach : 0; pz -= on ? (B.rz * I.x + B.fz * I.y) * reach : 0; }
@@ -2359,6 +2363,12 @@
     // v69 out of the circle off a crossover: the push-off is the first step of the drive, the way the thumb went
     if (H.plant) { H.plant.dx = w[0]; H.plant.dz = w[1]; }
     else if (m.time - (hd.cutT || -9) < 0.3) { var sp0 = hyp(H.vx, H.vz); H.vx = w[0] * sp0; H.vz = w[1] * sp0; }
+    else if (hd.user) {
+      // v69.1 any drive that sets off against the way he's still moving starts with a plant, crossover or not: he can't
+      // go from one direction straight into the other. The more he's carrying, the longer the foot is down.
+      var agst = -(H.vx * w[0] + H.vz * w[1]), sl2 = Math.min(1, hd.sell || 0);
+      if (agst > 1) H.plant = { t: clamp(0.05 + 0.028 * agst, 0.08, 0.2 - 0.05 * sl2), dx: w[0], dz: w[1], v: Math.max(1.2, H.top * (0.2 + 0.25 * sl2)), b: 0.08 + 0.22 * sl2 };
+    }
     // which way he went, for the man guarding him to remember
     if (d) { var lr = w[0] * -f[1] + w[1] * f[0], mem = d.mem || (d.mem = {}), mm = mem[H.id] || (mem[H.id] = { side: 0, n: 0 }); mm.side += ((lr > 0.2 ? 1 : lr < -0.2 ? -1 : 0) - mm.side) * 0.45; mm.n++; }
     if (!hd.user) {            // a computer player: his legs take it from here (_drive), the handle stays his body through the first step
