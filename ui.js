@@ -2739,7 +2739,7 @@ window.HR = window.HR || {};
         <div class="hof-meter"><b>${me.pts}</b><span>/ ${V.bar} PTS</span></div>
         <div class="bar"><i style="width:${pct}%;--c:var(--gold)"></i></div>
         <p>${me.locked ? 'You are a lock. You go in the day you retire.' : me.pts ? `${me.need} more point${me.need === 1 ? '' : 's'} and you are a lock.` : 'No honors yet. Every one of them counts.'} <span class="dim">${esc(me.res)}</span></p>
-        <div class="hof-key"><span>ALL-STAR <b>${P.as}</b></span><span>ALL-LEAGUE <b>${P.alg}</b></span><span>MVP <b>${P.mvp}</b></span><span>TITLE <b>${P.ring}</b></span></div></div>
+        <div class="hof-key"><span>ALL-STAR <b>${P.as}</b></span><span>ALL-LEAGUE 1ST <b>${P.alg}</b></span><span>2ND <b>${P.alg2}</b></span><span>3RD <b>${P.alg3}</b></span><span>MVP <b>${P.mvp}</b></span><span>TITLE <b>${P.ring}</b></span></div></div>
       ${V.hof.map(x => row(x, 'in')).join('') || `<div class="card dim center">Nobody has been inducted yet. A player with ${V.bar}+ points gets in when he retires.</div>`}
       ${V.locks.length ? `<div class="sec">FUTURE HALL OF FAMERS · ${V.locks.length}</div>${V.locks.map(x => row(x, 'lock')).join('')}` : ''}
       ${V.watch.length ? `<div class="sec">ON THE BUBBLE</div>${V.watch.map(x => row(x, 'watch')).join('')}` : ''}`;

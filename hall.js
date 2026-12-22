@@ -1,5 +1,5 @@
 // Hardwood Rise — HR.Hall (v37, Shine): the Hall of Fame, and where players go when they leave the league.
-// Points: All-Star 1 · All-League 3.5 · MVP 10 · Championship 5. A player with 15 or more when he retires is inducted.
+// Points: All-Star 1 · All-League 1st team 3.5, 2nd team 1.5, 3rd team 0.5 · MVP 10 · Championship 5. A player with 15 or more when he retires is inducted.
 // Retired players are not deleted any more: a slim copy (name, look, numbers, honors) is kept in `st.league.ret`, so
 // their Tweeter accounts, posts, avatars and follows survive (tweeter.js looks them up through Sim.findRetired).
 // The league's players only ever counted All-Star picks and rings, so v37 starts counting MVPs (`p.mvp`) and
@@ -7,7 +7,8 @@
 // All-Star history (once, `st.league.hofModel`). Plain JS, no DOM: also require()-able in Node.
 (function () {
   'use strict';
-  var PTS = { as: 1, alg: 3.5, mvp: 10, ring: 5 }, BAR = 15, KEEP = 600, MODEL = 1;
+  // Dec 22 (Shine): three All-League teams; 2nd and 3rd teams are worth less (`alg` stays the 1st-team count).
+  var PTS = { as: 1, alg: 3.5, alg2: 1.5, alg3: 0.5, mvp: 10, ring: 5 }, BAR = 15, KEEP = 600, MODEL = 1;
   var isBrowser = typeof window !== 'undefined';
   var nodeTw;
   function TW() {
@@ -22,23 +23,27 @@
   function teamById(st, id) { var T = st.league.teams; for (var i = 0; i < T.length; i++) if (T[i].id === id) return T[i]; return null; }
   function r1(v) { return Math.round(v * 10) / 10; }
 
-  function points(h) { return r1((h.as || 0) * PTS.as + (h.alg || 0) * PTS.alg + (h.mvp || 0) * PTS.mvp + (h.rings || 0) * PTS.ring); }
-  function honors(p) { return { as: p.as || 0, alg: p.alg || 0, mvp: p.mvp || 0, rings: p.rings || 0 }; }
+  function points(h) { return r1((h.as || 0) * PTS.as + (h.alg || 0) * PTS.alg + (h.alg2 || 0) * PTS.alg2 + (h.alg3 || 0) * PTS.alg3 + (h.mvp || 0) * PTS.mvp + (h.rings || 0) * PTS.ring); }
+  function honors(p) { return { as: p.as || 0, alg: p.alg || 0, alg2: p.alg2 || 0, alg3: p.alg3 || 0, mvp: p.mvp || 0, rings: p.rings || 0 }; }
   function resume(h) {
     var o = [];
     if (h.mvp) o.push(h.mvp + '× MVP');
-    if (h.alg) o.push(h.alg + '× All-League');
+    var al = (h.alg || 0) + (h.alg2 || 0) + (h.alg3 || 0);
+    if (al) o.push(al + '× All-League' + (h.alg2 || h.alg3 ? ' (' + [[h.alg, '1st'], [h.alg2, '2nd'], [h.alg3, '3rd']].filter(function (x) { return x[0]; }).map(function (x) { return x[0] + ' ' + x[1]; }).join(', ') + ')' : ''));
     if (h.as) o.push(h.as + '× All-Star');
     if (h.rings) o.push(h.rings + ' title' + (h.rings === 1 ? '' : 's'));
     return o.join(' · ') || 'No honors yet';
   }
   // your own case, from your career seasons
   function myCase(st) {
-    var h = { as: 0, alg: 0, mvp: 0, rings: 0 }, ss = (st.player && st.player.career && st.player.career.seasons) || [];
+    var h = { as: 0, alg: 0, alg2: 0, alg3: 0, mvp: 0, rings: 0 }, ss = (st.player && st.player.career && st.player.career.seasons) || [];
     ss.forEach(function (s) {
       var a = s.awards || [];
       if (a.indexOf('All-Star') >= 0) h.as++;
-      if (a.indexOf('All-League') >= 0) h.alg++;
+      if (a.indexOf('All-League') >= 0) {
+        var tm = s.honors ? [3, 4, 5].filter(function (i) { return (s.honors[i] || []).some(function (x) { return x[0] === 'me'; }); })[0] : 3;
+        if (tm === 4) h.alg2++; else if (tm === 5) h.alg3++; else h.alg++;
+      }
       if (a.indexOf('MVP') >= 0) h.mvp++;
       if (s.result === 'Champions') h.rings++;
     });
@@ -89,15 +94,17 @@
     L.hofAw = st.season;
     myAwards = myAwards || [];
     if (myAwards.indexOf('MVP') < 0 && riv[0] && riv[0].player) riv[0].player.mvp = (riv[0].player.mvp || 0) + 1;
-    var slots = 15;   // three five-player teams, including the career player
-    riv.slice(0, slots).forEach(function (r) { if (r.id !== 'me' && r.player) r.player.alg = (r.player.alg || 0) + 1; });
+    // three five-player teams, including the career player (counted from his season entry instead)
+    ['alg', 'alg2', 'alg3'].forEach(function (k, i) {
+      riv.slice(i * 5, i * 5 + 5).forEach(function (r) { if (r.id !== 'me' && r.player) r.player[k] = (r.player[k] || 0) + 1; });
+    });
   }
 
   // ------------------------------------------------------------------ leaving the league
   function slim(st, p, t, why) {
     return { id: p.id, name: p.name, first: p.first, last: p.last, nickname: p.nickname || null, pos: p.pos, number: p.number, age: p.age,
       look: copy(p.look || {}), ovr: p.ovr, star: !!p.star, superstar: !!p.superstar, origin: p.origin || null, yrs: p.yrs || 0,
-      as: p.as || 0, alg: p.alg || 0, mvp: p.mvp || 0, rings: p.rings || 0, legendOf: p.legendOf || null,
+      as: p.as || 0, alg: p.alg || 0, alg2: p.alg2 || 0, alg3: p.alg3 || 0, mvp: p.mvp || 0, rings: p.rings || 0, legendOf: p.legendOf || null,
       tid: t ? t.id : (p._from || null), out: st.season, why: why || 'retired', retired: 1, hof: 0 };
   }
   // called by sim.js when a player retires, and by the front office when an unsigned free agent leaves for overseas
@@ -140,11 +147,11 @@
     var L = mem(st), me = myCase(st), myT = teamById(st, st.player.teamId);
     var hof = L.ret.filter(function (r) { return r.hof; }).map(function (r) {
       return { pid: r.id, name: r.name, nick: r.nickname, pos: r.pos, number: r.number, look: r.look, team: teamById(st, r.tid), cls: r.hof,
-        yrs: r.yrs, as: r.as, alg: r.alg, mvp: r.mvp, rings: r.rings, pts: r.pts != null ? r.pts : points(r), res: resume(r) };
+        yrs: r.yrs, as: r.as, alg: r.alg, alg2: r.alg2, alg3: r.alg3, mvp: r.mvp, rings: r.rings, pts: r.pts != null ? r.pts : points(r), res: resume(r) };
     }).sort(function (a, b) { return b.pts - a.pts || b.cls - a.cls || a.name.localeCompare(b.name); });
     var act = [];
-    L.teams.forEach(function (t) { t.roster.forEach(function (p) { var h = honors(p), pts = points(h); if (pts > 0) act.push({ pid: p.id, name: p.name, nick: p.nickname, pos: p.pos, number: p.number, look: p.look, team: t, age: p.age, yrs: p.yrs || 0, as: h.as, alg: h.alg, mvp: h.mvp, rings: h.rings, pts: pts, res: resume(h) }); }); });
-    if (me.pts > 0) act.push({ pid: 'me', isMe: true, name: st.player.name, nick: st.player.nickname, pos: st.player.position, number: st.player.number, look: st.player.look, team: myT, age: st.player.age, as: me.as, alg: me.alg, mvp: me.mvp, rings: me.rings, pts: me.pts, res: resume(me) });
+    L.teams.forEach(function (t) { t.roster.forEach(function (p) { var h = honors(p), pts = points(h); if (pts > 0) act.push({ pid: p.id, name: p.name, nick: p.nickname, pos: p.pos, number: p.number, look: p.look, team: t, age: p.age, yrs: p.yrs || 0, as: h.as, alg: h.alg, alg2: h.alg2, alg3: h.alg3, mvp: h.mvp, rings: h.rings, pts: pts, res: resume(h) }); }); });
+    if (me.pts > 0) act.push({ pid: 'me', isMe: true, name: st.player.name, nick: st.player.nickname, pos: st.player.position, number: st.player.number, look: st.player.look, team: myT, age: st.player.age, as: me.as, alg: me.alg, alg2: me.alg2, alg3: me.alg3, mvp: me.mvp, rings: me.rings, pts: me.pts, res: resume(me) });
     act.sort(function (a, b) { return b.pts - a.pts || (b.isMe ? 1 : 0) - (a.isMe ? 1 : 0); });
     var locks = act.filter(function (x) { return x.pts >= BAR; }), watch = act.filter(function (x) { return x.pts < BAR; }).slice(0, 5);
     me.res = resume(me); me.locked = me.pts >= BAR; me.need = Math.max(0, r1(BAR - me.pts));

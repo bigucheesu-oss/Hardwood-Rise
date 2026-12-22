@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = 'd86599562e2e9d90ba46';
+const VERSION = '6721d0c3cd5c';
 const FILES = {
 "./": "3ed21fbd155d24a0",
 "index.html": "3ed21fbd155d24a0",
@@ -16,7 +16,7 @@ const FILES = {
 "frontoffice.js": "9da21deb4f44394b",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "efd198236b8acc4e",
-"hall.js": "707138c3662679b5",
+"hall.js": "16965850fa65178e",
 "saves.js": "77901d2e7e0ba578",
 "sim.js": "16045afb67d06832",
 "dynamite.js": "70c46e09cdcde59b",
@@ -52,11 +52,9 @@ const FILES = {
 "actscene.js": "c91b3c24a9bdefa4",
 "offday.js": "4db82140d52caced",
 "awards.js": "562a411854ecc4b2",
-"ui.js": "3b03bc6a54faf68d",
+"ui.js": "e2ba23542665985a",
 "style.css": "02602a942efdae72",
 "hall.css": "d16e955dcfd96f83",
-"video/swish-poster.jpg": "6b8f81ccf059db3c",
-"video/swish-we-do-it-different.mp4": "ae1898dcf692cbc0",
 "music/chosen.mp3": "f2426b747af2d21d",
 "music/crowd_bed.mp3": "1a8560e8129673b4",
 "music/crowd_cheer.mp3": "6f1719ff6353d999",
@@ -212,6 +210,8 @@ const FILES = {
 "voice/city/cv_sh7.mp3": "885c3674d640d899",
 "voice/city/cv_sh8.mp3": "cc0562ac20ea5781",
 "voice/city/cv_sh9.mp3": "e66325e3e360b8bc",
+"video/swish-we-do-it-different.mp4": "ae1898dcf692cbc0",
+"video/swish-poster.jpg": "6b8f81ccf059db3c",
 "vendor/fonts/03b2b5287817.woff2": "0c1655655b5a1fa1",
 "vendor/fonts/04f6a677b990.woff2": "0f2216c1b7bf13b7",
 "vendor/fonts/28c6fc478d5a.woff2": "5bc49d41f32810a1",
