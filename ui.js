@@ -3112,7 +3112,7 @@ window.HR = window.HR || {};
       <div class="cue" id="cue"></div>
       <div class="smeter" id="smeter"></div>
       <div class="mc-feed" id="feed"></div>
-      <div class="mc-bub" id="mc-bub"></div>
+      <div class="mc-bub" id="mc-bub"></div><div class="mc-gd" id="mc-gd"></div>
       <div class="gpanel live mc handling" id="gpl">
         <div class="dz" id="dz">
           <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
@@ -3186,8 +3186,12 @@ window.HR = window.HR || {};
     const live = M.phase === 'live' && st !== 'sim' && st !== 'none';
     const pl = $('#gpl', ui); if (pl && pl.classList.contains('idle') === live) pl.classList.toggle('idle', !live);
     const sb = $('[data-mc="steal"]', ui); if (sb) sb.classList.toggle('hot', !!(V && V.exposed > 0.7));
-    // the circle on screen
-    if (mode === 'pad') dzDraw(g, st);
+    // the circle on screen. v68 with nobody guarding you it's the stick, ball or no ball; guarded, it's the dribble circle
+    const PS = mode === 'pad' && M.padState ? M.padState() : null, free = !!(PS && PS.free);
+    const dc = $('#dcirc', ui), stk = mode === 'stick' || free;
+    if (dc && dc.classList.contains('stick') !== stk) { dc.classList.toggle('stick', stk); if (g.wasFree && !stk) retrigger(dc, 'gdon'); }
+    g.wasFree = free; mcGuard(g);
+    if (mode === 'pad' && !free) dzDraw(g, st);
     else {
       const c = $('#dcirc', ui), kn = $('#dc-knob', ui);
       if (c && kn) {
@@ -3199,11 +3203,11 @@ window.HR = window.HR || {};
         const mv = $('#dz-mv', ui), lab = dp.down && r > 0.88 ? 'SPRINT' : '';
         if (mv && mv.dataset.k !== lab) { mv.dataset.k = lab; mv.textContent = lab; mv.className = 'dz-mv' + (lab ? ' on drv' : ''); }
         const tip = $('#dz-tip', ui), n = +store.get('hr_mctip') || 0;
-        const t = n < 8 ? (st === 'def' ? 'GUARD YOUR MAN · LET GO = AUTO-GUARD' : st === 'off' ? 'MOVE TO GET OPEN · EDGE = SPRINT' : '') : st === 'def' && (+store.get('hr_v56tip') || 0) < 6 ? 'NEW: STEAL GLOWS WHEN THE BALL IS ON YOUR SIDE' : '';
+        const t = n < 8 ? (free ? 'OPEN: MOVE FREELY' : st === 'def' ? 'GUARD YOUR MAN · LET GO = AUTO-GUARD' : st === 'off' ? 'MOVE TO GET OPEN · EDGE = SPRINT' : '') : st === 'def' && (+store.get('hr_v56tip') || 0) < 6 ? 'NEW: STEAL GLOWS WHEN THE BALL IS ON YOUR SIDE' : '';
         if (tip && tip.textContent !== t) tip.textContent = t;
       }
     }
-    if (mode === 'pad') g.trailOn = true;
+    if (mode === 'pad' && !free) g.trailOn = true;
     // grade and fire
     if (V) {
       const ff = $('#mc-ff', ui), fb = $('#mc-fb', ui);
@@ -3215,6 +3219,21 @@ window.HR = window.HR || {};
     // v54 the play: the arrow and the circle are on the floor (scene); the call says what your job is
     const PG = M.playGuide ? M.playGuide() : null, P = M.mc && M.mc.play;
     if (PG && P && g.pgAt !== P.at) { g.pgAt = P.at; mcCue(g, (PG.name ? String(PG.name).toUpperCase() + ' · ' : '') + (PG_JOB[PG.job] || 'YOUR SPOT'), false); }
+  }
+  // v68 under your feet while you're guarded: your name and what a shot is worth from here, right now
+  function mcGuard(g) {
+    const el = $('#mc-gd', ui), M = g.M; if (!el || !M.guardView) return;
+    const V = M.guardView(), on = !!(V && V.d && !V.free);
+    if (el.classList.contains('on') !== on) el.classList.toggle('on', on);
+    if (!on) { g.gdT = 0; return; }
+    const now = performance.now(), me = M.me, q = scene('project', me.x, 0, me.z);
+    if (!g.boxes || now - g.boxes.t > 400) { const cv = $('#scene'); g.boxes = { t: now, ar: app.getBoundingClientRect(), cr: cv && cv.getBoundingClientRect() }; }
+    const ar = g.boxes.ar, cr = g.boxes.cr; if (!q || !cr || !cr.width) return;
+    if (now - (g.gdT || 0) > 180) {
+      g.gdT = now; const n = String((state && state.player && state.player.name) || me.name || '').trim().split(/\s+/), t = (n.length > 1 ? n[0][0] + '. ' + n[n.length - 1] : n[0]).slice(0, 16) + ' ' + Math.round(V.p * 100) + '%';
+      if (el.textContent !== t) el.textContent = t;
+    }
+    el.style.transform = `translate(${Math.round(clamp(cr.left - ar.left + q.x * cr.width, 70, ar.width - 70))}px, ${Math.round(cr.top - ar.top + q.y * cr.height + 16)}px) translateX(-50%)`;
   }
   const PG_JOB = { spot: 'GET TO YOUR SPOT', target: "IT'S FOR YOU · GET OPEN", cut: 'CUT TO THE RIM', screen: 'SET THE SCREEN', post: 'POST UP' };
   function mcGrade(g, L) {
@@ -3375,7 +3394,7 @@ window.HR = window.HR || {};
         <div class="pflash" id="pflash"></div>
         <div class="cue" id="cue"></div>
         <div class="smeter" id="smeter"></div>
-        <div class="mc-feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it.')}</div></div>
+        <div class="mc-feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it.')}</div></div><div class="mc-gd" id="mc-gd"></div>
         <div class="gpanel live mc handling" id="gpl">
           <div class="dz" id="dz">
             <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>

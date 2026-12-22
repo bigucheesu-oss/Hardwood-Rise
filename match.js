@@ -213,14 +213,16 @@
       // over to the drive strides once the first step has really gone
       // v14.1 (Shine): an AI handler sizing his man up at the start of a spell uses Shine's posed sizeup frames too
       if (p.ai && p.ai.B && p.ai.B.phase === 'size' && sp < 0.9 && !p.drive) { p.pose = 'sizeup'; p.t += dt; p.frame = Math.floor(p.t * 5) % NF.sizeup; p.wasH = false; return; }
-      if (this._hdlOn(p) && p.hdl && pose !== 'triple') {
+      var free = !!(p.hd && p.hd.free && this._hdlOn(p));   // v68 nobody on him: an ordinary dribble, walking or running, not the attack
+      if (free && sp > (p.wasH ? 0.9 : 0.5)) { if (p.wasH) { p.wasH = false; p.phase = 0; } }
+      else if (this._hdlOn(p) && p.hdl && pose !== 'triple') {
         var udr = p.drive && (p.drive.user || p.drive.ai) && (p.wasH ? p.drive.t > 0.2 && sp > 2.6 : sp > 1.5);   // once striding, stay striding
         if (!udr) { p.pose = 'handle'; p.frame = 0; p.wasH = true; return; }
         if (p.wasH) { p.wasH = false; p.phase = 0; }
       }
       // v11.2 attacking: low and leaning into it. Sideways (relative to the rim) it's the lunge-dribble, at the rim the low push
       var hx = this.teams[p.team].s * HX, rx = hx - p.x, rz = -p.z, rl = hyp(rx, rz) || 1;
-      if (sp > 2.6 && (p.drive || (rl < 10 && sp > 3.6))) {
+      if (sp > 2.6 && !free && (p.drive || (rl < 10 && sp > 3.6))) {
         var side = Math.abs(p.vx * rz - p.vz * rx) / rl;
         // v18.1: the stride he started the drive in is the stride he keeps unless his line really changes (no pop between views)
         pose = side > sp * (p.pose === 'drive' ? 0.46 : p.pose === 'drivef' ? 0.78 : 0.62) ? 'drive' : 'drivef';
@@ -1927,7 +1929,7 @@
     if (st === 'ball' || st === 'drive') {
       if (me.act && me.act.type === 'stepb') { if (cmd === 'shoot') { me.act.then = 'shoot'; return true; } return false; }
       if (cmd === 'shoot') {
-        var e = m._shotEV(me, me.hold < 0.6 ? 0.3 : 0), run = !!me.drive, kind = e.d < 1.7 || (run && e.d < 3.4) ? 'layup' : 'jumper';
+        var e = m._shotEV(me, me.hold < 0.6 ? 0.3 : 0), run = !!me.drive || !!(me.hd && me.hd.free && m._hdlOn(me) && hyp(me.vx, me.vz) > 3), kind = e.d < 1.7 || (run && e.d < 3.4) ? 'layup' : 'jumper';
         if (kind === 'layup' && me.canDunk && e.d < 2.7 && (g(me.a, 'dunk') - 40) / 60 + (run ? 0.1 : -0.1) > m.R()) kind = 'dunk';
         if (run) me.src = kind === 'jumper' ? 'pullup' : 'drive'; else if (me.dribT) me.src = 'offdrib';
         me.drive = null; m._shoot(me, e, kind); return true;
@@ -2002,7 +2004,8 @@
   };
   MP.padState = function () {  // for the circle on screen
     var m = this, I = m.padI, hd = m.hd; if (!I) return null;
-    return { st: I.st, x: I.x, y: I.y, side: I.side, move: hd && hd.mv && m.time - hd.mv.t < 0.7 ? hd.mv.id : null, label: hd && hd.mv && m.time - hd.mv.t < 0.7 ? hd.mv.label : '', mt: hd && hd.mv ? hd.mv.t : 0 };
+    return { st: I.st, x: I.x, y: I.y, side: I.side, move: hd && hd.mv && m.time - hd.mv.t < 0.7 ? hd.mv.id : null, label: hd && hd.mv && m.time - hd.mv.t < 0.7 ? hd.mv.label : '', mt: hd && hd.mv ? hd.mv.t : 0,
+      free: !!(hd && hd.free && m.me && m.me.hd === hd && m._hdlOn(m.me) && !m.me.drive && !m.me.act) };
   };
   // v14 (Shine): every player's handle is the same machine. H.hd is one spell with the ball: its own circle (hd.I, read by
   // HR.Dribble), its own idea of right and forward (hd.B: your screen, or the rim for a computer player) and the body and
@@ -2023,7 +2026,7 @@
       m.hd = hd; H.drive = null; H.ai = null;
       // the ball found you on the move (a break, a catch on the run): you're already attacking, the circle can take over
       var dh = dHoop(H, hx);
-      if (sp > 3.4 && dh > 2.6 && (H.vx * (hx - H.x) + H.vz * -H.z) / (sp * (dh || 1)) > 0.5) H.drive = { t: 0.3, user: true, dir: [H.vx / sp, H.vz / sp], held: false, steer: null, auto: true };
+      if (sp > 3.4 && dh > 2.6 && !(m.mc && dh > 6 && !m._guarded(H, null, hx)) && (H.vx * (hx - H.x) + H.vz * -H.z) / (sp * (dh || 1)) > 0.5) H.drive = { t: 0.3, user: true, dir: [H.vx / sp, H.vz / sp], held: false, steer: null, auto: true };
     }
     H.hdl = m._hdlOut(H, 0);
     return hd;
@@ -2034,8 +2037,9 @@
     if (!hd || !hd.user || m.time - hd.last > 0.12) hd = m._hdlStart(H, true);          // a new spell with the ball
     hd.last = m.time; m.hd = hd;
     var B = hd.B = m._basis();
-    if (H.act) { H.hdl = m._hdlOut(H, dt); return; }
+    if (H.act) { if (hd.free && I.st !== 'idle') hd.gate = [I.rx, I.ry]; hd.free = false; hd.openT = 0; H.hdl = m._hdlOut(H, dt); return; }
     H.lookAt = { x: hx, z: 0 }; H.faceLook = true;
+    if (m.mc && m._freeTick(T, H, hd, dt, hx)) { H.hdl = m._hdlOut(H, dt); return; }
     var evs = I.tick(dt), i, e;
     for (i = 0; i < evs.length; i++) {
       e = evs[i];
@@ -2069,6 +2073,71 @@
     if (I.y < -0.62 && w[0] * f[0] + w[1] * f[1] < 0.2) return false;                       // still pulled back: that is a step-back, once
     if (Math.abs(H.x + w[0] * 1.4) > BASE - 0.5 || Math.abs(H.z + w[1] * 1.4) > SIDE - 0.5) return false;
     return !g0 || w[0] * g0[0] + w[1] * g0[1] < 0.75 || this.time - (hd.stopT || -9) > 0.4;
+  };
+  // ---- v68 (Shine: "until someones in like guarding range of you you can dribble it up but then it becomes like dribble
+  // mode"). With nobody guarding you the circle is a stick: you walk, jog or run with the ball, anywhere, and it is never a
+  // drive. The moment a defender is in guarding range you gather it and the circle is the dribble circle again.
+  // Is somebody guarding him? Close enough to play him, and not a man he has already gone past or put on the floor, nor one
+  // who only happens to be near while he runs back on defence.
+  MP._guarded = function (H, hd, hx) {
+    var on = hd && hd.gd, mine = this._defOf(H), f = unit2(hx - H.x, -H.z), best = null, bk = 9;
+    this._opp(H).p.forEach(function (d) {
+      if (d.act && d.act.type === 'ankle' && on !== d) return;               // (froze him a moment ago: pushing out still blows by him)
+      var x = d.x - H.x, z = d.z - H.z, k = hyp(x, z) || 0.01, cl = -((d.vx - H.vx) * x + (d.vz - H.vz) * z) / k;
+      if (k > 1.4 && on !== d && ((d !== mine && !d.guardBall) || (d.vx * x + d.vz * z) / k > 2.2)) return;
+      if (k < (on === d ? 3.1 : 2.3 + clamp(cl * 0.12, 0, 0.8)) && (k < 1.2 || (x * f[0] + z * f[1]) / k > -0.25) && k < bk) { bk = k; best = d; }
+    });
+    return best;
+  };
+  // returns true while the free dribble has him
+  MP._freeTick = function (T, H, hd, dt, hx) {
+    var m = this, I = hd.I, first = hd.openT == null, gd = hd.gd = m._guarded(H, hd, hx), down = I.st !== 'idle', r = hyp(I.rx, I.ry);
+    if (gd) {
+      if (first && r > 0.45 && dHoop(H, hx) > 12) { hd.gate = [I.rx, I.ry]; m._hdlStop(H); }   // picked up on the run under pressure in your own half: same thing
+      hd.openT = 0;
+      if (hd.free) {                                                      // he's on you: gather it, face him up
+        hd.free = false; m._hdlStop(H); hd.on = down; hd.mv = { id: 'guard', label: 'DRIBBLE MODE', t: m.time };
+        if (down) { hd.gate = [I.rx, I.ry]; I.hold(I.rx, I.ry); } else { I.q.length = I.ev.length = 0; }
+      }
+    } else hd.openT = first ? 9 : (hd.openT || 0) + dt;
+    // the push that carried you up the floor is not a drive. Bring the thumb back in, or push somewhere new, and it is yours again
+    var held = false;
+    if (hd.gate) {
+      if (!down) hd.gate = null;
+      else if (r < 0.3 || hyp(I.rx - hd.gate[0], I.ry - hd.gate[1]) > 0.38) { var nx = I.rx, ny = I.ry; I.hold(hd.gate[0], hd.gate[1]); I.move(nx, ny); hd.gate = null; }   // read from where the thumb was
+      else held = true;
+    }
+    if (gd || (held && hd.openT < 0.35)) {
+      if (held) { I.hold(I.rx, I.ry); I.x = I.y = 0; m._hdlBody(H, hd, dt, true); }
+      return held;
+    }
+    if (!hd.free) {
+      // a drive stays a drive until it's over (or he has beaten the press with the whole floor left). A thumb resting near
+      // the middle keeps its handle; one that is up, or pushing somewhere, has the floor
+      if (H.drive ? !(H.drive.t > 0.8 && dHoop(H, hx) > 11) : !(first || (hd.openT >= 0.35 && (!down || r > 0.45)))) return false;
+      H.drive = null; hd.gate = null; hd.free = true; hd.dir = null; m._hdlStop(H);
+    }
+    if (down) I.hold(I.rx, I.ry);
+    I.q.length = I.ev.length = 0; I.x = I.y = 0; hd.on = false;
+    if (down && r > 0.16) {
+      var w = unit2(hd.B.rx * I.rx + hd.B.fx * I.ry, hd.B.rz * I.rx + hd.B.fz * I.ry), f = unit2(hx - H.x, -H.z), k = Math.min(1, r);
+      if (k > 0.8 && dHoop(H, hx) < 4.2 && w[0] * f[0] + w[1] * f[1] > 0.5) {   // nobody there and he is running at the rim: he finishes
+        hd.free = false; if (r > 1) I.st = 'out'; m._hdlCommit(T, H, m._defOf(H), { type: 'commit', dir: unit2(I.rx, I.ry) }); return false;
+      }
+      if ((!hd.dir || w[0] * hd.dir[0] + w[1] * hd.dir[1] < 0.6) && k > 0.4) H.burst = Math.max(H.burst || 0, 0.2);
+      hd.dir = w; m._hdlBody(H, hd, dt, false);
+      var la = 0.6 + 2.6 * k;
+      setT(H, clamp(H.x + w[0] * la, -BASE + 0.6, BASE - 0.6), clamp(H.z + w[1] * la, -SIDE + 0.5, SIDE - 0.5), 'sprint');
+      H.capV = stickCap(k); H.faceLook = false;
+      var st = settle(H); hd.ax = clamp(st[0], -BASE + 0.8, BASE - 0.8); hd.az = clamp(st[1], -SIDE + 0.6, SIDE - 0.6);
+    } else { hd.dir = null; m._hdlBody(H, hd, dt, true); }                 // stopped: he stands there with his dribble alive
+    return true;
+  };
+  // what the screen shows while somebody is guarding you: who, and what a shot is worth right now
+  MP.guardView = function () {
+    var m = this, me = m.me, hd = me && me.hd;
+    if (!m.mc || !hd || m.ball.holder !== me || m.phase !== 'live' || !m._ctl(me) || me.act || me.postUp || !m._hdlOn(me)) return null;
+    return { free: !!hd.free, d: hd.gd || null, p: m._shotEV(me, 0).p };
   };
   // v67: close to the rim, a thumb pointing roughly at it means the rim (holding "up" used to run you past the basket)
   MP._rimPull = function (H, w, hx) {
@@ -2794,6 +2863,7 @@
     S.on = true; S.x = sx; S.y = sy; S.r = r;
     return true;
   };
+  function stickCap(r) { return r < 0.8 ? lerp(1.4, GAIT.run, (r - 0.16) / 0.64) : lerp(GAIT.run, 9, clamp((r - 0.8) / 0.12, 0, 1)); }
   // v67 where his feet stop if he puts the brakes on now (so letting go never carries him past the spot and back)
   function settle(p) { var sp = hyp(p.vx, p.vz), k = sp / (2 * p.accel * 2.6) + 0.02; return [p.x + p.vx * k, p.z + p.vz * k]; }
   // is the stick steering you right now
@@ -2811,7 +2881,7 @@
       var la = 0.6 + 2.6 * S.r, tx = p.x + dx * la, tz = p.z + dz * la, gait = S.r > 0.88 ? 'sprint' : S.r > 0.5 ? 'run' : 'jog';
       // v67: how far you push is how fast he goes, all the way through (it was three speeds, the slowest already a jog),
       // and his first step off a standstill or a cut comes off a hard plant
-      var cap = S.r < 0.8 ? lerp(1.4, GAIT.run, (S.r - 0.16) / 0.64) : lerp(GAIT.run, 9, clamp((S.r - 0.8) / 0.12, 0, 1));
+      var cap = stickCap(S.r);
       var cut = !mc.dir || dx * mc.dir[0] + dz * mc.dir[1] < 0.6; if (cut) { mc.dir = [dx, dz]; if (S.r > 0.4) p.burst = Math.max(p.burst || 0, 0.3); }
       else mc.dir = unit2(mc.dir[0] * 0.8 + dx * 0.2, mc.dir[1] * 0.8 + dz * 0.2);
       // on the ball the stick has help: close to your man and not running away from him, your feet also go where a good

@@ -44,4 +44,35 @@ const I = D.create();
 assert(I.grab(1.2, 0.3));
 assert(I.tick(DT).concat(I.tick(DT)).some(e => e.type === 'commit'));
 
-console.log('Dribble circle controls passed');
+// bringing it up: with nobody guarding you a held push walks or runs the ball up and is never a drive. Once a defender is
+// in guarding range it's the dribble circle: the old push does nothing, a new one is the drive.
+const db = new Map();
+global.localStorage = { getItem: k => db.get(k), setItem: (k, v) => db.set(k, v), removeItem: k => db.delete(k) };
+const S = require('../sim.js'), Match = require('../match.js'), Coach = require('../coach.js');
+const rosters = S.cmNew({ seed: 5 }).league.teams.map(t => ['PG', 'SG', 'SF', 'PF', 'C'].map((pos, i) => t.roster.find(p => p.pos === pos) || t.roster[i]));
+let met = 0, drove = 0;
+for (let n = 0; n < 8; n++) {
+  const five = t => JSON.parse(JSON.stringify(rosters[t % rosters.length]));
+  const us = five(n), them = five(n + 7); us[0].isMe = true;
+  let seed = n + 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const m = new Match({ us, them, coach: Coach, qlen: 180, mc: true, rnd, onEvent() {} }), me = m.me, s = m.teams[me.team].s;
+  const rim = () => Math.hypot(me.x - s * 12.4, me.z);
+  for (let i = 0; i < 24000 && !(m.phase === 'live' && m.off && m.off.team === me.team && m.off.stage === 'advance' && m.ball.st === 'held' && s * m.ball.holder.x < -6); i++) m.tick(DT);
+  const h = m.ball.holder;
+  if (h !== me) { [me.x, me.z, h.x, h.z] = [h.x, h.z, me.x, me.z]; m.ball.holder = me; }
+  const start = rim();
+  m.pad('down', 0, 0);
+  let i = 0;
+  for (; i < 420 && m.ball.holder === me && m.phase === 'live'; i++) {
+    m.pad('move', 0, 1.2); m.tick(DT);
+    assert(!me.drive || rim() < 5, 'a held push up the floor turned into a drive');
+    if (rim() < 14 && me.hd && !me.hd.free && me.hd.gd && Math.hypot(me.vx, me.vz) < 0.1) break;
+  }
+  if (m.ball.holder !== me || m.phase !== 'live' || i === 420) continue;
+  assert(start - rim() > 5, 'he brought it up');
+  met++;
+  for (let j = 0; j < 12 && m.ball.holder === me; j++) { m.pad('move', 1.2, 0.4); m.tick(DT); if (me.drive) { drove++; break; } }
+}
+assert(met >= 4 && drove === met, `met his man ${met} times, drove ${drove}`);
+
+console.log('Dribble circle and bring-up controls passed');

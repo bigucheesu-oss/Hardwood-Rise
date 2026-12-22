@@ -1704,6 +1704,12 @@ window.HR = window.HR || {};
     // v50 MyCareer play: the man you're guarding (a red ring), and the flames when you're on fire
     var mring = rm.manRing = add(rm, new T.Mesh(new T.RingGeometry(0.4, 0.5, 16), basic({ color: 0xff5a4e, transparent: true, opacity: 0.6, depthWrite: false })));
     mring.rotation.x = -Math.PI / 2; mring.renderOrder = 3; mring.visible = false;
+    // v68 the ball in your hands: a white ring round your feet, and a red patch of floor where the man guarding you is on you
+    var hring = rm.handRing = add(rm, new T.Mesh(new T.RingGeometry(0.66, 0.74, 28), basic({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false })));
+    hring.rotation.x = -Math.PI / 2; hring.renderOrder = 3; hring.visible = false;
+    var gpatch = rm.guardPatch = new T.Group(); add(rm, gpatch); gpatch.visible = false;
+    var gpA = new T.Mesh(new T.CircleGeometry(0.56, 24), basic({ color: 0xff5a5f, transparent: true, opacity: 0.45, depthWrite: false })), gpB = new T.Mesh(new T.RingGeometry(0.54, 0.61, 24), basic({ color: 0xe5313d, transparent: true, opacity: 0.9, depthWrite: false }));
+    [gpA, gpB].forEach(function (q) { q.rotation.x = -Math.PI / 2; q.renderOrder = 3; gpatch.add(q); });
     var fireG = rm.fireGlow = glow(rm, '#ff7a1a', 1.6, 0, 0.6, 0, 0); fireG.visible = false;
     // v54 the play: an arrow on the floor from you to where the play wants you, and a circle on the spot
     var PG_C = 0x3ff0dc, pgMat = basic({ color: PG_C, transparent: true, opacity: 0.95, depthWrite: false }), pgOut = basic({ color: 0x0a0918, transparent: true, opacity: 0.75, depthWrite: false });
@@ -1800,6 +1806,14 @@ window.HR = window.HR || {};
       var mm = MC && MC.man && rm.match.off && rm.match.off.team !== rm.match.me.team && (rm.match.phase === 'live' || rm.match.phase === 'inbound') ? MC.man : null;
       mring.visible = !!mm && !rm.hideMark;
       if (mm) { mring.position.set(mm.x, 0.021, mm.z); mring.material.opacity = 0.4 + Math.sin(now * 6) * 0.15; }
+      var GV = MC && rm.match.guardView && !rm.hideMark ? rm.match.guardView() : null;
+      hring.visible = !!GV; if (GV) { ring.visible = false; hring.position.set(you.x, 0.022, you.z); hring.material.color.setHex(onF ? 0xff6a1a : 0xffffff); }
+      gpatch.visible = !!(GV && GV.d && !GV.free);
+      if (gpatch.visible) {                                               // on the floor between you, and bigger the tighter he is
+        var gx = GV.d.x - you.x, gz = GV.d.z - you.z, gl = Math.sqrt(gx * gx + gz * gz) || 1, gk = clamp((3 - gl) / 1.8, 0, 1), gs = 0.7 + 0.45 * gk;
+        gpatch.position.set(you.x + gx / gl * Math.max(0.85, gl - 0.35), 0.024, you.z + gz / gl * Math.max(0.85, gl - 0.35)); gpatch.scale.set(gs, 1, gs);
+        gpA.material.opacity = 0.25 + 0.3 * gk;
+      }
       var PG = MC && rm.match.playGuide && !rm.hideMark ? rm.match.playGuide() : null;
       pga.visible = pgr.visible = pgd.visible = !!PG;
       if (PG) {

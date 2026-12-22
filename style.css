@@ -3834,3 +3834,9 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .desk-controls { display:flex; align-items:center; justify-content:space-between; }
 .desk-controls img { width:clamp(24px,8vw,36px); }
 .desk-controls .btn { min-height:44px; }
+/* v68 guarded: your name and what a shot is worth, under your feet; the circle pulses when it turns into the dribble circle */
+.mc-gd { position: absolute; left: 0; top: 0; z-index: 4; padding: 5px 8px 4px; background: rgba(40, 38, 52, .78); color: #fff; font-size: 11px; line-height: 1; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; will-change: transform; }
+.mc-gd.on { opacity: 1; }
+.dcirc.gdon { animation: gdon .35s ease-out; }
+@keyframes gdon { 0% { transform: scale(1); } 35% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .dcirc.gdon { animation: none; } }
