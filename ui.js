@@ -2381,7 +2381,7 @@ window.HR = window.HR || {};
     const mOvr = Math.round(sim('ovr', P) || 0);
     ov.innerHTML = `<small>1V1 AT THE PARK</small>
       <div class="vs"><div><img src="${portraitURL(P.look, myKit())}" alt=""><b>YOU</b><i>${mOvr} OVR</i></div><em>VS</em><div><img src="${portraitURL(mate.look, kitOf(mt, mate.number))}" alt=""><b>${esc(String(first).toUpperCase())}</b><i>${g.street.ovr ? g.street.ovr + ' OVR' : esc(mate.pos || '')}</i></div></div>
-      <div class="rules"><span>FIRST TO ${to}</span><span>1s AND 2s</span><span>MAKE IT, TAKE IT</span><span>CHECK UP TOP</span></div>
+      <div class="rules"><span>FIRST TO ${to}</span><span>1s AND 2s</span><span>MAKE IT, TAKE IT</span><span>MISS, LOSE IT</span><span>CHECK UP TOP</span></div>
       <p>${esc(first)} talked a lot of trash on the way over. Half the neighbourhood followed you here to see if he can back it up.</p>
       <button class="btn big gold" data-st="go">CHECK IT UP</button>`;
     app.appendChild(ov);
@@ -2413,7 +2413,7 @@ window.HR = window.HR || {};
     const pct = (m, a) => a ? Math.round(100 * m / a) + '%' : '-';
     const ov = document.createElement('div'); ov.className = 'st-final ' + (won ? 'w' : 'l');
     ov.innerHTML = `<small>FINAL · FIRST TO ${g.street.to}</small><b>${won ? 'YOU WIN' : esc(String(g.street.first).toUpperCase()) + ' WINS'}</b><span>${M.score[0]} - ${M.score[1]}</span>
-      <div class="ln"><div><b>${L.pts || 0}</b><small>PTS</small></div><div><b>${(L.fgm || 0)}/${(L.fga || 0)}</b><small>FG ${pct(L.fgm || 0, L.fga || 0)}</small></div><div><b>${L.stl || 0}</b><small>STL</small></div><div><b>${L.blk || 0}</b><small>BLK</small></div><div><b>${L.reb || 0}</b><small>REB</small></div></div>
+      <div class="ln"><div><b>${L.pts || 0}</b><small>PTS</small></div><div><b>${(L.fgm || 0)}/${(L.fga || 0)}</b><small>FG ${pct(L.fgm || 0, L.fga || 0)}</small></div><div><b>${L.stl || 0}</b><small>STL</small></div><div><b>${L.blk || 0}</b><small>BLK</small></div></div>
       <button class="btn big gold">CONTINUE</button>`;
     app.appendChild(ov);
     ov.querySelector('button').addEventListener('click', () => { Snd.play('tap'); out(); });
@@ -3394,7 +3394,7 @@ window.HR = window.HR || {};
         <div class="pflash" id="pflash"></div>
         <div class="cue" id="cue"></div>
         <div class="smeter" id="smeter"></div>
-        <div class="mc-feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it.')}</div></div><div class="mc-gd" id="mc-gd"></div>
+        <div class="mc-feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it. Miss and it\'s the other man\'s ball.')}</div></div><div class="mc-gd" id="mc-gd"></div>
         <div class="gpanel live mc handling" id="gpl">
           <div class="dz" id="dz">
             <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
@@ -3417,7 +3417,7 @@ window.HR = window.HR || {};
       <div class="cue" id="cue"></div>
       <div class="smeter" id="smeter"></div>
       <div class="gpanel live" id="gpl">
-        <div class="feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it.')}</div></div>
+        <div class="feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it. Miss and it\'s the other man\'s ball.')}</div></div>
         <div class="pad" id="pad"></div>
         <div class="dz" id="dz">
           <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>

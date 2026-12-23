@@ -2709,7 +2709,7 @@
   // the size-up, his DribbleAI, the shot meter, contests, blocks, boards), under street rules:
   //   one hoop: every possession starts with a check at the top of the key, both players square, the defender hands it over.
   //   1s and 2s (a shot from behind the arc is worth 2), make it take it (or loser's ball with street.loser), first to `to`.
-  //   a defensive board or a steal is "take it back": play stops and the new offense checks it up top.
+  //   v71: no rebounding. A miss (or a block) is the other man's ball. A steal is "take it back": play stops, he checks it.
   //   a foul is called by the man who got hit: his ball. Out of bounds or the shot clock (14 s): the other man's ball.
   // The street court only has the one rim, so each check turns both teams round (T.s) to attack +HX. Nobody is moving
   // and the ball is dead at that moment, so the engine never sees the switch; the scene cuts on the 'check' event.
@@ -2777,14 +2777,27 @@
       if (off && (b.st === 'loose' || b.st === 'free') && b.x < -0.4) { var lt = b.last ? b.last.team : off.team; m._feed('Out. ' + (m.teams[1 - lt].p[0].isMe ? 'Your' : m.teams[1 - lt].p[0].name + "'s") + ' ball.', 1 - lt); m._stTake(1 - lt, 'out'); return; }
     }
     stLive0.call(this, dt);
-    // one on one there is nobody else to clean up a long board: once it has come off the rim, both of you go and get it
+    // a ball knocked free: nobody else is out there, so both of you go and get it
     if (m.street && m.phase === 'live' && !m._stCheck) {
       var bl = m.ball;
-      if ((bl.st === 'loose' || bl.st === 'free') && m.time - (m.ballFreeAt || 0) > 0.45) {
+      if (bl.st === 'free' && m.time - (m.ballFreeAt || 0) > 0.45) {
         var Lb = bl.y > 1.2 ? m._landing() : { x: bl.x + bl.vx * 0.3, z: bl.z + bl.vz * 0.3 };
         m.all.forEach(function (p) { if (!p.act) { setT(p, Lb.x, Lb.z, 'sprint'); p.lookAt = bl; } });
       }
     }
+  };
+  // v71 (Shine): "if you miss it's the other guy's ball, no rebounding". Only a miss or a block leaves the ball 'loose' (a
+  // fumble is 'free'), so before anybody can reach for it the play is over. The ball bounces away dead.
+  var stBall0 = MP._ballTick;
+  MP._ballTick = function (dt) {
+    var m = this, b = m.ball;
+    if (m.street && m.phase === 'live' && !m._stCheck && b.st === 'loose') {
+      var by = b.last ? b.last.team : m.off.team, N = m.teams[1 - by].p[0];
+      b.st = 'dead';
+      m._feed((N.isMe ? 'Your' : N.name + "'s") + ' ball.', N.team);
+      m._stTake(N.team, 'miss');
+    }
+    stBall0.call(this, dt);
   };
   var stLand0 = MP._shotLands;
   MP._shotLands = function () {
