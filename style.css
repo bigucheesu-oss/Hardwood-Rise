@@ -276,7 +276,11 @@ body.mode-office { --stage-h: 40%; }
   background: var(--night); border-top: 2px solid var(--deep); box-shadow: 0 -2px 0 var(--line), 0 -6px 0 var(--deep);
   padding: 14px calc(12px + var(--sar)) 8px calc(12px + var(--sal));
   background-image: radial-gradient(rgba(61, 56, 112, .35) 1px, transparent 1px); background-size: 8px 8px;
+  transition: top .3s cubic-bezier(.2, .8, .2, 1);
 }
+/* every tab but the first pulls all the way up to the top bar (ui.js hubFull measures the bar) */
+.hub-body.full { top: var(--hub-top, calc(var(--sat) + 86px)); }
+@media (prefers-reduced-motion: reduce) { .hub-body { transition: none; } }
 .tabpage { animation: tabin .2s steps(3); }
 @keyframes tabin { from { transform: translateY(8px); opacity: 0; } }
 .tabbar {

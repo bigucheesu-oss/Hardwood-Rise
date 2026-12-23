@@ -2523,12 +2523,20 @@ window.HR = window.HR || {};
     if (tab === 'shop') tab = 'city';       // v35: the STORE became the CITY
     $$('.tab', ui).forEach(b => b.classList.toggle('on', b.dataset.arg === tab));
     const body = $('#hub-body', ui); if (!body) return;
+    hubFull(body, tab !== 'today');
     const f = { today: tabToday, player: tabPlayer, team: tabTeam, office: tabOffice, league: tabLeague, city: tabCity }[tab] || tabToday;
     let html = '';
     const sc = body.scrollTop;
     try { html = f(); } catch (e) { console.error(e); html = `<div class="card">Something went wrong here.</div>`; }
     body.innerHTML = `<div class="tabpage ${keepScroll ? 'still' : ''}">${html}</div>`; body.scrollTop = keepScroll ? sc : 0;
     runCounts(body);
+  }
+  // Shine: only the first tab (TODAY, or the commissioner's HOME) shares the screen with the stage. Every other tab's page
+  // pulls all the way up to the top bar. The bar's height is measured, so the page always starts right under it.
+  function hubFull(body, on) {
+    body.classList.toggle('full', !!on);   // before the measure: a page built already pulled up must not slide in
+    const tb = $('#topbar', ui), h = tb ? tb.offsetHeight : 0;
+    if (h) body.style.setProperty('--hub-top', h + 'px');
   }
   function refreshHub(oldCoins) { renderTop(oldCoins); renderTab(); houseSync(); arrivalCheck(); }
 
@@ -5283,6 +5291,7 @@ window.HR = window.HR || {};
   function cmBody(keepScroll) {
     $$('.tab', ui).forEach(b => b.classList.toggle('on', b.dataset.arg === cmTab));
     const body = $('#hub-body', ui); if (!body) return;
+    hubFull(body, cmTab !== 'home');
     const sc = body.scrollTop;
     let html = '';
     try { html = ({ home: cmHome, league: tabLeague, teams: cmTeams, players: cmPlayers, add: cmAdd }[cmTab] || cmHome)(); }

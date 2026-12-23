@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '75485af79125';
+const VERSION = 'cad33ead7875';
 const FILES = {
 "./": "fc70dbe2a27449ce",
 "index.html": "fc70dbe2a27449ce",
@@ -60,8 +60,8 @@ const FILES = {
 "loveui.js": "394a53f0a36d2a41",
 "offday.js": "ab4caa4898acc165",
 "awards.js": "562a411854ecc4b2",
-"ui.js": "2e8c436cc65af9d7",
-"style.css": "8091c7cb8b76464f",
+"ui.js": "ca26aee996ebe8ea",
+"style.css": "b54478356fcbd741",
 "hall.css": "d16e955dcfd96f83",
 "music/chosen.mp3": "f2426b747af2d21d",
 "music/crowd_bed.mp3": "1a8560e8129673b4",
