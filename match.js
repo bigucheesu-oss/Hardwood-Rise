@@ -1905,8 +1905,8 @@
         var offR = win.team === m.off.team;
         win.line.reb++; if (offR) win.line.oreb++;
         if (m.ftS) m.ftS = null;
-        if (offR) { m.shot = Math.max(m.shot, 14); m.shotOn = true; m.off.stage = 'action'; win.think = 0.4; m._feed((win.isMe ? 'You grab ' : win.name + ' grabs ') + 'the offensive board.', win.team); }
-        else { m.shot = 24; m.shotOn = true; m._feed((win.isMe ? 'You pull ' : win.name + ' pulls ') + 'down the rebound.', win.team); }
+        if (offR) { m.shot = Math.max(m.shot, 14); m.shotOn = true; m.off.stage = 'action'; win.think = 0.4; m._feed(m.chase && m.chase.on && m.time - m.chase.id > 1.2 ? (win.isMe ? 'You beat ' : win.name + ' beats ') + 'everybody to the loose ball.' : (win.isMe ? 'You grab ' : win.name + ' grabs ') + 'the offensive board.', win.team); }
+        else { m.shot = 24; m.shotOn = true; m._feed(m.chase && m.chase.on && m.time - m.chase.id > 1.2 ? (win.isMe ? 'You run ' : win.name + ' runs ') + 'down the loose ball.' : (win.isMe ? 'You pull ' : win.name + ' pulls ') + 'down the rebound.', win.team); }
         m._ev('rebound', { team: win.team, who: win.name, off: offR, me: win.isMe });
         m.lastPass = null;
         if (b.st === 'held' && m.phase !== 'live') m.phase = 'live';
@@ -4893,6 +4893,62 @@
   };
   var rpApply0 = MP.applyTo;
   MP.applyTo = function (s) { if (this.rep) s.rep = this.rep; return rpApply0.call(this, s); };
+
+  // ------------------------------------------------------------------ v79 a loose ball is somebody's
+  // (Shine: "the ball bounced to where it is as a loose ball and no one went for it".) Only the men who happened to be
+  // standing next to a loose ball went for it, so a long rebound or a swat that carried out to the wing sat on the floor
+  // with ten players looking at it. Now, on any loose ball that isn't about to land in somebody's hands, the man on each
+  // team who can get to it first goes and gets it, wherever it is; everybody else plays on. He runs to where he and the
+  // ball meet, not to where it is now. The scrum under the rim is untouched: box-outs and who crashes still decide that.
+  var LB_STEP = 0.05, LB_N = 80, LB_LATE = 0.3;
+  MP._loosePath = function () {     // where the ball will be for the next few seconds (the same bounces _ballTick gives it)
+    var b = this.ball, x = b.x, y = b.y, z = b.z, vx = b.vx, vy = b.vy, vz = b.vz, out = [], i, k;
+    for (i = 0; i <= LB_N; i++) {
+      out.push({ x: x, y: y, z: z, out: Math.abs(x) > BASE + 0.1 || Math.abs(z) > SIDE + 0.1 });
+      for (k = 0; k < 3; k++) {
+        vy -= 9.8 * LB_STEP / 3; x += vx * LB_STEP / 3; y += vy * LB_STEP / 3; z += vz * LB_STEP / 3;
+        if (y < 0.12) { y = 0.12; vy = Math.abs(vy) * 0.55; vx *= 0.82; vz *= 0.82; if (vy < 0.6) { vy = 0; vx = 0; vz = 0; } }
+      }
+    }
+    return out;
+  };
+  // the first place he can have his hands on it, and how long until then
+  MP._looseMeet = function (p, path) {
+    var i, q, last = path[0], v = hyp(p.vx, p.vz), t0 = -1, tl;
+    for (i = 0; i < path.length; i++) {
+      q = path[i]; if (q.out) break;
+      last = q;
+      if (q.y >= p.h + 0.9) continue;
+      if (t0 < 0) t0 = i * LB_STEP;                                              // it is down where a hand can get it: was he there?
+      var d = hyp(q.x - p.x, q.z - p.z), need = 0.15 + Math.max(0, d - 0.8) / p.top + (d > 0.8 ? 0.3 * (1 - clamp(v / p.top, 0, 1)) : 0);
+      if (need <= i * LB_STEP) return { x: q.x, z: q.z, t: i * LB_STEP, late: i * LB_STEP - t0 };
+    }
+    tl = LB_N * LB_STEP + hyp(last.x - p.x, last.z - p.z) / p.top;
+    return { x: last.x, z: last.z, t: tl, late: tl - Math.max(0, t0) };
+  };
+  var c79Live = MP._liveTick;
+  MP._liveTick = function (dt) {
+    c79Live.call(this, dt);
+    var m = this, b = m.ball, C = m.chase;
+    if (m.street || m.phase !== 'live' || b.st !== 'loose' || m._pendingInbound) { if (C) m.chase = null; return; }
+    if (!C || C.id !== m.ballFreeAt) C = m.chase = { id: m.ballFreeAt, on: false, by: [null, null] };
+    var path = m._loosePath(), best = [null, null], bt = [1e9, 1e9], late = 1e9;
+    m.all.forEach(function (p) {
+      if (p.act || p.stun > 0 || p.oob) return;
+      if (p.isMe && m.mc && !m.autoMe && m.mc.st && m.mc.st.on) return;       // your thumb is on the stick: where you go is yours
+      var M = m._looseMeet(p, path), t = M.t - (C.by[p.team] === p ? 0.25 : 0);   // the man already going keeps going
+      late = Math.min(late, M.late);
+      if (t < bt[p.team]) { bt[p.team] = t; best[p.team] = p; p.lbM = M; }
+    });
+    // coming down where somebody already is: that is a rebound, and the men under it have it covered. Nobody under it
+    // (or it has been on the floor): it is a loose ball
+    if (!C.on && (late > LB_LATE || m.time - C.id > 1.6)) C.on = true;
+    if (!C.on) return;
+    for (var t = 0; t < 2; t++) {
+      var p = best[t]; C.by[t] = p;
+      if (p) { setT(p, clamp(p.lbM.x, -BASE + 0.3, BASE - 0.3), clamp(p.lbM.z, -SIDE + 0.3, SIDE - 0.3), 'sprint'); p.lookAt = b; p.faceLook = false; p.anchor = false; }
+    }
+  };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
   HR.Match = Match;

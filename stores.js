@@ -866,7 +866,7 @@
       '.st-buy.conf{background:linear-gradient(#8af0a8,#2fae63);color:#06200f}.st-owned{margin-top:auto;text-align:center;padding:10px;border-radius:10px;border:1.5px dashed var(--acc);color:var(--acc);font:700 9px "Press Start 2P",monospace}',
       '.st-need{margin-top:auto;font:600 12px "Pixelify Sans",sans-serif;color:#ff8a7a;text-align:center}.st-need button{display:block;margin:4px auto 0;background:none;border:0;color:var(--acc);text-decoration:underline;font:600 12px "Pixelify Sans",sans-serif;cursor:pointer}',
       '.st-own{font:500 12px "Pixelify Sans",sans-serif;color:var(--dim)}',
-      '.st-empty{text-align:center;padding:22px 14px 14px;border-radius:14px;border:1.5px dashed var(--line);margin-top:4px}.st-empty b{display:block;font:700 12px "Press Start 2P",monospace;color:var(--acc);margin:12px 0 8px;letter-spacing:.06em}.st-empty p{margin:0;font:500 14px/1.4 "Pixelify Sans",sans-serif;color:var(--dim)}',
+      '.cy.store .st-empty{text-align:center;padding:22px 14px 14px;border-radius:14px;border:1.5px dashed var(--line);margin-top:4px}.cy.store .st-empty b{display:block;font:700 12px "Press Start 2P",monospace;color:var(--acc);margin:12px 0 8px;letter-spacing:.06em}.cy.store .st-empty p{margin:0;font:500 14px/1.4 "Pixelify Sans",sans-serif;color:var(--dim)}',
       '.st-shelf{display:flex;gap:8px;justify-content:center}.st-shelf i{width:54px;height:40px;border-radius:8px;border:1.5px solid var(--line);background:linear-gradient(transparent 70%,color-mix(in srgb,var(--acc) 35%,transparent) 70% 76%,transparent 76%);animation:stPulse 2.4s ease-in-out infinite}.st-shelf i:nth-child(2){animation-delay:.3s}.st-shelf i:nth-child(3){animation-delay:.6s}',
       '@keyframes stPulse{50%{opacity:.45}}'
     ].join('\n');

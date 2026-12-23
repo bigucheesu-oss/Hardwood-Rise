@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '48cd8f6c0f15';
+const VERSION = '5b112bbd8f72';
 const FILES = {
 "./": "d1e3161c00677bc3",
 "index.html": "d1e3161c00677bc3",
@@ -24,7 +24,7 @@ const FILES = {
 "endorse.js": "a9dce2f4924dfb67",
 "dribble.js": "c1c1eab32003c20c",
 "dribbleai.js": "7cec8a349433fab8",
-"match.js": "3386ea9dfc095aed",
+"match.js": "8006ba7975eb4fa3",
 "contest.js": "89b29551224017e5",
 "scene.js": "58223170d70b4084",
 "simseason.js": "68e71d89ce02de6a",
@@ -38,9 +38,9 @@ const FILES = {
 "music.js": "10ac6bea09d0e5f2",
 "tweeterui.js": "c4e9c809fdafb332",
 "endorseui.js": "59b040e993b02d17",
-"arrival.js": "3cc837d251cf6a0a",
+"arrival.js": "d5c9686ae3499a03",
 "city.js": "37613aafbfba8dfc",
-"stores.js": "9416c3562e8be8f7",
+"stores.js": "3dc2f60fda0312f4",
 "kicks.js": "4ec9eb35889614fa",
 "jewels.js": "8fd1e97e9f50af73",
 "homes.js": "9d993b16d94f713e",
@@ -62,7 +62,7 @@ const FILES = {
 "phone.js": "592a17ad785b95ec",
 "offday.js": "9fa3fc4d9b3f05ac",
 "awards.js": "562a411854ecc4b2",
-"tour.js": "7a90a892b2481b07",
+"tour.js": "9e0f4eefc3944bb9",
 "ui.js": "b646e6212629d48b",
 "style.css": "83688a65df648bb2",
 "hall.css": "d16e955dcfd96f83",

@@ -2470,7 +2470,8 @@
     '.ar-chips i{font:700 12px/1 var(--bc);letter-spacing:1.5px;font-style:normal;padding:6px 8px 5px;border-radius:2px;background:rgba(10,10,16,.72);border-left:3px solid var(--c);text-transform:uppercase;opacity:0;transform:translateY(6px);transition:opacity .4s,transform .4s}',
     '.ar-chips i.on{opacity:1;transform:none}',
     // the three best players: broadcast rows, portrait left, name and archetype, OVR on the right
-    '.ar-top{position:absolute;left:12px;right:12px;bottom:9%;display:flex;flex-direction:column;gap:6px}',
+    // (scoped to the film's own layer: the menus have an .ar-top of their own, the header of the archetype and tendency cards)
+    '.ar-ui>.ar-top{position:absolute;left:12px;right:12px;bottom:9%;display:flex;flex-direction:column;gap:6px}',
     '.ar-row{display:flex;align-items:center;height:66px;background:linear-gradient(90deg,rgba(8,8,14,.92),rgba(8,8,14,.72));border-left:5px solid var(--tc);box-shadow:0 6px 18px rgba(0,0,0,.35);opacity:0;transform:translateX(-30px);transition:opacity .45s,transform .55s cubic-bezier(.2,.8,.2,1);overflow:hidden;position:relative}',
     '.ar-row.on{opacity:1;transform:none}',
     '.ar-row .rk{width:22px;text-align:center;font:italic 800 18px var(--bc);color:rgba(255,255,255,.45)}',

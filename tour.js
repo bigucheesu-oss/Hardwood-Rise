@@ -334,10 +334,16 @@
     }
     return null;
   }
+  // one glide per list at a time: a newer one (or anything else that moves the list, like a tab opening) ends the old one
   function glide(sc, to, ms) {
-    to = clamp(to, 0, sc.scrollHeight - sc.clientHeight); var from = sc.scrollTop, t0 = performance.now();
+    to = clamp(to, 0, sc.scrollHeight - sc.clientHeight); var from = sc.scrollTop, t0 = performance.now(), id = sc._trGlide = (sc._trGlide || 0) + 1, at = from;
     if (Math.abs(to - from) < 3) return;
-    (function f(now) { var u = clamp((now - t0) / ms, 0, 1), k = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; sc.scrollTop = from + (to - from) * k; if (u < 1 && sc.isConnected) requestAnimationFrame(f); })(t0);
+    (function f(now) {
+      if (sc._trGlide !== id || !sc.isConnected || Math.abs(sc.scrollTop - at) > 2) return;
+      var u = clamp((now - t0) / ms, 0, 1), k = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      sc.scrollTop = from + (to - from) * k; at = sc.scrollTop;
+      if (u < 1) requestAnimationFrame(f);
+    })(t0);
   }
   function play(steps, o) {
     o = o || {}; css();
@@ -350,7 +356,9 @@
     host.appendChild(root);
     var hole = root.firstChild, hint = root.children[1], box = root.children[2], face = box.querySelector('.tr-face img'), nmB = box.querySelector('.tr-nm b'), nmS = box.querySelector('.tr-nm small'),
       tx = box.querySelector('.tr-tx'), num = box.querySelector('.n'), go = box.querySelector('.tr-go'), skipB = box.querySelector('.tr-skip');
-    var i = -1, step = null, chars = [], shown = 0, typing = 0, alive = true, raf = 0, resolveP, who = null, t0 = 0, waiting = 0, armed = false, pan = null, mouth = 0, total = steps.length;
+    var i = -1, step = null, chars = [], shown = 0, typing = 0, alive = true, raf = 0, resolveP, who = null, t0 = 0, waiting = 0, armed = false, pan = null, mouth = 0, total = steps.length, moved = [];
+    // every list a chapter scrolls goes back to where it was when the chapter is over (a tab is left at its top)
+    function keep(sc) { if (sc && !moved.some(function (m) { return m.el === sc; })) moved.push({ el: sc, top: sc.scrollTop }); }
     var Snd = (A && A.Snd) || o.Snd || null;
     function parse(t) { var out = [], em = false; String(t).split('').forEach(function (ch) { if (ch === '*') { em = !em; return; } out.push([ch, em]); }); return out; }
     function draw() {
@@ -403,9 +411,9 @@
       var tg = targets();
       if (tg.length) {
         var sc = scroller(tg[0]);
-        if (sc) { var sr = sc.getBoundingClientRect(), r0 = tg[0].getBoundingClientRect(), r1 = tg[tg.length - 1].getBoundingClientRect(), h = r1.bottom - r0.top; glide(sc, sc.scrollTop + (r0.top - sr.top) - Math.max(10, (sr.height - h) / 2), 520); }
+        if (sc) { keep(sc); var sr = sc.getBoundingClientRect(), r0 = tg[0].getBoundingClientRect(), r1 = tg[tg.length - 1].getBoundingClientRect(), h = r1.bottom - r0.top; glide(sc, sc.scrollTop + (r0.top - sr.top) - Math.max(10, (sr.height - h) / 2), 520); }
       }
-      if (step.pan) { var pe = q(step.pan); if (pe) pan = { el: pe, from: pe.scrollTop, dist: Math.min(520, Math.max(0, pe.scrollHeight - pe.clientHeight)), t0: performance.now() + 500, ms: 5200 }; }
+      if (step.pan) { var pe = q(step.pan); keep(pe); if (pe) pan = { el: pe, from: pe.scrollTop, dist: Math.min(520, Math.max(0, pe.scrollHeight - pe.clientHeight)), t0: performance.now() + 500, ms: 5200 }; }
       who = step.who && o.cast ? o.cast[step.who] || null : null;
       box.classList.toggle('noface', !who); box.classList.toggle('agent', /\*agent\*/.test(step.text));
       if (who) { nmB.textContent = String(who.name).toUpperCase(); nmS.textContent = who.sub || ''; if (who.head && who.head.a) { face.src = who.head.a; face.style.width = who.head.w + 'px'; } else face.removeAttribute('src'); box.style.setProperty('--tc', who.tc || '#ffd23f'); }
@@ -442,6 +450,8 @@
       cancelAnimationFrame(raf); clearInterval(typing); clearTimeout(waiting); talk(false);
       root.removeEventListener('click', onClick);
       if (root.parentNode) root.remove();
+      pan = null;
+      moved.forEach(function (m) { if (!m.el.isConnected) return; if (how === 'done') glide(m.el, m.top, 420); else { m.el._trGlide = (m.el._trGlide || 0) + 1; m.el.scrollTop = m.top; } });
       if (RUN === R) RUN = null;
       resolveP(how || 'done');
     }
