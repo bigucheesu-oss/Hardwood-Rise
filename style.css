@@ -78,7 +78,8 @@ body.mode-office { --stage-h: 40%; }
 @keyframes blink { 50% { opacity: .2; } }
 
 .card {
-  background: var(--panel); border: 2px solid var(--deep); box-shadow: inset 0 0 0 2px var(--line), 0 4px 0 var(--deep);
+  background: linear-gradient(180deg, #2a2656 0, var(--panel) 44px); border: 2px solid var(--deep);
+  box-shadow: inset 0 0 0 2px var(--line), inset 0 5px 0 rgba(255, 255, 255, .045), 0 4px 0 var(--deep);
   padding: 12px; margin-bottom: 14px; position: relative;
 }
 .card.flush { padding: 2px; }
@@ -281,7 +282,7 @@ body.mode-office { --stage-h: 40%; }
 /* every tab but the first pulls all the way up to the top bar (ui.js hubFull measures the bar) */
 .hub-body.full { top: var(--hub-top, calc(var(--sat) + 86px)); }
 @media (prefers-reduced-motion: reduce) { .hub-body { transition: none; } }
-.tabpage { animation: tabin .2s steps(3); }
+.tabpage { animation: none; }
 @keyframes tabin { from { transform: translateY(8px); opacity: 0; } }
 .tabbar {
   position: absolute; left: 0; right: 0; bottom: 0; height: calc(64px + var(--sab)); padding: 0 var(--sar) var(--sab) var(--sal);
@@ -340,17 +341,19 @@ body.mode-office { --stage-h: 40%; }
 .pname { font: 12px/1.4 var(--hd); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lvl { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .xpbar { flex: 1; height: 14px; background: var(--deep); border: 2px solid var(--line); padding: 2px; }
-.xpbar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, #b48cff 0 6px, transparent 6px 8px); }
+.xpbar i { display: block; height: 100%; background: linear-gradient(180deg, rgba(255, 255, 255, .4) 0 25%, rgba(255, 255, 255, 0) 25% 75%, rgba(0, 0, 0, .3) 75%), #b48cff;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
 .sp-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 12px; background: var(--deep); border: 2px solid var(--line); font: 8px var(--hd); color: var(--dim); }
 .sp-row b { margin-left: auto; font: 16px var(--hd); color: var(--dim); }
 .sp-row.has { border-color: var(--gold); color: var(--ink); }
 .sp-row.has b { color: var(--gold); animation: bump 1.2s steps(4) infinite; }
 .stats { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-.stat { display: grid; grid-template-columns: 24px 1fr 36px 60px; align-items: center; gap: 10px; padding: 6px 8px; background: var(--panel); border: 2px solid var(--deep); box-shadow: inset 0 0 0 2px var(--line); }
+.stat { display: grid; grid-template-columns: 24px 1fr 36px 60px; align-items: center; gap: 10px; padding: 6px 8px; background: linear-gradient(90deg, #2a2656, var(--panel) 60%); border: 2px solid var(--deep); box-shadow: inset 0 0 0 2px var(--line); }
 .stat .ico { width: 24px; height: 24px; }
 .st-lab { font: 600 15px/1 var(--bd); margin-bottom: 6px; }
 .bar { height: 12px; background: var(--deep); padding: 2px; }
-.bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--c) 0 6px, transparent 6px 8px); }
+.bar i { display: block; height: 100%; background: linear-gradient(180deg, rgba(255, 255, 255, .4) 0 25%, rgba(255, 255, 255, 0) 25% 75%, rgba(0, 0, 0, .3) 75%), var(--c);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
 .st-val { font: 16px var(--hd); text-align: right; }
 .btn.plus { min-height: 44px; padding: 0; flex-direction: column; gap: 3px; }
 .btn.plus b { font-size: 16px; line-height: 1; }
@@ -573,7 +576,7 @@ body.mode-office { --stage-h: 40%; }
 .plist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .prow {
   display: grid; grid-template-columns: 30px 40px 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 60px; padding: 6px 8px 6px 6px;
-  text-align: left; cursor: pointer; background: var(--panel); border: 2px solid var(--deep); box-shadow: inset 0 0 0 2px var(--line), 0 3px 0 var(--deep);
+  text-align: left; cursor: pointer; background: linear-gradient(90deg, #2a2656, var(--panel) 70%); border: 2px solid var(--deep); box-shadow: inset 0 0 0 2px var(--line), 0 3px 0 var(--deep);
   position: relative; overflow: hidden;
 }
 .prow:active { transform: translateY(3px); box-shadow: inset 0 0 0 2px var(--line); }
@@ -3894,3 +3897,68 @@ body.mode-game.tp-on { --stage-h: 100%; }
 /* city: the money you have is the big number */
 .cy-money div:first-child b { font-size: 13px; }
 .cy-note { text-shadow: 0 2px 0 var(--deep), 0 0 6px var(--deep); color: #c9c4ee; }
+
+/* ---------------------------------------------------------------- Shine: the menus look the part
+   Team-colour light at the top of every page, cards with a lit top edge, bevelled bar blocks, a two-tone matchup
+   card, a shining OVR badge, and pages that rise in piece by piece. Hard pixel edges throughout, no blur on shapes. */
+.scr.hub { --tc: #6c5ce7; --glow: rgba(108, 92, 231, .26); --tint: #2a2656; }
+.scr.hub.cm { --tc: #ffd23f; }
+@supports (color: color-mix(in srgb, red, blue)) {
+  .scr.hub { --glow: color-mix(in srgb, var(--tc) 30%, transparent); --tint: color-mix(in srgb, var(--tc) 30%, #211e45); }
+  .scr.hub .gamecard {
+    background: linear-gradient(104deg, color-mix(in srgb, var(--ca) 42%, #1a1738) 0, color-mix(in srgb, var(--ca) 20%, #1a1738) calc(50% - 2px), var(--deep) calc(50% - 2px), var(--deep) calc(50% + 2px),
+      color-mix(in srgb, var(--cb) 20%, #1a1738) calc(50% + 2px), color-mix(in srgb, var(--cb) 42%, #1a1738) 100%);
+  }
+  .grp .stat { background: linear-gradient(90deg, color-mix(in srgb, var(--gc) 20%, #211e45), var(--panel) 62%); }
+}
+.scr.hub .hub-body {
+  background-color: #110f27;
+  background-image: radial-gradient(130% 240px at 50% -30px, var(--glow), transparent 72%), radial-gradient(rgba(84, 77, 150, .34) 1px, transparent 1px), linear-gradient(180deg, #19163c, #0e0c22);
+  background-size: 100% 100%, 8px 8px, 100% 100%;
+}
+.scr.hub .topbar { background: linear-gradient(180deg, rgba(38, 33, 82, .97), rgba(18, 16, 40, .96)); box-shadow: inset 0 -2px 0 var(--tc), inset 0 -4px 0 var(--deep), 0 4px 0 rgba(10, 9, 24, .5); }
+.scr.hub .tabbar { background: linear-gradient(180deg, #2c2859, #1a1736); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .1); }
+.scr.hub .tab { color: #a9a3d6; }
+.scr.hub .tab .ico { filter: saturate(.6) brightness(.92); }
+.scr.hub .tab.on { color: #fff; background: linear-gradient(180deg, #ff7163, #e5463b); box-shadow: inset 0 3px 0 var(--gold), inset 0 -4px 0 rgba(0, 0, 0, .3); }
+.scr.hub .tab.on .ico { filter: none; transform: translateY(-2px); animation: tabhop .24s steps(4); }
+.scr.hub .tab.on span { text-shadow: 1px 1px 0 rgba(0, 0, 0, .45); }
+@keyframes tabhop { 0% { transform: translateY(2px); } 50% { transform: translateY(-6px); } 100% { transform: translateY(-2px); } }
+/* pages rise in piece by piece; a refresh in place (.still) does not move */
+.tabpage:not(.still) > * { animation: rise .26s steps(5) backwards; }
+.tabpage:not(.still) > :nth-child(2) { animation-delay: 35ms; }
+.tabpage:not(.still) > :nth-child(3) { animation-delay: 70ms; }
+.tabpage:not(.still) > :nth-child(4) { animation-delay: 105ms; }
+.tabpage:not(.still) > :nth-child(5) { animation-delay: 140ms; }
+.tabpage:not(.still) > :nth-child(n+6) { animation-delay: 175ms; }
+@keyframes rise { from { transform: translateY(12px); opacity: 0; } }
+.tabpage:not(.still) .bar i, .tabpage:not(.still) .xpbar i { animation: barin .5s steps(10) .12s backwards; }
+@keyframes barin { from { width: 0; } }
+/* player card: your colours, your number, a badge that catches the light */
+.scr.hub .pcard { background: linear-gradient(112deg, var(--tint) 0, var(--panel) 62%); overflow: hidden; }
+.scr.hub .pcard::after { content: "#" attr(data-num); position: absolute; right: 8px; bottom: -6px; font: 56px/1 var(--hd); color: rgba(255, 255, 255, .05); pointer-events: none; }
+.scr.hub .pcard > * { position: relative; z-index: 1; }
+.scr.hub .pcard .ovr { position: relative; overflow: hidden; background: linear-gradient(160deg, #ffe98a 0, var(--gold) 46%, #eeb022 100%); box-shadow: inset 0 -6px 0 rgba(0, 0, 0, .2), inset 0 3px 0 rgba(255, 255, 255, .5), 0 4px 0 var(--deep), 0 0 0 2px rgba(255, 210, 63, .18); }
+.scr.hub .pcard .ovr::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: -40px; width: 16px; background: rgba(255, 255, 255, .6); transform: skewX(-20deg); animation: shine 4.5s steps(16) infinite; }
+.scr.hub .pcard .ovr b { text-shadow: 2px 2px 0 rgba(255, 255, 255, .35); }
+@keyframes shine { 0%, 68% { left: -40px; } 100% { left: 120px; } }
+.st-val { text-shadow: 2px 2px 0 var(--deep); }
+/* today: the matchup is a poster, PLAY GAME is alive */
+.scr.hub .gamecard .gc-vs { background: var(--deep); padding: 7px 6px 5px 8px; border: 2px solid var(--gold); box-shadow: 0 3px 0 rgba(0, 0, 0, .4); }
+.scr.hub .gamecard .gc-names span { color: #cfcaf0; }
+.scr.hub .gamecard .gc-team small { color: #cfcaf0; }
+.scr.hub .btn.play:not(.off) { overflow: hidden; background: linear-gradient(180deg, #ff7163, #ef463a); animation: playglow 1.8s steps(6) infinite; }
+.scr.hub .btn.play:not(.off)::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: -60px; width: 22px; background: rgba(255, 255, 255, .35); transform: skewX(-20deg); animation: sweep 3.4s steps(20) infinite; pointer-events: none; }
+@keyframes playglow { 50% { box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .28), inset 0 2px 0 rgba(255, 255, 255, .16), 0 4px 0 var(--deep), 0 0 0 4px rgba(255, 90, 78, .22); } }
+@keyframes sweep { 0%, 60% { left: -60px; } 100% { left: 110%; } }
+.res { background: linear-gradient(180deg, #2a2656, var(--panel)); }
+.res.w { box-shadow: inset 0 0 0 2px var(--line), inset 0 4px 0 var(--teal); }
+.res.l { box-shadow: inset 0 0 0 2px var(--line), inset 0 4px 0 var(--coral); }
+/* tables: quiet stripes, a lit header */
+.tbl th { background: linear-gradient(180deg, #353068, var(--panel2)); }
+.tbl :where(tbody tr:nth-child(even)) td { background: rgba(255, 255, 255, .025); }
+.scr.hub .tm-head { background: linear-gradient(112deg, var(--tint) 0, var(--panel) 66%); }
+.scr.hub .sp-row.has { background: linear-gradient(180deg, #3a2f0c, #241d08); }
+@media (prefers-reduced-motion: reduce) {
+  .tabpage > *, .tabpage .bar i, .tabpage .xpbar i, .scr.hub .tab.on .ico, .scr.hub .btn.play, .scr.hub .btn.play::after, .scr.hub .pcard .ovr::after { animation: none !important; }
+}

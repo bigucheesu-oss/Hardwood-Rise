@@ -2308,8 +2308,9 @@ window.HR = window.HR || {};
     twSync();
     scene('setScene', 'locker', lockerOpts()); scene('setPose', 'idle');
     houseSync();
-    show(`<div class="topbar" id="topbar"></div><div class="hub-body" id="hub-body"></div>
+    const scr = show(`<div class="topbar" id="topbar"></div><div class="hub-body" id="hub-body"></div>
       <nav class="tabbar">${TABS.map(([id, ic, lab]) => `<button class="tab" data-act="tab" data-arg="${id}" id="tab-${id}">${ico(ic)}<span>${lab}</span><i class="dot"></i></button>`).join('')}</nav>`, 'hub');
+    try { const mt = myTeam(); if (mt && mt.primary) scr.style.setProperty('--tc', mt.primary); } catch (e) {}   // the menus glow in your team's colour
     renderTop(); renderTab();
     if (!arrivalCheck() && offOn()) { try { HR.OffDay.agentAuto(); } catch (e) { console.warn('offday', e); } }
   }
@@ -2566,7 +2567,7 @@ window.HR = window.HR || {};
     } else {
       const opp = teamById(ng.opp) || {}, tired = p.energy < 25;
       const side = (t, me) => `<div class="gc-team ${me ? 'me' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><small>${rec(R, t)}</small></div>`;
-      card = `<div class="card gamecard">
+      card = `<div class="card gamecard" style="--ca:${esc(my.primary || '#3d3870')};--cb:${esc(opp.primary || '#3d3870')}">
           <div class="gc-head"><span class="tag gold">${esc(ng.label)}</span><span class="tag ${ng.home ? 'teal' : 'coral'}">${ng.home ? 'HOME' : 'AWAY'}</span></div>
           ${ng.series ? `<div class="gc-series">${esc(seriesLine(ng.series, my, opp))}</div>` : ''}
           <div class="gc-teams">${side(my, true)}<div class="gc-vs">${ng.home ? 'VS' : 'AT'}</div>${side(opp)}</div>
@@ -2617,7 +2618,7 @@ window.HR = window.HR || {};
     const me = (rosterOf(p.teamId).find(x => x && x.isMe)) || {};
     const TM = totalMax(), tot = totalOf(attrsOf(p)), full = !!TM && tot >= TM;
     const B = built(p) ? p.build : null;
-    return `<div class="card pcard">
+    return `<div class="card pcard" data-num="${esc(String(p.number))}">
         <div class="ovr"><small>OVR</small><b data-count="${o}">${o}</b></div>
         <div class="pinfo"><div class="pname">${esc(p.name)}${me.star ? starB() : ''}</div>${p.nickname ? `<div class="p-nick ${p.legendOf ? 'lg' : ''}">“${esc(p.nickname)}”${p.legendOf ? ' ' + legendTag() : ''}</div>` : ''}<div class="dim">${esc(p.position)} · #${p.number} · AGE ${p.age}</div>
           <div class="pbody"><b>${ht(L.heightIn)}</b><b>${L.weightLb || '-'} LB</b><b class="pb-ws">WS ${ht(wsOf(L))}<small class="aw-${apeWord(apeOf(L)).toLowerCase()}">${apeTxt(apeOf(L))}</small></b></div>
@@ -2640,7 +2641,7 @@ window.HR = window.HR || {};
         <div class="stats">${ks.map(k => {
           const v = av(p, k), cap = capOf(p, k), c = sim('upgradeCost', p, k) || 1, maxed = v >= cap || v >= 99, can = p.skillPoints >= c && !maxed && !full;
           return `<div class="stat" id="st-${k}">${ico(k)}<div class="st-mid"><div class="st-lab">${esc(ALAB(k))}<small>MAX ${cap}</small></div>
-            <div class="bar cap"><i style="width:${v}%;--c:${statColor(v)}"></i><u style="left:${cap}%"></u></div></div><b class="st-val">${v}</b>
+            <div class="bar cap"><i style="width:${v}%;--c:${statColor(v)}"></i><u style="left:${cap}%"></u></div></div><b class="st-val" style="color:${statColor(v)}">${v}</b>
             <button class="btn plus ${maxed ? 'off max' : full ? 'off lim' : can ? 'teal' : 'off'}" data-act="up" data-arg="${k}" aria-disabled="${can ? 'false' : 'true'}">${maxed ? '<small>MAX</small>' : full ? '<small>LIMIT</small>' : `<b>+</b><small>${c} SP</small>`}</button></div>`;
         }).join('')}</div></div>`;
       }).join('')}</div>
