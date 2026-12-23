@@ -2283,7 +2283,7 @@
     sc.add(new T.AmbientLight(0xffffff, 0.18));
     F.update = function (dt, t, cam) {
       walkers.forEach(function (W0) { W0.x += W0.sp * dt; if (W0.x > X0 - 0.5) W0.x = X1 + 4; W0.vis = !cam || cam.position.x - W0.x > 3.2; });
-      F.actors.forEach(function (A) { A.upd(dt, cam, A.pose === 'walk' ? 8 : A.pose === 'talk' ? 4 : 0); });
+      F.actors.forEach(function (A) { A.upd(dt, cam, A.pose === 'walk' ? 8 : A.pose === 'talk' ? 4 : A.pose === 'shake' || A.pose === 'wave' || A.pose === 'laugh' ? 2 : 0); });
     };
     F.grade = { lift: [0.01, 0.01, 0.014], gain: [1.0, 1.0, 1.0], sat: 1.04, exp: 1.02, bloom: 0.45 };
     F.X0 = X0; F.X1 = X1; F.HW = HW; F.gmX = gmX; F.GZ = GZ;
@@ -2302,6 +2302,15 @@
     var p = new T.Vector3(lerp(F.gmX + 1.7, F.gmX + 1.3, e), 1.6, lerp(1.4, 0.7, e));
     var t = new T.Vector3(lerp(F.gmX + 0.4, F.gmAt.x - 0.2, e), lerp(1.35, 1.0, e), lerp(-2.6, F.GZ + 1.3, e));
     return { p: p, t: t, fov: clamp(fovFit(p.distanceTo(t), 2.4, lerp(3.8, 3.5, e), aspect), 30, 66) };
+  }
+
+  // v78 (Shine) the rookie's sit-down, only when the tutorial asks for it (ctx.hold): through the glass and up to the
+  // desk, the GM on his feet behind it with the city at his back. The picture then holds there while he talks.
+  function camGMSit(F, u, aspect) {
+    var T = TH(), e = smoother(u);
+    var p = new T.Vector3(lerp(F.gmX + 1.3, F.gmX + 0.55, e), lerp(1.6, 1.36, e), lerp(0.7, F.GZ + 4.25, e));
+    var t = new T.Vector3(lerp(F.gmAt.x - 0.2, F.gmAt.x - 0.1, e), lerp(1.0, 0.86, e), F.GZ + 1.3);
+    return { p: p, t: t, fov: clamp(fovFit(p.distanceTo(t), 2.2, lerp(3.5, 2.9, e), aspect), 30, 64) };
   }
 
   // ------------------------------------------------------------------ scene 7: the locker room
@@ -2609,6 +2618,9 @@
 
   // ------------------------------------------------------------------ run
   // HR.Arrival.run(v, ctx) -> Promise. ctx: { app (element to cover), Snd, music(name), manual (tests: no clock) }
+  // v78 ctx.hold = { run(h) -> Promise }: the rookie's sit-down with the GM (tour.js). One more shot is added after "YOUR GM
+  // IS": the camera goes into his office and the clock stops there (the room keeps moving) until the promise resolves.
+  // h = { root, view, flat, gm(pose), snd(name) }. SKIP during the hold ends the whole cinematic as it always does.
   var LIVE = null;
   function run(v, ctx) {
     ctx = ctx || {};
@@ -2645,8 +2657,10 @@
         { k: 'strat', sk: 'gym', dur: 6.4, enter: function () { S.sets.gym.mood(v.strat); }, cam: function (u, a) { return camGymWide(S.sets.gym, u, a); } },
         { k: 'coach', sk: 'office', dur: 7.6, cam: function (u, a) { return camCoach(S.sets.office, u, a); } },
         { k: 'gm', sk: 'office', dur: 7.0, cam: function (u, a) { return camGM(S.sets.office, u, a); } },
+        { k: 'sit', sk: 'office', dur: 3.4, hold: 1, cam: function (u, a) { return camGMSit(S.sets.office, u, a); } },
         { k: 'locker', sk: 'locker', dur: 13.4, play: function (lt) { S.sets.locker.play(lt); }, cam: function (u, a) { return camLocker(S.sets.locker, u, a); }, last: 1 }
       ];
+      if (!ctx.hold) list = list.filter(function (s) { return !s.hold; });
       // near planes: the city is kilometres deep (water and ground 1.4 m apart must not fight), the rooms are metres
       var at = 0; list.forEach(function (s, i) {
         Object.defineProperty(s, 'set', { get: gs(s.sk) });
@@ -2654,6 +2668,7 @@
         s.at = at; s.fired = {}; s.camO = s.sk === 'city' ? new (TH().PerspectiveCamera)(50, 1, 1.5, 9000) : new (TH().PerspectiveCamera)(50, 1, 0.05, 400); at += s.dur - (list[i + 1] && !s.cut ? XF : 0);
       });
       S.total = list[list.length - 1].at + list[list.length - 1].dur;
+      list.forEach(function (s, i) { if (s.hold) S.holdAt = (list[i + 1] ? list[i + 1].at : s.at + s.dur) - 0.03; });
       return list;
     }
     // is everything the picture at time t needs built and compiled? (the rooms are made while the city plays)
@@ -2713,7 +2728,7 @@
       stop: function (now) { if (now) { S.done = true; cancelAnimationFrame(S.raf); teardown(); resolveP({ skipped: true }); } else finish(true); },
       // tests: draw the frame at time t (the world is stepped up to it in 1/30 s steps)
       at: function (t) { if (!S.shots) return false; var dt = 1 / 30; while (S.t + dt <= t) { S.t += dt; frame(S.t, dt, false); } frame(t, 0.0001, true); return true; },
-      total: function () { return S.total; }, _sets: function () { return S.sets; }, _timing: function () { return S.tb; },
+      total: function () { return S.total; }, holdAt: function () { return S.holdAt; }, _sets: function () { return S.sets; }, _timing: function () { return S.tb; },
       ready: null
     };
     LIVE = api;
@@ -2738,7 +2753,15 @@
       S.tb = S.tb || []; S.tb.push(Math.round(performance.now() - tk));
       return true;
     }
-    function flatPlan() { var list = [['city', 8.2], ['fac', 7.4], ['top', 11], ['strat', 6.4], ['coach', 7.6], ['gm', 7], ['locker', 13.4]], at = 0; S.total = 0; return list.map(function (x) { var s = { k: x[0], dur: x[1], at: at, fired: {}, cut: 1, last: x[0] === 'locker' }; at += x[1]; S.total = at; return s; }); }
+    function flatPlan() { var list = [['city', 8.2], ['fac', 7.4], ['top', 11], ['strat', 6.4], ['coach', 7.6], ['gm', 7], ['locker', 13.4]], at = 0; S.total = 0; if (ctx.hold) list.splice(6, 0, ['sit', 1.2]); return list.map(function (x) { var s = { k: x[0], dur: x[1], at: at, fired: {}, cut: 1, last: x[0] === 'locker' }; at += x[1]; S.total = at; if (x[0] === 'sit') S.holdAt = at - 0.03; return s; }); }
+    // v78 the sit-down: the clock stops at S.holdAt, the room keeps living, and tour.js has the screen until it is done
+    function holdStart() {
+      S.holding = true; skip.style.display = 'none'; root.classList.add('held');
+      var F = S.sets.office, done = function () { if (S.holdDone) return; S.holdDone = true; S.holding = false; skip.style.display = ''; root.classList.remove('held'); if (F && F.gmA) { F.gmA.set('idle', 0); F.gmA.fps = 2; } S.last = performance.now(); };
+      var h = { root: root, view: v, flat: !!S.flat, snd: ui.snd, gm: function (pose) { if (F && F.gmA) { F.gmA.set(pose || 'idle', 0); F.gmA.fps = pose === 'talk' ? 5 : pose && pose !== 'idle' ? 3 : 2; } } };
+      var p = null; try { p = ctx.hold.run(h); } catch (e) { if (window.console) console.warn('arrival hold', e); }
+      if (p && typeof p.then === 'function') p.then(done, done); else done();
+    }
     var t0 = performance.now();
     api.ready = new Promise(function (res) {
       var k = 0;
@@ -2774,6 +2797,10 @@
         if (S.fn >= 24) { if (S.ft / S.fn > 0.045 && S.q > 0.55) { S.q = Math.max(0.55, S.q * 0.8); size(); } S.ft = 0; S.fn = 0; }
         try {
           var n = Math.ceil(dt / 0.05), sub = dt / Math.max(1, n);
+          if (S.holdAt != null && !S.holdDone && S.t + dt >= S.holdAt) {
+            if (!S.holding) { for (var hk = 1; hk < n; hk++) { if (S.t + sub * hk < S.holdAt) frame(S.t + sub * hk, sub, false); } S.t = S.holdAt; holdStart(); }
+            frame(S.t, dt, true); return;
+          }
           for (var k = 1; k < n; k++) frame(S.t + sub * k, sub, false);
           S.t += dt;
           if (S.t >= S.total) { finish(false); return; }

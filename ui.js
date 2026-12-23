@@ -1823,7 +1823,7 @@ window.HR = window.HR || {};
     if (window.HR && window.HR.Voice) { window.HR.Voice.stop(0); window.HR.Voice.level(1); }
     scene('sleep', false);
     document.body.classList.remove('draftnight'); tutMus = false;
-    state = st; state.arrival = { tid: null, how: 'draft' }; save(); draft = null; tab = 'today';
+    state = st; state.arrival = { tid: null, how: 'draft' }; if (Tr()) Tr().begin(state); save(); draft = null; tab = 'today';
     holdStop(); document.body.classList.remove('building');
     DN.locked = false;
     if (white && white.isConnected) {   // the white screen lifts off the first day of the career
@@ -2233,7 +2233,7 @@ window.HR = window.HR || {};
     if (bi.has) o.attrs = Object.assign({}, bi.attrs);
     try { st = sim('newCareer', o); } catch (e) { console.error(e); }
     if (!st) { toast('Could not start a career', 'bad'); return; }
-    state = st; state.arrival = { tid: null, how: 'start' }; save(); draft = null; tab = 'today';
+    state = st; state.arrival = { tid: null, how: 'start' }; if (Tr()) Tr().begin(state); save(); draft = null; tab = 'today';
     holdStop(); document.body.classList.remove('building');
     Snd.play('perfect'); flash('#ffd23f');
     goHub('today');
@@ -2318,6 +2318,7 @@ window.HR = window.HR || {};
   // v46 (Shine): off days. HR.Days runs the calendar (a game every other day), HR.OffDay draws the day, HR.Love is Findr.
   // On an off day the hub's stage is your house (HR.Arrival.homeIdle) instead of the locker room.
   const ODm = () => (window.HR && window.HR.OffDay) || null;
+  const Tr = () => (window.HR && window.HR.Tour) || null;   // v78 the new player's tutorial
   function offOn() { try { const D = window.HR.Days; return !!(state && state.player && D && ODm() && D.isOff(state)); } catch (e) { return false; } }
   function houseSync() {
     const Ar = window.HR && window.HR.Arrival, hub = document.body.classList.contains('mode-hub');
@@ -2635,7 +2636,9 @@ window.HR = window.HR || {};
     if (!v) return false;
     arrBusy = true;
     let r = null;
-    try { r = A.run(v, { app, Snd, music }); } catch (e) { console.warn('arrival', e); arrBusy = false; return false; }
+    let hold = null;   // v78 a rookie's first welcome goes into the GM's office and he talks (tour.js)
+    try { hold = Tr() && !prev ? Tr().gmHold(state) : null; } catch (e) { hold = null; }
+    try { r = A.run(v, { app, Snd, music, hold }); } catch (e) { console.warn('arrival', e); arrBusy = false; return false; }
     r.promise.then(() => { arrBusy = false; if (!document.body.classList.contains('mode-game')) music('menu'); });
     return true;
   }
@@ -4679,10 +4682,12 @@ window.HR = window.HR || {};
     root.scrollTop = 0;
   }
   function leaveGame() {
-    const a0 = G && G.a0;
+    const a0 = G && G.a0, career = !!(G && !G.exh && !G.tut && !G.street && !G.allstar && !G.attend);
     if (G && G.live) { cancelAnimationFrame(G.raf); scene('stopMatch'); }
     G = null;
-    const go = () => { if (pendingShow()) playAwards(); else if (sim('seasonOver', state)) goOffseason(); else { goHub('today'); archCheck(a0); } };
+    const go0 = () => { if (pendingShow()) playAwards(); else if (sim('seasonOver', state)) goOffseason(); else { goHub('today'); archCheck(a0); } };
+    // v78 after your second game the best player on the team stops at your locker (tour.js), then the day goes on
+    const go = () => { if (Tr() && career && !pendingShow() && !sim('seasonOver', state)) { try { Tr().afterGame(go0, { career }); return; } catch (e) { console.warn('tour', e); } } go0(); };
     if (enWaiting()) enPlay(go); else go();   // v31: a company at the door, after the final buzzer and the Fallout
   }
 
@@ -5243,6 +5248,13 @@ window.HR = window.HR || {};
         ODm().init({ st: () => state, save, refreshHub: () => { if ($('#hub-body', ui)) refreshHub(); }, renderTop: () => renderTop(), toast, modal, Snd, logo, teamById, myTeam, sim: (f, ...a) => simQ(f, ...a), records,
           agentFace, portraitURL, myKitN: n => kitOf(myTeam(), n), train: after => doTrain(after), trainRun, groups: () => AGROUPS(), goTab: t => { tab = t; renderTab(); }, attend: (i, h) => startAttend(i, h), street: o => startStreet(o), practice: o => startPractice(o), tweeter: (p, f) => openTweeter(p, f), phoneBadge: () => twBadges(), app: () => app, flash, goHub, twSync, music });
       } catch (e) { console.warn('offday init', e); }
+    }
+    if (Tr()) {   // v78 the new player's tutorial (tour.js) watches the screens and needs the save, the stage and the live game
+      try {
+        Tr().init({ st: () => state, save, app: () => app, Snd, game: () => G,
+          pause: on => { if (!G || G.ended) return; G.paused = !!on; if (!on) G.lastT = performance.now(); scene('pauseMatch', !!on); if (on) { try { shUp(null); } catch (e) { /* no thumb down */ } } },
+          locker: () => { setMode('hub'); scene('sleep', false); scene('setScene', 'locker', lockerOpts()); scene('setPose', 'idle'); show('', 'hub'); music('menu'); } });
+      } catch (e) { console.warn('tour init', e); }
     }
     document.addEventListener('click', onClick);
     document.addEventListener('pointerdown', holdStart);

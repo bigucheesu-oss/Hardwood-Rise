@@ -2,10 +2,10 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '58285e076211';
+const VERSION = '48cd8f6c0f15';
 const FILES = {
-"./": "24100d0305e44d8b",
-"index.html": "24100d0305e44d8b",
+"./": "d1e3161c00677bc3",
+"index.html": "d1e3161c00677bc3",
 "sprites.js": "3e22815cdb256407",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
@@ -32,13 +32,13 @@ const FILES = {
 "tutorial-liga.js": "817fc1be34ff361c",
 "tutorial-chosen.js": "a7d938165578a8ea",
 "gmsigs.js": "ef6fb29ba707230b",
-"signing.js": "91fa6f5ea99c0c76",
+"signing.js": "324c78008bd901f3",
 "studio.js": "6b4f085dfc3395ed",
 "dynshow.js": "4853ba16fd91bb6d",
 "music.js": "10ac6bea09d0e5f2",
 "tweeterui.js": "c4e9c809fdafb332",
 "endorseui.js": "59b040e993b02d17",
-"arrival.js": "e7e7844760f71f29",
+"arrival.js": "3cc837d251cf6a0a",
 "city.js": "37613aafbfba8dfc",
 "stores.js": "9416c3562e8be8f7",
 "kicks.js": "4ec9eb35889614fa",
@@ -62,7 +62,8 @@ const FILES = {
 "phone.js": "592a17ad785b95ec",
 "offday.js": "9fa3fc4d9b3f05ac",
 "awards.js": "562a411854ecc4b2",
-"ui.js": "0412a8949c53ed68",
+"tour.js": "7a90a892b2481b07",
+"ui.js": "b646e6212629d48b",
 "style.css": "83688a65df648bb2",
 "hall.css": "d16e955dcfd96f83",
 "music/chosen.mp3": "f2426b747af2d21d",

@@ -444,8 +444,15 @@
       later(250, function () { place('fit', 900, 'cubic-bezier(.4,0,.2,1)'); });
       later(1250, function () { root.classList.add('stamped'); snd(function () { Snd.play('thud'); Snd.noise(0.12, 0.06, 600); }); });
       later(1500, function () { pen.classList.remove('taken'); });
-      later(2700, function () { snd(function () { Snd.noise(0.9, 0.05, 800); }); place('away', 1100, 'cubic-bezier(.5,0,.75,.4)'); root.classList.add('gone'); });
-      later(3000, function () { whiteOut(sig); });
+      // v78 (Shine): the stamped page stays a moment longer on a new career: the screen greys, the price is lit up and
+      // you are told why it is a range ("you're gonna need an agent"). tour.js draws it; without it the page just leaves.
+      var leave = function () { snd(function () { Snd.noise(0.9, 0.05, 800); }); place('away', 1100, 'cubic-bezier(.5,0,.75,.4)'); root.classList.add('gone'); later(300, function () { whiteOut(sig); }); };
+      var T = HR.Tour, beat = !ctx.noTour && T && typeof T.contract === 'function' && K && K.lo != null;
+      later(beat ? 2300 : 2700, function () {
+        var p = null;
+        if (beat) { try { p = T.contract({ root: root, app: app, Snd: Snd, fast: fast, salary: salTxt, total: totTxt, years: D.yrs }); } catch (e) { console.warn('tour', e); p = null; } }
+        if (p && typeof p.then === 'function') p.then(function () { if (alive) leave(); }, function () { if (alive) leave(); }); else leave();
+      });
     }
     function whiteOut(sig) {
       var ms = fast ? 900 : 2400;
