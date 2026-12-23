@@ -450,6 +450,21 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function clutchMind(pl) { var c = trait(pl, 'composure'), h = trait(pl, 'compassion'); return c + Math.max(0, h - c) * 0.35; }
   // tunnel vision (0..1) for a high-compassion player in a big moment
   function tunnel(pl) { return clamp((trait(pl, 'compassion') - 60) / 35, 0, 1); }
+  // v76: a save from before the stretch. Nobody's ratings change: every stored OVR is read again from the ratings (or
+  // converted where only the number was kept), so last season's 93 opens as a 97.
+  function upgradeOvrModel(st) {
+    var L = st.league, F = st.fo || {}, upN = function (v) { return v == null ? v : clamp(Math.round(ovrUp(+v)), 25, 99); };
+    var fix = function (p) {
+      if (!p) return;
+      if (p.attrs && p.pos) p.ovr = ovrFor(p.attrs, p.pos); else if (p.ovr != null) p.ovr = upN(p.ovr);
+      if (p.pot) p.pot = Math.max(p.ovr || 0, upN(p.pot));
+    };
+    if (L && L.teams) L.teams.forEach(function (t) { (t.roster || []).forEach(fix); });
+    (F.pool || []).forEach(fix); (F.adds || []).forEach(fix);
+    ((L && L.ret) || []).forEach(function (r) { r.ovr = upN(r.ovr); });
+    ((F.lastDraft && F.lastDraft.picks) || []).forEach(function (x) { x.ovr = upN(x.ovr); x.pot = upN(x.pot); });
+    st.ovrModel = OVR_MODEL;
+  }
   // an origin change can lower a ceiling: pull any rating that now sits above it back down
   function clampToCaps(p) { ATTR_KEYS.forEach(function (k) { var c = attrCap(p, k); if (p.attrs[k] > c) p.attrs[k] = c; }); }
   // v20 (Shine): what the draft-night flashback left you with. F = { traits: { composure: +5 }, origin2: 'themiss', ending }.
@@ -557,9 +572,24 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var core = s / t;
     return core <= 60 ? core : core + (core - 60) * OVR_STRETCH;
   }
-  function ovrFor(attrs, pos) {
+  // v76 (Shine: "make overalls easier", "a 93 is like 97"). The top of the scale is stretched: past OVR_TOP every point of
+  // the formula is worth OVR_TOP_K, so the same ratings that read 85 / 88 / 90 / 92 / 93 / 94 now read 85 / 90 / 93 / 96 /
+  // 97 / 99 (OVR_TOP sits half a point under 85 so that a player who just rounds to 93 already reads 97). A 95+ is the
+  // league's best as they are (a handful of 90+ skills and real holes), not a player who is good at everything.
+  //   ovrFor  = the OVR everybody sees, and what p.ovr / p.pot hold.
+  //   ovrBase = the formula's own number, before the stretch. Generation, growth, decline, pay and team strength were
+  //             tuned on it and still work on it: targets passed to genPlayer / developAttrs / scaleAttrs / growTo are base.
+  //   ovrUp / ovrDown convert a number between the two (not rounded).
+  var OVR_TOP = 84.5, OVR_TOP_K = 1.5, OVR_MODEL = 2;
+  function ovrUp(b) { return b <= OVR_TOP ? b : OVR_TOP + (b - OVR_TOP) * OVR_TOP_K; }
+  function ovrDown(o) { return o <= OVR_TOP ? o : OVR_TOP + (o - OVR_TOP) / OVR_TOP_K; }
+  function ovrBase(attrs, pos) {
     if (!attrs) return 1;
     return clamp(Math.round(ovrRaw(attrs, pos === null ? 'SF' : pos)), 25, 99);
+  }
+  function ovrFor(attrs, pos) {
+    if (!attrs) return 1;
+    return clamp(Math.round(ovrUp(ovrRaw(attrs, pos === null ? 'SF' : pos))), 25, 99);
   }
   // v16: a player with a build (yours) reads 99 when the build is finished; everyone else uses the league formula
   function hasBuild(p) { return !!(p && p.build && typeof p.build === 'object' && p.build[ATTR_KEYS[0]] != null); }
@@ -654,13 +684,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   //   ovr = L + (99 - Lbuild) * ((L - 25) / (Lbuild - 25))^3
   // A rookie therefore reads what a league player with his ratings would (60 OVR is about a league 59), and the
   // number closes on 99 as he closes on his build. Never decreases when a rating goes up.
-  function buildOvr(attrs, build) {
+  function buildVal(attrs, build) {
     if (!attrs || !build) return 1;
     var top = ovrRaw(build, null), cur = Math.min(top, ovrRaw(attrs, null));
     if (top <= 26) return 25;
     var t = clamp((cur - 25) / (top - 25), 0, 1);
-    return clamp(Math.round(cur + (99 - top) * t * t * t - 1e-9), 25, 99);
+    return cur + (99 - top) * t * t * t - 1e-9;
   }
+  // v76: your OVR is stretched at the top exactly like the league's (a 93 on the old meter reads 97), so you and the
+  // league stay on one scale. buildBase is the number from before the stretch (the draft-night solver works on it).
+  function buildBase(attrs, build) { return clamp(Math.round(buildVal(attrs, build)), 25, 99); }
+  function buildOvr(attrs, build) { return clamp(Math.round(ovrUp(buildVal(attrs, build))), 25, 99); }
   // the builder's meter while points are still unspent: 25 with nothing spent, 99 when nothing more can be bought
   function buildFull(build, caps, left) {
     return !ATTR_KEYS.some(function (k) { return build[k] < caps[k] && build[k] < 99 && pointCost(build[k] + 1) <= left; });
@@ -679,9 +713,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var target = clamp(Math.round(+startOvr || 60), 25, 99), b = {}, x = {};
     ATTR_KEYS.forEach(function (k) { b[k] = clamp(Math.round(+build[k] || BUILD_MIN), BUILD_MIN, 99); x[k] = Math.pow((b[k] - BUILD_MIN) / (99 - BUILD_MIN), START_CURVE); });
     var at = function (g) { var a = {}; ATTR_KEYS.forEach(function (k) { a[k] = Math.min(b[k], Math.round(BUILD_MIN + (99 - BUILD_MIN) * g * x[k])); }); return a; };
-    if (buildOvr(b, b) <= target) return b;
+    if (buildBase(b, b) <= target) return b;
     var lo = 0, hi = 2;
-    for (var it = 0; it < 32; it++) { var mid = (lo + hi) / 2; if (buildOvr(at(mid), b) < target) lo = mid; else hi = mid; }
+    for (var it = 0; it < 32; it++) { var mid = (lo + hi) / 2; if (buildBase(at(mid), b) < target) lo = mid; else hi = mid; }
     return at(hi);
   }
   // spend what is left of the budget evenly: one point at a time into the lowest rating that can still take one
@@ -1269,7 +1303,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var a, sp = 1;
     for (var tries = 0; tries < 8; tries++) {
       var lo = -0.6, hi = 1.6;
-      for (var it = 0; it < 22; it++) { var mid = (lo + hi) / 2; if (ovrFor(talentAttrs(plan, caps, mid, sp), pos) < target) lo = mid; else hi = mid; }
+      for (var it = 0; it < 22; it++) { var mid = (lo + hi) / 2; if (ovrBase(talentAttrs(plan, caps, mid, sp), pos) < target) lo = mid; else hi = mid; }
       a = talentAttrs(plan, caps, hi, sp); a._g = hi;
       if (totalAttrs(a) <= TOTAL_MAX) return a;
       sp += 0.25;
@@ -1312,7 +1346,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       superstar: false, seed: ri(st, 1, 999999), flavor: fl, yrs: 0, as: 0, rings: 0, origin: origin };
     if (o.superstar) p.superstar = true;
     p.traits = makeTraits(origin, leagueTraitBase(st, p));
-    if (p.ovr > maxO) { developAttrs(a, look, pos, maxO, age, origin); p.ovr = ovrFor(a, pos); }
+    if (ovrBase(a, pos) > maxO) { developAttrs(a, look, pos, maxO, age, origin); p.ovr = ovrFor(a, pos); }
     setArch(p, pos);
     return p;
   }
@@ -1333,15 +1367,15 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       });
       return a;
     };
-    var cur = ovrFor(a0, pos), lo, hi, it, best = a0;
+    var cur = ovrBase(a0, pos), lo, hi, it, best = a0;
     if (cur === target) return attrs;
     if (target > cur) { lo = 0; hi = 1; } else { lo = -1; hi = 0; }
     for (it = 0; it < 20; it++) {
-      var mid = (lo + hi) / 2, o = ovrFor(at(mid), pos);
+      var mid = (lo + hi) / 2, o = ovrBase(at(mid), pos);
       if (o < target) lo = mid; else hi = mid;
     }
     var aLo = at(lo), aHi = at(hi);   // pick the side that lands closest to the target (ties: the higher one)
-    best = Math.abs(ovrFor(aLo, pos) - target) < Math.abs(ovrFor(aHi, pos) - target) ? aLo : aHi;
+    best = Math.abs(ovrBase(aLo, pos) - target) < Math.abs(ovrBase(aHi, pos) - target) ? aLo : aHi;
     ATTR_KEYS.forEach(function (k) { attrs[k] = best[k]; });
     fitBudget(attrs, ATTR_MIN);
     return attrs;
@@ -1419,7 +1453,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   var RATE_W = [0.17, 0.15, 0.14, 0.13, 0.12, 0.1, 0.1, 0.09];
   function computeRating(t) {
-    var o = t.roster.map(function (p) { return p.ovr; }).sort(function (a, b) { return b - a; }), s = 0, tw = 0;
+    var o = t.roster.map(function (p) { return p.attrs && p.pos ? ovrBase(p.attrs, p.pos) : Math.round(ovrDown(p.ovr)); }).sort(function (a, b) { return b - a; }), s = 0, tw = 0;   // v76: tuned on the base scale
     for (var i = 0; i < RATE_W.length && i < o.length; i++) { s += o[i] * RATE_W[i]; tw += RATE_W[i]; }
     var base = s / Math.max(0.01, tw);
     // calibrated so a typical starting five + bench lands around the classic 60–86 scale
@@ -2220,7 +2254,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     opts = opts || {};
     var pos = POSITIONS.indexOf(opts.position) >= 0 ? opts.position : 'SG';
     var seed = opts.seed != null ? (opts.seed >>> 0) : ((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
-    var st = { version: 3, attrModel: ATTR_MODEL, originModel: ORIGIN_MODEL, statModel: STAT_MODEL, rng: seed, season: 1, phase: 'regular', news: [], offersCache: null, gameLog: [] };
+    var st = { version: 3, attrModel: ATTR_MODEL, ovrModel: OVR_MODEL, originModel: ORIGIN_MODEL, statModel: STAT_MODEL, rng: seed, season: 1, phase: 'regular', news: [], offersCache: null, gameLog: [] };
     var look = { skin: 2, hair: 'buzz', hairColor: '#1a1a1a', headband: null, shoes: '#f4f1ff', beard: false };
     if (opts.look) for (var k in opts.look) if (Object.prototype.hasOwnProperty.call(opts.look, k)) look[k] = opts.look[k];
     var b = normLook(look, pos);
@@ -2321,6 +2355,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (t.coach && t.coach.look && !t.coach.look.wingspanIn) t.coach.look.wingspanIn = (t.coach.look.heightIn || 76) + APE_DEF;
       });
       if (st.attrModel !== ATTR_MODEL) upgradeAttrModel(st);
+      if (st.ovrModel !== OVR_MODEL) upgradeOvrModel(st);   // v76: the top of the OVR scale is stretched
       if (st.hfModel !== HF_MODEL) applyHighFlyers(st);   // v61.4: a handful of high-flyer guards reach older saves too
       // v3: archetypes/potentials are recomputed on load, so v2 saves upgrade in place
       refreshArchetype(st, true);
@@ -2733,7 +2768,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     this.energy = p.energy;
     this.momentum = 0; this.pending = null; this.done = null; this.slot = 0; this.momentsPlayed = 0; this.log = [];
     this.ovr = ovr(p);
-    this.usRating = this.my.rating + (this.sat ? -2 : this.ovr <= 70 ? (this.ovr - 54 - V4_OVR_SHIFT) * 0.3 : (16 - V4_OVR_SHIFT) * 0.3 + (this.ovr - 70) * 0.12);
+    var ovB = this.ovrB = ovrDown(this.ovr);   // v76: what you add to the team, and how often the ball finds you, were tuned on the base scale
+    this.usRating = this.my.rating + (this.sat ? -2 : ovB <= 70 ? (ovB - 54 - V4_OVR_SHIFT) * 0.3 : (16 - V4_OVR_SHIFT) * 0.3 + (ovB - 70) * 0.12);
     this.box = {}; this._seen = {};
     this.me = { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: this.ovr, number: p.number,
       traits: p.traits || makeTraits('normal'), tendOv: p.tendOv || undefined };   // v26: your hand-set tendencies (when the game plays for you)
@@ -2846,7 +2882,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var myRole = side === 'us' && plan ? plan.roles.me : null;
     var myUse = myRole === 'star' ? (clutch ? 2.2 : 1.35) : myRole === 'costar' ? (clutch ? 1.6 : 1.2) : myRole === 'scorer' || myRole === 'sixth' ? 1.15
       : myRole === 'stopper' || myRole === 'anchor' || myRole === 'board' ? 0.75 : 1;
-    var me = side === 'us' && !this.sat && chance(st, clamp((0.03 + (this.ovr - 45 - 5) * 0.0045) * myUse, 0.03, 0.22));
+    var me = side === 'us' && !this.sat && chance(st, clamp((0.03 + ((this.ovrB != null ? this.ovrB : this.ovr) - 45 - 5) * 0.0045) * myUse, 0.03, 0.22));
     var sh = me ? this.me : this._pickShooter(side), dp = this._defender(side, sh), a = sh.attrs, da = dp ? dp.attrs : {};
     // the coach's play call for this trip (who it is drawn up for, how it gets them the shot, who sets it up)
     var call = plan && C ? C.call(plan, sh, { R: function () { return rnd(st); }, floor: this.lu[side], clutch: clutch }) : null;
@@ -3925,9 +3961,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // ---- generated careers: the league's top 25 arrive with a believable past (contract v9)
   function genHistory(st, p, t) {
     var C = CoachMod();
-    var draft = clamp(Math.round(19.4 + rnd(st) * 2.6 - (p.ovr >= 88 ? 0.7 : 0)), 19, 22), n = p.age - draft;
+    var ob = ovrBase(p.attrs, p.pos);   // v76: the path back is walked on the base scale
+    var draft = clamp(Math.round(19.4 + rnd(st) * 2.6 - (ob >= 88 ? 0.7 : 0)), 19, 22), n = p.age - draft;
     if (n <= 0) return 0;
-    var path = [], o = p.ovr;
+    var path = [], o = ob;
     for (var a = p.age - 1; a >= draft; a--) {
       var na = a + 1, d = na <= 22 ? 3.2 : na <= 25 ? 1.7 : na <= 29 ? 0.4 : na <= 32 ? -1.3 : -3;
       o = clamp(o - d + gauss(st) * 1.1, 50, 99);
@@ -3945,7 +3982,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     path.forEach(function (h, i) {
       var tm = teamFor[i] || t;
       var clone = { id: p.id, name: p.name, pos: p.pos, look: p.look, attrs: copy(p.attrs), traits: p.traits, origin: p.origin, superstar: h.ovr >= 88, star: h.ovr >= 80 };
-      if (h.ovr !== p.ovr) developAttrs(clone.attrs, p.look, p.pos, h.ovr, h.age, p.origin);
+      if (h.ovr !== ob) developAttrs(clone.attrs, p.look, p.pos, h.ovr, h.age, p.origin);
       clone.ovr = ovrFor(clone.attrs, clone.pos);
       var roster = t.roster.filter(function (x) { return x !== p; }).concat([clone]).sort(function (u, v) { return v.ovr - u.ovr; });
       var plan = null;
@@ -4694,14 +4731,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
           if (sn) delete sn[p.last];
           return false;
         }
-        var d, tgt;
+        var d, tgt, ob = ovrBase(p.attrs, p.pos);   // v76: steps, ceilings and targets are on the base scale
         if (p.pot) {   // v63: drafted players grow toward their potential (see potGrowth); the prime and the decline follow the same rules for everybody
-          d = potGrowth(st, p);
-          tgt = clamp(p.ovr + d, 38, Math.max(p.ovr, Math.min(99, p.pot + (p.potX || 0) + 1)));
+          d = potGrowth(st, p, ob);
+          tgt = clamp(ob + d, 38, Math.max(ob, Math.min(99, potBase(p) + (p.potX || 0) + 1)));
         } else {
           d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? ri(st, -1, 3) : p.age <= 29 ? ri(st, -1, 1) : vetStep(st, p);
-          if (!p.superstar && p.ovr + d > NON_SUPER_MAX + 3) d = Math.min(d, chance(st, 0.4) ? 1 : 0);   // rising stars can grow past the creation cap
-          tgt = clamp(p.ovr + d, 38, p.superstar ? 99 : 92);
+          if (!p.superstar && ob + d > NON_SUPER_MAX + 3) d = Math.min(d, chance(st, 0.4) ? 1 : 0);   // rising stars can grow past the creation cap
+          tgt = clamp(ob + d, 38, p.superstar ? 99 : 92);
         }
         p.look = lookWithBody(p.look, p.pos);
         var before = p.cmCaps && copy(p.attrs);
@@ -4729,10 +4766,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       } else p.attrs[k] = Math.min(cap, p.attrs[k]);
     });
   }
-  function potGrowth(st, p) {
+  function potBase(p) { return Math.round(ovrDown(p.pot)); }   // the scouts' ceiling on the base scale
+  function potGrowth(st, p, ob) {
     var a = p.age;
     if (a >= 28) return a <= 29 ? ri(st, -1, 1) : vetStep(st, p);
-    var gap = p.pot + (p.potX || 0) - p.ovr, f = POT_STEP[clamp(a, 20, 27)];
+    var gap = potBase(p) + (p.potX || 0) - ob, f = POT_STEP[clamp(a, 20, 27)];
     if (gap <= 0) return ri(st, -1, 1);
     var d = Math.round(gap * f + gauss(st) * 1.1);
     return clamp(d, gap >= 4 ? 0 : -1, Math.ceil(gap));
@@ -4844,31 +4882,33 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // toward that peak (growTo), so a POT is always reachable by his body. potX can carry him a little past it.
   function blendAttrs(from, to, g) { var a = {}; ATTR_KEYS.forEach(function (k) { a[k] = clamp(Math.round(from[k] + (to[k] - from[k]) * g), ATTR_MIN, ATTR_MAX); }); return a; }
   function scaleAttrs(from, to, pos, target) {   // the point on the way from `from` to `to` whose OVR is target
-    if (ovrFor(from, pos) >= target) return copy(from);
-    if (ovrFor(to, pos) <= target) return copy(to);
+    if (ovrBase(from, pos) >= target) return copy(from);
+    if (ovrBase(to, pos) <= target) return copy(to);
     var lo = 0, hi = 1;
-    for (var it = 0; it < 24; it++) { var mid = (lo + hi) / 2; if (ovrFor(blendAttrs(from, to, mid), pos) < target) lo = mid; else hi = mid; }
+    for (var it = 0; it < 24; it++) { var mid = (lo + hi) / 2; if (ovrBase(blendAttrs(from, to, mid), pos) < target) lo = mid; else hi = mid; }
     var aL = blendAttrs(from, to, lo), aH = blendAttrs(from, to, hi);
-    return Math.abs(ovrFor(aL, pos) - target) < Math.abs(ovrFor(aH, pos) - target) ? aL : aH;
+    return Math.abs(ovrBase(aL, pos) - target) < Math.abs(ovrBase(aH, pos) - target) ? aL : aH;
   }
-  function growTo(p, tgt) {
-    if (p.peak && tgt > p.ovr && p.ovr < ovrFor(p.peak, p.pos)) {
+  function growTo(p, tgt) {   // tgt on the base scale
+    var ob = ovrBase(p.attrs, p.pos);
+    if (p.peak && tgt > ob && ob < ovrBase(p.peak, p.pos)) {
       var a = scaleAttrs(p.attrs, p.peak, p.pos, tgt);
       ATTR_KEYS.forEach(function (k) { p.attrs[k] = Math.max(p.attrs[k], a[k]); });
-      if (ovrFor(p.attrs, p.pos) >= tgt) return;
+      if (ovrBase(p.attrs, p.pos) >= tgt) return;
     }
     developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
   }
   function genProspect(st, pos, o, age, pot) {
     if (!pot) return genPlayer(st, { pos: pos, ovr: clamp(o, 48, 80), age: age, maxOvr: NON_SUPER_MAX }, {});
     var want = clamp(Math.round(pot), 50, 99), p = null;
-    for (var k = 0; k < (want >= 88 ? 10 : 1) && !(p && p.ovr >= want); k++) {   // a frame that can carry a star's ceiling
-      var q = genPlayer(st, { pos: pos, ovr: want, age: age }, {});
-      if (!p || q.ovr > p.ovr) p = q;
+    var pb = 0;   // v76: o and pot arrive on the base scale; p.pot is kept as the OVR everybody sees
+    for (var k = 0; k < (want >= 88 ? 10 : 1) && !(p && pb >= want); k++) {   // a frame that can carry a star's ceiling
+      var q = genPlayer(st, { pos: pos, ovr: want, age: age }, {}), qb = ovrBase(q.attrs, pos);
+      if (!p || qb > pb) { p = q; pb = qb; }
     }
     p.pot = p.ovr; p.peak = copy(p.attrs);
     var floor = {}; ATTR_KEYS.forEach(function (k) { floor[k] = GEN_FLOOR; });
-    p.attrs = scaleAttrs(floor, p.peak, pos, clamp(Math.round(o), 45, p.pot));
+    p.attrs = scaleAttrs(floor, p.peak, pos, clamp(Math.round(o), 45, pb));
     p.ovr = ovrFor(p.attrs, pos);
     p.potX = clamp(Math.round(gauss(st) * 1.7), -4, 4);
     setArch(p, pos);
@@ -4879,7 +4919,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var F = FOMod();
     if (F) F.bind({ rnd: rnd, seasonPace: seasonPace, team: team, myTeam: myTeam, ovr: ovr, addNews: addNews, standings: standings, refreshTeam: refreshTeam,
       seasonAvg: seasonAvg, myHonors: myHonors, legendChase: legendChase, makeCoach: makeCoach, POSITIONS: POSITIONS, ageLeague: ageLeague,
-      findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genProspect: genProspect, genFringe: genFringe, leaveLeague: leaveLeague });
+      findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genProspect: genProspect, genFringe: genFringe, leaveLeague: leaveLeague, ovrDown: ovrDown });
   })();
   function foCall(name, saves) {
     return function (st, a, b, c, d) {
@@ -5309,7 +5349,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // every rating is pushed together until it gets there
   function cmSetOvr(p, tgt) {
     tgt = clamp(Math.round(tgt), 40, 99);
-    developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
+    developAttrs(p.attrs, p.look, p.pos, Math.round(ovrDown(tgt)), p.age, p.origin);
     var guard = 0;
     while (ovrFor(p.attrs, p.pos) < tgt && guard++ < 80) ATTR_KEYS.forEach(function (k) { if (p.attrs[k] < ATTR_MAX) p.attrs[k]++; });
     while (ovrFor(p.attrs, p.pos) > tgt && guard++ < 160) ATTR_KEYS.forEach(function (k) { if (p.attrs[k] > ATTR_MIN) p.attrs[k]--; });
@@ -5458,7 +5498,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var age = clamp(Math.round(+o.age) || (dest === 'draft' ? 19 : 24), 17, 45), ovr0 = clamp(Math.round(+o.ovr) || 70, 40, 99);
     var pot = o.pot != null && +o.pot > ovr0 ? clamp(Math.round(+o.pot), ovr0, 99) : null;
     var sn = {}; st.league.teams.forEach(function (t) { t.roster.forEach(function (q) { sn[q.last] = 1; }); });
-    var p = pot ? genProspect(st, pos, ovr0, age, pot) : genPlayer(st, { pos: pos, ovr: ovr0, age: age }, sn);
+    var b0 = Math.round(ovrDown(ovr0));   // v76: the generator takes base numbers; cmConfigure then sets the exact OVR typed
+    var p = pot ? genProspect(st, pos, b0, age, Math.round(ovrDown(pot))) : genPlayer(st, { pos: pos, ovr: b0, age: age }, sn);
     p.age = age;
     p.exp = dest === 'draft' ? 0 : clamp(age - 21, 0, 15);
     p._cm = 1;
@@ -5550,6 +5591,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     financeView: foCall('financeView'), gmView: foCall('gmView'), relView: foCall('relView'), myContract: foCall('myContractView'),
     foMoves: foCall('movesView'), leagueFinance: foCall('leagueFinance'), playerContract: foCall('playerContract'), myRole: myRole,
     // v66 commissioner mode
+    ovrBase: ovrBase, ovrUp: ovrUp, ovrDown: ovrDown, OVR_MODEL: OVR_MODEL,
     declineOdds: declineOdds, declining: declining, driveOf: driveOf, heart: heart, HEART: HEART, finalsMVP: finalsMVP,
     CM_KEY: CM_KEY, cmNew: cmNew, cmTonight: cmTonight, cmWatched: cmWatched, cmLoad: cmLoad, cmReset: cmReset, cmNight: cmNight, cmOffseason: cmOffseason, cmFind: cmFind, cmList: cmList,
     cmEdit: cmEdit, cmPlace: cmPlace, cmCreate: cmCreate, cmRetire: cmRetire, cmStatus: cmStatus, cmSetOvr: cmSetOvr, refreshSuperstars: refreshSuperstars

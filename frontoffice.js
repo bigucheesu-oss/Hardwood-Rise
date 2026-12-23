@@ -148,11 +148,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   // ------------------------------------------------------------------ valuation
   // the neutral market: what an average team pays a season of this OVR
-  function ovrValue(o) { var x = clamp((o - 45) / 50, 0, 1.08); return MIN_SAL + 63000 * Math.pow(x, 2.3); }
+  // v76: the market was tuned on the base OVR scale (sim.js, ovrDown), so pay is read there: a 97 is paid what a 93 was.
+  function baseValue(b) { var x = clamp((b - 45) / 50, 0, 1.08); return MIN_SAL + 63000 * Math.pow(x, 2.3); }
+  function ovrValue(o) { return baseValue(H.ovrDown(o)); }
   // v75: the decline starts somewhere from 32 to 36 (sim.js, declineOdds), so the market prices in the odds: what a GM cannot see is
   // which year it is for this player
   function devStep(age) { return age <= 22 ? 3 : age <= 25 ? 1.2 : age <= 31 ? 0 : age <= 32 ? -0.5 : age <= 33 ? -1.2 : age <= 34 ? -2 : age <= 35 ? -2.5 : -3; }
-  function projOvr(o, age, k) { for (var i = 0; i < k; i++) o = Math.min(99, o + devStep(age + i + 1)); return o; }
+  function projBase(o, age, k) { o = H.ovrDown(o); for (var i = 0; i < k; i++) o = Math.min(99, o + devStep(age + i + 1)); return o; }   // the OVR you see in, base scale out
   function ovrOf(st, p) { return isMe(p) ? H.ovr(st.player) : p.ovr; }
   function ageOf(st, p) { return isMe(p) ? st.player.age : p.age; }
   function posOf(st, p) { return isMe(p) ? st.player.position : p.pos; }
@@ -169,7 +171,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function marketValue(st, p, yrs) {
     yrs = yrs || 3;
     var o = ovrOf(st, p), age = ageOf(st, p), s = 0;
-    for (var k = 0; k < yrs; k++) s += ovrValue(projOvr(o, age, k)) * Math.pow(0.97, k);
+    for (var k = 0; k < yrs; k++) s += baseValue(projBase(o, age, k)) * Math.pow(0.97, k);
     var v = s / (yrs - (yrs - 1) * 0.015 * yrs) * prodFactor(st, p) * hype(st, p);
     return Math.max(MIN_SAL, Math.min(v, maxFor(expOf(st, p))));
   }
@@ -1055,7 +1057,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var r = H.genProspect(st, H.POSITIONS[ri(st, 0, 4)], Math.round(clamp(pot - gap, 50, 78)), age, pot);
       r.exp = 0;
       var cmp = (r.traits && r.traits.composure) || 50;
-      r.flag = age <= 19 && r.pot - r.ovr >= 20 ? 'raw' : cmp <= 34 ? 'question' : age >= 22 ? 'polished' : null;
+      r.flag = age <= 19 && H.ovrDown(r.pot) - r.ovr >= 20 ? 'raw' : cmp <= 34 ? 'question' : age >= 22 ? 'polished' : null;
       cls.push(r);
     });
     // the consensus big board (no team, no scout noise), for the broadcast and the reach / steal labels
@@ -1155,7 +1157,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function pickValue(st, T, s, orig) {
     var C = ctx(st, H.team(st, orig)), est = s > st.season + 1 ? 15 : clamp(31 - C.rank, 1, 30);
     var o = 73.5 - est * 0.42, v = 0;
-    for (var k = 0; k < 4; k++) v += (ovrValue(projOvr(o, 20, k)) - rookieScale(est)) * Math.pow(0.88, k);
+    for (var k = 0; k < 4; k++) v += (baseValue(projBase(o, 20, k)) - rookieScale(est)) * Math.pow(0.88, k);
     var CT = ctx(st, T);
     return Math.max(1500, v + 6000) * (CT.strat === 'rebuild' ? 1.5 : CT.strat === 'contend' ? 0.65 : 1);
   }
@@ -1166,7 +1168,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var w = worth(st, T, p, { yrs: yl, own: own, payBase: o.payBase });
     var v = 0;
     for (var k = 0; k < yl; k++) {
-      var f = k === 0 ? 1 : ovrValue(projOvr(ovrOf(st, p), ageOf(st, p), k)) / Math.max(1, ovrValue(ovrOf(st, p)));
+      var f = k === 0 ? 1 : baseValue(projBase(ovrOf(st, p), ageOf(st, p), k)) / Math.max(1, ovrValue(ovrOf(st, p)));
       v += (w.W * f - sal) * Math.pow(0.88, k);
     }
     v += w.W * 0.35;

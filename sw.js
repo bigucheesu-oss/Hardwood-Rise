@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '1db683b2632c';
+const VERSION = '1bdde279e7c3';
 const FILES = {
 "./": "fc70dbe2a27449ce",
 "index.html": "fc70dbe2a27449ce",
@@ -11,14 +11,14 @@ const FILES = {
 "voice.js": "4ac962d8e134aa9b",
 "cityvoice.js": "8e8243bf0560dd25",
 "tendencies.js": "1b7d865116f60e07",
-"coach.js": "5ac7081bae36f5d3",
+"coach.js": "c5af49c6b2b332b8",
 "money.js": "655cc80a184c4167",
-"frontoffice.js": "7fbd7a946c3e8a69",
+"frontoffice.js": "145465784e5ac935",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "a04416618bfe7d05",
 "hall.js": "16965850fa65178e",
 "saves.js": "77901d2e7e0ba578",
-"sim.js": "3e85eb77809d8db3",
+"sim.js": "8610e84cbeb73fa9",
 "dynamite.js": "9c2daf6f4eff496b",
 "tweeter.js": "8eb313e1cbd99346",
 "endorse.js": "a9dce2f4924dfb67",
@@ -60,7 +60,7 @@ const FILES = {
 "loveui.js": "394a53f0a36d2a41",
 "offday.js": "ab4caa4898acc165",
 "awards.js": "562a411854ecc4b2",
-"ui.js": "aa51ec835db79584",
+"ui.js": "33673418f5882fa5",
 "style.css": "1cbb16ae48ef9b2a",
 "hall.css": "d16e955dcfd96f83",
 "music/chosen.mp3": "f2426b747af2d21d",

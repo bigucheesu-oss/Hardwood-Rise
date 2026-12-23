@@ -14,6 +14,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function lastOf(p) { return p ? (p.isMe ? 'you' : (p.last || sur(p.name))) : ''; }
   function poss(n) { return n === 'you' ? 'your' : /s$/.test(n) ? n + "'" : n + "'s"; }
   function g(a, k) { var v = +(a && a[k]); return isFinite(v) && v > 0 ? v : 40; }
+  // v76: the top of the OVR scale is stretched (sim.js, ovrDown). The plan was tuned on the numbers from before it.
+  var nodeSim = null;
+  function ovrOf(p) {
+    var o = (p && p.ovr) || 60, S = typeof window !== 'undefined' ? window.HR && window.HR.Sim : nodeSim;
+    if (!S && typeof window === 'undefined' && typeof require === 'function') { try { var m = require('./sim.js'); if (m && m.ovrDown) S = nodeSim = m; } catch (e) { S = null; } }
+    return S && S.ovrDown ? S.ovrDown(o) : o;
+  }
 
   // ------------------------------------------------------------------ player reading
   var POS_H = { PG: 74.5, SG: 77, SF: 79, PF: 81, C: 83.8 };
@@ -36,7 +43,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       perim: 0.55 * g(a, 'perD') + 0.45 * g(a, 'steal'),
       paint: 0.4 * g(a, 'intD') + 0.35 * g(a, 'block') + 0.25 * g(a, 'reb'),
       reb: g(a, 'reb'), pass: g(a, 'pass'),
-      score: 0.6 * (fin[0] + fin[1] + fin[2]) / 3 + 0.4 * (p.ovr || 60)
+      score: 0.6 * (fin[0] + fin[1] + fin[2]) / 3 + 0.4 * ovrOf(p)
     };
     s.def = Math.max(s.perim, s.paint);
     return s;
@@ -90,7 +97,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if ((t === 'sniper' && t2 === 'playmaker') || (t === 'playmaker' && t2 === 'sniper')) { if (T[t] - T[t2] <= 4) t = 'playshooter'; }
     return { type: t, best: T[ks[0]], second: t2, scores: T };
   }
-  function offVal(p, s, ty) { return 0.5 * ty.best + 0.3 * s.score + 0.2 * (p.ovr || 60); }
+  function offVal(p, s, ty) { return 0.5 * ty.best + 0.3 * s.score + 0.2 * ovrOf(p); }
 
   // ------------------------------------------------------------------ schemes
   // use: shot-share multiplier for the star(s); cap: max share of the team's shots; crash: offensive glass
