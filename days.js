@@ -1,7 +1,8 @@
 // Hardwood Rise — HR.Days (v46, Shine: "make a actual schedule for games, players play like every other day").
 // The season's calendar. Your team plays every other day: the day after a game (or a game you sat out) is an OFF DAY,
-// spent at your house. An off day has two daytime blocks (☀ ☀) and one evening (☾): activities, your agent's requests
-// and dates use them up, then you go to sleep and the next day is a game day. Half of the next night's league slate is
+// spent at your house. v77 (Shine: "every off day you can only train ... or practice, and every off day there will be a
+// extra option"): an off day is one block of work (the gym or practice, slots.day) and one invite (slots.night): a run at
+// the park with a teammate, a date, your agent, a game to watch. Then you go to sleep and the next day is a game day. Half of the next night's league slate is
 // played on the off day instead (sim.js playSlateGame), so there are real games to go and watch from courtside seats.
 // Plain JS, no DOM (offday.js draws it). State: st.days, saved with the career.
 (function () {
@@ -40,8 +41,16 @@
     }
     if (D.s !== st.season) { D.s = st.season; D.day = 1; D.off = 0; D.games = []; D.ag = null; D.used = {}; D.slots = null; }
     if (st.phase === 'offseason') { D.off = 0; D.ag = null; }
+    if (D.ln == null) {   // v77: a save from before the two-part off day (your love life's own clock starts where it was)
+      D.ln = D.n || 0; D.lx = LOVE_EVERY - 1; D.ex = null;
+      D.lday = D.off && st.love && (st.love.book || []).some(function (b) { return b.n === D.ln; }) ? 1 : 0;
+      if (D.slots) D.slots.day = Math.min(1, D.slots.day);
+      if (D.ag && D.ag.when === 'day') D.ag.when = 'night';
+    }
     return D;
   }
+  // v77: one off day in this many is a date night. Nothing about your love life moves on the others
+  var LOVE_EVERY = 4;
   function phaseOK(st) { return st && (st.phase === 'regular' || st.phase === 'playoffs'); }
   function nextG(st) { var s = S(); try { return s ? s.nextGame(st) : null; } catch (e) { return null; } }
   function isOff(st) { var D = ensure(st); return !!(D && D.off && phaseOK(st) && nextG(st)); }
@@ -51,14 +60,16 @@
   function afterGame(st, night, result) {
     var D = ensure(st); if (!D) return;
     try { var LV = Lv(); if (LV && LV.afterGame) LV.afterGame(st, night); } catch (e) { warn(e); }
-    D.last = night && night.my ? { us: night.my.sa, them: night.my.sb, opp: night.my.b, sat: !!night.my.sat, po: !!night.po, label: night.label || '', pts: night.my.line ? night.my.line.pts : null } : null;
+    D.last = night && night.my ? { us: night.my.sa, them: night.my.sb, opp: night.my.b, sat: !!night.my.sat, po: !!night.po, label: night.label || '', pts: night.my.line ? night.my.line.pts : null,
+      line: night.my.line || null, rep: night.my.rep || null } : null;   // v77 what went right and wrong, for practice (practice.js)
     if (!phaseOK(st) || !nextG(st)) { D.off = 0; return; }
     D.day++;
     startOff(st);
   }
   function startOff(st) {
     var D = ensure(st), s = S();
-    D.off = 1; D.slots = { day: 2, night: 1 }; D.used = {}; D.dated = 0; D.dateAtt = 0; D.watched = null; D.games = []; D.tips = []; D.res = {}; D.n = (D.n || 0) + 1;
+    D.off = 1; D.slots = { day: 1, night: 1 }; D.used = {}; D.dated = 0; D.dateAtt = 0; D.watched = null; D.games = []; D.tips = []; D.res = {}; D.n = (D.n || 0) + 1; D.ex = null; D.ag = null; D.prac = null; D.work = null;
+    D.lx = (D.lx == null ? LOVE_EVERY : D.lx) - 1; D.lday = D.lx <= 0 ? 1 : 0; if (D.lday) { D.lx = LOVE_EVERY; D.ln++; }
     // half of tomorrow's league slate is played tonight
     if (st.phase === 'regular' && s && s.weekSlate) {
       var sl = null; try { sl = s.weekSlate(st); } catch (e) { sl = null; }
@@ -70,8 +81,10 @@
     }
     // the cooldowns tick
     Object.keys(D.cd).forEach(function (k) { D.cd[k] = Math.max(0, D.cd[k] - 1); if (!D.cd[k]) delete D.cd[k]; });
-    D.ag = rollAgent(st);
-    try { var L = Lv(); if (L && L.onDay) L.onDay(st); } catch (e) { warn(e); }
+    var L = Lv(), dn = null;
+    if (D.lday) { try { if (L && L.onDay) L.onDay(st); dn = L && L.nightOf ? L.nightOf(st) : null; } catch (e) { warn(e); } }
+    if (!(dn && dn.plan)) D.ag = rollAgent(st);   // a promise to her comes first; your agent can call another day
+    D.ex = rollExtra(st);
   }
   // what's left of today
   function slotsLeft(st) { var D = ensure(st); return D && D.off && D.slots ? { day: D.slots.day, night: D.slots.night } : { day: 0, night: 0 }; }
@@ -95,14 +108,14 @@
       var sl = st.slate && st.slate.games && st.slate.games[idx];
       if (sl && sl[4]) out.results.push({ a: sl[0], b: sl[1], sa: sl[4].sa, sb: sl[4].sb, home: sl[2] });
     });
-    var P = st.player, e0 = P.energy, gain = 22 + D.slots.day * 9 + D.slots.night * 6;
+    var P = st.player, e0 = P.energy, gain = 22 + D.slots.day * 18 + D.slots.night * 6;
     P.energy = clamp(Math.round(P.energy + gain), 0, 100); out.energy = P.energy - e0;
     // an agent request left unanswered just lapses
     if (D.ag && !D.ag.done) { D.ag = null; }
-    try { var L = Lv(); if (L && L.endDay) out.love = L.endDay(st, D); } catch (e) { warn(e); }
-    try { var L2 = Lv(); if (L2 && L2.tweetDay) L2.tweetDay(st, D); } catch (e) { warn(e); }
+    try { var L = Lv(); if (D.lday && L && L.endDay) out.love = L.endDay(st, D); } catch (e) { warn(e); }
+    try { var L2 = Lv(); if (D.lday && L2 && L2.tweetDay) L2.tweetDay(st, D); } catch (e) { warn(e); }
     riskCheck(st, out);
-    D.off = 0; D.day++; D.slots = null;
+    D.off = 0; D.day++; D.slots = null; D.ex = null; D.lday = 0;
     D.log.unshift({ d: D.day - 1, k: 'sleep', e: out.energy }); if (D.log.length > 30) D.log.length = 30;
     return out;
   }
@@ -160,7 +173,7 @@
   function teamChem(st) { var m = mates(st, 8); if (!m.length) return 0; return Math.round(m.reduce(function (a, x) { return a + x.chem; }, 0) / m.length); }
 
   // ------------------------------------------------------------------ activities
-  // when: 'day' (☀), 'night' (☾), 'free' (no block). en: energy it costs. cd: off days before it can be done again.
+  // when: 'day' (the work: gym or practice), 'night' (the day's one invite), 'free' (no block). en: energy it costs. cd: off days before it can be done again.
   var HANGS = {
     games: { name: 'Video games at your place', ico: '🎮', lines: ['{M} talks trash for two straight hours and still loses the last game.', 'You and {M} run it back until 3 AM. Nobody admits who won.', '{M} brings his own controller. "It\'s lucky," he says. It is not.'] },
     bowl: { name: 'Bowling night', ico: '🎳', lines: ['{M} bowls a 71 and blames the shoes. You frame the score sheet.', 'Two seven-footers in rental shoes. The whole alley is filming.', '{M} gets a strike, then celebrates like it was a game-winner.'] },
@@ -169,14 +182,14 @@
     barber: { name: 'Barbershop', ico: '💈', lines: ['The barbershop debate: {M} says he\'s top ten. The whole shop disagrees.', 'Fresh cuts. {M} tips the barber more than you. It becomes a whole thing.', 'The old heads at the shop roast you both for an hour. Worth it.'] }
   };
   var ACTS = [
-    { id: 'mates', ico: '🤝', name: 'Hang out with teammates', sub: 'Chemistry, fans', when: 'day', en: 8, need: 'mate' },
+    { id: 'mates', ico: '🤝', name: 'Hang out with teammates', sub: 'Chemistry, fans', when: 'night', en: 8, need: 'mate' },
     { id: 'train', ico: '🏋️', name: 'Workout', sub: 'XP, a chance to raise a rating', when: 'day', en: 20, ui: 'train' },
-    { id: 'film', ico: '📼', name: 'Film room', sub: 'Study tomorrow\'s opponent. XP', when: 'day', en: 4 },
-    { id: 'spa', ico: '🧖', name: 'Recovery spa', sub: 'Ice bath, massage. Energy', when: 'day', en: 0, cost: 2500 },
-    { id: 'stream', ico: '🕹️', name: 'Stream video games', sub: 'Fans, a little money. Risky mouth', when: 'day', en: 5 },
-    { id: 'studio', ico: '🎙️', name: 'Studio session', sub: 'Drop a track. Could be fire', when: 'day', en: 6, cost: 15000, cd: 4 },
-    { id: 'volunteer', ico: '🧑‍🏫', name: 'Volunteer at the rec center', sub: 'Image, fans', when: 'day', en: 8 },
-    { id: 'golf', ico: '⛳', name: 'Golf with the GM', sub: 'Your GM relationship', when: 'day', en: 6, cd: 3, fo: 1 },
+    { id: 'film', ico: '📼', name: 'Film room', sub: 'Study tomorrow\'s opponent. XP', when: 'night', en: 4 },
+    { id: 'spa', ico: '🧖', name: 'Recovery spa', sub: 'Ice bath, massage. Energy', when: 'night', en: 0, cost: 2500 },
+    { id: 'stream', ico: '🕹️', name: 'Stream video games', sub: 'Fans, a little money. Risky mouth', when: 'night', en: 5 },
+    { id: 'studio', ico: '🎙️', name: 'Studio session', sub: 'Drop a track. Could be fire', when: 'night', en: 6, cost: 15000, cd: 4 },
+    { id: 'volunteer', ico: '🧑‍🏫', name: 'Volunteer at the rec center', sub: 'Image, fans', when: 'night', en: 8 },
+    { id: 'golf', ico: '⛳', name: 'Golf with the GM', sub: 'Your GM relationship', when: 'night', en: 6, cd: 3, fo: 1 },
     { id: 'coach', ico: '🍝', name: 'Dinner with Coach', sub: 'Your coach relationship', when: 'night', en: 4, cd: 3, fo: 1 },
     { id: 'club', ico: '🪩', name: 'Night out', sub: 'Fans. You might meet someone (or get caught)', when: 'night', en: 15, cost: 8000 },
     { id: 'mom', ico: '📞', name: 'Call home', sub: 'Free. Once a day', when: 'free', en: -4, once: 1 },
@@ -190,7 +203,7 @@
       if (a.fo && !st.fo) why = 'Not available';
       else if (a.once && D.used[a.id]) why = 'Done today';
       else if (a.cd && D.cd[a.id]) why = 'Again in ' + D.cd[a.id] + ' day' + (D.cd[a.id] === 1 ? '' : 's');
-      else if (!canUse(st, a.when)) why = a.when === 'night' ? 'Your evening is booked' : 'No daytime left';
+      else if (!canUse(st, a.when)) why = a.when === 'night' ? 'Your day is full' : 'You already got your work in';
       else if (a.en > 0 && P.energy < a.en) why = 'Too tired';
       else if (a.cost && (P.cash || 0) < a.cost) why = 'Need ' + usd(a.cost);
       return { id: a.id, ico: a.ico, name: a.name, sub: a.sub, when: a.when, en: a.en, cost: a.cost || 0, why: why, ui: a.ui || null, need: a.need || null };
@@ -279,9 +292,70 @@
       if (perf.text) text = perf.text + (text && id !== 'film' && id !== 'mates' && id !== 'golf' && id !== 'spa' ? ' ' + text : '');
     }
     if (!useSlot(st, a.when)) return { ok: false, why: 'No time left today.' };
-    D.used[id] = (D.used[id] || 0) + 1;
+    D.used[id] = (D.used[id] || 0) + 1; if (a.when === 'night') exDone(st);
     var chips = apply(st, fx, id === 'coach' ? 'Dinner, just the two of you' : id === 'golf' ? 'A round of golf' : null);
     return { ok: true, title: title, ico: ico, text: text, fx: chips, extra: extra };
+  }
+
+  // ------------------------------------------------------------------ v77 the day's one invite
+  // Every off day somebody wants something from you: { k, id, done } with k 'park' | 'hang' | 'watch' | 'date' | 'agent' |
+  // 'act'. A date you promised comes first, then your agent on the phone, then (on a date night) whoever wants to see you.
+  // Otherwise it's the team and the game: a run at the park more often than anything else.
+  var ASK = { games: '{M} wants you over for video games', bowl: '{M} got a lane at the bowling alley', food: '{M} knows a burger spot', barber: '{M} is headed to the barbershop' };
+  function rollExtra(st) {
+    var D = ensure(st), L = Lv(), P = st.player, dn = null, ms = mates(st, 8), cash = +P.cash || 0;
+    try { dn = D.lday && L && L.nightOf ? L.nightOf(st) : null; } catch (e) { warn(e); }
+    if (dn && dn.plan) return { k: 'date', id: dn.id };
+    if (D.ag && !D.ag.done) return { k: 'agent' };
+    if (dn) return { k: 'date', id: dn.id };
+    var ok = {}, gt = gamesToday(st).filter(function (g) { return !g.done; });
+    actView(st).forEach(function (a) { ok[a.id] = !a.why; });
+    if (P.energy < 38 && ok.spa && chance(D, 0.6)) return { k: 'act', id: 'spa' };
+    var pool = [['park', ms.length ? 6 : 0], ['hang', ms.length ? 2.2 : 0], ['watch', gt.length ? 2.2 : 0], ['film', ok.film ? 1.6 : 0], ['coach', ok.coach ? 1.2 : 0], ['golf', ok.golf ? 0.7 : 0], ['spa', ok.spa ? 0.8 : 0], ['volunteer', ok.volunteer ? 0.8 : 0],
+      ['stream', ok.stream ? 0.5 : 0], ['studio', ok.studio && cash > 60000 ? 0.35 : 0], ['club', ms.length && ok.club && cash > 40000 ? 0.4 : 0]];
+    pool.forEach(function (x) { if (x[0] === D.exL) x[1] *= x[0] === 'park' ? 0.45 : 0; });
+    var tot = pool.reduce(function (a, x) { return a + x[1]; }, 0); if (!tot) return { k: 'act', id: 'mom' };
+    var v = R(D) * tot, k = pool[0][0]; for (var i = 0; i < pool.length; i++) { v -= pool[i][1]; if (v <= 0) { k = pool[i][0]; break; } }
+    D.exL = k;
+    if (k === 'park' || k === 'hang' || k === 'club') {   // the ones you're close to ask more often, and not the same man twice running
+      var c = ms.filter(function (m) { return m.id !== D.exM; }); if (!c.length) c = ms;
+      var a1 = pick(D, c), b1 = pick(D, c), m = b1.chem > a1.chem ? b1 : a1; D.exM = m.id;
+      return k === 'club' ? { k: 'act', id: 'club', pid: m.id } : { k: k, pid: m.id, kind: k === 'park' ? 'park' : pick(D, Object.keys(ASK)) };
+    }
+    if (k === 'watch') {
+      var s = S(), str = function (t) { return (t.roster || []).slice(0, 8).reduce(function (a, p) { return a + (p.ovr || 60); }, 0); }; void s;
+      gt.sort(function (a, b) { return str(b.home) + str(b.away) - str(a.home) - str(a.away); });
+      return { k: 'watch', idx: gt[chance(D, 0.7) ? 0 : ri(D, 0, gt.length - 1)].idx };
+    }
+    return { k: 'act', id: k };
+  }
+  function exDone(st) { var D = ensure(st); if (D && D.ex) D.ex.done = 1; }
+  // what it says on the card: { k, ico, title, sub, look / c (whose face), why (why not now), done, ... }
+  function extra(st) {
+    var D = ensure(st); if (!D || !D.off) return null;
+    if (!D.ex) D.ex = rollExtra(st);
+    var X = D.ex, s = S(), t = s.myTeam(st), out = Object.assign({}, X), a, m, L = Lv();
+    var av = function (id) { return actView(st).filter(function (q) { return q.id === id; })[0] || {}; };
+    if (X.pid) { m = mates(st, 8).filter(function (q) { return q.id === X.pid; })[0]; if (!m) { D.ex = rollExtra(st); if (D.ex.pid === X.pid) return null; return extra(st); } out.mate = m; out.look = m.look; out.number = m.number; }   // (he was traded)
+    if (X.k === 'park') { out.ico = '🏀'; out.title = m.name + ' wants to run 1s at the park'; out.sub = 'One on one, first to 11. Chemistry: ' + chemWord(m.chem).toLowerCase() + '.'; out.why = av('mates').why; }
+    else if (X.k === 'hang') { out.ico = HANGS[X.kind].ico; out.title = fill(ASK[X.kind], { M: m.name }); out.sub = HANGS[X.kind].name + '. Builds chemistry.'; out.why = av('mates').why; }
+    else if (X.k === 'watch') {
+      var g = gamesToday(st).filter(function (q) { return q.idx === X.idx; })[0]; if (!g) { D.ex = null; D.games = []; return extra(st); }
+      out.ico = '🎟️'; out.title = 'Courtside seats: ' + g.away.name + ' at ' + g.home.name; out.sub = 'Tonight, ' + g.tip + '. The best game on the slate.'; out.game = g; if (g.done) out.done = 1; out.why = canUse(st, 'night') ? null : 'Your day is full';
+    }
+    else if (X.k === 'date') {
+      var v = L && L.view ? L.view(st, X.id) : null; if (!v) { D.ex = null; D.lday = 0; return extra(st); }
+      out.ico = '💘'; out.c = v.c; out.title = v.plan ? 'Date night with ' + v.first : v.first + ' wants to go on a date'; out.sub = v.plan && v.plan.vn ? 'You promised her ' + v.plan.vn + '.' : v.label + '. Tonight.'; out.why = canUse(st, 'night') ? null : 'Your day is full'; if (v.dated) out.done = 1;
+    }
+    else if (X.k === 'agent') { var q = D.ag; if (!q) { D.ex = null; return extra(st); } out.ico = '📞'; out.ag = q; out.title = (q.who ? q.who.name : 'Your agent') + ' is calling'; out.sub = q.title; if (q.done) out.done = 1; }
+    else {
+      a = av(X.id); var gm = t && t.gm ? t.gm.name : 'The GM', co = t && t.coach ? t.coach.name : 'Coach', ng = nextG(st), op = ng && ng.opp && ng.opp.name;
+      var W = { film: ['The coaches cut film on ' + (op ? 'the ' + op : 'your last game'), 'Watch it with them.'], spa: ['The trainers want you in the ice bath', 'Get your legs back.'], coach: ['Coach ' + sur(co) + ' wants to get dinner', 'Just the two of you.'], golf: [gm + ' wants to play a round of golf', 'Good for your standing upstairs.'],
+        volunteer: ['The rec center is short a coach for the kids', 'Help them out for a couple of hours.'], stream: ['Your chat is asking you to go live', 'Video games, fans, a little money.'], studio: ['A producer sent you a beat', 'An hour in the studio. Could be fire.'], club: [(m ? m.name : 'The guys') + ' wants to go out tonight', 'Fans, photos, and a late night.'], mom: ['Your family wants to hear from you', 'Give them a call.'] }[X.id] || [a.name, a.sub];
+      out.ico = a.ico; out.title = W[0]; out.sub = W[1]; out.why = a.why; out.en = a.en; out.cost = a.cost;
+    }
+    if (out.done) out.why = null;
+    return out;
   }
 
   // ------------------------------------------------------------------ your agent calls (one request at most per off day)
@@ -325,7 +399,7 @@
       for (var i = 0; i < pool.length; i++) { r -= pool[i][1]; if (r <= 0) { k = pool[i][0]; break; } }
       out = makeReq(st, k || 'post', ds, f);
     }
-    if (out) { D.agLast = D.day; out.id = D.day + ':' + out.k; out.who = A ? { id: A.id, name: A.name, look: A.look, suit: A.suit, face: A.face, n: A.n } : null; }
+    if (out) { if (out.when === 'day') out.when = 'night'; D.agLast = D.day; out.id = D.day + ':' + out.k; out.who = A ? { id: A.id, name: A.name, look: A.look, suit: A.suit, face: A.face, n: A.n } : null; }
     return out;
   }
   // v47 how good your agent is at getting you paid: 0.2 (Cousin Dre) .. 1 (Marcus Bell)
@@ -434,7 +508,7 @@
     var D = ensure(st), q = D.ag; if (!q || q.done) return null;
     var P = st.player, out = { k: q.k, yes: !!yes };
     if (yes) {
-      if (q.when !== 'free' && !canUse(st, q.when)) return { err: q.when === 'night' ? 'Your evening is already booked.' : 'No daytime left today.' };
+      if (q.when !== 'free' && !canUse(st, q.when)) return { err: 'Your day is already full.' };
       if (q.en && P.energy < q.en) return { err: 'Too tired for this one.' };
       if (q.give && q.give.cash < 0 && (P.cash || 0) < -q.give.cash) return { err: 'You need ' + usd(-q.give.cash) + ' for this.' };
       useSlot(st, q.when);
@@ -468,7 +542,7 @@
       out.text = q.k === 'shoot' || q.k === 'expo' ? (q.dname || 'Your sponsor') + ' is not happy about it.' : q.k === 'wish' ? 'Your agent sounds disappointed. Somebody else will go.' : q.k === 'charity' ? 'The community office says they understand. The coach heard about it.' : 'Your agent passes.';
       out.fx = apply(st, q.no || {}, q.k === 'charity' ? 'Skipped a team community event' : null, true);
     }
-    q.done = 1; D.agSeen++;
+    q.done = 1; D.agSeen++; exDone(st);
     D.log.unshift({ d: D.day, k: 'ag', q: q.k, yes: !!yes }); if (D.log.length > 30) D.log.length = 30;
     return out;
   }
@@ -505,7 +579,7 @@
     var D = ensure(st), s = S(), sl = st.slate, gm = sl && sl.games && sl.games[idx]; if (!gm) return null;
     var sc = early ? null : (gm[2] ? { a: homeScore, b: awayScore } : { a: awayScore, b: homeScore });
     var r = null; try { r = s.playSlateGame(st, idx, sc); } catch (e) { warn(e); }
-    D.watched = idx; D.st.att++;
+    D.watched = idx; D.st.att++; exDone(st);
     var P = st.player, fx = { fansP: 0.006 + R(D) * 0.006, energy: -4 };
     var chips = apply(st, fx);
     var home = s.team(st, gm[2] ? gm[0] : gm[1]), away = s.team(st, gm[2] ? gm[1] : gm[0]);
@@ -530,7 +604,7 @@
   function handle(n) { return String(n || '').replace(/[^A-Za-z0-9]/g, '') || 'me'; }
   function twPost(st, key, posts) { var T = TW(); if (T && T.extPosts) { try { T.extPosts(st, 'od:' + st.season + ':' + key, posts); } catch (e) { warn(e); } } }
 
-  var Days = { ensure: ensure, isOff: isOff, afterGame: afterGame, startOff: startOff, sleep: sleep, slotsLeft: slotsLeft, canUse: canUse, useSlot: useSlot,
+  var Days = { LOVE_EVERY: LOVE_EVERY, extra: extra, exDone: exDone, ensure: ensure, isOff: isOff, afterGame: afterGame, startOff: startOff, sleep: sleep, slotsLeft: slotsLeft, canUse: canUse, useSlot: useSlot,
     ACTS: ACTS, HANGS: HANGS, actView: actView, doAct: doAct, mates: mates, chemWord: chemWord, teamChem: teamChem, apply: apply,
     agentView: agentView, agentAnswer: agentAnswer, forceAgent: forceAgent, agentOf: agentOf, gamesToday: gamesToday, attendDone: attendDone, calendar: calendar, bh: bh, usd: usd, bigN: bigN, twPost: twPost };
   HR.Days = Days;

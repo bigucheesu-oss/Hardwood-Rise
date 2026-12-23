@@ -193,7 +193,7 @@
   function ensure(st) {
     if (!st || !st.player) return null;
     var L = st.love;
-    if (L && L.v === 2) return L;
+    if (L && L.v === 2) { if (!L.v77) nights(L); return L; }
     var old = L && L.v === 1 ? L : null, sd = old ? old.seed : hash((st.player.name || '') + ':findr:' + (st.rng || 0));
     L = st.love = { v: 2, seed: sd, r: old ? old.r : sd ^ 0x9e37, s0: st.season || 0, sn: st.season || 0, seen: old ? old.seen : {}, liked: old ? old.liked : {}, spark: old ? old.spark : {}, sw: old ? old.sw : 0, swDay: old ? old.swDay : -1, sup: old ? old.sup : 0, gold: old ? old.gold : 0,
       rels: {}, main: null, ex: {}, exq: {}, book: [], th: {}, un: {}, used: {}, hist: old ? old.hist || [] : [], kids: old ? old.kids || [] : [], stat: old ? old.stat || { sw: 0, m: 0, d: 0 } : { sw: 0, m: 0, d: 0 } };
@@ -208,20 +208,32 @@
         L.fresh = r.id;
       }
     }
+    nights(L);
     return L;
   }
+  function nights(L) { var k = {}; L.v77 = 1; L.book = (L.book || []).filter(function (b) { b.w = 'night'; if (k[b.n]) return false; return k[b.n] = 1; }); }   // v77 one date to a night: an older date book had afternoons too
   function newRel(st, chem) {
     var N = offN(st);
     return { id: null, since: dayN(st), sinceN: N, chem: chem, n: 0, f: {}, ch: {}, last: dayN(st), lastN: N, next: N + 2, step: 'match', sus: 0, str: 0, tx: -1, know: {}, used: {}, gifts: {}, bd: N + 7 + Math.floor(R(st.love && st.love.v === 2 ? st.love : { r: hash(String(chem) + N) }) * 22), arc: {} };
   }
   function dayN(st) { var D = Dy() && Dy().ensure(st); return D ? D.day : 0; }
-  function offN(st) { var D = Dy() && Dy().ensure(st); return D ? (D.n || 0) : 0; }
+  // v77 (Shine: "dating has taken up too much"): your love life runs on its own clock. It moves on a date night only (one
+  // off day in HR.Days.LOVE_EVERY), so every "in two days" and "you haven't called" below is counted in date nights, and
+  // nobody expects anything of you on the off days in between. realN is the off day itself: one text and one round of swipes each
+  function offN(st) { var D = Dy() && Dy().ensure(st); return D ? (D.ln || 0) : 0; }
+  function realN(st) { var D = Dy() && Dy().ensure(st); return D ? (D.n || 0) : 0; }
+  function isNight(st) { var D = Dy() && Dy().ensure(st); return !!(D && D.off && D.lday); }
   function ids(L) { return Object.keys(L.rels); }
   function persona(c) { return TX().P[c.pk]; }
   // off days are every other day of the calendar, so a plan `k` off days from now has a weekday
   var WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  function dayName(st, n) { return WD[(dayN(st) + (n - offN(st)) * 2 + 7000) % 7]; }
-  function dayLabel(st, n) { var d = n - offN(st); return d === 0 ? 'Today' : dayName(st, n); }
+  function dayName(st, n) {
+    var DD = Dy().ensure(st), k = n - offN(st), e = Dy().LOVE_EVERY || 4, d = k <= 0 ? (isNight(st) ? 0 : (DD.lx || e)) : (DD.lx || e) + (k - 1) * e, w = WD[(dayN(st) + d * 2 + 7000) % 7];
+    return d === 0 ? 'today' : d * 2 >= 14 ? w + ' after next' : d * 2 >= 7 ? 'next ' + w : w;
+  }
+  function nightName(st, n) { var t = dayName(st, n); return t === 'today' ? 'tonight' : / after next$/.test(t) ? t.replace(' after next', ' night, two weeks out') : t + ' night'; }
+  function cap1(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  function dayLabel(st, n) { return cap1(nightName(st, n)); }
 
   // ------------------------------------------------------------------ how she types
   // the lines a storyline shares between women are written plainly; this is her keyboard
@@ -277,10 +289,10 @@
   }
   function oddsWord(o) { return o >= 0.8 ? 'She\'d swipe right' : o >= 0.55 ? 'Good odds' : o >= 0.3 ? 'Maybe' : o >= 0.12 ? 'Long shot' : 'Out of your league'; }
   // whether she already likes you: fixed for the day so Findr Gold can show it and a swipe can't be re-rolled
-  function likesYou(st, c, sup) { var L = ensure(st), r = (hash(L.seed + ':' + c.id + ':' + offN(st)) % 10000) / 10000; return r < Math.min(0.97, oddsOf(st, c) + (sup ? 0.15 : 0)); }
+  function likesYou(st, c, sup) { var L = ensure(st), r = (hash(L.seed + ':' + c.id + ':' + realN(st)) % 10000) / 10000; return r < Math.min(0.97, oddsOf(st, c) + (sup ? 0.15 : 0)); }
   function swipesMax(st) { return ensure(st).gold ? 40 : 15; }
-  function refresh(st) { var L = ensure(st), n = offN(st); if (L.swDay !== n) { L.swDay = n; L.sw = 0; L.sup = 0; } }
-  var MAXR = 8;
+  function refresh(st) { var L = ensure(st), n = realN(st); if (L.swDay !== n) { L.swDay = n; L.sw = 0; L.sup = 0; } }
+  var MAXR = 4;   // v77 (8 before): anybody past it from an older save stays
   function deck(st, n) {
     var L = ensure(st); refresh(st);
     var N = offN(st), d = dayN(st), all = cast(st), out = [], have = {};
@@ -335,9 +347,9 @@
       public: !!r.f.pub, gf: mine, engaged: !!r.f.engaged, married: !!r.f.married, moved: !!r.f.moved, side: !!r.f.side, dark: !!r.f.dark, kids: L.kids.filter(function (k) { return !k.m || k.m === id; }), preg: !!r.f.preg, away: r.away || 0,
       serious: mine, heart: r.mad ? 'Mad at you' : r.chem >= 85 ? 'In love' : r.chem >= 65 ? 'Falling for you' : r.chem >= 45 ? 'Into you' : r.chem >= 25 ? 'Interested' : 'Cooling off', mad: !!r.mad,
       sus: mine ? Math.round(r.sus) : 0, susWord: !mine ? null : r.sus >= 60 ? 'She knows something' : r.sus >= 35 ? 'Suspicious' : r.sus >= 15 ? 'A little curious' : 'Trusts you',
-      unread: L.un[id] || 0, waiting: !!r.q, textedToday: r.tx === N, dated: r.lastN === N && r.n > 0 && !!r.dt, plan: pl, planText: pl ? (pl.n === N && pl.w === 'night' ? 'Tonight' : dayLabel(st, pl.n) + (pl.w === 'night' ? ' night' : '')) + (pl.vn ? ' · ' + pl.vn : '') : null,
-      due: r.next, dueText: pl ? null : r.next <= N ? 'Wants to see you today' : r.next <= N + 3 ? 'Wants to see you by ' + dayName(st, r.next) : null, late: !pl && r.next < N,
-      know: Object.keys(c.facts).filter(function (k) { return r.know[k]; }).map(function (k) { return { k: k, v: c.facts[k] }; }), likes: r.n >= 2 ? c.likes : null, birthday: r.bd === N ? 'today' : r.bd === N + 1 ? dayName(st, r.bd) : null,
+      unread: L.un[id] || 0, waiting: !!r.q, textedToday: r.tx === realN(st), dated: r.lastN === N && r.n > 0 && !!r.dt, plan: pl, planText: pl ? cap1(nightName(st, pl.n)) + (pl.vn ? ' · ' + pl.vn : '') : null,
+      due: r.next, dueText: pl ? null : (r.next <= N || L.tn === id) && isNight(st) ? 'Wants to see you tonight' : r.next <= N + 1 ? 'Wants to see you ' + dayName(st, Math.max(r.next, isNight(st) ? N : N + 1)) : null, late: !pl && r.next < N,
+      know: Object.keys(c.facts).filter(function (k) { return r.know[k]; }).map(function (k) { return { k: k, v: c.facts[k] }; }), likes: r.n >= 2 ? c.likes : null, birthday: r.bd === N && isNight(st) ? 'today' : r.bd === N + 1 ? dayName(st, r.bd) : null,
       arcs: ['j', 'p'].map(function (w) { var a = r.arc[w], X = arcOf(c, w, r); return a && a.i > 0 ? { n: X.n, i: Math.min(3, a.i), end: a.end || null } : null; }).filter(Boolean) };
   }
   // everyone you're seeing: your girlfriend first, then whoever wrote last
@@ -389,7 +401,7 @@
     var o = q.o[i], c = byId(st, id), out = { d: 0, fx: [] };
     if (o.x && o.x.cost && (st.player.cash || 0) < o.x.cost) return { err: 'You can\'t afford that.' };
     push(st, id, 'm', o.t);
-    if (r) { r.q = null; r.tx = offN(st); if (o.g && o.g !== 'none') out.d += bump(r, tagD(c, o.g, L) * 0.55); }
+    if (r) { r.q = null; r.tx = realN(st); r.txl = offN(st); if (o.g && o.g !== 'none') out.d += bump(r, tagD(c, o.g, L) * 0.55); }
     o.a.forEach(function (t) { push(st, id, 'h', q.p ? t : voice(c.pk, t)); });
     extra(st, id, o.x, out);
     delete L.un[id];
@@ -406,9 +418,9 @@
   function hey(st, id, k) {
     var L = ensure(st), r = L.rels[id], H = HEY[k]; if (!r || !H) return null;
     if (r.q) return { err: 'She\'s waiting for an answer first.' };
-    if (r.tx === offN(st)) return { err: 'You already texted today. Don\'t be weird about it.' };
+    if (r.tx === realN(st)) return { err: 'You already texted today. Don\'t be weird about it.' };
     var c = byId(st, id), P = persona(c), hate = c.hates === H.tag;
-    r.tx = offN(st); push(st, id, 'm', fresh(L, 'hey:' + k + ':', H.t));
+    r.tx = realN(st); r.txl = offN(st); push(st, id, 'm', fresh(L, 'hey:' + k + ':', H.t));
     if (r.mad) { herText(st, id, ['...', 'I\'m not ready to be normal with you yet.']); return { d: Math.round(bump(r, 1)) }; }
     herText(st, id, rx(st, id, k), null, 1);
     if (k === 'pic' && !hate) push(st, id, 'h', '', { p: r.n >= 2 && R(L) < 0.4 ? 1 : 2, pv: pick(L, c.fav) });
@@ -452,12 +464,12 @@
   var SAY = { rooftop: 'the rooftop', sushi: 'the sushi counter', paris: 'Paris', gala: 'the gala', bowling: 'the bowling alley', arcade: 'the arcade', beach: 'the beach', gallery: 'the gallery', museum: 'the museum', cafe: 'the corner café', couch: 'movie night', court: 'the empty gym', track: 'the track', yacht: 'the yacht', club: 'the club', drive: 'the lookout', fair: 'the fair', family: 'my parents\' house', courtside: 'the game' };
   function placeSay(v, hers) { return v === 'home' ? (hers ? 'your place' : 'my place') : v === 'kitchen' ? (hers ? 'my kitchen' : 'your kitchen') : SAY[v] || placeName(v); }
   function sentence(t) { return t.replace(/(^|[.!?]\s+)([a-z])/g, function (a, p, c) { return p + c.toUpperCase(); }); }
-  function plans(st) { var L = ensure(st), N = offN(st), c = {}; L.book.forEach(function (b) { var k = b.n + b.w; c[k] = (c[k] || 0) + 1; }); return L.book.filter(function (b) { return b.n >= N && L.rels[b.id]; }).sort(function (a, b) { return a.n - b.n || (a.w === 'day' ? -1 : 1); }).map(function (b) { return { id: b.id, c: byId(st, b.id), n: b.n, w: b.w, v: b.v, vn: b.vn, today: b.n === N, day: dayLabel(st, b.n), clash: c[b.n + b.w] > 1 }; }); }
+  function plans(st) { var L = ensure(st), N = offN(st), c = {}; L.book.forEach(function (b) { var k = b.n + b.w; c[k] = (c[k] || 0) + 1; }); return L.book.filter(function (b) { return b.n >= N && L.rels[b.id]; }).sort(function (a, b) { return a.n - b.n || (a.w === 'day' ? -1 : 1); }).map(function (b) { return { id: b.id, c: byId(st, b.id), n: b.n, w: b.w, v: b.v, vn: b.vn, today: b.n === N && isNight(st), day: dayLabel(st, b.n), clash: c[b.n + b.w] > 1 }; }); }
   // ask her out for a later off day. She might be busy; she might be mad
   function invite(st, id, n, w, v) {
     var L = ensure(st), r = L.rels[id]; if (!r) return null;
     var c = byId(st, id), P = persona(c);
-    push(st, id, 'm', sentence(fill(pick(L, ['You free {day}? {place}?', '{day}. Me, you, {place}.', '{place} on {day}? Say yes.', 'I\'ve got {day} open. I was thinking {place}. And you.']), { day: dayName(st, n) + (w === 'night' ? ' night' : ''), place: placeSay(v) })));
+    push(st, id, 'm', sentence(fill(pick(L, ['You free {day}? {place}?', '{day}. Me, you, {place}.', '{place} on {day}? Say yes.', 'I\'ve got {day} open. I was thinking {place}. And you.']), { day: nightName(st, n), place: placeSay(v) })));
     if (r.away) { herText(st, id, 'I\'m still out of town. Call me instead?'); return { no: 1 }; }
     if (r.mad && R(L) < 0.5) { herText(st, id, 'I don\'t know. I\'m still upset. Ask me later.'); return { no: 1 }; }
     if (r.busy !== n && hash(L.seed + id + n) % 100 < 14) { r.busy = n; herText(st, id, rx(st, id, 'busy'), null, 1); return { no: 1 }; }
@@ -628,7 +640,8 @@
     // 7. she wants to see you
     var pl = L.book.filter(function (b) { return b.id === id && b.n >= N; })[0];
     if (!pl && !r.away && !r.f.caught && r.next <= N + 1 && r.lastN !== N && r.n + (N - r.sinceN) >= 1) {
-      var w = chance(L, 0.6) ? 'night' : 'day', n = N + (chance(L, 0.45) ? 1 : 2), v = r.n === 0 ? c.fav[0] : pick(L, c.fav), dn = dayName(st, n) + (w === 'night' ? ' night' : ''), cl = booked(L, n, w);
+      if (L.tn === id) { herText(st, id, fresh(L, 'ask:' + c.pk + ':', P.ask), { day: 'tonight', place: placeSay(r.n ? pick(L, c.fav) : c.fav[0], 1) }, 1, 1); return 2; }   // v77 tonight's invite is hers
+      var w = 'night', n = N + (booked(L, N + 1, 'night') && !chance(L, 0.35) ? 2 : 1), v = r.n === 0 ? c.fav[0] : pick(L, c.fav), dn = nightName(st, n), cl = booked(L, n, w);
       if (!r.n) r.fv = v;
       herText(st, id, fresh(L, 'ask:' + c.pk + ':', P.ask), { day: dn, place: placeSay(v, 1) }, 1, 1);
       ask(st, id, 'date', [['It\'s a date', 'none', [rx(st, id, 'yes')], { d: 3, book: { n: n, w: w, v: v } }], ['Can\'t that day. Soon, I promise', 'none', [voice(c.pk, pick(L, ['Soon. Okay. I\'ll hold you to it.', 'You\'d better.', 'You say that.', 'All right. Soon, then.']))], { d: -2, later: 1 }], ['I\'m really busy right now', 'cold', [voice(c.pk, pick(L, ['Right.', 'You always are.', 'Okay. Sorry I asked.']))]]], null, 1);
@@ -697,21 +710,34 @@
     if (won && c.fame < 97) L.up = (L.up || 0) + 1;
   }
 
+  // whose night it is: the one you have a date with, or the one who has waited longest (your girlfriend first)
+  function tonight(st) {
+    var L = ensure(st), N = offN(st), b = L.book.filter(function (x) { return x.n === N && L.rels[x.id]; })[0]; if (b) return b.id;
+    var a = ids(L).filter(function (id) { var r = L.rels[id]; return byId(st, id) && !r.away && r.mad !== 1; });
+    a.sort(function (x, y) { var X = L.rels[x], Y = L.rels[y]; return (Y.f.caught ? 9 : 0) - (X.f.caught ? 9 : 0) || (X.next - (L.main === x ? 2.5 : 0)) - (Y.next - (L.main === y ? 2.5 : 0)) || Y.chem - X.chem; });
+    return a[0] || null;
+  }
+  // the off day's one invite, when it's a date night (HR.Days asks): { id, name, plan } or null
+  function nightOf(st) {
+    var L = ensure(st); if (!isNight(st)) return null;
+    var id = L.tn && L.rels[L.tn] ? L.tn : tonight(st), c = id && byId(st, id); if (!c) return null;
+    return { id: id, first: c.first, name: c.name, c: c, plan: L.book.filter(function (b) { return b.id === id && b.n === offN(st); })[0] || null };
+  }
   function onDay(st) {
-    var L = ensure(st); rollover(st); refresh(st); L.with = null;
+    var L = ensure(st); rollover(st); refresh(st); L.with = null; L.tn = tonight(st);
     var N = offN(st), order = ids(L).sort(function (a, b) { return (L.main === b ? 200 : 0) + L.rels[b].chem - (L.main === a ? 200 : 0) - L.rels[a].chem; });
     // rotate the ones who aren't your girlfriend, so the quiet ones get a turn
     var loud = 0, soft = 0, today = L.book.filter(function (b) { return b.n === N; });
     order.forEach(function (id) {
       var r = L.rels[id]; if (!r) return; var c = byId(st, id); if (!c) { delete L.rels[id]; return; }
-      r.dt = 0; r.tx = r.tx === N ? -1 : r.tx;
+      r.dt = 0;
       if (r.f.preg && r.due != null && N >= r.due) r.born = 1;
       if (r.away > 0) { r.away--; if (!r.away) herText(st, id, 'I\'m home. I\'m HOME. When do I see you?'); r.next = N + 1; }
       if (r.bd < N) r.bd = N + 22 + Math.floor(R(L) * 4);
       // left on read
       if (r.q && N - r.q.n >= 2) { var k = r.q.k; r.q = null; push(st, id, 's', 'You left her on read.'); bump(r, k === 'arc' ? -9 : k === 'open' ? -8 : -4); if (k === 'caught') { r.cn = r.cn || N; } }
       var pl = today.filter(function (b) { return b.id === id; })[0];
-      if (pl) { herText(st, id, (pl.w === 'day' ? function (x) { return x.replace(/tonight/g, 'today').replace(/Tonight/g, 'Today'); } : String)(fresh(L, 'wt:' + c.pk + ':', persona(c).wait)), { place: pl.v ? placeSay(pl.v, 1) : 'wherever you want' }, 1, 1); return; }
+      if (pl) { herText(st, id, fresh(L, 'wt:' + c.pk + ':', persona(c).wait), { place: pl.v ? placeSay(pl.v, 1) : 'wherever you want' }, 1, 1); return; }
       if (loud >= 4 || (loud + soft) >= 5) return;
       var x = incoming(st, L, r, c); if (x === 2) loud++; else if (x) soft++;
     });
@@ -746,7 +772,7 @@
       if (r.f.caught && r.cn != null && N - r.cn >= 3) { lost = leave(st, id, 'cheat'); notes.push({ k: 'split', id: id, t: c.name + ' got tired of waiting for the truth.' }); return; }
       if (r.dt) { r.neg = 0; return; }
       // nobody waits forever
-      var dec = r.f.married ? 0.7 : r.f.engaged ? 1 : mine ? 1.5 : r.n === 0 ? 4 : 2; if (r.tx === N) dec = Math.max(0, dec - 2); if (r.away) dec = 0; bump(r, -dec);
+      var dec = r.f.married ? 0.7 : r.f.engaged ? 1 : mine ? 1.5 : r.n === 0 ? 4 : 2; if (r.txl === N) dec = Math.max(0, dec - 2); if (r.away) dec = 0; bump(r, -dec);
       if (r.n === 0 && N - r.sinceN >= 5) { gone(st, id, 'old'); delete L.un[id]; notes.push({ k: 'unmatch', id: id, t: c.name + ' unmatched you. You never took her out.' }); return; }
       if (!r.away && N > r.next && !L.book.some(function (b) { return b.id === id; })) {
         r.neg = (r.neg || 0) + 1; r.next = N + Math.max(2, P.pat - 1 + (mine ? 1 : 0)); bump(r, -5 - P.jl * 3);
@@ -838,7 +864,7 @@
     var L = ensure(st), r = L.main && L.rels[L.main]; if (!r || !r.f.pub || !night || !night.my || night.my.sat) return;
     var c = byId(st, L.main); if (!c) return;
     var won = night.my.sa > night.my.sb, pts = night.my.line ? night.my.line.pts : 0, mh = handleOf(st.player.name), rr = rng(L.seed + (night.key ? hash(night.key) : 1));
-    if (rr() > (pts >= 25 || !won ? 0.6 : 0.35)) return;
+    if (rr() > (pts >= 25 || !won ? 0.3 : 0.15)) return;   // v77 half as often
     var t = pts >= 30 ? ['THAT\'S MY MAN 🔥🔥 ' + pts + ' PIECE @' + mh, 'he really did that. ' + pts + ' points. I\'m screaming'] : won ? ['W 🤍 @' + mh, 'so proud of you', 'my favorite player 🏀🤍'] : ['proud of you always. next one 🤍', 'rough night. still my MVP'];
     Dy().twPost(st, 'her:' + (night.key || dayN(st)), [{ a: 'c:' + c.id, c: 'news', t: t[Math.floor(rr() * t.length)], k: 'fan', ab: ['me'] }]);
   }
@@ -874,8 +900,8 @@
   HR.Love = { ensure: ensure, cast: cast, byId: byId, onApp: onApp, power: power, odds: oddsOf, oddsWord: oddsWord, deck: deck, swipe: swipe, buyGold: buyGold,
     list: list, view: view, exes: exes, thread: thread, read: read, unread: unread, reply: reply, HEY: HEY, hey: hey, gifts: gifts, gift: gift,
     plans: plans, invite: invite, cancelPlan: cancelPlan, placeName: placeName, dayName: dayName, dayLabel: dayLabel, official: official, decide: decide, announce: announce, switchTo: switchTo,
-    rel: rel, status: status, top: top, courtsideDate: courtsideDate, breakUp: breakUp, onDay: onDay, endDay: endDay, event: event, spark: spark, pickSinger: pickSinger, boost: boost, tweetDay: tweetDay, afterGame: afterGame,
+    rel: rel, status: status, top: top, courtsideDate: courtsideDate, breakUp: breakUp, onDay: onDay, endDay: endDay, event: event, spark: spark, pickSinger: pickSinger, boost: boost, tweetDay: tweetDay, afterGame: afterGame, nightOf: nightOf, isNight: isNight, max: MAXR,
     acct: acct, dirIds: dirIds, avatar: avatar, photo: photo, pic: pic, fig: fig, look: look, body: body, house: house, MEN: MEN,
     // for lovedates.js
-    _: { R: R, pick: pick, chance: chance, fill: fill, clamp: clamp, hash: hash, usd: usd, names: names, persona: persona, tagD: tagD, bump: bump, went: went, seenWith: seenWith, goPublic: goPublic, leave: leave, push: push, herText: herText, extra: extra, arcOf: arcOf, arcTick: arcTick, offN: offN, dayN: dayN, ids: ids, restep: restep, handleOf: handleOf, first: first, findsOut: findsOut, booked: booked } };
+    _: { R: R, pick: pick, chance: chance, fill: fill, clamp: clamp, hash: hash, usd: usd, names: names, persona: persona, tagD: tagD, bump: bump, went: went, seenWith: seenWith, goPublic: goPublic, leave: leave, push: push, herText: herText, extra: extra, arcOf: arcOf, arcTick: arcTick, offN: offN, realN: realN, isNight: isNight, dayN: dayN, ids: ids, restep: restep, handleOf: handleOf, first: first, findsOut: findsOut, booked: booked } };
 })();

@@ -19,9 +19,6 @@
 .od-head{padding:10px 12px 12px}
 .od-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .od-top .od-day{font:8px/1 var(--hd);color:var(--dim)}
-.od-pips{margin-left:auto;display:flex;gap:4px}
-.od-pips i{font-style:normal;width:22px;height:22px;display:grid;place-items:center;background:var(--deep);border:2px solid var(--line);font-size:13px}
-.od-pips i.used{opacity:.28;filter:grayscale(1)}
 .od-last,.od-next{font:600 15px/1.25 var(--bd);color:var(--ink);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .od-last small,.od-next small{font:8px/1 var(--hd);color:var(--dim)}
 .od-last b.w{color:var(--teal)} .od-last b.l{color:var(--coral)}
@@ -31,24 +28,29 @@
 .od-cal i.g{background:var(--panel2);color:var(--ink)} .od-cal i.w{color:var(--teal)} .od-cal i.l{color:var(--coral)}
 .od-cal i.now{border-color:var(--gold);color:var(--gold)}
 .btn.big.od-sched{flex-direction:column;gap:4px;font-size:18px;letter-spacing:2px}
-.od-acts{max-height:318px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin-bottom:14px;padding:2px;background:var(--deep);border:2px solid var(--line)}
-.od-act{display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 10px;background:var(--panel);border:0;border-bottom:2px solid var(--deep);cursor:pointer}
-.od-act:active{background:var(--panel2)}
-.od-act>i{font-style:normal;font-size:24px;text-align:center}
-.od-act b{display:block;font:600 16px/1.15 var(--bd);color:var(--ink)}
-.od-act small{display:block;font:600 13px/1.2 var(--bd);color:var(--dim)}
-.od-act em{font:8px/1.5 var(--hd);font-style:normal;color:var(--gold);text-align:right;white-space:nowrap}
-.od-act u{display:block;text-decoration:none;color:var(--coral)}
-.od-act.off{opacity:.5}
-.od-act.love{background:linear-gradient(90deg,#4a1838,#2a1a40);box-shadow:inset 0 0 0 2px #ff5aa8}
-.od-act.love b{color:#ffc4e0}
-.od-ag{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:center;cursor:pointer;box-shadow:inset 0 0 0 2px var(--gold),0 4px 0 var(--deep);animation:odPulse 1.6s steps(2) infinite}
-@keyframes odPulse{50%{box-shadow:inset 0 0 0 2px #fff3b0,0 4px 0 var(--deep)}}
-.od-ag img.ag-face,.od-agm img.ag-face{width:56px;height:56px;image-rendering:pixelated;background:var(--deep)}
-.od-ag b{display:block;font:10px/1.4 var(--hd);color:var(--gold)} .od-ag span{font:600 15px/1.2 var(--bd)}
-.od-ag .od-neg{display:block;font:8px/1.6 var(--hd);font-style:normal;color:var(--dim);margin-top:2px}
-.od-noag{display:grid;grid-template-columns:40px 1fr;gap:10px;align-items:center;opacity:.85}
-.od-noag i{font-size:30px;font-style:normal;text-align:center} .od-noag b{display:block;font:9px/1.5 var(--hd);color:var(--dim)} .od-noag span{font:500 13px/1.3 var(--bd);color:var(--dim)}
+.od-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.btn.od-w{flex-direction:column;gap:5px;min-height:118px;padding:12px 6px;font-size:14px;letter-spacing:1px}
+.btn.od-w i{font-style:normal;font-size:34px;line-height:1}
+.btn.od-w small{font:600 14px/1.15 var(--bd);letter-spacing:0;text-transform:none;opacity:.9}
+.btn.od-w.gym{background:#3a4a8a;color:#fff} .btn.od-w.prac{background:var(--coral);color:#fff}
+.od-note{font:600 15px/1.35 var(--bd);color:var(--ink);background:var(--deep);border-left:4px solid var(--gold);padding:9px 11px;margin-bottom:14px}
+.od-note b{font:8px/1 var(--hd);color:var(--gold);margin-right:5px} .od-note u{text-decoration:none;color:var(--gold)}
+.od-wk{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center} .od-wk i{font-style:normal;font-size:28px;text-align:center} .od-wk b{display:block;font:600 17px/1.2 var(--bd);color:var(--ink)} .od-wk span{font:600 14px/1.25 var(--bd);color:var(--dim)} .od-wk em{font:22px/1 var(--hd);font-style:normal;color:var(--gold)}
+.od-ex{display:grid;grid-template-columns:60px 1fr auto;gap:11px;align-items:center;width:100%;text-align:left;cursor:pointer;color:var(--ink);box-shadow:inset 0 0 0 2px var(--teal),0 4px 0 var(--deep)}
+.od-ex .f{position:relative;width:58px;height:58px;background:var(--deep);display:grid;place-items:center} .od-ex .f img{width:58px;height:58px;object-fit:cover;object-position:50% 20%;image-rendering:pixelated;display:block} .od-ex .f i{font-style:normal;font-size:32px}
+.od-ex .f u{position:absolute;right:-7px;bottom:-7px;text-decoration:none;font-size:18px} .od-ex .f>i+u{display:none}
+.od-ex b{display:block;font:600 17px/1.2 var(--bd);color:#fff} .od-ex span{display:block;font:600 14px/1.25 var(--bd);color:var(--dim);margin-top:2px}
+.od-ex em{font:9px/1.4 var(--hd);font-style:normal;background:var(--teal);color:var(--night);padding:10px 9px;max-width:88px;text-align:center}
+.od-ex.k-date{box-shadow:inset 0 0 0 2px #ff5aa8,0 4px 0 var(--deep)} .od-ex.k-date em{background:#ff5aa8}
+.od-ex.k-agent{box-shadow:inset 0 0 0 2px var(--gold),0 4px 0 var(--deep)} .od-ex.k-agent em{background:var(--gold)}
+.od-ex.off{box-shadow:inset 0 0 0 2px var(--line),0 4px 0 var(--deep)} .od-ex.off em{background:var(--deep);color:var(--coral)} .od-ex.done{opacity:.6;cursor:default}
+.od-co{display:grid;grid-template-columns:60px 1fr;gap:11px;align-items:center;margin-bottom:12px} .od-co img{width:60px;height:60px;image-rendering:pixelated;background:var(--deep)} .od-co b{display:block;font:9px/1.5 var(--hd);color:var(--gold)} .od-co span{font:600 16px/1.3 var(--bd);color:var(--ink)}
+.od-dr{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;padding:9px 10px;margin-bottom:6px;background:var(--panel2);border:2px solid var(--deep);color:var(--ink);cursor:pointer}
+.od-dr.top{box-shadow:inset 0 0 0 2px var(--line);padding:11px 10px;margin-bottom:8px} .od-dr>i{font-style:normal;font-size:24px;text-align:center}
+.od-dr small{display:block;font:8px/1.6 var(--hd)} .od-dr small.l{color:var(--coral)} .od-dr small.y{color:var(--gold)} .od-dr small.g{color:var(--teal)}
+.od-dr span b{display:block;font:700 17px/1.15 var(--bd);color:#fff} .od-dr span span{display:block;font:600 14px/1.25 var(--bd);color:var(--dim)}
+.od-dr em{font:7px/1.5 var(--hd);font-style:normal;color:var(--dim);text-align:right} .od-dr em b{font:14px/1.2 var(--hd);color:var(--ink)}
+.od-agm img.ag-face{width:56px;height:56px;image-rendering:pixelated;background:var(--deep)}
 .heart{height:10px;background:var(--deep);border:2px solid var(--line);margin:6px 0 4px;position:relative}
 .heart i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff5aa8,#ff8ac8)}
 .btn.big.od-sleep{background:#2a2a5a;flex-direction:column;gap:4px}
@@ -166,20 +168,17 @@
     return A.modal({ title, html: `<div class="od-story"><div class="ic">${ico || ''}</div><p>${esc(text)}</p>${chipsHTML(fx)}</div>`, buttons: [{ label: btn || 'NICE', value: 1, cls: 'gold' }] });
   }
   function done() { A.save(); A.refreshHub(); }
-  function pips(st) {
-    const L = Dy().slotsLeft(st), out = [];
-    for (let i = 0; i < 2; i++) out.push(`<i class="${i < 2 - L.day ? 'used' : ''}">☀</i>`);
-    out.push(`<i class="${L.night ? '' : 'used'}">☾</i>`);
-    return `<span class="od-pips" title="Time left today">${out.join('')}</span>`;
-  }
   function overlay(cls, html) {
+    css();
     const el = document.createElement('div'); el.className = 'od-ov ' + cls; el.innerHTML = html; A.app().appendChild(el); return el;
   }
 
   // ------------------------------------------------------------------ the TODAY tab on an off day
+  // v77 (Shine: "every off day you can only train which is the gym, or practice ... and every off day there will be a extra
+  // option"): your work, one invite, and bed. Your love life and the feeds are in the phone (phone.js), any time.
   function todayHTML() {
     css();
-    const st = S(), D = Dy(), DD = D.ensure(st), ng = A.sim('nextGame', st), my = A.myTeam(), P = st.player;
+    const st = S(), D = Dy(), DD = D.ensure(st), ng = A.sim('nextGame', st), my = A.myTeam(); void my;
     const last = DD.last, opp = ng ? A.teamById(ng.opp && ng.opp.id ? ng.opp.id : ng.opp) || ng.opp : null;
     const lastHTML = last ? `<div class="od-last"><small>LAST NIGHT</small><b class="${last.us > last.them ? 'w' : 'l'}">${last.us > last.them ? 'W' : 'L'} ${last.us}-${last.them}</b> vs ${esc((A.teamById(last.opp) || {}).abbr || '')}${last.sat ? ' · you rested' : last.pts != null ? ` · you had ${last.pts} pts` : ''}</div>` : '';
     const nextHTML = ng && opp ? `<div class="od-next"><small>TOMORROW</small>${A.logo(opp)}<b>${ng.home ? 'vs' : '@'} ${esc(opp.abbr)}</b> · ${esc(ng.label || '')}</div>` : '';
@@ -189,30 +188,65 @@
       const off = i < cal.days.length - 1 ? `<i class="${d.played && cal.days[i + 1] && cal.days[i + 1].next && cal.off ? 'now' : ''}">OFF</i>` : '';
       return g + off;
     }).join('')}</div>` : '';
-    const games = D.gamesToday(st), left = games.filter(g => !g.done).length;
-    const ag = D.agentView(st);
-    const noAg = !ag && !D.agentOf(st);
-    const agHTML = ag ? `<div class="card od-ag" data-act="od" data-arg="agent">${A.agentFace(ag.who || {}) || '<i style="font-size:40px;font-style:normal">📞</i>'}<div><b>📞 ${esc(ag.who ? ag.who.name : 'YOUR AGENT')} IS CALLING</b><span>${esc(ag.title)}</span>${ag.who && ag.who.n ? `<em class="od-neg">NEGOTIATION ${ag.who.n}/10</em>` : ''}</div></div>`
-      : noAg ? `<div class="card od-noag"><i>📵</i><div><b>NO AGENT, NO OFFERS</b><span>Brand deals, appearances and expos come through an agent. Hire one in the Office. A better negotiator calls more often with bigger offers.</span></div></div>` : '';
     return `<div class="card od-head">
-        <div class="od-top"><span class="tag gold">OFF DAY</span><span class="od-day">DAY ${DD.day}</span>${pips(st)}</div>
+        <div class="od-top"><span class="tag gold">OFF DAY</span><span class="od-day">DAY ${DD.day}</span></div>
         ${lastHTML}${nextHTML}${calHTML}
       </div>
-      <button class="btn big coral od-sched" data-act="od" data-arg="sched"><span>SCHEDULE</span><small>${games.length ? `${games.length} GAME${games.length === 1 ? '' : 'S'} TONIGHT${left ? ' · GO WATCH ONE' : ''}` : 'NO OTHER GAMES TONIGHT'}</small></button>
-      ${agHTML}
-      ${HR.LoveUI ? HR.LoveUI.cardHTML(st) : ''}
-      <div class="sec">ACTIVITIES<small class="r dim">☀ DAY · ☾ NIGHT</small></div>
-      <div class="od-acts">${actsHTML(st)}</div>
+      ${workHTML(st, DD)}
+      ${extraHTML(st)}
       <button class="btn big od-sleep" data-act="od" data-arg="sleep"><span>🌙 GO TO SLEEP</span><small>+ENERGY · TOMORROW IS GAME DAY</small></button>`;
   }
-  function actsHTML(st) {
-    const D = Dy();
-    const W = { day: '☀', night: '☾', free: '' };
-    const love = HR.LoveUI ? HR.LoveUI.actHTML(st) : '';
-    return love + D.actView(st).map(a => {
-      const cost = [a.when !== 'free' ? W[a.when] : '', a.en > 0 ? '−' + a.en + '⚡' : a.en < 0 ? '+' + (-a.en) + '⚡' : '', a.cost ? usd(a.cost) : ''].filter(Boolean).join(' ') || 'FREE';
-      return `<button class="od-act ${a.why ? 'off' : ''}" data-act="od" data-arg="a:${a.id}" data-why="${esc(a.why || '')}"><i>${a.ico}</i><span><b>${esc(a.name)}</b><small>${esc(a.sub)}</small></span><em>${esc(cost)}${a.why ? `<u>${esc(a.why)}</u>` : ''}</em></button>`;
-    }).join('');
+  function plan(st) { const D = Dy().ensure(st); if (!D.prac) D.prac = HR.Practice.today(st); return D.prac; }   // the three stay put all day
+  function workHTML(st, DD) {
+    const D = Dy(), P = st.player;
+    if (!D.canUse(st, 'day')) {
+      const W = DD.work || {};
+      return `<div class="sec">YOUR WORK</div><div class="card od-wk"><i>✅</i><div><b>${esc(W.t || (DD.used && DD.used.train ? 'Gym session' : 'You got your work in'))}</b><span>${esc(W.s || 'That\'s it for today. Rest your legs.')}</span></div>${W.g ? `<em>${esc(W.g)}</em>` : ''}</div>`;
+    }
+    const tired = P.energy < 20, p0 = HR.Practice ? plan(st).picks[0] : null;
+    return `<div class="sec">GET YOUR WORK IN<small class="r dim">PICK ONE · −20⚡</small></div>
+      <div class="od-two">
+        <button class="btn od-w gym ${tired ? 'off' : ''}" data-act="od" data-arg="a:train" data-why="${tired ? 'Too tired. Get some sleep.' : ''}"><i>🏋️</i><span>GYM</span><small>Lift, run, get stronger</small></button>
+        <button class="btn od-w prac ${tired ? 'off' : ''}" data-act="od" data-arg="prac" data-why="${tired ? 'Too tired. Get some sleep.' : ''}"><i>🏀</i><span>PRACTICE</span><small>On the court with Coach</small></button>
+      </div>
+      ${p0 && p0.why ? `<div class="od-note"><b>${esc(p0.tag)}</b> ${esc(p0.why)}. <u>${esc(p0.name)}</u> is on the board.</div>` : ''}`;
+  }
+  function faceOf(e) {
+    try {
+      if (e.c && HR.LoveUI) return `<img src="${HR.LoveUI.face(e.c)}" alt="">`;
+      if (e.ag && e.ag.who) return A.agentFace(e.ag.who) || `<i>${e.ico}</i>`;
+      if (e.look) return `<img src="${A.portraitURL(e.look, A.myKitN(e.number))}" alt="">`;
+    } catch (x) { /* an icon will do */ }
+    return `<i>${e.ico || '⭐'}</i>`;
+  }
+  const GO = { park: 'RUN IT', hang: 'PULL UP', watch: 'GO', date: 'GO', agent: 'ANSWER', act: 'GO' };
+  function extraHTML(st) {
+    const e = Dy().extra(st); if (!e) return '';
+    if (e.done) return `<div class="sec">TODAY'S INVITE</div><div class="card od-ex done"><div class="f">${faceOf(e)}</div><div class="t"><b>${esc(e.title)}</b><span>Done for today.</span></div></div>`;
+    const cost = [e.en > 0 ? '−' + e.en + '⚡' : '', e.cost ? usd(e.cost) : ''].filter(Boolean).join(' · ');
+    return `<div class="sec">TODAY'S INVITE<small class="r dim">ONLY IF YOU WANT TO</small></div>
+      <button class="card od-ex k-${e.k} ${e.why ? 'off' : ''}" data-act="od" data-arg="extra" data-why="${esc(e.why || '')}"><div class="f">${faceOf(e)}<u>${e.ico || ''}</u></div><div class="t"><b>${esc(e.title)}</b><span>${esc(e.sub)}${cost ? ' ' + esc(cost) : ''}</span></div><em>${e.why ? esc(e.why) : GO[e.k] || 'GO'}</em></button>`;
+  }
+  function doExtra() {
+    const st = S(), D = Dy(), e = D.extra(st); if (!e || e.done) return;
+    if (e.k === 'agent') return openAgent();
+    if (e.k === 'watch') return attendAsk(e.idx);
+    if (e.k === 'date') return HR.LoveUI.plan(e.id);
+    if (e.k === 'park' || e.k === 'hang') { HR.ActScene.play({ st, A, chipsHTML, esc }, 'mates', { pid: e.pid, kind: e.kind }); return; }
+    doAct(e.id);
+  }
+  // ------------------------------------------------------------------ practice: what's on the board today
+  function openPractice() {
+    const st = S(), T = plan(st), c = HR.Practice.coach(st), kit = A.myKitN('');
+    const row = (d, big_) => `<button class="od-dr ${big_ ? 'top' : ''}" data-pick="${d.id}"><i>${d.ico}</i><span>${d.tag ? `<small class="${d.tag === 'LAST GAME' ? 'l' : d.tag === 'YOUR GAME' ? 'y' : 'g'}">${esc(d.tag)}</small>` : ''}<b>${esc(d.name)}</b><span>${esc(d.why || d.sub)}</span></span><em>${esc(d.label)}<br><b>${d.v}</b></em></button>`;
+    A.modal({ title: 'PRACTICE', cls: 'picker od-pr', buttons: [{ label: 'NOT NOW', value: null }],
+      html: `<div class="od-co"><img src="${A.portraitURL(c.look, kit)}" alt=""><div><b>${esc(c.name.toUpperCase())}</b><span>${T.picks[0] && T.picks[0].tag === 'LAST GAME' ? 'I watched the tape. Here\'s what I want to fix.' : 'Here\'s what I\'ve got for you today.'}</span></div></div>
+        ${T.picks.map(d => row(d, true)).join('')}<div class="sec">OR PICK YOUR OWN</div>${T.rest.map(d => row(d)).join('')}` })
+      .then(id => {
+        if (!id) return;
+        const d = T.picks.concat(T.rest).filter(x => x.id === id)[0];
+        if (!A.practice({ id, fixed: !!(d && d.tag === 'LAST GAME') })) A.toast('The gym is locked. Try again.', 'bad');
+      });
   }
   // ------------------------------------------------------------------ taps
   function act(a, el) {
@@ -221,11 +255,10 @@
     const why = el && el.dataset ? el.dataset.why : '';
     if (why) { A.Snd.play('bad'); A.toast(why, 'bad'); return; }
     A.Snd.play('tap');
-    if (a === 'sched') return openSchedule();
+    if (a === 'prac') return openPractice();
+    if (a === 'extra') return doExtra();
     if (a === 'agent') return openAgent();
     if (a === 'sleep') return doSleep();
-    if (a === 'love') return HR.LoveUI.open(Lv().list(st).length || Lv().exes(st).length ? 'chats' : 'findr');   // v72 loveui.js: chats, the date book, Findr
-    if (a.indexOf('chat:') === 0) return HR.LoveUI.open('chats', a.slice(5));
     if (a.indexOf('a:') === 0) return doAct(a.slice(2));
   }
   function doAct(id) {
@@ -233,7 +266,7 @@
     if (id === 'shop') { A.goTab('city'); return; }
     const AS = window.HR && HR.ActScene;
     if (AS && AS.has(id) && id !== 'mates') {   // v47: every activity is its own little scene
-      if (id === 'train' && !D.canUse(st, 'day')) { A.toast('No daytime left today.', 'bad'); return; }
+      if (id === 'train' && !D.canUse(st, 'day')) { A.toast('You already got your work in today.', 'bad'); return; }
       const pre = D.actView(st).filter(a => a.id === id)[0];
       if (pre && pre.why) { A.Snd.play('bad'); A.toast(pre.why, 'bad'); return; }
       AS.play({ st, A, chipsHTML, esc }, id);
@@ -244,32 +277,11 @@
       A.train(() => { D.useSlot(st, 'day'); D.ensure(st).used.train = 1; A.save(); A.refreshHub(); });
       return;
     }
-    if (id === 'mates') return openHang();
     const r = D.doAct(st, id);
     if (!r.ok) { A.Snd.play('bad'); A.toast(r.why || 'Not now', 'bad'); return; }
     A.Snd.play(r.fx.some(c => c.k === 'haters') ? 'bad' : 'coin');
     A.save(); A.refreshHub();
     story(r.title.toUpperCase(), r.ico, r.text, r.fx);
-  }
-  function openHang() {
-    const st = S(), D = Dy(), H = D.HANGS, ms = D.mates(st, 8);
-    if (!ms.length) { A.toast('Nobody is around.', 'bad'); return; }
-    A.modal({ title: 'HANG OUT', cls: 'picker', buttons: [{ label: 'CANCEL', value: null }],
-      html: `<div class="m-body">What are you doing today?</div><div class="pick-grid">${Object.keys(H).map(k => `<button class="btn pick" data-pick="${k}"><span style="font-size:22px">${H[k].ico}</span><span>${esc(H[k].name)}</span></button>`).join('')}</div>` })
-      .then(kind => {
-        if (!kind) return;
-        A.modal({ title: 'WITH WHO?', cls: 'picker', buttons: [{ label: 'CANCEL', value: null }],
-          html: `<div class="m-body">Hanging out builds chemistry. It shows up on the court.</div><div class="pick-grid">${ms.map(m => `<button class="btn pick" data-pick="${esc(m.id)}"><img src="${A.portraitURL(m.look, A.myKitN(m.number))}" style="width:32px;height:32px;image-rendering:pixelated" alt=""><span>${esc(m.first)}<small style="display:block;font:7px var(--hd);color:var(--dim)">${esc(D.chemWord(m.chem))}</small></span><b>${m.chem}</b></button>`).join('')}</div>` })
-          .then(pid => {
-            if (!pid) return;
-            if (window.HR && HR.ActScene && HR.ActScene.has('mates')) { HR.ActScene.play({ st, A, chipsHTML, esc }, 'mates', { pid, kind }); return; }
-            const r = D.doAct(st, 'mates', { pid, kind });
-            if (!r.ok) { A.Snd.play('bad'); A.toast(r.why || 'Not now', 'bad'); return; }
-            A.Snd.play('coin'); A.save(); A.refreshHub();
-            const fx = r.fx.slice(); if (r.extra) fx.unshift({ k: 'chem', v: 1, t: 'Chemistry ' + r.extra.chem + ' · ' + r.extra.word });
-            story(r.title.toUpperCase(), r.ico, r.text, fx);
-          });
-      });
   }
 
   // ------------------------------------------------------------------ the schedule
@@ -277,22 +289,21 @@
     const st = S(), D = Dy(), gs = D.gamesToday(st), R = A.records();
     const rec = t => { const r = R && R[t.id]; return r ? `${r.w}-${r.l}` : ''; };
     const row = g => {
-      const st2 = g.done ? (g.res ? `FINAL<br><b style="color:#fff">${g.res.away}-${g.res.home}</b>` : 'FINAL') + (g.watched ? '<br>YOU WATCHED' : '') : 'TAP TO<br>ATTEND';
-      return `<button class="od-g ${g.done ? 'done' : ''} ${g.watched ? 'mine' : ''}" ${g.done ? '' : `data-pick="${g.idx}"`}>
+      const st2 = g.done ? (g.res ? `FINAL<br><b style="color:#fff">${g.res.away}-${g.res.home}</b>` : 'FINAL') + (g.watched ? '<br>YOU WATCHED' : '') : 'TONIGHT';
+      return `<div class="od-g ${g.done ? 'done' : ''} ${g.watched ? 'mine' : ''}">
         <span class="tip">${esc(g.tip)}</span>
         <span class="mu">${A.logo(g.away)}<span>${esc(g.away.abbr)}<small> ${rec(g.away)}</small></span><small>@</small>${A.logo(g.home)}<span>${esc(g.home.abbr)}<small> ${rec(g.home)}</small></span></span>
         <span class="st">${st2}</span>
-        <span class="od-bar"><i style="width:${Math.round((1 - g.odds) * 100)}%;background:${g.away.primary}"></i><i style="left:${Math.round((1 - g.odds) * 100)}%;right:0;width:auto;background:${g.home.primary}"></i></span></button>`;
+        <span class="od-bar"><i style="width:${Math.round((1 - g.odds) * 100)}%;background:${g.away.primary}"></i><i style="left:${Math.round((1 - g.odds) * 100)}%;right:0;width:auto;background:${g.home.primary}"></i></span></div>`;
     };
     const ng = A.sim('nextGame', st);
-    A.modal({ title: 'TONIGHT\'S GAMES', cls: 'picker', buttons: [{ label: 'CLOSE', value: null }],
-      html: `<div class="m-body" style="font-size:15px">${gs.length ? 'Pick a game to go sit courtside. It takes your evening ☾.' : 'Nobody else plays tonight.'}${ng ? ` Your next game is tomorrow.` : ''}</div><div class="od-sc">${gs.map(row).join('')}</div>` })
-      .then(idx => { if (idx == null) return; attendAsk(+idx); });
+    A.modal({ title: 'AROUND THE LEAGUE', cls: 'picker', buttons: [{ label: 'CLOSE', value: null }],
+      html: `<div class="m-body" style="font-size:15px">${gs.length ? 'Around the league tonight.' : 'Nobody else plays tonight.'}${ng ? (D.isOff(st) ? ' Your next game is tomorrow.' : ' You play too.') : ''}</div><div class="od-sc">${gs.map(row).join('')}</div>` });
   }
   function attendAsk(idx) {
     const st = S(), D = Dy(), g = D.gamesToday(st).filter(x => x.idx === idx)[0], L = Lv(), girls = L ? L.list(st).filter(v => !v.dated && !v.away && v.dates) : [];
     if (!g || g.done) return;
-    if (!D.canUse(st, 'night')) { A.toast('Your evening is already booked.', 'bad'); return; }
+    if (!D.canUse(st, 'night')) { A.toast('Your day is already full.', 'bad'); return; }
     if (st.player.energy < 4) { A.toast('Too tired. Get some sleep.', 'bad'); return; }
     const mine = girls.filter(v => v.gf)[0], tonight = L ? L.plans(st).filter(p => p.today && p.w === 'night') : [];
     A.modal({ title: 'ATTEND THIS GAME?', cls: 'picker', html: `<div class="m-body">${esc(g.away.city + ' ' + g.away.name)} at ${esc(g.home.city + ' ' + g.home.name)}, ${esc(g.tip)}. Courtside seats, your own clothes, every camera in the building on you.${tonight.length ? `<br><br><b style="color:var(--coral)">You have a date with ${esc(tonight[0].c.first)} tonight.</b>` : ''}${girls.length ? `<br><br>Bring somebody? It counts as a date, and everyone will see it${mine && girls.length > 1 ? ', ' + esc(mine.first) + ' too' : ''}.` : ''}</div>
@@ -310,7 +321,7 @@
   }
   function openAgent() {
     const st = S(), D = Dy(), q = D.agentView(st); if (!q) return;
-    const who = q.who, W = { day: '☀ Takes part of your day', night: '☾ Takes your evening', free: 'Takes no time' };
+    const who = q.who, W = { day: 'Today\'s invite', night: 'Today\'s invite', free: 'Takes no time' };
     A.Snd.play('coin');
     A.modal({ title: '📞 YOUR AGENT', cls: 'od-agentm',
       html: `<div class="od-agm">${who ? A.agentFace(who) : '<i style="font-size:44px;font-style:normal">📞</i>'}<div><b>${esc(who ? who.name : 'Your agent')}</b><span>${esc(q.title)}</span></div></div>
@@ -319,7 +330,7 @@
       .then(v => {
         if (!v) return;
         if (v === 'yes' && q.mini === 'sign') {
-          if (!D.canUse(st, q.when)) { A.toast('No daytime left today.', 'bad'); return; }
+          if (!D.canUse(st, q.when)) { A.toast('Your day is already full.', 'bad'); return; }
           if (st.player.energy < q.en) { A.toast('Too tired for this one.', 'bad'); return; }
           return signing(q, res => finishAgent(true, res));
         }
@@ -400,9 +411,10 @@
       A.modal({ title: '☀ GAME DAY', html: `<div class="m-body">You slept like a baby. <b style="color:var(--teal)">+${r.energy} energy</b>.</div>${extra}${res ? `<div class="sec">LAST NIGHT AROUND THE LEAGUE</div><div class="od-res">${res}</div>` : ''}`, buttons: [{ label: 'LET\'S GO', value: 1, cls: 'gold' }] })
         .then(() => A.goHub('today'));
     };
-    if (L.day + L.night > 0) A.modal({ title: 'GO TO SLEEP?', body: `You still have ${L.day ? L.day + ' ☀' : ''}${L.day && L.night ? ' and ' : ''}${L.night ? '☾' : ''} left today. Unused time turns into extra energy for tomorrow.`, buttons: [{ label: 'NOT YET', value: false }, { label: 'SLEEP', value: true, cls: 'gold' }] }).then(ok => { if (ok) go(); });
+    const X = D.extra(st), owe = X && X.k === 'date' && !X.done && !X.why && Lv().view(st, X.id) && Lv().view(st, X.id).plan;
+    if (L.day > 0 || owe) A.modal({ title: 'GO TO SLEEP?', body: owe ? `You have a date with ${Lv().view(st, X.id).first} tonight. Go to sleep now and you stand her up.` : 'You haven\'t been to the gym or practice yet. Skip it and you wake up with a little more energy.', buttons: [{ label: 'NOT YET', value: false }, { label: 'SLEEP', value: true, cls: 'gold' }] }).then(ok => { if (ok) go(); });
     else go();
   }
 
-  HR.OffDay = { init: api => { A = api; css(); if (HR.LoveUI) HR.LoveUI.init(api, { overlay, chipsHTML }); }, todayHTML, act, agentAuto };
+  HR.OffDay = { init: api => { A = api; css(); if (HR.LoveUI) HR.LoveUI.init(api, { overlay, chipsHTML }); if (HR.Phone) HR.Phone.init(api, { overlay, openSchedule, doAct }); }, todayHTML, act, agentAuto, chipsHTML };
 })();

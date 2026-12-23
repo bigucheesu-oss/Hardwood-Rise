@@ -50,30 +50,33 @@ function live(st, kind, r) {
   // swipe
   const have = L.list(st).length, want = kind === 'loyal' ? (L.ensure(st).main ? 0 : 2) : 5;
   for (let i = 0; i < 12 && L.list(st).length < want; i++) { const d = L.deck(st, 1); if (!d.cards.length || !d.left) break; d.cards[0].c.bio.split('\n').forEach(b => clean('bio', b)); const s = L.swipe(st, d.cards[0].c.id, 'r'); if (s.match) { count('match'); clean('opener', s.line); } } void have;
-  // go out: day and night, one each
-  ['night', 'day'].forEach(w => { if (kind === 'careless' && r() < 0.6) return; const a = L.list(st).filter(v => !v.dated && !D.why(st, v.id, w)); if (!a.length) return; a.sort((x, y) => (y.plan && y.plan.n === st.days.n ? 1 : 0) - (x.plan && x.plan.n === st.days.n ? 1 : 0) || x.due - y.due); goDate(st, a[0].id, w, r, kind); });
-  L.list(st).forEach(v => { if (!v.plan && r() < 0.15) { const x = L.invite(st, v.id, st.days.n + 1 + Math.floor(r() * 2), r() < 0.5 ? 'day' : 'night', v.c.fav[0]); count(x && x.ok ? 'invite' : 'inviteNo'); } else if (v.plan && r() < 0.03) L.cancelPlan(st, v.id); });
+  // go out: v77 only on a date night, one date; the clock is st.days.ln
+  const n0 = st.love.rels && Object.values(st.love.rels).reduce((a, x) => a + x.n, 0), ex = Days.extra(st); clean('extra', ex && ex.title + ex.sub); count('x:' + (ex ? ex.k : 'none'));
+  if (ex && ex.k === 'date' && !st.days.lday) bad('date on a plain off day', ex.id);
+  ['night'].forEach(w => { if (kind === 'careless' && r() < 0.6) return; const a = L.list(st).filter(v => !v.dated && !D.why(st, v.id, w)); if (!a.length) return; a.sort((x, y) => (y.plan && y.plan.n === st.days.ln ? 1 : 0) - (x.plan && x.plan.n === st.days.ln ? 1 : 0) || x.due - y.due); goDate(st, a[0].id, w, r, kind); });
+  L.list(st).forEach(v => { if (!v.plan && r() < 0.15) { const x = L.invite(st, v.id, st.days.ln + 1 + Math.floor(r() * 2), 'night', v.c.fav[0]); count(x && x.ok ? 'invite' : 'inviteNo'); } else if (v.plan && r() < 0.03) L.cancelPlan(st, v.id); });
   if (kind === 'player' && r() < 0.05) L.event(st, 'club');
-  if (kind === 'player' && r() < 0.03) L.courtsideDate(st, L.top(st));
+  let cs = 0; if (kind === 'player' && r() < 0.03) { L.courtsideDate(st, L.top(st)); cs = 1; }   // bringing her to a game you were invited to is fine on any day
   if (r() < 0.05) L.spark(st);
   checkAll(st);
-  const e = L.endDay(st, st.days); if (e) { clean('morning', e.t); e.list.forEach(x => count('n:' + x.k)); }
-  L.tweetDay(st, st.days); L.afterGame(st, { key: 'g' + st.days.n + st.season, my: { sa: 101, sb: 99, line: { pts: 31 } } }); st.days.off = 0; st.days.day++; st.days.day++; checkAll(st);
+  if (Object.values(st.love.rels).reduce((a, x) => a + x.n, 0) > n0 && !st.days.lday && !cs) bad('dated on a plain off day', st.days.day);
+  const e = st.days.lday ? L.endDay(st, st.days) : null; if (e) { clean('morning', e.t); e.list.forEach(x => count('n:' + x.k)); }
+  if (st.days.lday) L.tweetDay(st, st.days); L.afterGame(st, { key: 'g' + st.days.n + st.season, my: { sa: 101, sb: 99, line: { pts: 31 } } }); st.days.off = 0; st.days.day++; st.days.day++; checkAll(st);
 }
-if (process.argv[4]) { const st = newState(+process.argv[4], 900000), r = rnd(+process.argv[4]); for (let g = 0; g < 18; g++) live(st, 'player', r); L.list(st).slice(0, 4).forEach(v => { console.log('\n=== ' + v.name, v.c.age, v.job, '|', v.type, '|', v.label, v.chem, v.heart, v.dueText || v.planText, '|', v.c.bio); L.thread(st, v.id).msgs.forEach(m => console.log((m.f === 'h' ? '  ' : m.f === 'm' ? '                    ME ' : '      -- ') + (m.p ? '[photo]' : m.t))); }); process.exit(); }
+if (process.argv[4]) { const st = newState(+process.argv[4], 900000), r = rnd(+process.argv[4]); for (let g = 0; g < 60; g++) live(st, 'player', r); L.list(st).slice(0, 4).forEach(v => { console.log('\n=== ' + v.name, v.c.age, v.job, '|', v.type, '|', v.label, v.chem, v.heart, v.dueText || v.planText, '|', v.c.bio); L.thread(st, v.id).msgs.forEach(m => console.log((m.f === 'h' ? '  ' : m.f === 'm' ? '                    ME ' : '      -- ') + (m.p ? '[photo]' : m.t))); }); process.exit(); }
 let maxKB = 0; const arcs = {}, perKind = {}, out = {};
 for (const kind of ['loyal', 'player', 'careless']) for (let s = 1; s <= seeds; s++) {
   const st = newState(s * 977, [50000, 900000, 9000000][s % 3]), r = rnd(s * 31 + kind.length); let mains = 0;
-  for (let y = 1; y <= seasons; y++) { st.season = y; for (let g = 0; g < 26; g++) live(st, kind, r); const LL = st.love; if (LL.main) mains++; maxKB = Math.max(maxKB, JSON.stringify(LL).length / 1024); }
+  for (let y = 1; y <= seasons; y++) { st.season = y; for (let g = 0; g < 82; g++) live(st, kind, r); const LL = st.love; if (LL.main) mains++; maxKB = Math.max(maxKB, JSON.stringify(LL).length / 1024); }
   Object.values(st.love.rels).concat(Object.values(st.love.ex).map(x => x.sv).filter(Boolean)).forEach((x) => { ['j', 'p'].forEach(w => { const a = x.arc && x.arc[w]; if (a && a.end) count('arcEnd:' + a.end); }); });
   L.cast(st).forEach(c => { arcs[c.aj] = (arcs[c.aj] || 0) + 1; arcs[c.ap] = (arcs[c.ap] || 0) + 1; perKind[c.pk] = (perKind[c.pk] || 0) + 1; clean('cast', c.name + c.bio); });
   out[kind] = out[kind] || { mains: 0, dates: 0, ex: 0, wed: 0, kids: 0, rels: 0 }; const o = out[kind]; o.mains += mains; o.dates += st.love.stat.d; o.ex += Object.keys(st.love.ex).length; o.kids += st.love.kids.length; o.rels += Object.keys(st.love.rels).length; const m = st.love.main && st.love.rels[st.love.main]; if (m && m.f.married) o.wed++;
 }
 T.forEach(t => clean('tweet', t));
 // an old save (v1), in love and engaged
-{ const st = newState(5, 900000); st.days = null; Days.ensure(st); st.days.n = 30; st.love = { v: 1, seed: 12345, r: 777, seen: { c4: 3 }, liked: { c9: 11 }, spark: {}, sw: 4, swDay: 30, sup: 0, gold: 1, rel: { id: 'c8', since: 9, sinceN: 6, chem: 81, n: 11, f: { gf: 1, pub: 1, engaged: 1, moved: 1, meKids: 'yes' }, last: 55, lastN: 29, step: 'engaged', ch: { drama: 1, kids: 1, family: 1, trip: 1 }, engN: 10, hist: [] }, ex: ['c2', 'c3'], deck: 0, texted: 29, hist: [], kids: [], stat: { sw: 40, m: 3, d: 14 } };
+{ const st = newState(5, 900000); st.days = null; Days.ensure(st); st.days.n = 30; st.days.ln = null; Days.ensure(st); if (st.days.ln !== 30) bad('clock', st.days.ln); st.love = { v: 1, seed: 12345, r: 777, seen: { c4: 3 }, liked: { c9: 11 }, spark: {}, sw: 4, swDay: 30, sup: 0, gold: 1, rel: { id: 'c8', since: 9, sinceN: 6, chem: 81, n: 11, f: { gf: 1, pub: 1, engaged: 1, moved: 1, meKids: 'yes' }, last: 55, lastN: 29, step: 'engaged', ch: { drama: 1, kids: 1, family: 1, trip: 1 }, engN: 10, hist: [] }, ex: ['c2', 'c3'], deck: 0, texted: 29, hist: [], kids: [], stat: { sw: 40, m: 3, d: 14 } };
   const v = L.rel(st); if (!v || v.id !== 'c8' || !v.engaged || !v.gf || v.chem !== 81) bad('migrate', JSON.stringify(v)); if (!st.love.gold || !st.love.ex.c2) bad('migrate2', '');
-  const r = rnd(4); for (let g = 0; g < 20; g++) live(st, 'loyal', r); const w = st.love.main && st.love.rels[st.love.main]; if (!w || !w.f.married) bad('old save never married', JSON.stringify(w && w.f)); }
+  const r = rnd(4); for (let g = 0; g < 80; g++) live(st, 'loyal', r); const w = st.love.main && st.love.rels[st.love.main]; if (!w || !w.f.married) bad('old save never married', JSON.stringify(w && w.f)); }
 console.log(JSON.stringify(out)); console.log(Object.keys(seen).sort().map(k => k + ' ' + seen[k]).join(', '));
 console.log('personalities', JSON.stringify(perKind)); console.log('storylines', JSON.stringify(arcs)); console.log('largest love save', maxKB.toFixed(1) + ' KB', 'tweets', T.length);
 ['k:first', 'k:paps', 'k:ask', 'k:arc', 'k:life', 'k:drama', 'k:kids', 'k:family', 'k:trip', 'k:caught', 'k:wedding', 'k:baby', 'k:born', 'k:propose', 'k:phone', 'second', 'ev:gf', 'ev:engaged', 'ev:declined', 'ev:married', 'ev:baby', 'ev:open', 'q:jeal', 'q:caught', 'q:findr', 'q:ult', 'q:ex', 'q:side', 'q:gf', 'q:arc', 'q:date', 'clash', 'n:stood', 'n:split', 'arcEnd:w', 'arcEnd:l', 'kept', 'cut'].forEach(k => { if (!seen[k]) bad('never happened', k); });

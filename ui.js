@@ -2425,6 +2425,139 @@ window.HR = window.HR || {};
     app.appendChild(ov);
     ov.querySelector('button').addEventListener('click', () => { Snd.play('tap'); out(); });
   }
+  // ------------------------------------------------------------------ v77 PRACTICE (Shine)
+  // "practice where it brings you to a regular 3d practice court in a practice jersey": HR.Practice says what and with whom,
+  // HR.Match's practice mode runs the reps, HR.Scene dresses the gym; this is the way in, the board on top, and the grade.
+  // startPractice({ id, fixed }): fixed = it's what went wrong last game (it counts for a bit more).
+  function pracCSS() {
+    if (document.getElementById('pc-css')) return;
+    const c = document.createElement('style'); c.id = 'pc-css';
+    c.textContent = [
+      '.sb.prac{display:flex;align-items:center;gap:10px;grid-template-columns:none;padding-left:12px;padding-right:12px}',
+      '.sb.prac .pc-n{min-width:0;flex:1 1 auto}.sb.prac .pc-n b{display:block;font:10px/1.3 var(--hd);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sb.prac .pc-d{flex:none;flex-wrap:nowrap}.sb.prac .pc-d.m{gap:3px}.sb.prac .pc-d.m i{width:10px;height:10px;border-width:1px}.sb.prac .pc-n span{display:block;font:7px/1.3 var(--hd);color:#ffd23f;margin-top:3px}',
+      '.pc-d{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:150px}.pc-d i{width:13px;height:13px;background:#0a0818;border:2px solid #4a4578}.pc-d i.now{border-color:#ffd23f}.pc-d i.a{background:#3ddc5a;border-color:#3ddc5a}.pc-d i.b{background:#ffd23f;border-color:#ffd23f}.pc-d i.c{background:#ff5a4e;border-color:#ff5a4e}',
+      '.pc-say{position:absolute;left:12px;right:12px;top:calc(var(--sat,0px) + 88px);z-index:40;display:grid;grid-template-columns:44px 1fr;gap:9px;align-items:center;background:rgba(12,10,28,.88);border:2px solid #0a0818;box-shadow:inset 0 0 0 2px #4a4578;padding:7px 10px 7px 7px;opacity:0;transform:translateY(-8px);transition:opacity .15s,transform .15s;pointer-events:none}.pc-say.on{opacity:1;transform:none}',
+      '.pc-say img{width:44px;height:44px;image-rendering:pixelated;background:#1a1630}.pc-say b{display:block;font:9px/1.3 var(--hd);color:#ffd23f}.pc-say.a b{color:#3ddc5a}.pc-say.c b{color:#ff7a6a}.pc-say span{display:block;font:600 16px/1.2 var(--bd);color:#fff;margin-top:2px}',
+      '.pc-in p.k{font:600 15px/1.3 var(--bd);color:#7af0a8}.pc-in .co{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:center;text-align:left}.pc-in .co img{width:72px;height:72px;image-rendering:pixelated;background:#1a1630;border:2px solid #3a3460}.pc-in .co b{display:block;font:14px/1.25 var(--hd);color:#fff;margin:5px 0}.pc-in .co i{font:600 14px/1.25 var(--bd);color:#c8c4e8;font-style:normal}',
+      '.st-final.pc b.g{font:54px/1 var(--hd);color:#ffd23f}.st-final.pc .pc-d{margin:0 auto;justify-content:center;max-width:none}.st-final.pc p{margin:0;font:600 16px/1.35 var(--bd);color:#e8e4ff}.st-final.pc .up{font:11px/1.4 var(--hd);color:#3ddc5a}',
+      'body.st-intro .pc-say{display:none}'
+    ].join('\n');
+    document.head.appendChild(c);
+  }
+  // practice gear: a light jersey with your number in the team's colour, the team's shorts (a team with light colours practises in the dark one)
+  function pracKit() {
+    const t = myTeam() || {}, lum_ = h => { const n = parseInt(String(h || '#000').replace('#', ''), 16) || 0; return 0.3 * (n >> 16 & 255) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255); };
+    const c = lum_(t.primary) < 165 ? t.primary : lum_(t.secondary) < 165 ? t.secondary : '#23232e';
+    return { primary: '#d9dae2', secondary: c, number: state.player.number, bot: c };
+  }
+  function startPractice(o) {
+    const S_ = window.HR.Scene, M_ = window.HR.Match, PR = window.HR.Practice, P = state && state.player, mt = myTeam();
+    const w = PR && P && PR.setup(state, o.id);
+    if (!w || !S_ || !S_.startMatch || !M_) return false;
+    if (P.energy < 20) { toast('Too tired to practice. Get some sleep.', 'bad'); return true; }
+    streetCSS(); pracCSS();
+    const co = w.coach, d = w.drill, meE = { id: 'me', isMe: true, name: P.name, pos: P.position, attrs: P.attrs, look: P.look, number: P.number, traits: P.traits, tendOv: P.tendOv };
+    const kit = pracKit(), my = Object.assign({}, mt), opp = { abbr: 'COACH', city: '', name: co.name, primary: '#17161d', secondary: '#d8d4e8' };
+    const s = { street: true, my, opp, home: true, lu: { us: [meE], them: [co] }, lineups: { us: [{ id: 'me', name: P.name, number: P.number, pos: P.position, look: P.look, isMe: true }], them: [{ id: co.id, name: co.name, number: '', pos: co.pos, look: co.look }] }, myLine: {} };
+    const g = G = { s, prac: { id: o.id, fixed: !!o.fixed, d, co, res: [], dbg: o.dbg }, street: { to: 9999, prac: w.prac, first: co.first, last: co.last }, speed: 1, ended: false, paused: false, feed: [] };
+    g.prac.face = portraitURL(co.look, opp);
+    G.skipP = new Promise(r => { G.skipR = r; });
+    setMode('game'); houseSync(); music(null);
+    scene('setCamMode', 'behind');
+    scene('onCue', (type, c) => onCourtCue(G, type, c));
+    scene('setScene', 'arena', { look: P.look, kit, oppKit: { primary: '#17161d', secondary: '#d8d4e8', number: '' }, team: my, opp, lineups: s.lineups, practice: { stick: w.prac.mode === 'stick' } });
+    if (!startLive(g)) { G = null; goHub('today'); return false; }
+    g.paused = true; scene('pauseMatch', true);
+    document.body.classList.add('st-intro');
+    let yaw = 2.2; scene('cine', { x: 6.8, y: 1.6, z: 0, d: 13, h: 3.4, yaw, k: 6, snap: true });
+    const orbit = setInterval(() => { if (G !== g || g.started) { clearInterval(orbit); return; } yaw -= 0.018; scene('cine', { yaw, d: 10.5, h: 2.6, k: 1.2 }); }, 100);
+    const ov = document.createElement('div'); ov.className = 'st-in pc-in';
+    ov.innerHTML = `<div class="co"><img src="${g.prac.face}" alt=""><div><small>${o.fixed ? 'FROM LAST GAME' : 'TODAY\'S WORK'}</small><b>${esc(d.name.toUpperCase())}</b><i>${esc(d.sub)}, ${d.n} ${d.mode === 'spot' ? 'shots' : 'reps'}</i></div></div>
+      <p>${esc(d.how)}</p><p class="k">${esc(d.key)}</p>
+      <button class="btn big gold" data-st="go">LET'S WORK</button><button class="btn" data-st="no">NOT TODAY</button>`;
+    app.appendChild(ov);
+    const go = () => {
+      if (G !== g || g.started) return; g.started = true; clearInterval(orbit);
+      ov.remove(); document.body.classList.remove('st-intro');
+      scene('cine', null); g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false); Snd.play('whistle');
+    };
+    ov.querySelector('[data-st="go"]').addEventListener('click', () => { Snd.play('tap'); go(); });
+    ov.querySelector('[data-st="no"]').addEventListener('click', () => { Snd.play('tap'); g.started = true; clearInterval(orbit); ov.remove(); leavePractice(g); });
+    return true;
+  }
+  const pcCls = q => q >= 0.75 ? 'a' : q >= 0.4 ? 'b' : 'c';
+  const pcDots = (res, n, now) => Array.from({ length: n }, (_, i) => `<i class="${i < res.length ? pcCls(res[i].g) : i === res.length && now ? 'now' : ''}"></i>`).join('');
+  function renderPractice(g) {
+    const d = g.prac.d, spot = d.mode === 'spot';
+    show(`<div class="sb live street mc prac"><div class="pc-n"><b>${esc(d.name.toUpperCase())}</b><span id="pc-c">${spot ? 'SHOT' : 'REP'} 1 OF ${d.n}</span></div><div class="pc-d ${d.n > 7 ? 'm' : ''}" id="pc-d">${pcDots([], d.n, true)}</div><div class="shotclk off" id="shotclk"></div></div>
+      <button class="mc-pz" data-act="pause" aria-label="Pause"><i></i><i></i></button>
+      <div class="pc-say" id="pc-say"><img src="${g.prac.face}" alt=""><div><b></b><span></span></div></div>
+      <div class="bhc" id="bhc" style="display:none"></div><div class="pflash" id="pflash"></div><div class="cue" id="cue"></div><div class="smeter" id="smeter"></div>
+      <div class="mc-feed" id="feed"></div><div class="mc-gd" id="mc-gd"></div>
+      <div class="gpanel live mc handling" id="gpl"><div class="dz" id="dz">
+        <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
+          <div class="dcirc stick" id="dcirc"><canvas id="dz-tr" width="200" height="200"></canvas><i class="dc-mid"></i><i class="dc-knob" id="dc-knob"></i><b class="dc-a u">${spot ? 'MOVE' : 'DRIVE'}</b><b class="dc-a l"></b><b class="dc-a r"></b><b class="dc-a d"></b></div>
+          <div class="dz-tip" id="dz-tip"></div></div>
+        <div class="dz-r mc-r" id="dz-r"></div></div></div>
+      <div class="sheet" id="sheet"></div>`, 'game mcg');
+    g.dzMode = 'stick'; g.dzKey = null; g.tgL = '';
+  }
+  function pcSay(g, head, line, cls, ms) {
+    const el = $('#pc-say', ui); if (!el) return;
+    el.querySelector('b').textContent = head; el.querySelector('span').textContent = line || ''; el.className = 'pc-say on ' + (cls || '');
+    clearTimeout(g.sayT); g.sayT = setTimeout(() => { if (el.isConnected) el.classList.remove('on'); }, ms || 1900);
+  }
+  function pracEvent(g, t, o) {   // true: nothing else to call out
+    const W = g.prac, d = W.d;
+    if (t === 'end') { finishPractice(g); return true; }
+    if (t === 'repstart') {
+      const c = $('#pc-c', ui), dd = $('#pc-d', ui); if (c) c.textContent = (d.mode === 'spot' ? 'SHOT ' : 'REP ') + o.i + ' OF ' + o.n; if (dd) dd.innerHTML = pcDots(W.res, d.n, true);
+      if (o.i === 1 && !W.said) { W.said = 1; pcSay(g, String(W.co.first).toUpperCase(), d.how, '', 3400); } else if (d.mode !== 'spot') Snd.play('tap');
+      return true;
+    }
+    if (t === 'rep') {
+      if (o.g != null) W.res.push({ g: o.g, t: o.t });
+      const dd = $('#pc-d', ui); if (dd) dd.innerHTML = pcDots(W.res, d.n, false);
+      const cls = o.g == null ? '' : pcCls(o.g);
+      if (d.mode !== 'spot' || o.note) pcSay(g, o.t, o.note, cls, d.mode === 'spot' ? 1100 : 1900);
+      Snd.play(o.g == null ? 'whistle' : o.g >= 0.75 ? 'perfect' : o.g >= 0.4 ? 'coin' : 'tap');
+      return true;
+    }
+    if (t === 'pcend') { Snd.play('whistle'); return true; }
+    if (t === 'score') { Snd.play(o.team === 0 ? 'swish' : 'tap'); if (o.me && o.kind === 'dunk') bigText('SLAM!', 'gold result', 900); return true; }
+    if (t === 'miss' || t === 'ftmiss') { Snd.play('tap'); return true; }
+    if (/^(check|stop|buzzer|foul|violation|rebound|feed|jump|call|iso|release|focus|tg|fire|out)$/.test(t)) return true;
+    return !!mcEvent(g, t, o) || t === 'move' || t === 'steal' || t === 'block' || t === 'beat';
+  }
+  function pracPause(g) {
+    if (g.paused) return;
+    g.paused = true; scene('pauseMatch', true); shUp(null); closeLiveMeter(g); if (g.dp && g.dp.down) dzUp(null);
+    const n = g.prac.res.length;
+    modal({ title: 'PAUSED', body: n ? `You're ${n} of ${g.prac.d.n} in. Leave now and the rest don't count.` : 'You haven\'t started. Leave and you can still work today.', cancel: false,
+      buttons: [{ label: 'RESUME', value: false, cls: 'teal' }, { label: n ? 'END PRACTICE' : 'LEAVE', value: true, cls: 'coral' }] })
+      .then(quit => { if (G !== g || g.ended) return; if (!quit) { g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false); return; } if (n) finishPractice(g); else leavePractice(g); });
+  }
+  function leavePractice(g, then) {
+    g.ended = true; cancelAnimationFrame(g.raf); closeLiveMeter(g); clearTimeout(g.sayT); document.body.classList.remove('st-intro');
+    $$('.catch, .qbanner, .bigtxt, .st-final, .st-in', app).forEach(e => e.remove());
+    scene('stopMatch'); scene('cine', null); if (G === g) G = null;
+    goHub('today'); if (then) then();
+  }
+  function finishPractice(g) {
+    if (!g || g.ended) return;
+    g.ended = true; cancelAnimationFrame(g.raf); closeLiveMeter(g); clearTimeout(g.sayT); try { shUp(null); } catch (e) { /* no thumb down */ }
+    const W = g.prac, d = W.d, PR = window.HR.Practice, q = W.res.reduce((a, r) => a + r.g, 0) / d.n, good = W.res.filter(r => r.g >= 0.75).length;
+    let r = null; try { r = PR.finish(state, W.id, q, W.fixed, trainRun); } catch (e) { console.warn('practice', e); }
+    if (r && r.ok) { window.HR.Days.ensure(state).work = { t: d.name, s: `${good} good ${d.mode === 'spot' ? 'shots' : 'reps'} out of ${d.n}.${r.statUp ? ' ' + d.label + ' went up.' : ''}`, g: r.grade }; save(); }
+    const say = q >= 0.78 ? 'That\'s how you do it. Bring that tomorrow.' : q >= 0.54 ? 'Good work. It\'s coming.' : q >= 0.3 ? 'We\'ll get there. Again next time.' : 'Long day. Sleep on it.';
+    const chips = window.HR.OffDay && r && r.fx ? window.HR.OffDay.chipsHTML([{ k: 'xp', v: 1, t: '+' + (r.xp || 0) + ' XP' }].concat(r.fx || [])) : '';
+    const ov = document.createElement('div'); ov.className = 'st-final pc';
+    ov.innerHTML = `<small>${esc(d.name.toUpperCase())}</small><b class="g">${esc(PR.grade(q))}</b><div class="pc-d">${pcDots(W.res, d.n, false)}</div><p>"${esc(say)}"</p>
+      ${r && r.statUp && r.attr ? `<div class="up">${esc(d.label.toUpperCase())} ${r.value - 1} ▸ ${r.value}</div>` : ''}${chips}
+      <button class="btn big gold">HIT THE SHOWERS</button>`;
+    app.appendChild(ov); Snd.play(q >= 0.54 ? 'cheer' : 'coin'); if (r && r.statUp) flash('#3ddc5a');
+    ov.querySelector('button').addEventListener('click', () => { Snd.play('tap'); leavePractice(g); });
+  }
   function startAttend(idx, withHer) {
     const D = window.HR.Days, sl = state.slate && state.slate.games && state.slate.games[idx];
     if (!sl || sl[3]) { toast('That game is over.', 'bad'); return; }
@@ -3055,7 +3188,8 @@ window.HR = window.HR || {};
     let M = null;
     try {
       g.mc = g.allstar ? !!g.mine : !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too; v65: you in the All-Star Game)
-      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: qlenMin() * 60, street: g.street ? { to: g.street.to } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o),
+      if (g.prac) g.mc = true;   // v77 practice is always the MyCareer controls
+      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: qlenMin() * 60, street: g.street ? { to: g.street.to, prac: g.street.prac } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o),
         allstar: !!g.allstar, bench: g.allstar ? s.bench : undefined });
     } catch (e) { console.warn('HR.Match', e); return false; }
     if (g.tut && g.tut.prep) g.tut.prep(M);   // v18: the tutorial flashback puts the game where the memory starts
@@ -3168,6 +3302,7 @@ window.HR = window.HR || {};
     const moves = side === 'ballp' ? `${b('post', 'FACE UP', 'xs xp on')}`
       : `${b('post', 'POST UP', 'xs xp')}${b('btb', 'BEHIND BACK', 'xs xs2')}`;
     if (side === 'catch') return `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>SHOOT</b><small>ON THE CATCH</small></button>`;   // v67
+    if (g.prac && g.street.prac.mode === 'spot') return side === 'ball' ? `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>SHOOT</b><small>HOLD · LET GO</small></button>` : '';
     if (g.street) {   // v54 one on one: nobody to pass to or screen for
       if (side === 'ball' || side === 'drive' || side === 'ballp') return shoot + moves;
       if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'BALL SIDE')}`;
@@ -3226,7 +3361,7 @@ window.HR = window.HR || {};
         const mv = $('#dz-mv', ui), lab = dp.down && r > 0.88 ? 'SPRINT' : '';
         if (mv && mv.dataset.k !== lab) { mv.dataset.k = lab; mv.textContent = lab; mv.className = 'dz-mv' + (lab ? ' on drv' : ''); }
         const tip = $('#dz-tip', ui), n = +store.get('hr_mctip') || 0;
-        const t = n < 8 ? (free ? 'OPEN: MOVE FREELY' : st === 'def' ? 'GUARD YOUR MAN · LET GO = AUTO-GUARD' : st === 'off' ? 'MOVE TO GET OPEN · EDGE = SPRINT' : '') : st === 'def' && (+store.get('hr_v56tip') || 0) < 6 ? 'NEW: STEAL GLOWS WHEN THE BALL IS ON YOUR SIDE' : '';
+        const t = g.prac ? (g.prac.res.length < 3 ? g.prac.d.key.toUpperCase() : '') : n < 8 ? (free ? 'OPEN: MOVE FREELY' : st === 'def' ? 'GUARD YOUR MAN · LET GO = AUTO-GUARD' : st === 'off' ? 'MOVE TO GET OPEN · EDGE = SPRINT' : '') : st === 'def' && (+store.get('hr_v56tip') || 0) < 6 ? 'NEW: STEAL GLOWS WHEN THE BALL IS ON YOUR SIDE' : '';
         if (tip && tip.textContent !== t) tip.textContent = t;
       }
     }
@@ -3404,6 +3539,7 @@ window.HR = window.HR || {};
   }
   // v48 the 1v1's own top bar and buttons (the same ids, so liveTick drives it like any live game)
   function renderStreet(g) {
+    if (g.prac) { renderPractice(g); return; }
     const s = g.s, nm = (t, side) => `<span class="sb-abbr" style="background:${t.primary};color:${onColor(t.primary)}">${esc(t.abbr)}</span>`;
     if (g.mc) {   // v54 (Shine: "make the new game mechanics in 1v1 in the park"): the MyCareer controls on the full-screen court
       show(`<div class="sb live street mc"><div class="sb-side">${nm(s.my)}<b class="sb-score" id="sc-us">0</b><i class="poss" id="po-us"></i></div>
@@ -3761,7 +3897,8 @@ window.HR = window.HR || {};
       try { if (g.tut.event) g.tut.event(t, o || {}); } catch (e) { console.warn('tutorial event', e); }
       return;
     }
-    if (g.street) {   // v48 the 1v1's own calls
+    if (g.prac) { if (pracEvent(g, t, o || {})) return; }
+    else if (g.street) {   // v48 the 1v1's own calls
       if (t === 'end') { finishStreet(g); return; }
       if (t === 'check') { cue(g, '', false); const el = $('#cue', ui); if (el) { el.textContent = o.me ? 'CHECK · YOUR BALL' : 'CHECK · ' + String(g.street.first).toUpperCase() + "'S BALL"; el.className = 'cue on' + (o.me ? '' : ' def'); retrigger(el, 'pop'); clearTimeout(g.cueT); g.cueT = setTimeout(() => { if (el.isConnected) el.classList.remove('on'); }, 1500); } Snd.play('tap'); return; }
       if (t === 'stop') { if (o.why === 'stop') playFlash(g, 'stop', o.team === 0 ? 'YOUR BALL' : 'HIS BALL', 'TAKE IT BACK', o.team); return; }
@@ -3869,7 +4006,7 @@ window.HR = window.HR || {};
     const off = () => { ov.remove(); scene('pauseMatch', false); };
     const bail = () => { off(); if (G === g && !g.ended) { cancelAnimationFrame(g.raf); endGame(g, safeSimEnd(g)); } };
     try {
-      s.press = M.press ? Object.assign({}, M.press) : null;
+      s.press = M.press ? Object.assign({}, M.press) : null; s.rep = M.rep || null;
       s.live = true; s.pending = null; s._ot = 0;
       s.score = { us: Math.round(M.score[0] * k), them: Math.round(M.score[1] * k) };
       const L = s.myLine || (s.myLine = {}), me = M.me;
@@ -4651,15 +4788,19 @@ window.HR = window.HR || {};
   // ------------------------------------------------------------------ v29 TWEETER (Shine): the league's social media app
   const TwUI = () => (window.HR && window.HR.TweeterUI) || null;
   function twSync() { try { const T = window.HR && window.HR.Tweeter; if (T && state && T.sync(state)) save(); } catch (e) { console.warn('tweeter', e); } }
+  // v77 (Shine: "the tweeter symbol on the top right being a phone symbol"): the button is your phone; the commissioner,
+  // who has no player and no love life, still gets Tweeter alone
+  const Ph = () => (!isCm() && window.HR && window.HR.Phone) || null;
+  const phN = () => { const n = Ph() ? Ph().badge(state) : TwUI() ? TwUI().badge(state) : 0; return n ? `<b>${n > 99 ? '99+' : n}</b>` : ''; };
   function twBtn(cls) {
-    const U = TwUI(); if (!U || !state) return '';
-    const n = U.badge(state);
-    return `<button class="tw-btn ${cls || ''}" data-act="tw" aria-label="Open Tweeter">${n ? `<b>${n > 99 ? '99+' : n}</b>` : ''}</button>`;
+    if (!TwUI() || !state) return '';
+    return Ph() ? `<button class="tw-btn ph-btn ${cls || ''}" data-act="phone" aria-label="Open your phone">${phN()}</button>`
+      : `<button class="tw-btn ${cls || ''}" data-act="tw" aria-label="Open Tweeter">${phN()}</button>`;
   }
-  function twBadges() { $$('.tw-btn', app).forEach(b => { const n = TwUI() ? TwUI().badge(state) : 0; b.innerHTML = n ? `<b>${n > 99 ? '99+' : n}</b>` : ''; }); }
-  function openTweeter(profile) {
+  function twBadges() { $$('.tw-btn', app).forEach(b => { b.innerHTML = phN(); }); }
+  function openTweeter(profile, then) {
     const U = TwUI(); if (!U || !state) return;
-    U.open(state, { save, muted: Snd.muted, profile: profile || null, onClose: () => { twBadges(); if (!isCm() && document.body.classList.contains('mode-hub') && tab === 'today') renderTab(true); } });
+    U.open(state, { save, muted: Snd.muted, profile: profile || null, onClose: () => { twBadges(); if (then) then(); if (!isCm() && document.body.classList.contains('mode-hub') && tab === 'today') renderTab(true); } });
   }
   function twCard() {
     const U = TwUI(); if (!U || !state) return '';
@@ -4953,6 +5094,7 @@ window.HR = window.HR || {};
   // ------------------------------------------------------------------ actions (event delegation)
   const ACT = {
     tw: () => openTweeter(),
+    phone: () => { if (Ph()) Ph().open(); else openTweeter(); },
     hofTw: a => openTweeter(a),   // v37: a Hall of Famer's (still live) Tweeter account
     biz: () => openBiz(), enDoor: () => { Snd.play('tap'); enPlay(); },
     openCreate, startCareer, openDraft: () => openDraft(), dnInfo: () => dnInfo(), dnOrigin: a => dnAct('origin', a), dnGo: () => dnAct('go'), dnSkip: () => { DN.skip = !DN.skip; const b = $('.dn-skip', ui); if (b) b.classList.toggle('on', DN.skip); if (DN.skip && window.HR && window.HR.Voice) window.HR.Voice.stop(0); if (DN.typing) DN.typing(); },
@@ -5031,6 +5173,7 @@ window.HR = window.HR || {};
         const b = $('#b-pause', ui); if (b) { b.textContent = g.paused ? 'RESUME' : 'PAUSE'; b.classList.toggle('gold', g.paused); }
         return;
       }
+      if (g.prac) { pracPause(g); return; }
       if (g.street) {   // v48 the 1v1: walking off is a forfeit
         if (g.paused) return;
         g.paused = true; scene('pauseMatch', true); shUp(null); closeLiveMeter(g);
@@ -5098,7 +5241,7 @@ window.HR = window.HR || {};
     if (ODm()) {   // v46 the off-day screens borrow the hub's helpers
       try {
         ODm().init({ st: () => state, save, refreshHub: () => { if ($('#hub-body', ui)) refreshHub(); }, renderTop: () => renderTop(), toast, modal, Snd, logo, teamById, myTeam, sim: (f, ...a) => simQ(f, ...a), records,
-          agentFace, portraitURL, myKitN: n => kitOf(myTeam(), n), train: after => doTrain(after), trainRun, groups: () => AGROUPS(), goTab: t => { tab = t; renderTab(); }, attend: (i, h) => startAttend(i, h), street: o => startStreet(o), app: () => app, flash, goHub, twSync, music });
+          agentFace, portraitURL, myKitN: n => kitOf(myTeam(), n), train: after => doTrain(after), trainRun, groups: () => AGROUPS(), goTab: t => { tab = t; renderTab(); }, attend: (i, h) => startAttend(i, h), street: o => startStreet(o), practice: o => startPractice(o), tweeter: (p, f) => openTweeter(p, f), phoneBadge: () => twBadges(), app: () => app, flash, goHub, twSync, music });
       } catch (e) { console.warn('offday init', e); }
     }
     document.addEventListener('click', onClick);
@@ -5704,6 +5847,8 @@ window.HR = window.HR || {};
           return 'endorse';
         }
         if (name === 'street') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); const ms = window.HR.Days.mates(state, 3); return startStreet({ pid: (arg && arg.pid) || (ms[0] && ms[0].id), to: (arg && arg.to) || 11, done: r => { window.HR._streetLast = r; } }) ? 'street' : 'no street'; }
+        if (name === 'practice') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); const d_ = (arg && arg.id) || window.HR.Practice.today(state).picks[0].id; return startPractice({ id: d_, fixed: !!(arg && arg.fixed), dbg: 1 }) ? d_ : 'no practice'; }
+        if (name === 'phone') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); window.HR.Phone.open(); if (arg) window.HR.Phone.app(arg); return 'phone'; }
         if (name === 'biz') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); openBiz(); return 'biz'; }
         if (name === 'arrival') {   // v33: debug.go('arrival', { tid, how: 'traded' | 'signed' | 'draft', from }): the welcome for any team, the save untouched
           const A_ = window.HR.Arrival; if (!A_) return 'no arrival';

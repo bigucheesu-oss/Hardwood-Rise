@@ -1269,6 +1269,10 @@ function drawTorso(b, R, fit, sk, D, back, lv) {
   } else if (fit.top === 'tee' && fit.neck === 'boat') {   // v44 a wide boat neck
     for (let x = cx - 4; x < cx + 4; x++) { S(x, y0, skd); S(x, y0 + 1, (x === cx - 4 || x === cx + 3) ? skd : dk(c1)); }
     S(cx - 5, y0, dk(c1)); S(cx + 4, y0, dk(c1));
+  } else if (fit.top === 'tee' && fit.neck === 'turtle') {   // v77 the coach's turtleneck: a rolled collar, a whistle on a cord
+    const cr = mix(c1, WHITE, 0.24);
+    for (let x = cx - 3; x < cx + 3; x++) { b.s(x, y0 - 1, cr); S(x, y0, mix(c1, WHITE, 0.14)); S(x, y0 + 1, dk(c1)); }
+    if (!back) { [[-3, 1], [-2, 2], [-2, 3], [-1, 4], [2, 1], [1, 2], [1, 3], [0, 4]].forEach(q => S(cx + q[0], y0 + q[1], 0xd8352a)); S(cx - 1, y0 + 5, 0xe8e8ee); S(cx, y0 + 5, 0xb8bac4); S(cx - 1, y0 + 6, 0xb8bac4); }
   } else if (fit.top === 'tee') {
     for (let x = cx - 2; x < cx + 2; x++) { S(x, y0, skd); S(x, y0 + 1, dk(c1)); }
     S(cx - 3, y0, dk(c1)); S(cx + 2, y0, dk(c1));
@@ -1290,10 +1294,11 @@ function drawTorso(b, R, fit, sk, D, back, lv) {
   }
 }
 
-function drawNeck(b, R, D, sk) {
+function drawNeck(b, R, D, sk, fit) {
   const m = new Mask(b.w, b.h), nw = D.neckW;
   rect(m, Math.round(R.head[0] + 7 - nw / 2), R.head[1] + 11, nw, Math.max(1, D.shY + R.oyS - (R.head[1] + 11) + 2));
-  part(b, m, skinDk(sk), 0, null, 0);
+  const tu = fit && fit.neck === 'turtle' ? hx(fit.c1) : null;   // v77 a turtleneck: the neck is the shirt
+  part(b, m, tu != null ? mix(tu, WHITE, 0.16) : skinDk(sk), 0, null, 0);
 }
 
 // v10 back of the head: hair (or skin) where the face was, ears, headband knot
@@ -1354,7 +1359,7 @@ function personBack(L, fit, P, extra, D, b, R, sk) {
   // v11.2 leaning forward away from the camera: the head drops in front of the shoulders, so the back covers its base
   const tuck = (P.hd || 0) > 1;
   if (tuck) { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, R.head[0], R.head[1], L, 1); }
-  else drawNeck(b, R, D, sk);
+  else drawNeck(b, R, D, sk, fit);
   drawTorso(b, R, fit, sk, D, true);
   if (!tuck) { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, R.head[0], R.head[1], L, 1); }
   if (fit.fhood && !extra.cap) drawFurHood(b, R.head[0], R.head[1], fit, true);   // v42 the hood up, from behind
@@ -1556,7 +1561,7 @@ function personSide(L, fit, P, extra) {
   // neck + head
   const nm = new Mask(b.w, b.h), hdX = cx + lean - 6 + 1 + (P.hdx || 0), hdY = D.headTop + oy + tl + (P.hd || 0);
   rect(nm, hdX + 3, hdY + 11, 5, Math.max(1, shY - (hdY + 11) + 2));
-  part(b, nm, skd, 0, null, 0);
+  part(b, nm, fit.neck === 'turtle' ? mix(c1, WHITE, 0.16) : skd, 0, null, 0);
   if (!extra.cap) {
     if (L.hair === 'afro') { /* drawn with the head */ }
   }
@@ -1710,7 +1715,7 @@ function person(L, fit, P, extra) {
   R.legs.forEach(l => drawLeg(b, l, fit, sk, D));
   if (!fit.pbag) R.legs.forEach(l => drawShoe(b, l, fit));
   drawShorts(b, R, fit, D);
-  drawNeck(b, R, D, sk);
+  drawNeck(b, R, D, sk, fit);
   drawTorso(b, R, fit, sk, D, false, lookVar(L));
   R.arms.forEach(a => a.ly === 'b' && drawArm(b, a, fit, sk, D, true));
   if (fit.fhood && !extra.cap) drawFurHood(b, R.head[0], R.head[1], fit);   // v42
@@ -2083,7 +2088,7 @@ function normLook(l) {
       if (c.fhood) oc.fhood = 1; if (c.ls) oc.ls = 1;
       // v44: hat 'beanie' (hatC its colour); cover: sleeves hanging past the hands (px); ragged: an uneven hem; neck 'boat'
       if (c.hat === 'beanie') { oc.hat = 'beanie'; oc.hatC = hex6(hx(c.hatC, 0xf2f0ea)); }
-      if (c.cover) oc.cover = clamp(c.cover | 0, 1, 6); if (c.shawl) oc.shawl = 1; if (c.balloon) oc.balloon = 1; if (c.lining != null && c.lining !== '') oc.lining = hex6(hx(c.lining)); if (c.ragged) oc.ragged = 1; if (c.neck === 'boat') oc.neck = 'boat';
+      if (c.cover) oc.cover = clamp(c.cover | 0, 1, 6); if (c.shawl) oc.shawl = 1; if (c.balloon) oc.balloon = 1; if (c.lining != null && c.lining !== '') oc.lining = hex6(hx(c.lining)); if (c.ragged) oc.ragged = 1; if (c.neck === 'boat') oc.neck = 'boat'; if (c.neck === 'turtle') oc.neck = 'turtle';
       if (c.gems) oc.gems = clamp(c.gems | 0, 1, 3); if (c.pgems) oc.pgems = clamp(c.pgems | 0, 1, 3);   // v43 diamonds set in the top / the pants if (c.neck === 'zip') oc.neck = 'zip'; if (c.cargo) oc.cargo = 1;
     } else o.casual = 1;
     o.headband = null;
@@ -2127,14 +2132,14 @@ function fitFor(L, K) {
 }
 function normKit(k) {
   k = (k && typeof k === 'object') ? k : {};
-  return { primary: hx(k.primary, 0xd8352a), secondary: hx(k.secondary, 0xffffff), number: (k.number === undefined || k.number === null) ? '' : String(k.number).slice(0, 3), mir: k.mir ? 1 : 0 };
+  return { primary: hx(k.primary, 0xd8352a), secondary: hx(k.secondary, 0xffffff), number: (k.number === undefined || k.number === null) ? '' : String(k.number).slice(0, 3), mir: k.mir ? 1 : 0, ...(k.bot != null ? { bot: hx(k.bot, 0x23232e) } : {}) };   // v77 bot: shorts of another colour (the practice jersey)
 }
 function kitFit(L, K) {
   const p = K.primary, s = K.secondary, shoes = hx(L.shoes);
   const acc = Math.abs(lum(s) - lum(WHITE)) < 40 ? (lum(p) > 150 ? 0x23232e : dk(p)) : WHITE;
   const sole = lum(shoes) > 200 ? (Math.abs(lum(p) - 230) > 40 ? p : s) : WHITE;
   const stripe = Math.abs(lum(s) - 240) > 30 ? s : p;
-  return { top: 'tank', c1: p, c2: s, acc, num: K.number, numMir: K.mir, botC: p, shoes, sole, shoeAcc: lum(shoes) > 200 ? (lum(p) > 200 ? s : p) : mix(shoes, WHITE, 0.55), sock: WHITE, stripe };
+  return { top: 'tank', c1: p, c2: s, acc, num: K.number, numMir: K.mir, botC: K.bot != null ? K.bot : p, shoes, sole, shoeAcc: lum(shoes) > 200 ? (lum(p) > 200 ? s : p) : mix(shoes, WHITE, 0.55), sock: WHITE, stripe };
 }
 function poseOf(pose, frame) {
   const fr = POSE[pose] || POSE.idle, f = ((frame | 0) % fr.length + fr.length) % fr.length;
@@ -2415,6 +2420,12 @@ function portrait(look, kit) {
     for (let x = 15; x < 25; x++) fig.s(x, T + 3, s2);
     olMask(fig, m, 1);
     if (K.number !== '') { const n = String(K.number).replace(/[^0-9]/g, '').slice(0, 2); if (n) text(fig, n, 20 - Math.round(textW(n) / 2), T + 5, readable(s2, p)); }
+    if (L.casual && L.casual.neck === 'turtle') {   // v77 the coach: a turtleneck up to the chin, the whistle on its cord
+      const tc = hx(L.casual.tee, 0x17161d), hi = mix(tc, WHITE, 0.2);
+      m = new Mask(40, 40); poly(m, [-1, 40, 0, T + 3, 3, T + 0.5, 11, T - 1, 29, T - 1, 37, T + 0.5, 40, T + 3, 41, 40]); part(fig, m, tc, 2, null, 0);
+      m = new Mask(40, 40); rect(m, 13, T - 5, 14, 8); part(fig, m, hi, 2, (x, y) => (y === T - 1 ? tc : hi), 0);
+      for (let k = 0; k < 6; k++) { fig.s(13 + k, T + 3 + k, 0xd8352a); fig.s(26 - k, T + 3 + k, 0xd8352a); } rect(col(fig, 0xd8dae2), 18, 38, 4, 2);
+    }
     drawHead(fig, X, Y, L, { s: 2, face: 'smile' });
     if (L.casual && L.casual.hat) drawBeanie(fig, X, Y, 2, L.casual);   // v44
     if (L.casual && L.casual.shades) drawShades(fig, X, Y, 2, L.casual);   // v40

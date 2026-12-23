@@ -4260,7 +4260,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     var night = { key: wkKey, week: g.week, po: wasPo ? 1 : 0, round: poRound, label: s.label, games: st._cap || [], ser: ser || null,
       my: { a: me.id, b: op.id, home: s.home ? 1 : 0, sa: us, sb: them, ot: s._ot || 0, sat: s.sat ? 1 : 0, live: s.live ? 1 : 0, grade: grade, mvp: mvp ? 1 : 0,
-        line: s.sat ? null : copy(L), top: (st._capMine || {}).top || null, tm: (st._capMine || {}).tm || null } };
+        line: s.sat ? null : copy(L), rep: s.sat ? null : s.rep || null, top: (st._capMine || {}).top || null, tm: (st._capMine || {}).tm || null } };
     delete st._cap; delete st._capMine; st.slate = null;
     try { var DM = DynMod(); if (DM && DM.afterGame) DM.afterGame(st, night, Sim); } catch (e4) { if (typeof console !== 'undefined') console.warn('dynamite', e4); }
     // v31: endorsements (endorse.js): deals pay like a salary, offers on the table wait or move, and after the game a company may knock

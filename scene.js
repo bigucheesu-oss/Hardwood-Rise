@@ -448,7 +448,7 @@ window.HR = window.HR || {};
     var a = new Actor(rm, playerSrc(o.look, opts.kit || DEF.kit), o);
     a.canBack = true; rm.hero = a; return a;
   }
-  function kitFor(base, number) { return { primary: base.primary, secondary: base.secondary, number: number == null ? base.number : number }; }
+  function kitFor(base, number) { return { primary: base.primary, secondary: base.secondary, number: number == null ? base.number : number, bot: base.bot }; }
 
   // ------------------------------------------------------------------ TITLE
   function buildTitle() {
@@ -1567,6 +1567,137 @@ window.HR = window.HR || {};
     rm.camMode = 'behind';
   }
 
+  // ------------------------------------------------------------------ v77 the team's practice gym (HR.Match practice mode)
+  // "it brings you to a regular 3d practice court in a practice jersey": Scene.setScene('arena', { practice: { stick } })
+  // builds the arena, clears the building out, and leaves a bright team gym: the hardwood in your team's colours, padded
+  // walls, a mirror-bright row of high windows, side hoops, ball racks, a whiteboard, nobody in the seats because there are
+  // none. Just you, the coach and one ball. stick: he wears the long arm pads.
+  var PG = { X: 17.4, Z: 10.6, H: 8.6 };
+  function practiceWallCanvas(team) {
+    var w = 128, h = 86, c = mk(w, h), g = ctx(c), R = srand(41), i, p = team.primary || '#ff5a4e', s2 = team.secondary || '#ffd23f';
+    g.fillStyle = '#e4e2ea'; g.fillRect(0, 0, w, h);
+    for (i = 0; i < 40; i++) { g.fillStyle = i % 2 ? '#dedce6' : '#eae8ef'; g.fillRect(Math.floor(R() * 8) * 16, Math.floor(R() * 7) * 8, 16, 8); }   // painted block
+    g.fillStyle = '#d2cfdc'; for (i = 0; i < 60; i += 8) g.fillRect(0, i, w, 1);
+    g.fillStyle = p; g.fillRect(0, 50, w, 5); g.fillStyle = s2; g.fillRect(0, 56, w, 1);
+    for (i = 0; i < 8; i++) {                        // the wall pads
+      g.fillStyle = p; g.fillRect(i * 16, 62, 16, 22); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(i * 16 + 1, 63, 14, 1); g.fillRect(i * 16 + 1, 63, 1, 20);
+      g.fillStyle = 'rgba(0,0,0,0.34)'; g.fillRect(i * 16 + 15, 62, 1, 22); g.fillRect(i * 16, 83, 16, 1);
+    }
+    g.fillStyle = '#2a2836'; g.fillRect(0, 84, w, 2);
+    return c;
+  }
+  function practiceBoardCanvas() {   // the coach's whiteboard: last night's play, half rubbed out
+    var c = mk(64, 40), g = ctx(c); g.fillStyle = '#9a9cab'; g.fillRect(0, 0, 64, 40); g.fillStyle = '#f7f8fb'; g.fillRect(2, 2, 60, 36);
+    g.strokeStyle = '#2f5fd0'; g.lineWidth = 1; g.strokeRect(24.5, 3.5, 15, 12); g.beginPath(); g.arc(32, 9, 18, 0.1, Math.PI - 0.1); g.stroke();
+    g.fillStyle = '#d8352a'; [[12, 26], [30, 30], [50, 24]].forEach(function (q) { g.fillRect(q[0], q[1], 1, 1); g.fillRect(q[0] + 2, q[1], 1, 1); g.fillRect(q[0] + 1, q[1] + 1, 1, 1); g.fillRect(q[0], q[1] + 2, 1, 1); g.fillRect(q[0] + 2, q[1] + 2, 1, 1); });
+    g.fillStyle = '#1c1b26'; [[20, 18], [44, 19]].forEach(function (q) { g.fillRect(q[0], q[1], 3, 1); g.fillRect(q[0], q[1] + 2, 3, 1); g.fillRect(q[0], q[1] + 1, 1, 1); g.fillRect(q[0] + 2, q[1] + 1, 1, 1); });
+    g.strokeStyle = '#1c1b26'; g.beginPath(); g.moveTo(31, 29); g.lineTo(26, 21); g.lineTo(31, 14); g.stroke();
+    return c;
+  }
+  function practiceDress(rm, floor) {
+    var PR = opts.practice || {}, team = opts.team || DEF.team, X = PG.X, Z = PG.Z, H = PG.H, i, me = rm.us[0], co = rm.them[0];
+    var P1 = team.primary || '#ff5a4e', P2 = team.secondary || '#ffd23f';
+    rm.practice = { stick: !!PR.stick };
+    // 1. out with the arena
+    var keep = [floor, rm.ball.mesh, rm.ball.refl, rm.ball.shadow, rm.marker, rm.ring, rm.hoops[1].g, rm.hoops[-1].g];
+    [me, co].forEach(function (a) { keep.push(a.mesh, a.shadow); if (a.refl) keep.push(a.refl); if (a.badge) a.badge.visible = false; a.mat.emissive.set('#57525e'); });
+    rm.actors.forEach(function (a) { if (a !== me && a !== co) { a.hidden = true; a.mesh.visible = false; a.shadow.visible = false; if (a.refl) a.refl.visible = false; } });
+    rm.scene.children.slice().forEach(function (o) { if (keep.indexOf(o) < 0) o.visible = false; });
+    rm.scene.background.set(0x24222e); if (rm.scene.fog) { rm.scene.fog.color.set(0xb9b6c6); rm.scene.fog.near = 34; rm.scene.fog.far = 120; }
+    floor.material.color.set(0xffffff); floor.material.needsUpdate = true;
+    // 2. the light: even, white, all of it from the ceiling
+    rm.scene.add(new T.HemisphereLight(0xffffff, 0xc49a6c, 0.92));
+    var key = new T.DirectionalLight(0xfffaf0, 0.3); key.position.set(3, 10, 5); rm.scene.add(key); rm.scene.add(key.target);
+    // 3. walls and roof (they face in: a camera outside looks straight through)
+    var wk = 'pracwall:' + P1 + P2, wt = function (r) { return etex(wk, function () { return practiceWallCanvas(team); }, r, 1); };
+    var wL = lambert({ map: wt(3), emissive: col('#2e2c34') }), wS = lambert({ map: wt(2), emissive: col('#2e2c34') });
+    plane(rm, X * 2, H, wL, 0, H / 2, -Z); plane(rm, X * 2, H, wL, 0, H / 2, Z, 0, Math.PI);
+    plane(rm, Z * 2, H, wS, X, H / 2, 0, 0, -Math.PI / 2); plane(rm, Z * 2, H, wS, -X, H / 2, 0, 0, Math.PI / 2);
+    plane(rm, X * 2, Z * 2, lambert({ color: 0xa9a7b6, emissive: col('#26252e') }), 0, H, 0, Math.PI / 2);
+    var steel = lambert({ color: 0x6d6b7c }), lampM = basic({ color: 0xffffff, fog: false });
+    [-13, -6.5, 0, 6.5, 13].forEach(function (x) { box(rm, 0.18, 0.34, Z * 2, steel, x, H - 0.2, 0); });
+    [-9.7, -3.2, 3.2, 9.7].forEach(function (x) { [-5.4, 0, 5.4].forEach(function (z) { box(rm, 2.2, 0.1, 0.5, lampM, x, H - 0.55, z); glow(rm, '#ffffff', 3.4, x, H - 0.6, z, 0.2); }); });
+    // 4. high windows down the far side and the morning in them
+    var wn = etex('pracwin', function () {
+      var c = mk(60, 24), g = ctx(c), k; g.fillStyle = '#5b5968'; g.fillRect(0, 0, 60, 24);
+      for (k = 0; k < 4; k++) { g.fillStyle = '#bfe2f7'; g.fillRect(2 + k * 14.5 | 0, 2, 13, 20); g.fillStyle = '#e6f5fd'; g.fillRect(2 + k * 14.5 | 0, 2, 13, 8); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect((4 + k * 14.5) | 0, 12 + k % 2 * 3, 7, 2); }
+      return c;
+    });
+    [-11.6, -5.8, 5.8, 11.6].forEach(function (x) { plane(rm, 4.6, 1.8, basic({ map: wn, fog: false }), x, 6.5, -Z + 0.03); glow(rm, '#eaf6ff', 5, x, 6.4, -Z + 0.3, 0.16); });
+    // 5. your team, everywhere you look
+    logoPlane(rm, team, 2.7, 0, 5.7, -Z + 0.05, 0); logoPlane(rm, team, 3.0, X - 0.05, 5.9, 0, -Math.PI / 2, '#f0eef4');
+    var word = function (txt) { return toTex(textCanvas(192, 20, P1, P2, txt, { size: 14 })); };
+    var name = String(team.name || team.abbr || 'TEAM').toUpperCase();
+    [[6.6, 'EVERY REP COUNTS'], [-6.6, name]].forEach(function (q) { var m = plane(rm, 5.6, 0.62, basic({ map: word(q[1]) }), X - 0.06, 5.1, q[0], 0, -Math.PI / 2); void m; });
+    plane(rm, 7.4, 0.72, basic({ map: word(name + ' BASKETBALL') }), -6.0, 4.75, -Z + 0.05);
+    plane(rm, 7.4, 0.72, basic({ map: word('EVERY REP COUNTS') }), 6.6, 4.75, -Z + 0.05);
+    // 6. the baskets: glass boards on ceiling frames, no crowd padding in the way
+    [1, -1].forEach(function (s) {
+      var h = rm.hoops[s]; h.g.children.slice(0, 2).forEach(function (o) { o.visible = false; });
+      h.g.children[2].visible = false; if (h.glow) h.glow.visible = false;
+      [-0.62, 0.62].forEach(function (z) {
+        var d1 = new T.Mesh(new T.BoxGeometry(0.09, H - 3.9, 0.09), steel); d1.position.set(s * 0.62, 3.9 + (H - 3.9) / 2, z); h.g.add(d1);
+        var d2 = new T.Mesh(new T.BoxGeometry(3.6, 0.07, 0.07), steel); d2.position.set(s * 2.1, 5.3, z); d2.rotation.z = s * 0.82; h.g.add(d2);
+      });
+      var bar = new T.Mesh(new T.BoxGeometry(0.09, 0.09, 1.34), steel); bar.position.set(s * 0.55, 3.62, 0); h.g.add(bar);
+      var pd = new T.Mesh(new T.BoxGeometry(0.08, 0.1, 1.84), lambert({ color: col(P1) })); pd.position.set(s * 0.38, 2.9, 0); h.g.add(pd);
+    });
+    // side baskets along both long walls: what makes it a practice gym and not a small arena
+    var bt = etex('backboard', boardCanvas);
+    [[-7.4, -1], [7.4, -1], [-7.4, 1], [7.4, 1]].forEach(function (q) {
+      var n0 = rm.scene.children.length, z = q[1] * (Z - 0.75), b = plane(rm, 1.8, 1.05, basic({ map: bt, transparent: true, side: T.DoubleSide, color: 0xdfe6ee }), q[0], 3.45, z);
+      if (q[1] > 0) b.rotation.y = Math.PI;
+      box(rm, 0.1, 0.1, 0.75, steel, q[0], 3.7, q[1] * (Z - 0.38)); box(rm, 1.84, 0.1, 0.08, lambert({ color: col(P1) }), q[0], 2.9, z);
+      var rg = new T.Mesh(new T.TorusGeometry(0.24, 0.03, 4, 12), basic({ color: 0xff6a3a })); rg.rotation.x = Math.PI / 2; add(rm, rg, q[0], RIM, z - q[1] * 0.3);
+      var mine = rm.scene.children.slice(n0);   // out of the picture when the camera is right under it
+      rm.tickers.push(function () { var ax = cam.position.x - q[0], az = cam.position.z - z, far = ax * ax + az * az > 30; mine.forEach(function (o) { o.visible = far; }); });
+    });
+    // 7. ball racks, a whiteboard, cones, water, a bench: the working end of a team
+    var ballM = lambert({ color: 0xd8702a }), ballD = lambert({ color: 0xb4561c }), rack = lambert({ color: 0x33313f });
+    [[9.2, -Z + 1.25], [-9.2, -Z + 1.25], [3.2, Z - 1.1]].forEach(function (q) {
+      [-0.95, 0.95].forEach(function (d) { box(rm, 0.07, 1.25, 0.5, rack, q[0] + d, 0.62, q[1]); });
+      [0.32, 0.72, 1.12].forEach(function (y, k) { box(rm, 1.9, 0.05, 0.46, rack, q[0], y - 0.12, q[1]); for (var j = 0; j < 6; j++) if ((j * 5 + k * 3 + (q[0] | 0)) % 7) add(rm, new T.Mesh(new T.SphereGeometry(0.135, 7, 6), (j + k) % 3 ? ballM : ballD), q[0] - 0.75 + j * 0.3, y + 0.04, q[1]); });
+    });
+    plane(rm, 2.5, 1.55, lambert({ map: etex('pracboard', practiceBoardCanvas), emissive: col('#2a2a30') }), 13.2, 1.75, -Z + 0.9);
+    [-1.1, 1.1].forEach(function (d) { box(rm, 0.06, 2.5, 0.06, rack, 13.2 + d, 1.25, -Z + 0.86); });
+    var coneM = lambert({ color: 0xff7a1a });
+    [[4.2, -8.6], [5.0, -8.6], [5.8, -8.6], [15.4, 7.6], [15.4, 8.3]].forEach(function (q) { add(rm, new T.Mesh(new T.ConeGeometry(0.14, 0.34, 7), coneM), q[0], 0.17, q[1]); });
+    box(rm, 4.2, 0.08, 0.42, lambert({ color: col(P1) }), -1.2, 0.46, -Z + 1.0); [-1.9, 1.9].forEach(function (d) { box(rm, 0.08, 0.44, 0.36, rack, -1.2 + d, 0.22, -Z + 1.0); });
+    box(rm, 0.42, 0.52, 0.42, lambert({ color: 0xf08a2a }), 1.6, 0.72, -Z + 1.0); box(rm, 0.5, 0.46, 0.5, rack, 1.6, 0.23, -Z + 1.0); box(rm, 0.44, 0.08, 0.44, lambert({ color: 0xf4f4f6 }), 1.6, 1.02, -Z + 1.0);
+    // 8. the arm pads (Shine's picture of a real workout): a long flat pad strapped over each forearm, white down the middle,
+    // black round the edge, a black cuff at the wrist. One is up in your face, the other hangs low; both go up on a shot
+    if (PR.stick) {
+      var pdT = etex('armpad', function () {
+        var c = mk(12, 48), g = ctx(c); g.fillStyle = '#16151c'; g.fillRect(0, 0, 12, 48);
+        g.fillStyle = '#d6d8e0'; g.fillRect(2, 2, 8, 37); g.fillStyle = '#f6f6fa'; g.fillRect(3, 2, 3, 37); g.fillStyle = '#a9acba'; g.fillRect(9, 3, 1, 36);
+        g.fillStyle = '#16151c'; g.fillRect(3, 13, 6, 2); g.fillRect(3, 24, 6, 2); g.fillStyle = P1; g.fillRect(3, 17, 6, 5);
+        g.fillStyle = '#2a2933'; g.fillRect(1, 40, 10, 3); return c;
+      });
+      var padM = lambert({ map: pdT, emissive: col('#2c2b32') }), blk = lambert({ color: 0x16151c }), pads = [1, -1].map(function (sd) {
+        var g = new T.Group(), m = new T.Mesh(new T.BoxGeometry(0.21, 1.02, 0.09), [blk, blk, blk, blk, padM, padM]); m.position.y = 0.6; g.add(m);
+        var tip = new T.Mesh(new T.CylinderGeometry(0.105, 0.105, 0.09, 10), blk); tip.rotation.x = Math.PI / 2; tip.position.y = 1.11; g.add(tip);
+        var cuff = new T.Mesh(new T.CylinderGeometry(0.075, 0.09, 0.22, 7), blk); g.add(cuff);
+        rm.scene.add(g); return { g: g, sd: sd, a: new V3(), d: new V3(0, 1, 0) };
+      });
+      rm.practice.pads = pads;
+      var up_ = new V3(), fw = new V3(), X_ = new V3(), M4 = new T.Matrix4(), kk = 0;
+      rm.tickers.push(function (dt) {
+        pads.forEach(function (q) { q.g.visible = !co.hidden && !!rm.match; }); if (co.hidden || !rm.match) return;
+        var hi = /block|contest|shoot|jump/.test(String(co.pose || '')) || co.y > 0.05 ? 1 : 0, dx = me.x - co.x, dz = me.z - co.z, d = Math.sqrt(dx * dx + dz * dz) || 1;
+        kk += (hi - kk) * Math.min(1, dt * 12); dx /= d; dz /= d;
+        pads.forEach(function (q) {
+          var hiArm = q.sd > 0, sw = Math.sin(now * 4.4 + (hiArm ? 0 : 2)) * 0.09 * (1 - kk), sx = -dz * q.sd, sz = dx * q.sd;   // out to his side
+          var f = hiArm ? lerp(0.62, 0.3, kk) : lerp(0.34, 0.34, kk), o = hiArm ? 0.12 + sw : lerp(0.62, 0.22, kk) + sw, u = hiArm ? lerp(0.78, 0.95, kk) : lerp(-0.62, 0.92, kk);
+          q.d.set(dx * f + sx * o, u, dz * f + sz * o).normalize();
+          q.a.set(co.x + sx * 0.3 + dx * 0.2, co.y + (hiArm ? lerp(1.2, 1.36, kk) : lerp(0.96, 1.34, kk)), co.z + sz * 0.3 + dz * 0.2);
+          fw.set(dx, 0, dz).addScaledVector(q.d, -(dx * q.d.x + dz * q.d.z)).normalize(); X_.crossVectors(q.d, fw).normalize(); up_.copy(q.d);
+          M4.makeBasis(X_, up_, fw); q.g.quaternion.setFromRotationMatrix(M4); q.g.position.copy(q.a);
+        });
+      });
+    }
+    rm.camMode = 'behind';
+  }
+
   function buildArena() {
     var rm = newRoom('arena', 0x07060f, 0x120e26, 16, 42);
     rm.fov = 40; rm.hfov = 56; rm.sway = 0; rm.reflect = true; rm.camK = 3.2; rm.flash = 0;
@@ -1829,6 +1960,7 @@ window.HR = window.HR || {};
     });
     if (opts.gym) gymDress(rm, floor);   // v19: the La Liga flashback's school gym
     if (opts.street) { try { streetDress(rm, floor); } catch (e) { if (window.console) console.warn('HR.Scene street', e); } }   // v48: the 1v1 at the park
+    if (opts.practice) { try { practiceDress(rm, floor); } catch (e) { if (window.console) console.warn('HR.Scene practice', e); } }   // v77: the practice gym
     if (opts.car) { try { carDress(rm); } catch (e) { rm.car = null; if (window.console) console.warn('HR.Scene car', e); } }   // v20: the Chosen One flashback's car
     rm.actions = arenaActions(rm);
     rm.camMode = camPref; rm.atk = 1; rm.marks = []; rm.markOn = false;
@@ -1909,7 +2041,8 @@ window.HR = window.HR || {};
   function matchCam(rm, snap) {
     if (rm.match.contest) { contestCam(rm, rm.match, snap); return; }   // v65
     var M = rm.match, mb = M.ball, ph = M.phase, h = mb.holder || (mb.shot && mb.shot.by) || (mb.pass && mb.pass.to) || null;
-    if (rm.street && M.street) {   // v48: at the check the camera is behind the man with the ball coming; at the end it finds the winner
+    if (rm.practice && M.street && ph === 'final') { var q0 = M.me || M.teams[0].p[0]; setCam(rm, q0.x, 1.1, q0.z, 4.6, 0.9, Math.atan2(5 - q0.x, -q0.z * 0.6 + 0.8), snap); rm.camK = 1.3; return; }   // v77
+    if ((rm.street || rm.practice) && M.street) {   // v48: at the check the camera is behind the man with the ball coming; at the end it finds the winner
       if (ph === 'check' && M.off) h = M.teams[M.off.team].p[0];
       if (ph === 'final') { var wt = M.score[0] >= M.score[1] ? 0 : 1, wp = M.teams[wt].p[0]; setCam(rm, wp.x, 1.05, wp.z, 4.2, 0.8, Math.atan2(5 - wp.x, -wp.z * 0.6 + 0.8), snap); rm.camK = 1.3; return; }
     }
@@ -2553,6 +2686,7 @@ window.HR = window.HR || {};
     opts.college = (o && o.college) || null;   // v18: only the scene that asks for it gets the college crowd
     opts.gym = (o && o.gym) || null;           // v19: likewise the old school gym
     opts.street = (o && o.street) || null;     // v48: and the street court
+    opts.practice = (o && o.practice) || null; // v77: the practice gym
     opts.car = (o && o.car) || null;           // v20: and the car
     if (!inited) { curName = name; Scene.init(); return; }
     curName = name; heroPose = null; focusKind = 'neutral';
@@ -2880,6 +3014,9 @@ window.HR = window.HR || {};
       else if (type === 'beat') K.burst = Math.max(K.burst, 0.5);
       else if (type === 'buzzer' && o.final) K.burst = 3.0;
       if (type === 'check') { fade = Math.max(fade, 0.85); followGoal(rm, true); updateCamera(1); }
+    }
+    if (rm.practice) {   // v77 a quiet gym: the net and the rim, a cut back to the top between reps
+      if (type === 'repstart' && o.mode !== 'spot') { fade = Math.max(fade, 0.85); followGoal(rm, true); updateCamera(1); return; }
     }
     if (type === 'score') {
       var h = rm.hoops[side(o.team)]; if (h) { h.swT = now; }

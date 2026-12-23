@@ -1,7 +1,7 @@
 // Hardwood Rise — HR.LoveUI (v72): the screens of your love life. HR.OffDay opens them and lends its helpers.
-//   hub()        your phone: CHATS (everybody you're seeing), DATES (the date book), FINDR (always open)
+//   open()       from the phone (phone.js): CHATS (everybody you're seeing), DATES (the date book), FINDR (always open)
 //   a thread     her texts, your answers, selfies, gifts, her profile (what you know about her, her stories, break up)
-//   the planner  today ☀ / ☾ or a day ahead; a chapter of her story or a place you pick
+//   the planner  tonight or a date night ahead; a chapter of her story or a place you pick
 //   the date     HR.DateView with the words under it, then what came of it
 //   the decision she's your girlfriend: tell the world or not, and every other one of them: cut her off or keep her 👀
 // Everything that happens is HR.Love and HR.LoveDates; this file only draws it.
@@ -79,12 +79,6 @@
 .lv-dc{display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;background:var(--panel);border:2px solid var(--deep);padding:10px;margin-bottom:8px} .lv-dc img{width:64px;height:64px;border-radius:50%;image-rendering:pixelated;border:2px solid var(--line)} .lv-dc .n{font:700 18px/1.1 var(--bd);color:#fff} .lv-dc .n small{display:block;font:600 14px/1.25 var(--bd);color:var(--dim)}
 .lv-dc .sw{grid-column:1/-1;display:flex;gap:6px} .lv-dc .sw button{flex:1;min-height:44px;font:9px/1.2 var(--hd);background:var(--deep);color:var(--dim);border:2px solid var(--line);cursor:pointer} .lv-dc .sw button.on.c{background:var(--coral);color:#fff} .lv-dc .sw button.on.k{background:var(--gold);color:var(--night)}
 .lv-p{font:600 17px/1.4 var(--bd);color:var(--ink);margin:0 0 12px}
-/* TODAY */
-.lv-card{padding:12px;cursor:pointer;box-shadow:inset 0 0 0 2px #ff5aa8,0 4px 0 var(--deep)}
-.lv-card .t{display:flex;align-items:center;gap:8px;font:10px/1 var(--hd);color:#ffc4e0;margin-bottom:10px} .lv-card .t em{margin-left:auto;font-style:normal;color:var(--dim);font-size:8px}
-.lv-fs{display:flex;gap:10px;overflow-x:auto} .lv-fs button{flex:none;width:62px;background:none;border:0;padding:0;cursor:pointer;position:relative;text-align:center;color:var(--ink);font:600 14px/1.1 var(--bd)}
-.lv-fs img{width:58px;height:58px;border-radius:50%;border:3px solid var(--line);image-rendering:pixelated;display:block;margin:0 auto 4px} .lv-fs .un img{border-color:#ff5aa8} .lv-fs .gf img{border-color:var(--gold)} .lv-fs span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .lv-fs .lv-dot{position:absolute;right:0;top:-2px;margin:0}
-.lv-today{margin-top:10px;display:flex;flex-direction:column;gap:5px} .lv-today div{font:600 15px/1.25 var(--bd);color:var(--teal)} .lv-today div.bad{color:var(--coral)}
 /* the date */
 .dt2{background:#0a0818}
 .dt2-h{flex:none;display:flex;align-items:center;gap:10px;padding:calc(var(--sat) + 8px) 12px 8px;background:#1c0f28;border-bottom:2px solid #ff5aa8}
@@ -102,27 +96,11 @@
 `;
   function css() { if (document.getElementById('lv-css')) return; const s = document.createElement('style'); s.id = 'lv-css'; s.textContent = CSS; document.head.appendChild(s); }
 
-  // ------------------------------------------------------------------ on the TODAY tab
-  function actHTML(st) {   // the first line of the activities
-    const L = Lv(), a = L.list(st), u = L.unread(st), t = L.plans(st).filter(p => p.today);
-    const sub = !a.length ? 'Open Findr, the celebrity dating app' : [t.length ? 'Tonight: ' + t.map(p => p.c.first).join(', ') : '', u ? u + ' new text' + (u === 1 ? '' : 's') : '', !t.length && !u ? a.length + (a.length === 1 ? ' girl' : ' girls') + ' in your phone' : ''].filter(Boolean).join(' · ');
-    return `<button class="od-act love" data-act="od" data-arg="love"><i>💘</i><span><b>Love life</b><small>${esc(t.length && t.every(p => p.w === 'day') ? sub.replace('Tonight', 'Today') : sub)}</small></span><em>${u ? `<span class="lv-dot">${u}</span>` : a.length ? 'CHATS' : 'FREE'}</em></button>`;
-  }
-  function cardHTML(st) {
-    css();
-    const L = Lv(), a = L.list(st), ex = L.exes(st); if (!a.length && !ex.length) return '';
-    const lines = L.plans(st).filter(p => p.today).map(p => `<div class="${p.clash ? 'bad' : ''}">${p.w === 'day' ? '☀' : '☾'} ${esc(p.c.first)} · ${esc(p.vn || 'your pick')}${p.clash ? ' · double-booked!' : ''}</div>`)
-      .concat(a.filter(v => v.birthday).map(v => `<div>🎂 ${v.birthday === 'today' ? `It's ${esc(v.first)}'s birthday` : `${esc(v.first)}'s birthday is ${esc(v.birthday)}`}</div>`))
-      .concat(a.filter(v => v.gf && v.sus >= 35).map(v => `<div class="bad">👀 ${esc(v.first)}: ${esc(v.susWord.toLowerCase())}</div>`)).slice(0, 4);
-    return `<div class="card lv-card" data-act="od" data-arg="love"><div class="t">💘 LOVE LIFE<em>OPEN ▸</em></div>
-      <div class="lv-fs">${a.concat(ex).map(v => `<button class="${v.unread ? 'un' : ''} ${v.gf ? 'gf' : ''}" data-act="od" data-arg="chat:${v.id}"><img src="${face(v.c, v.mad ? 'mad' : '')}" alt="">${v.unread ? `<b class="lv-dot">${v.unread}</b>` : ''}<span>${esc(v.first)}</span></button>`).join('')}</div>
-      ${lines.length ? `<div class="lv-today">${lines.join('')}</div>` : ''}</div>`;
-  }
-
   // ------------------------------------------------------------------ the phone
   let P = null;   // { el, tab, id, busy }
   function open(tab, id) { css(); if (P) P.el.remove(); P = { el: X.overlay('lv', ''), tab: tab || 'chats', id: null, pi: {} }; if (id) thread(id); else render(); }
-  function close() { if (P) { P.el.remove(); P = null; } A.save(); A.refreshHub(); }
+  function plan(id) { open('book'); planner(id); }   // v77 the off day's invite: straight to where you're taking her
+  function close() { if (P) { P.el.remove(); P = null; } A.save(); A.refreshHub(); if (HR.Phone) HR.Phone.refresh(); }
   function setHTML(html) { P.el.innerHTML = html; P.el.onclick = click; }
   function click(e) {
     const b = e.target.closest('[data-lv]'); if (!b || !P || P.busy) return;
@@ -147,14 +125,14 @@
       <span style="min-width:0"><span class="n">${esc(v.name)}${v.ex ? '<i>EX</i>' : `<i class="${v.gf ? 'gf' : v.side || v.dark ? 'sd' : ''}">${esc(v.label.toUpperCase())}</i>`}${v.mad ? '<i class="md">MAD</i>' : ''}</span>
       <span class="m" style="display:block">${esc(last(v.id))}</span>${v.planText ? `<span class="d pl" style="display:block">📅 ${esc(v.planText)}</span>` : v.dueText ? `<span class="d ${v.late || v.dueText.indexOf('today') > 0 ? 'late' : ''}" style="display:block">⏳ ${esc(v.dueText)}</span>` : v.away ? '<span class="d" style="display:block">✈️ Out of town. Call her</span>' : ''}</span>
       <span class="e">${v.unread ? `<b class="lv-dot">${v.unread}</b><br>` : ''}${v.ex ? '' : '❤ ' + v.chem}</span></button>`;
-    setHTML(`<div class="lv-h"><h2>Messages</h2></div>${X_}${tabs()}<div class="lv-b">${a.map(row).join('')}${ex.length ? `<div class="lv-sec">FROM THE PAST</div>${ex.map(row).join('')}` : ''}${!a.length && !ex.length ? '<div class="lv-none"><b>NOBODY YET</b>Open Findr and start swiping. You can talk to eight women at once. Whether you should is up to you.</div>' : ''}</div>`);
+    setHTML(`<div class="lv-h"><h2>Messages</h2></div>${X_}${tabs()}<div class="lv-b">${a.map(row).join('')}${ex.length ? `<div class="lv-sec">FROM THE PAST</div>${ex.map(row).join('')}` : ''}${!a.length && !ex.length ? `<div class="lv-none"><b>NOBODY YET</b>Open Findr and start swiping. You can talk to ${L.max} women at once. Dates come around on some off days.</div>` : ''}</div>`);
   }
   function book() {
     const st = S(), L = Lv(), pl = L.plans(st), days = {}; pl.forEach(p => { (days[p.n] = days[p.n] || []).push(p); });
     const waits = L.list(st).filter(v => !v.plan && v.dueText);
     setHTML(`<div class="lv-h"><h2>Date book</h2></div>${X_}${tabs()}<div class="lv-b">
-      ${Object.keys(days).map(n => `<div class="lv-sec">${esc(days[n][0].day.toUpperCase())}</div>${days[n].map(p => `<button class="lv-r" data-lv="${p.today ? 'date' : 'chat'}:${p.id}"><img src="${face(p.c)}" alt=""><span style="min-width:0"><span class="n">${esc(p.c.first)}${p.clash ? '<i class="md">DOUBLE-BOOKED</i>' : ''}</span><span class="d pl" style="display:block">${p.w === 'day' ? '☀ Daytime' : '☾ Night'} · ${esc(p.vn || 'your pick')}</span></span><span class="e">${p.today ? 'GO ▸' : ''}</span></button>`).join('')}`).join('')}
-      ${pl.length ? '' : '<div class="lv-none"><b>NOTHING BOOKED</b>Take somebody out today, or ask her for a day this week. If you book it, show up.</div>'}
+      ${Object.keys(days).map(n => `<div class="lv-sec">${esc(days[n][0].day.toUpperCase())}</div>${days[n].map(p => `<button class="lv-r" data-lv="${p.today ? 'date' : 'chat'}:${p.id}"><img src="${face(p.c)}" alt=""><span style="min-width:0"><span class="n">${esc(p.c.first)}${p.clash ? '<i class="md">DOUBLE-BOOKED</i>' : ''}</span><span class="d pl" style="display:block">${'☾ Night'} · ${esc(p.vn || 'your pick')}</span></span><span class="e">${p.today ? 'GO ▸' : ''}</span></button>`).join('')}`).join('')}
+      ${pl.length ? '' : '<div class="lv-none"><b>NOTHING BOOKED</b>Ask her out and she\'ll save the night. If you book it, show up.</div>'}
       ${waits.length ? `<div class="lv-sec">WAITING ON YOU</div>${waits.map(v => `<button class="lv-r" data-lv="date:${v.id}"><img src="${face(v.c, v.mad ? 'mad' : '')}" alt=""><span style="min-width:0"><span class="n">${esc(v.first)}</span><span class="d ${v.late ? 'late' : ''}" style="display:block">⏳ ${esc(v.dueText)}</span></span><span class="e">ASK HER ▸</span></button>`).join('')}` : ''}</div>`);
   }
 
@@ -238,12 +216,13 @@
   // ------------------------------------------------------------------ the planner
   function planner(id) {
     const st = S(), L = Lv(), D = LD(), v = L.view(st, id); if (!v) return render(); const same = P.plan && P.plan.id === id; if (!same) P.plan = { id, when: null };
-    P.id = id; const N = Dy().ensure(st).n, y = D.why(st, id, 'day'), nn = D.why(st, id, 'night');
-    const slots = [['0d', 'Today', '☀️ NOW', y], ['0n', 'Tonight', '🌙 NOW', nn]]; for (let k = 1; k <= 2; k++) ['d', 'n'].forEach(w => { const at = L.plans(st).filter(p => p.n === N + k && (p.w === 'day') === (w === 'd') && p.id !== id)[0]; slots.push([k + w, L.dayName(st, N + k).slice(0, 3) + (w === 'n' ? ' night' : ''), at ? 'WITH ' + at.c.first.toUpperCase() : w === 'd' ? '☀️' : '🌙', null]); });
-    if (!P.plan.when) P.plan.when = v.plan && v.plan.n === N ? (v.plan.w === 'day' && !y ? '0d' : !nn ? '0n' : '0d') : !nn ? '0n' : !y ? '0d' : '1n';
-    const wh = P.plan.when, now = wh[0] === '0', w = wh[1] === 'd' ? 'day' : 'night', o = D.opts(st, id, w), blocked = now && o.why, away = v.away && !now;
+    // v77 a date is a night out: tonight when it's a date night, or one of the next two of them
+    P.id = id; const N = Dy().ensure(st).ln, nn = D.why(st, id, 'night'), is = L.isNight(st), cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+    const slots = [['0n', 'Tonight', is ? '🌙 NOW' : 'GAME WEEK', nn]]; for (let k = 1; k <= 2; k++) { const at = L.plans(st).filter(p => p.n === N + k && p.id !== id)[0]; slots.push([k + 'n', cap(L.dayName(st, N + k)), at ? 'WITH ' + at.c.first.toUpperCase() : '🌙 NIGHT', null]); }
+    if (!P.plan.when) P.plan.when = !nn ? '0n' : '1n';
+    const wh = P.plan.when, now = wh[0] === '0', w = 'night', o = D.opts(st, id, w), blocked = now && o.why, away = v.away && !now;
     const vs = o.venues.filter(x => !(x.v === 'couch' && w === 'day'));
-    const body = blocked ? `<div class="lv-none"><b>NOT NOW</b>${esc(o.why)}. Book her for another day.</div>` : away ? '<div class="lv-none"><b>SHE\'S AWAY</b>You can call her today.</div>' :
+    const body = blocked ? `<div class="lv-none"><b>NOT NOW</b>${esc(o.why)}. Book her for another night.</div>` : away ? '<div class="lv-none"><b>SHE\'S AWAY</b>You can call her today.</div>' :
       now && o.force ? `<button class="lv-st" data-lv="force:"><img src="${thumb(o.force.v)}" alt=""><span><small>★ ${v.dates ? 'THIS CAN\'T WAIT' : 'FIRST DATE'}</small><b>${esc(v.dates ? o.force.n : L.placeName(o.force.v))}</b><span>${v.dates ? 'Go to her' : 'She picked the place'}</span></span></button>` :
       `${now && o.propose ? '<button class="lv-st ring" data-lv="ring:"><span>💍</span><span><small>IS THIS THE NIGHT?</small><b>Propose</b><span>The ring\'s been in your sock drawer for a week</span></span></button>' : ''}
       ${now && o.story ? `<button class="lv-st" data-lv="story:">${`<img src="${thumb(o.story.v || 'cafe')}" alt="">`}<span><small>★ HER STORY${o.story.arc ? ' · ' + esc(o.story.arc.toUpperCase()) : ''}</small><b>${esc(o.story.n)}</b><span>She needs you there</span></span></button>` : ''}
@@ -253,15 +232,15 @@
   }
   function pickVenue(v) {
     if (!v) { A.toast('You can\'t afford that right now.', 'bad'); return; } const wh = P.plan.when; if (wh[0] === '0') return go({ v });
-    const st = S(), L = Lv(), id = P.plan.id, w = who(id), n0 = L.thread(st, id).msgs.length, r = L.invite(st, id, Dy().ensure(st).n + (+wh[0]), wh[1] === 'd' ? 'day' : 'night', v); if (!r) return; A.save(); P.plan = null; P.id = id;
+    const st = S(), L = Lv(), id = P.plan.id, w = who(id), n0 = L.thread(st, id).msgs.length, r = L.invite(st, id, Dy().ensure(st).ln + (+wh[0]), 'night', v); if (!r) return; A.save(); P.plan = null; P.id = id;
     play(id, Math.min(n0 + 1, L.thread(st, id).msgs.length), () => { if (r.ok) { A.Snd.play('coin'); A.toast(w.first + ' said yes. Don\'t forget.', 'good'); } });
   }
   function ringSheet() {
-    const st = S(), D = LD(), id = P.plan.id, w = P.plan.when[1] === 'd' ? 'day' : 'night', o = D.opts(st, id, w); if (!o || !o.propose) return;
+    const st = S(), D = LD(), id = P.plan.id, w = 'night', o = D.opts(st, id, w); if (!o || !o.propose) return;
     A.modal({ title: '💍 PICK THE RING', cls: 'picker', html: `<div class="pick-grid" style="grid-template-columns:1fr">${o.propose.map(x => `<button class="btn pick ${x.ok ? '' : 'off'}" ${x.ok ? `data-pick="${x.i}"` : ''}>💍<span>${esc(x.n)}</span><b>${usd(x.p)}</b></button>`).join('')}</div>`, buttons: [{ label: 'NOT TONIGHT', value: null }] }).then(i => { if (i != null) go({ ring: +i }); });
   }
   function go(o) {
-    const st = S(), D = LD(), id = P.plan.id, w = P.plan.when[1] === 'd' ? 'day' : 'night', y = D.why(st, id, w); if (y) { A.toast(y, 'bad'); return; }
+    const st = S(), D = LD(), id = P.plan.id, w = 'night', y = D.why(st, id, w); if (y) { A.toast(y, 'bad'); return; }
     const other = Lv().plans(st).filter(p => p.today && p.id !== id && p.w === w)[0], run = () => { const sc = D.start(st, id, Object.assign({ w }, o)); if (!sc) return; if (P) { P.el.remove(); P = null; } runDate(sc); };
     if (other) A.modal({ title: 'WHAT ABOUT ' + other.c.first.toUpperCase() + '?', body: `You told ${other.c.first} you'd see her ${w === 'day' ? 'today' : 'tonight'}. If you go out with ${who(id).first} instead, ${other.c.first} gets stood up.`, buttons: [{ label: 'NEVER MIND', value: 0 }, { label: 'GO ANYWAY', value: 1, cls: 'danger' }] }).then(k => { if (k) run(); }); else run();
   }
@@ -375,5 +354,5 @@
   }
   function gold() { const st = S(), r = Lv().buyGold(st); if (r.err) { A.toast(r.err, 'bad'); return; } A.Snd.play('coin'); A.toast('Findr Gold: 40 swipes a day, and you see who already likes you.', 'good'); A.save(); A.renderTop && A.renderTop(); findr(); }
 
-  HR.LoveUI = { init: (a, x) => { A = a; X = x; }, open, close, actHTML, cardHTML, face, pic, runDate, decision, _p: () => P };
+  HR.LoveUI = { init: (a, x) => { A = a; X = x; }, open, close, face, pic, runDate, decision, plan, _p: () => P };
 })();

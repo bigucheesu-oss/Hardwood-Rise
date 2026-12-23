@@ -4667,6 +4667,233 @@
     return c70UD.call(this, T, D, H, dt);
   };
 
+  // ------------------------------------------------------------------ v77 (Shine): PRACTICE
+  // "practice where it brings you to a regular 3d practice court in a practice jersey where it either makes you work on a
+  // move one on one with a 5'9 guy whos in a coach turtle neck, the same guy but with one of those sticks they use to
+  // simulate a bigger wingspan for driving practices, or work on certain shots with a rebounder". A workout is the street
+  // one on one with a plan: new Match({ us: [you], them: [the coach], street: { to: 9999, prac: { mode, goal, n, spots } } }).
+  //   mode 'one'    he guards you, the ball is always yours; goal = the move you're here for ('cross', 'hesi', 'bhb',
+  //                 'spin', 'step', 'pull' = a pull-up)
+  //        'stick'  he waits in front of the rim with the long pads strapped on his arms: get there and finish over it (goal 'rim', 'dunk'),
+  //                 or he leans on you in the post (goal 'post')
+  //        'spot'   he rebounds and feeds you at the next spot: spots [{ d, a }] = metres from the rim, angle in degrees
+  //                 (0 straight on); goal 'ft' = free throws
+  //        'def'    his ball every time: goal 'stay' (keep him in front), 'strip' (take it), 'rim' (meet him at the basket)
+  // Every rep is graded 0..1 and called ('rep' events); after n of them the workout is over ('pcend', then 'end').
+  // Nothing here knows who you are: the ratings on both sides decide what works, exactly as in a game.
+  var PC_SAME = { cross: ['cross', 'btl'], hesi: ['hesi', 'inout'], bhb: ['bhb'], spin: ['spin', 'dropstep'], step: ['step', 'pull', 'side', 'snatch'] };
+  var PC_NAME = { cross: 'CROSSOVER', hesi: 'HESITATION', bhb: 'BEHIND THE BACK', spin: 'SPIN', step: 'STEP-BACK', pull: 'PULL-UP' };
+  var PC_REACH = 2.24;   // where the pad on the stick gets to, against a man's height (metres)
+  function pcOf(m) { return m.street && m.street.prac || null; }
+  function pcSpot(P) { var S = P.spots[P.k % P.spots.length], r = (S.a || 0) * Math.PI / 180; return { x: HX - S.d * Math.cos(r), z: S.d * Math.sin(r), three: S.d >= R3 - 0.1 || !!S.three }; }
+  function pcRep(P) { return P.R = { mv: {}, beat: false, rel: null, blk: false, stl: null, late: false }; }
+  MP._pcStart = function (P) {
+    P.n = P.n || 6; P.i = 0; P.k = 0; P.redo = 0; P.res = []; P.done = false; P.mode = P.mode || 'one';
+    var c = this.teams[1].p[0]; if (P.mode === 'stick' && c) { c.h = Math.max(c.h, PC_REACH); c.stick = true; }
+    var y = this.teams[0].p[0]; if (P.legs && c && y) c.top = clamp(y.top * P.legs, 5.6, 8.2);   // his legs are about yours
+    P.on = true;
+  };
+  var pcCheck0 = MP._check;
+  MP._check = function (team, why) {
+    var m = this, P = pcOf(m); if (!P) return pcCheck0.call(m, team, why);
+    if (!P.on) m._pcStart(P);
+    if (P.res.length >= P.n) { m._pcEnd(); return; }
+    pcRep(P);
+    var side = P.mode === 'def' ? 1 : 0;
+    if (P.mode === 'spot') { m._pcFeed(why); }
+    else {
+      pcCheck0.call(m, side, why);
+      var O = m.teams[side].p[0], d = m.teams[1 - side].p[0], sg = P.i % 2 ? -1 : 1;
+      if (P.goal === 'post') { O.x = HX - 4.2; O.z = 2.4 * sg; d.x = HX - 3.0; d.z = 1.5 * sg; }
+      else if (P.mode === 'stick') { O.z = sg * (1.5 + m.R() * 2); d.x = HX - 1.9; d.z = 0.35 * sg; }
+      else if (P.goal === 'rim') { d.x = HX - 2.4; d.z = 0; }
+      if (P.goal === 'post' || P.mode === 'stick' || P.goal === 'rim') {
+        [O, d].forEach(function (p) { setT(p, p.x, p.z, 'walk'); });
+        var f = unit2(d.x - O.x, d.z - O.z); O.fx = f[0]; O.fz = f[1]; d.fx = -f[0]; d.fz = -f[1];
+        m.ball.x = d.x + d.fx * 0.3; m.ball.z = d.z + d.fz * 0.3;
+      }
+    }
+    m._ev('repstart', { i: P.res.length + 1, n: P.n, mode: P.mode, goal: P.goal });
+  };
+  // the rebounder: the ball is his until you're on your spot
+  MP._pcFeed = function (why) {
+    var m = this, P = pcOf(m), me = m.teams[0].p[0], c = m.teams[1].p[0], b = m.ball, first = !m.off;
+    m.teams[0].s = 1; m.teams[1].s = -1;
+    m._stCheck = null; m._pendingInbound = null; m.ftS = null; m.adm = null;
+    m.all.forEach(function (p) { p.act = null; p.drive = null; p.ai = null; p.bite = null; p.stun = 0; p.oob = false; p.postUp = null; });
+    var S = P.spot = P.goal === 'ft' ? { x: HX - FTD, z: 0 } : pcSpot(P);
+    if (first) { me.x = S.x - 1.6; me.z = S.z * 0.8; c.x = HX - 1.0; c.z = 0.4; }
+    m._newPoss(0, 'check'); m.off.stage = 'set'; m.off.t = 0; m.off.iso = true;
+    m.phase = 'live'; m.clockOn = false; m.shotOn = false; m.shot = ST_SC; m.clock = 99999; m.lastPass = null;
+    b.pass = null; b.shot = null; b.shotUp = false; b.vx = b.vy = b.vz = 0; b.holder = c; b.st = 'held'; b.last = c;
+    P.st = 'move'; P.t = m.time; void why;
+  };
+  MP._pcSpotTick = function (dt) {   // true: the rep's own business this tick, the possession engine waits
+    var m = this, P = pcOf(m), me = m.teams[0].p[0], c = m.teams[1].p[0], b = m.ball, S = P.spot;
+    var home = { x: HX - 0.9, z: clamp(S.z * 0.12, -0.8, 0.8) }; void dt;
+    if (P.st === 'move') {
+      var far = hyp(me.x - S.x, me.z - S.z);
+      if (m.mc && !m.mc.st.on) m.mc.man = false;                                  // thumb up: he jogs to the spot himself
+      setT(me, S.x, S.z, far > 2.4 ? 'run' : 'jog'); me.lookAt = c; me.faceLook = far < 1.5;
+      setT(c, home.x, home.z, 'jog'); c.lookAt = me; c.faceLook = true;
+      if ((far < 0.5 && hyp(me.vx, me.vz) < 2.6 && m.time - P.t > 0.3) || m.time - P.t > 7) {
+        P.st = 'shoot'; P.t = m.time; m._passTo(c, me, 'feed'); m.off.stage = 'action'; m.shot = 6.5; m.shotOn = true; m.clockOn = true;
+      }
+      return true;
+    }
+    if (P.goal === 'ft' && b.holder === me) { m.phase = 'ft'; m.clockOn = m.shotOn = false; m.ftS = { by: me, n: 1, k: 0, t: 0, set: true, readyT: 0.35 }; setT(me, S.x, 0, 'walk'); me.lookAt = { x: HX, z: 0 }; return true; }
+    return b.st === 'pass';
+  };
+  var pcLive0 = MP._liveTick;
+  MP._liveTick = function (dt) {
+    var m = this, P = pcOf(m);
+    if (P && P.mode === 'spot' && m.phase === 'live') {
+      if (m._stCheck) {   // between shots: he gets the rebound, you're already on your way
+        var me = m.teams[0].p[0], c = m.teams[1].p[0], N = P.next;
+        setT(c, clamp(m.ball.x, HX - 3, HX + 0.4), clamp(m.ball.z, -2.5, 2.5), 'run'); c.lookAt = m.ball;
+        if (N && !me.act && m.time > P.t + 0.35) setT(me, N.x, N.z, 'jog');
+        return;
+      }
+      if (m._pcSpotTick(dt)) return;
+    }
+    pcLive0.call(this, dt);
+  };
+  var pcDef0 = MP._defense;
+  MP._defense = function (D, O, dt) {
+    var m = this, P = pcOf(m), d = D.p[0], H = m.ball.holder;
+    if (P && P.mode === 'spot' && !d.isMe) { d.def = true; setT(d, HX - 0.8, 0, 'jog'); d.lookAt = m.ball; d.faceLook = true; return; }
+    if (P && P.mode === 'stick' && P.goal !== 'post' && !d.isMe && H && !d.act) {
+      // he lives in front of the rim and steps up to meet you, pad first
+      var dh = dHoop(H, HX), up = clamp(2.1 + (6 - dh) * 0.25, 1.15, 2.4), f = unit2(H.x - HX, H.z);
+      d.def = true; d.guardBall = true; setT(d, HX + f[0] * Math.min(up, Math.max(0.9, dh - 0.9)), f[1] * Math.min(up, Math.max(0.9, dh - 0.9)), dh < 5 ? 'run' : 'slide');
+      d.lookAt = H; d.faceLook = true; return;
+    }
+    pcDef0.call(this, D, O, dt);
+  };
+  var pcEv0 = MP._ev;
+  MP._ev = function (type, o) {
+    var m = this, P = pcOf(m), R = P && P.R, me = m.me;
+    if (R && me && o) {
+      var mine = o.who === me.name && (o.team == null || o.team === me.team);
+      if (type === 'move' && mine) R.mv[o.move] = Math.max(R.mv[o.move] || 0, o.q || 0.8);
+      else if ((type === 'ankles' || type === 'crossed') && (o.byMe || o.by === me.name)) R.beat = true;
+      else if (type === 'beat' && o.by === me.name) R.beat = true;
+      else if (type === 'beat' && o.on === me.name) R.lost = true;
+      else if (type === 'block') R.blk = true;
+      else if (type === 'steal') R.stl = o.team;
+      if (type === 'stop' && o.by == null) return;   // the park's "take it back" call: a workout has its own
+    }
+    return pcEv0.call(this, type, o);
+  };
+  var pcRel0 = MP._releaseShot;
+  MP._releaseShot = function (p) {
+    var m = this, P = pcOf(m), A = p.act, src = p.src, hd = p.hd;
+    pcRel0.call(m, p);
+    if (!P || !P.R) return;
+    var S = m.ball.shot || null, dh = dHoop(p, HX);
+    P.R.rel = { by: p.team, d: dh, kind: A && A.kind, src: src || null, c: S ? S.c || 0 : 1, three: S ? !!S.three : false, t: A && A.timing != null ? A.timing : null, green: !!(A && A.green), rush: !!(hd && P.mode === 'spot') };
+  };
+  var pcLand0 = MP._ftLands;
+  MP._ftLands = function () {
+    var m = this, P = pcOf(m); if (!P) return pcLand0.call(m);
+    var b = m.ball, S = b.shot, p = S.by; b.shot = null; b.st = 'dead';
+    if (S.make) { p.line.pts++; p.line.ftm++; b.x = HX; b.y = RIM - 0.35; b.z = 0; b.vx = -0.4; b.vy = -1; b.vz = 0; } else { b.x = HX - 0.3; b.y = RIM + 0.1; b.vx = -1.4; b.vy = 1.4; b.vz = (m.R() - 0.5) * 1.4; }
+    m._ev(S.make ? 'score' : 'ftmiss', { team: p.team, pts: 1, who: p.name, kind: 'ft', me: p.isMe });
+    m.ftS = null; m.phase = 'live'; P.R.ft = S.make ? 1 : 0;
+    m._stTake(0, S.make ? 'make' : 'miss');
+  };
+  // how the rep went: [0..1, what to call it, what he'd tell you]
+  MP._pcGrade = function (why, team) {
+    var P = pcOf(this), R = P.R, L = R.rel, made = why === 'make', g = 0, t = '', n = '';
+    if (P.mode === 'def') {
+      if (why === 'foul') return [0.2, 'FOUL', 'Hands off him. Move your feet.'];
+      if (R.stl === 0) return [1, 'CLEAN STRIP', 'That\'s your ball.'];
+      if (R.blk) return [1, 'BLOCKED', 'Get that out of here.'];
+      if (made) { var ct = L && L.c >= 0.45; return [ct ? (P.goal === 'strip' ? 0.35 : 0.45) : R.lost ? 0 : 0.15, ct ? 'TOUGH SHOT' : R.lost ? 'BLOWN BY' : 'TOO MUCH ROOM', ct ? 'Good hand. He hit a tough one.' : R.lost ? 'Give him a step. Beat him to the spot.' : 'Get a hand up.']; }
+      g = why === 'clock' || why === 'out' ? 1 : L && L.c >= 0.35 ? 1 : 0.65; if (P.goal === 'strip') g = Math.min(g, 0.75);
+      return [g, why === 'clock' ? 'LOCKED UP' : g >= 0.75 ? 'STOP' : 'GOT AWAY WITH IT', g >= 0.75 ? 'That\'s a stop.' : 'He missed it. You didn\'t make him.'];
+    }
+    if (P.mode === 'spot') {
+      if (P.goal === 'ft') return R.ft ? [1, 'GOOD', ''] : [0.15, 'MISS', 'Same routine every time.'];
+      if (!L) return [0, 'NO SHOT', 'Catch it ready.'];
+      var S = P.spot || {}, off = (S.three && !L.three) || (L.kind !== 'jumper');
+      g = made ? 0.85 : L.t != null && L.t >= 0.9 ? 0.35 : 0.12; if (made && (L.green || L.t == null || L.t >= 0.9)) g = 1; if (off) g *= 0.5;
+      return [g, made ? (L.green ? 'PERFECT' : 'GOOD') : 'MISS', off ? (S.three ? 'Toes behind the line.' : 'Shoot it from the spot.') : made ? '' : L.t != null && L.t >= 0.9 ? 'Good form. Next one drops.' : 'Let it go at the top.'];
+    }
+    if (why === 'clock') return [0, 'TOO SLOW', 'You had all day. Go.'];
+    if (R.stl === 1 || (why === 'stop' && team === 1)) return [0, 'HE TOOK IT', 'Keep it away from him.'];
+    if (why === 'out') return [0.05, 'OUT OF BOUNDS', 'Stay on the floor.'];
+    if (P.mode === 'stick') {
+      if (R.blk) return [0.1, 'STUFFED', 'He got the pad on it. Use your body, change the angle.'];
+      if (!L) return [0, 'NO SHOT', 'Get to the rim.'];
+      if (P.goal === 'post') { g = made ? 0.9 : L.d < 4.4 ? 0.35 : 0.15; if (R.mv.dropstep || R.mv.spin) g += 0.1; return [Math.min(1, g), made ? 'BUCKET' : 'MISS', made ? 'Feet first, then the ball.' : 'Get deeper before you go.']; }
+      var rim = L.kind === 'layup' || L.kind === 'dunk';
+      if (P.goal === 'dunk') return L.kind === 'dunk' ? (made ? [1, 'OVER THE TOP', 'That\'s the one.'] : [0.45, 'RATTLED OUT', 'Stronger. Two hands if you need them.']) : [made ? 0.55 : 0.15, made ? 'BUCKET' : 'MISS', 'I want you dunking it.'];
+      return rim ? (made ? [1, 'FINISHED', 'Right over the pads.'] : [0.35, 'MISS', 'Good drive. Finish it.']) : [made ? 0.45 : 0.1, made ? 'BUCKET' : 'MISS', 'All the way to the rim.'];
+    }
+    // one on one with a move to work on
+    var did = P.goal === 'pull' ? !!(L && L.kind === 'jumper' && (L.src === 'pullup' || L.src === 'offdrib')) : (PC_SAME[P.goal] || []).some(function (k) { return R.mv[k]; });
+    var room = !!(L && L.c < 0.32) || R.beat, nm = PC_NAME[P.goal] || 'MOVE';
+    g = (did ? 0.4 : 0) + (made ? 0.4 : L ? (room ? 0.15 : 0.05) : 0) + (room && (did || made) ? 0.2 : 0);
+    if (did && made) { t = 'THAT\'S THE MOVE'; n = room ? 'Again. Just like that.' : 'He was still there. Sell it more.'; }
+    else if (did) { t = 'GOOD MOVE'; n = R.blk ? 'Get more room before you go up.' : room ? 'You had him. Finish it.' : 'Set him up first.'; }
+    else if (made) { t = 'BUCKET'; n = 'Fine. Now do it with the ' + nm.toLowerCase() + '.'; }
+    else { t = R.blk ? 'BLOCKED' : 'MISS'; n = 'We\'re here for the ' + nm.toLowerCase() + '.'; }
+    return [Math.min(1, g), t, n];
+  };
+  var pcTake0 = MP._stTake;
+  MP._stTake = function (team, why) {
+    var m = this, P = pcOf(m); if (!P) return pcTake0.call(m, team, why);
+    if (m._stCheck || P.done) return;
+    var fm = why === 'foul' && P.mode !== 'def', again = fm && P.redo < 2, G = again ? null : fm ? [0.7, 'FOUL', 'And they\'ll call that.'] : m._pcGrade(why, team);
+    if (G) { P.res.push({ g: G[0], t: G[1] }); P.i++; P.k++; P.redo = 0; } else P.redo++;
+    pcTake0.call(m, team, why);
+    m.lastPass = null;
+    var last = P.res.length >= P.n;
+    if (P.mode === 'spot') {
+      m._stCheck.at = m.time + (last ? 1.2 : 0.95); P.t = m.time; P.next = P.goal === 'ft' ? P.spot : pcSpot(P);
+      var b = m.ball, c = m.teams[1].p[0]; if (b.st === 'dead' && why === 'miss' && P.goal !== 'ft') { b.vx = (c.x - b.x) / 0.95; b.vz = (c.z - b.z) / 0.95; }   // long or short, he runs it down
+    } else m._stCheck.at = m.time + (last ? 1.6 : 1.5);
+    m._ev('rep', { i: P.res.length, n: P.n, g: G ? G[0] : null, t: G ? G[1] : 'FOUL', note: G ? G[2] : 'He got you. Run it back.', again: !!again, made: why === 'make' });
+  };
+  MP._pcScore = function () { var P = pcOf(this), r = P ? P.res : []; return r.length ? r.reduce(function (a, x) { return a + x.g; }, 0) / r.length : 0; };
+  MP._pcEnd = function () {
+    var m = this, P = pcOf(m); if (P.done) return;
+    P.done = true; m.phase = 'final'; m.pt = 0; m.clockOn = m.shotOn = false; m._stCheck = null; m.ftS = null;
+    m._ev('pcend', { q: m._pcScore(), res: P.res.slice() });
+  };
+  // the ring on the floor: your next spot
+  var pcGuide0 = MP.playGuide;
+  MP.playGuide = function () {
+    var m = this, P = pcOf(m); if (!P) return pcGuide0.call(m);
+    if (P.mode !== 'spot' || m.autoMe || m.phase !== 'live' || !m.me) return null;
+    var S = m._stCheck ? (P.res.length < P.n ? P.next : null) : P.st === 'move' ? P.spot : null; if (!S) return null;
+    var d = hyp(S.x - m.me.x, S.z - m.me.z);
+    return d < 0.5 ? null : { x: S.x, z: S.z, d: d, job: 'spot', name: '', fresh: false };
+  };
+  var pcFire0 = MP._fireAdd;
+  MP._fireAdd = function (k) { if (pcOf(this)) return; pcFire0.call(this, k); };   // nobody is on fire at practice: the ratings you work on are your own
+
+  // v77 what went right and wrong for you in a game, in the words a workout needs (practice.js reads it the next day):
+  // where your shots came from and how they went, who got to them, who took the ball, what the man you guard did
+  function repNew() { return { rim: [0, 0], mid: [0, 0], three: [0, 0], cont: 0, blk: 0, strip: 0, man: [0, 0], beat: 0 }; }
+  var rpEv0 = MP._ev;
+  MP._ev = function (type, o) {
+    var m = this, me = m.me;
+    if (me && o && !m.street) {
+      var R = m.rep || (m.rep = repNew()), his = m._manOf(me);
+      if (type === 'release') {
+        if (o.team === me.team && o.who === me.name) { var z = R[o.three ? 'three' : o.d < 2.9 ? 'rim' : 'mid']; z[1]++; if (o.make) z[0]++; if (o.c >= 0.5) R.cont++; }
+        else if (his && o.team === his.team && o.who === his.name) { R.man[1]++; if (o.make) R.man[0]++; }
+      } else if (type === 'block' && o.on === me.name && o.team !== me.team) R.blk++;
+      else if (type === 'steal' && o.on === me.name && o.team !== me.team) R.strip++;
+      else if (type === 'beat' && o.on === me.name && o.team !== me.team) R.beat++;
+    }
+    return rpEv0.call(this, type, o);
+  };
+  var rpApply0 = MP.applyTo;
+  MP.applyTo = function (s) { if (this.rep) s.rep = this.rep; return rpApply0.call(this, s); };
+
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
   HR.Match = Match;
   if (typeof module !== 'undefined' && module.exports) module.exports = Match;

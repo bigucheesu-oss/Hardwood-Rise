@@ -98,7 +98,8 @@
   function why(st, id, w) {
     var L = LV.ensure(st), r = L.rels[id]; if (!r) return 'It\'s over';
     if (r.dt) return 'You already saw her today';
-    if (!D().canUse(st, w)) return w === 'night' ? 'Your evening is taken' : 'No daytime left';
+    if (!U.isNight(st)) return 'Not tonight';
+    if (!D().canUse(st, 'night')) return 'Your evening is taken';
     if (st.player.energy < 6) return 'Too tired';
     return null;
   }
@@ -242,7 +243,7 @@
     if (sc.fx) for (k in sc.fx) fx[k] = (fx[k] || 0) + sc.fx[k];
     if (sc.cost) fx.cash = (fx.cash || 0) - sc.cost;
     // out with her: the day's bookkeeping first, so a breakup below ends a date that happened
-    U.went(st, id, sc.v); D().useSlot(st, sc.w);
+    U.went(st, id, sc.v); D().useSlot(st, 'night'); D().exDone(st);
     if (sc.k === 'arc') { var A0 = r.arc[sc.aw]; A0.i++; A0.nx = N + 2; }
     var wasMad = r.mad; r.mad = 0;
     chosen.forEach(function (o) {
