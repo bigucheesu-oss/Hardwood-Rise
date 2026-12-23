@@ -85,8 +85,8 @@
     yes: 'It took you long enough. YES. Now kiss me, there\'s a camera behind that plant.', no: 'Girlfriend? Of a man who still answers {other}\'s texts at dinner? I don\'t do ensemble casts.',
     out: ['I\'ve been told I\'m "a lot."', 'I\'d rather be a lot than be with someone who gives a little.', 'The end. Roll credits.'], cut: ['YOU are ending it with ME?', 'I\'m going to tell people it was mutual, and you\'re going to nod.'], back: ['I\'m not texting because I miss you. I\'m texting because you\'re more interesting than whoever is talking to me right now.'],
     secret: ['You want to HIDE me? Darling. I have a billboard.', 'Lose my number. It\'s a very good number.'],
-    d1: { l: [['nar', 'She\'s forty minutes late. The room goes quiet when she walks in. She lets it.'], ['her', 'I was here on time. I waited in the car. An entrance needs an audience.', 'm:smirk:hair']], c: [['Stand up and applaud', 'flashy', [['nar', 'You clap. Someone else joins in. Then half the room.'], ['her', 'Oh, you\'re going to be a PROBLEM.', 'm:flirt:chin']]], ['"I ordered for you."', 'bold', [['her', 'Nobody orders for me.'], ['nar', 'She looks at the plate.'], ['her', '...How did you know?', 'm:shy:tuck']]], ['"I would\'ve waited longer."', 'sweet', [['her', 'I know. Write that down for the wedding.', 'm:smirk:nails']]]] },
-    arrive: [['her', 'Don\'t get up. Actually, do. I want them to see how tall you are next to me.', 'm:smirk:hair'], ['her', 'Tell me three things you like about this dress. Go.', 'm:flirt:talk2']],
+    d1: { l: [['nar', 'She\'s forty minutes late. The room goes quiet when she walks in. She lets it.'], ['her', 'I was here on time. I waited in the car. An entrance needs an audience.', 'm:smirk:tuck']], c: [['Stand up and applaud', 'flashy', [['nar', 'You clap. Someone else joins in. Then half the room.'], ['her', 'Oh, you\'re going to be a PROBLEM.', 'm:flirt:chin']]], ['"I ordered for you."', 'bold', [['her', 'Nobody orders for me.'], ['nar', 'She looks at the plate.'], ['her', '...How did you know?', 'm:shy:tuck']]], ['"I would\'ve waited longer."', 'sweet', [['her', 'I know. Write that down for the wedding.', 'm:smirk:nails']]]] },
+    arrive: [['her', 'Don\'t get up. Actually, do. I want them to see how tall you are next to me.', 'm:smirk:tuck'], ['her', 'Tell me three things you like about this dress. Go.', 'm:flirt:talk2']],
     bye: ['She blows you a kiss through the car window, checks who saw it, and blows another.', '"You may call me tomorrow," she says. "Not before ten. I\'m not a farmer."'], bad: 'She leaves first. She makes sure everyone sees her leave first.',
     pos: ['"More," she says.', 'She touches her collarbone like she\'s in a movie. Maybe she is.', 'She fixes your collar. That\'s how you know.'], neg: ['One eyebrow goes up. It stays up.', '"I\'m going to pretend I didn\'t hear that," she says.'],
     mad: [['her', 'Sit. I\'ve prepared remarks.', 'm:mad:point']],
@@ -431,5 +431,15 @@
     { k: 'left', m: ['I left an earring at your place.', 'It\'s gold. It\'s small. It\'s somewhere she would definitely look.'], r: [['Finding it right now', 'bold', ['Under the left cushion. Run.'], { sus: 3 }], ['On purpose?', 'funny', ['A lady never tells 😇'], { sus: 18, d: 4 }], ['I\'ll find it later', 'humble', ['Your funeral.'], { sus: 22 }]] }
   ];
 
-  HR.LoveText = { P: P, KEYS: KEYS, V: V, GF: GF, SIDE: SIDE };
+  // she's curvy, she's famous, and she knows it (v72.1, Shine)
+  var SURE = {
+    bio: ['Yes, the curves are real. So is the attitude.', 'I put the hour in hourglass.', 'Built like a headline. Act accordingly.', 'If you\'re going to stare, say something nice.', 'These hips have their own fan account. I follow it.', 'My stylist cries happy tears.', 'I\'ve never walked into a room quietly and I\'m not starting now.', 'Body by my grandmother\'s kitchen. You\'re welcome.', 'They asked me to tone it down. I bought a brighter dress.', 'Curvy, busy and correct.', 'I am the before AND the after.', 'Mirrors love me. It\'s mutual.'],
+    arrive: [
+      [['do', 'She crosses the room like there\'s a camera on her. There usually is.', 'arrive'], ['her', 'Go ahead, look. I spent two hours on this.', 'm:smirk:nails']],
+      [['do', 'Half the room turns around. She doesn\'t.', 'arrive'], ['her', 'They do that. You get used to it. I did when I was nineteen.', 'm:smirk:tuck']],
+      [['do', 'She stops, turns once so you get the whole dress, and waits.', 'arrive'], ['her', 'The word you\'re looking for is "wow."', 'm:smirk:chin']],
+      [['her', 'The designer said this wasn\'t cut for hips like mine. So I bought the designer dinner and he recut it.', 'm:smirk:look']]],
+    post: ['a magazine asked to "smooth out" my hips on the cover. I kept the hips AND the cover 💅', 'new campaign is up. no retouching. none needed 🖤', 'sample size didn\'t fit so they made a new sample. that\'s how this works', 'to the girl who said she wore the dress because I did: you ATE', 'curves on the billboard, 60 feet tall. hi mom 👋']
+  };
+  HR.LoveText = { SURE: SURE, P: P, KEYS: KEYS, V: V, GF: GF, SIDE: SIDE };
 })();

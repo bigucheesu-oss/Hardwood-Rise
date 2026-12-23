@@ -114,14 +114,17 @@
     petite: { sh: 26, bu: 0.35, wa: 15.5, hi: 24, ar: 0.88, th: 0.90, be: 0, tall: 0.94, w: 108 },
     slim: { sh: 28, bu: 0.40, wa: 16, hi: 25.5, ar: 0.90, th: 0.92, be: 0, tall: 1.03, w: 122 },
     athletic: { sh: 30.5, bu: 0.50, wa: 18, hi: 27.5, ar: 1.08, th: 1.08, be: 0, tall: 1.01, w: 142, abs: 1 },
-    hourglass: { sh: 28.5, bu: 0.92, wa: 16.5, hi: 30.5, ar: 1.0, th: 1.12, be: 0, tall: 1.0, w: 140 },
-    curvy: { sh: 29, bu: 0.88, wa: 19.5, hi: 33.5, ar: 1.10, th: 1.24, be: 0.25, tall: 1.0, w: 158 },
-    plus: { sh: 31, bu: 1.12, wa: 25, hi: 37, ar: 1.30, th: 1.38, be: 0.7, tall: 0.99, w: 192 }
+    hourglass: { sh: 28.5, bu: 0.96, wa: 15.8, hi: 33.5, ar: 1.0, th: 1.20, be: 0, tall: 1.0, w: 140 },
+    curvy: { sh: 29, bu: 1.0, wa: 18.6, hi: 38, ar: 1.08, th: 1.38, be: 0.12, tall: 1.0, w: 158 },
+    plus: { sh: 31.5, bu: 1.16, wa: 24.6, hi: 42, ar: 1.28, th: 1.52, be: 0.5, tall: 0.99, w: 192 }
   };
   var BTYPES = Object.keys(BODY);
   // who tends to be built how (weights in BTYPES order); everybody else is a mix
-  var BODY_W = { 'Supermodel': [1, 8, 2, 3, 2, 2], 'Prima ballerina': [4, 6, 3, 0, 0, 0], 'Olympic sprinter': [1, 2, 9, 1, 0, 0], 'Tennis champion': [1, 3, 8, 1, 0, 0], 'Pro hooper': [0, 3, 8, 1, 2, 1], 'Olympic swimmer': [0, 3, 8, 1, 0, 0],
-    'any': [3, 4, 2, 5, 5, 3] };
+  var BODY_W = { 'Supermodel': [1, 5, 2, 5, 4, 3], 'Prima ballerina': [4, 6, 3, 0, 0, 0], 'Olympic sprinter': [1, 2, 9, 1, 0, 0], 'Tennis champion': [1, 3, 8, 1, 0, 0], 'Pro hooper': [0, 3, 8, 1, 2, 1], 'Olympic swimmer': [0, 3, 8, 1, 0, 0],
+    'any': [2, 3, 2, 6, 6, 3] };
+  // everybody without a sport's body is dealt one from here, so any ten women hold every size and plenty of curves
+  var DEAL = ['petite', 'slim', 'slim', 'athletic', 'hourglass', 'hourglass', 'hourglass', 'curvy', 'curvy', 'curvy', 'plus', 'plus'];
+  var CURVES = { hourglass: 1, curvy: 1, plus: 1 };
   var FACES = ['oval', 'heart', 'round', 'square', 'long'];
   function wpick(r, w) { var s = 0, i; for (i = 0; i < w.length; i++) s += w[i]; var x = r() * s; for (i = 0; i < w.length; i++) { x -= w[i]; if (x < 0) return i; } return 0; }
   // a woman from her look. seed fixes everything the look doesn't say.
@@ -131,9 +134,9 @@
     var B = Object.assign({}, BODY[lk.body || bt]); B.type = lk.body || bt;
     ['sh', 'wa', 'hi'].forEach(function (k) { B[k] += (r() - 0.5) * 1.8; }); B.bu = clamp(B.bu + (r() - 0.5) * 0.2, 0.2, 1.25);
     var f = { lk: lk, seed: hash(String(seed) + 'f'), B: B, skin: ramp(SKIN[sk], 'skin'), sk: sk, hair: ramp(lk.hc || '#2a1a12'), style: lk.hair || 'long',
-      face: FACES[Math.floor(r() * 5)], eyeW: 5 + (r() < 0.45 ? 1 : 0), eyeH: 2.75 + r() * 0.8, cat: r() * 1.4 - 0.1, brow: 0.6 + r() * 0.9, browT: r() < 0.5 ? 1 : 2, nose: sk >= 3 ? 2 + Math.floor(r() * 2) : 1 + Math.floor(r() * 2), lipF: (sk >= 3 ? 1.1 : 0.92) + r() * 0.3, lipW: 4.5 + r() * 0.9,
+      face: FACES[Math.floor(r() * 5)], eyeW: 5 + (r() < 0.45 ? 1 : 0), eyeH: 2.5 + r() * 0.7, cat: r() * 1.4 - 0.1, brow: 0.6 + r() * 0.7, browT: r() < 0.5 ? 1 : 2, nose: sk >= 3 ? 2 + Math.floor(r() * 2) : 1 + Math.floor(r() * 2), lipF: (sk >= 3 ? 1.08 : 0.9) + r() * 0.3, lipW: 3.7 + r() * 0.8,
       part: r() < 0.4 ? 0 : r() < 0.5 ? -5 : 5, len: 0.8 + r() * 0.5, nail: hx(['#c8304a', '#f4e8e4', '#e86aa8', '#1a1a24', '#8a2a3a', '#d8b0a0'][Math.floor(r() * 6)]), dimple: r() < 0.25 };
-    return f;
+    f.dark = lum(hx(lk.hc || '#2a1a12')) < 0.16; return f;
   }
 
   // ------------------------------------------------------------------ clothes
@@ -171,11 +174,13 @@
   var HOMETOP = { strap: ['slip', 'sundress', 'tank'], off: ['bodycon', 'corset'], sequin: ['sequin'], corset: ['corset'], vneck: ['wrap'], blazer: ['blazer'], turtle: ['turtle'], hoodie: ['hoodie', 'jeans'] };
   var C2 = [0x1d1c2b, 0x2a2a34, 0xf0ebe2, 0x3a2a24, 0x4a4438];
   function outfit(f, v, seed) {
-    var r = rng(hash(f.seed + ':' + v + ':' + (seed || 0))), a = v ? WEAR[v] || WEAR.cafe : HOMETOP[f.lk.top] || HOMETOP.strap, k = a[Math.floor(r() * a.length)], F = FITS[k];
+    var r = rng(hash(f.seed + ':' + v + ':' + (seed || 0))), a = v ? WEAR[v] || WEAR.cafe : HOMETOP[f.lk.top] || HOMETOP.strap, k = a[Math.floor(r() * a.length)], F;
+    if (f.lk.sure && FITS[k].big && k !== 'patient' && k !== 'jersey' && r() < 0.75) k = ['wrap', 'tank', 'turtle'][Math.floor(r() * 3)];   // she isn't hiding under a hoodie
+    F = FITS[k];
     var pal = [f.lk.tc || '#c8304a', f.lk.tc || '#c8304a', '#1a1a24', '#f4f0ea', '#8a1a2c', '#1f4a3a', '#24386a', '#e0a8b8', '#c08a4a', '#5a3a7a', '#e8d8b8', '#b84a2a'];
     var c = !v || r() < 0.45 ? pal[0] : pal[Math.floor(r() * pal.length)];
     if (k === 'wedding') c = '#fbf7f0'; if (k === 'patient') c = '#cfe0ea'; if (k === 'jersey') c = (f.team && f.team.primary) || c;
-    return dress(k, c, C2[Math.floor(r() * C2.length)], f.team && f.team.secondary);
+    return dress(k, c, C2[Math.floor(r() * C2.length)], k === 'jersey' ? f.team && f.team.secondary : null);
   }
   function dress(k, c, c2, trim) {
     var F = Object.assign({ k: k }, FITS[k] || FITS.slip); F.c = hx(c); F.r = ramp(F.c); F.T = FAB[F.fab];
@@ -232,5 +237,5 @@
   }
 
   HR.Fig = { Buf: Buf, make: make, hand: hand, HANDS: HANDS, arm: arm, joint: joint, limb: limb, spline: spline, ell: ell, curve: curve, ramp: ramp, tone: tone, mix: mix, hx: hx, css: css, hash: hash, rng: rng, n1: n1, lum: lum, clamp: clamp, lerp: lerp,
-    BODY: BODY, BTYPES: BTYPES, SKIN: SKIN, FITS: FITS, WEAR: WEAR, outfit: outfit, dress: dress, REST: REST, L: [LX, LY, LZ] };
+    BODY_W: BODY_W, DEAL: DEAL, CURVES: CURVES, wpick: wpick, BODY: BODY, BTYPES: BTYPES, SKIN: SKIN, FITS: FITS, WEAR: WEAR, outfit: outfit, dress: dress, REST: REST, L: [LX, LY, LZ] };
 })();

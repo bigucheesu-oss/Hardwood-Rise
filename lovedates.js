@@ -128,7 +128,7 @@
   }
   // a night with no chapter waiting: she gets there, something only she would ask, and something that happens at that place
   function normal(cx, v) {
-    var L = cx.L, r = cx.r, c = cx.c, P = U.persona(c), N = offN(cx.st), steps = [], mine = L.main === r.id, title = null, sec = null, arr = r.mad ? P.mad : [P.arrive[(r.arr = (r.arr || 0) + 1) % P.arrive.length]];
+    var L = cx.L, r = cx.r, c = cx.c, P = U.persona(c), N = offN(cx.st), steps = [], mine = L.main === r.id, title = null, sec = null, arr = r.mad ? P.mad : c.sure && r.n % 3 === 1 ? TX.SURE.arrive[Math.floor(r.n / 3) % TX.SURE.arrive.length] : [P.arrive[(r.arr = (r.arr || 0) + 1) % P.arrive.length]];
     var ln = arr.map(function (l) { return [l[0], U.fill(l[1], cx.nm), l[2]]; });
     if (r.mad) { steps.push(step(cx, [], AR.SORRY)); title = 'The apology'; }
     else if (r.bd === N) { steps.push(step(cx, AR.BDAY, [['Give her ' + (r.know.dream ? 'something for "' + c.facts.dream + '"' : 'a gift you agonized over'), 'none', [['do', 'She opens it very slowly.', 'gift'], ['her', r.know.dream ? 'I told you that ONE time.' : 'It\'s perfect. You were so worried. It\'s perfect.', 'm:moved:wipe']], { d: r.know.dream ? 14 : 8, cost: 2000 }], ['Get the whole place to sing', 'funny', [['nar', 'Forty strangers and one very serious tuba.', 'laugh']], { d: 4 }], ['Rent a billboard', 'flashy', [['nar', 'It\'s her face, eighty feet wide. You can see it from here.']], { d: 4, cost: 40000, fx: { fansP: 0.005 } }]])); title = 'Her birthday'; }

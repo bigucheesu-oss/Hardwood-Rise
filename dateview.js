@@ -72,7 +72,7 @@
     var style = (O.dressy >= 3 && (f.style === 'long' || f.style === 'wavy') && f.seed % 5 < 2) ? 'updo' : f.style;
     var ml = (o.me && o.me.look) || {}, SK = (HR.Sprites && HR.Sprites.SKINS) || ['#f6d3b3', '#e6b48c', '#c98d5f', '#a1683f', '#78482b', '#4f2e1c'], mySk = F.ramp(SK[clamp(ml.skin | 0, 0, 5)], 'skin'), cas = ml.casual || {}, dressy = O.dressy >= 2, slv = dressy ? 0x1c1b28 : cas.sleeve || (cas.top === 'hoodie' || cas.top === 'jacket' || cas.top === 'coat' ? cas.tee || '#2a2a34' : null), mySl = slv != null ? F.ramp(slv) : null, cuff = dressy ? F.ramp(0xf4f0ea) : null;
     var hbuf = new F.Buf(W, 150), hcv = document.createElement('canvas'), HY = H - 150;
-    var base = Object.assign({}, F.REST, lay === 't' ? TABLE : lay === 's' ? (seed % 2 ? STAND : STAND2) : TABLE, { smile: 0.6 }), C = Object.assign({}, base), C2 = Object.assign({}, F.REST, STAND2, { hip: 4 });
+    var base = Object.assign({}, F.REST, lay === 't' ? TABLE : lay === 's' ? (seed % 2 || f.lk.sure ? STAND : STAND2) : TABLE, { smile: 0.6 }, f.lk.sure ? { smirk: 0.35, hip: lay === 's' ? 7 : 0 } : null), C = Object.assign({}, base), C2 = Object.assign({}, F.REST, STAND2, { hip: 4 });
     var Z = { t: 0, mood: 'smile', moodT: 0, talk: 0, act: null, actT: 0, next: 1.6 + rnd() * 2, blink: 1 + rnd() * 3, enter: o.k === 'phone' || lay === 'phone' || lay === 'bed' || o.enter === false ? 1 : 0, gone: 0, zoom: 0, zoomT: 0, beats: [], hold: 0, holdT: 0, food: 0, wine: lay === 't' && o.v !== 'kitchen' && o.v !== 'family' && o.v !== 'cafe', check: 0, card: 0, cash: 0, ring: 0, ringOn: o.ring ? 1 : 0, gift: 0, flowers: 0, baby: lay === 'bed' ? 1 : 0, mine: 0, tear: 0, blush: 0, shake: 0, pops: [], drops: [], waiter: { x: 300, tray: null, jump: 0 }, flash: 0, pink: 0, eyes: 0, me: { L: [66, 104], R: [174, 104], gL: 'rest', gR: 'rest' }, mood2: 'flat', act2: 'cross', talk2: 0, both: !!o.second && o.second.now !== false, in2: 0 };
     var acc = 0;
 
@@ -163,7 +163,7 @@
       var at = herAt(), z = 1 + Z.zoom, sh = Z.shake > 0 ? Math.sin(Z.t * 50) * 1.5 : 0;
       if (walk != null) {   // the whole of her, crossing the room
         if (!full) { full = new F.Buf(220, 366); fullCv = document.createElement('canvas'); }
-        var st = Math.sin(Z.t * 7.5), D = Object.assign({}, F.REST, { step: st, hip: st * 4.5, lean: -st * 1.2, smile: Z.gone ? -0.4 : 0.6, open: 0.95, hLx: -31 - st * 3, hLy: 112 - Math.abs(st) * 3, hRx: 31 - st * 3, hRy: 112, hairX: Math.cos(Z.t * 7.5) * 0.9, aL: 1.6 + st * 0.2, aR: 1.5 + st * 0.2, tilt: st });
+        var st = Math.sin(Z.t * 7.5), D = Object.assign({}, F.REST, { step: st, hip: st * (f.lk.sure ? 6.5 : 4.5), lean: -st * 1.2, smile: Z.gone ? -0.4 : 0.6, open: 0.95, hLx: -31 - st * 3, hLy: 112 - Math.abs(st) * 3, hRx: 31 - st * 3, hRy: 112, hairX: Math.cos(Z.t * 7.5) * 0.9, aL: 1.6 + st * 0.2, aR: 1.5 + st * 0.2, tilt: st });
         if (Z.gone) Object.assign(D, { browA: 1 }); F.render(f, D, { buf: full, into: fullCv, w: 220, h: 366, cx: 110, cy: 62, outfit: O, style: style, veil: o.v === 'chapel', ring: Z.ringOn });
         var s = walk.s, w = Math.round(220 * s), h = Math.round(366 * s); g.imageSmoothingEnabled = s < 0.98; g.globalAlpha = walk.a; g.drawImage(fullCv, Math.round(walk.x - w / 2), Math.round(walk.y - h + 8 * s), w, h); g.globalAlpha = 1; g.imageSmoothingEnabled = false; return;
       }

@@ -125,9 +125,10 @@
   // who she is underneath: her personality, her two storylines, the small facts. A separate seed, so the women in saves
   // from before v72 keep their names, faces and careers. Personalities and storylines are dealt out like cards, so the
   // whole deck of twelve goes round before one comes up twice.
+  var BOLD = { diva: 1, boss: 1, tease: 1, wild: 1, hoop: 1, sunny: 1 };
   function shuffled(a, r) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function traits(L, list, tag) {
-    var T = TX(), A = AR(), r = rng(hash(L.seed + ':traits:' + tag)), bag = [], pbag = [], jbag = {}, per = A.KEYS.filter(function (k) { return A.A[k].per; });
+    var T = TX(), A = AR(), r = rng(hash(L.seed + ':traits:' + tag)), bag = [], pbag = [], jbag = {}, r2 = rng(hash(L.seed + ':build:' + tag)), bbag = [], sbag = [], per = A.KEYS.filter(function (k) { return A.A[k].per; });
     list.forEach(function (c) {
       if (!bag.length) bag = shuffled(T.KEYS, r);
       c.pk = bag.pop(); var P = T.P[c.pk]; c.type = P.n; c.likes = P.like; c.hates = P.hate;
@@ -143,7 +144,9 @@
       var F = A.FACTS, pet = rp(F.pet);
       c.facts = { flower: rp(F.flower), food: rp(F.food), drink: rp(F.drink), pet: pet[1], petKind: pet[0], fear: rp(F.fear), dream: rp(F.dream) };
       c.fav = shuffled(P.fav, q);
-      c.bio = [rp(P.bio), JOB_OWN[c.job] ? rp(JOB_OWN[c.job]) : c.bio[0], c.kids === 'maybe' ? '' : c.bio[2]].filter(Boolean).map(function (t) { return /[.!?)😇🎬😈]$/.test(t) ? t : t + '.'; }).join(' ');
+      // her build, and whether she knows it: a curvy woman with a big personality does
+      var FG = HR.Fig, bw = FG && FG.BODY_W[c.job]; if (FG) { if (!bbag.length) bbag = shuffled(FG.DEAL, r2); c.lk.body = bw ? FG.BTYPES[FG.wpick(r2, bw)] : bbag.pop(); c.sure = !!FG.CURVES[c.lk.body] && (BOLD[c.pk] || r2() < 0.35) ? 1 : 0; c.lk.sure = c.sure; }
+      c.bio = [c.sure ? (sbag.length ? sbag : (sbag = shuffled(T.SURE.bio, r2))).pop() : rp(P.bio), JOB_OWN[c.job] ? rp(JOB_OWN[c.job]) : c.bio[0], c.kids === 'maybe' ? '' : c.bio[2]].filter(Boolean).map(function (t) { return /[.!?)😇🎬😈]$/.test(t) ? t : t + '.'; }).join(' ');
     });
     return list;
   }
@@ -819,7 +822,7 @@
     var L = ensure(st), P = st.player, id = top(st), r = id ? L.rels[id] : null, c = r ? byId(st, id) : null, all = cast(st).filter(function (x) { return onApp(st, x) || L.rels[x.id]; }), posts = [], k = offN(st), rr = rng(L.seed + k * 31), mine = L.main === id; void D;
     if (!all.length) return;
     // two celebrities post about their lives
-    for (var i = 0; i < 2; i++) { var x = all[Math.floor(rr() * all.length)], pl = CPOST[x.job] || CPOST[x.arc] || CPOST.star; posts.push({ a: 'c:' + x.id, c: 'news', t: pl[Math.floor(rr() * pl.length)], k: 'fan', mag: 0.8 }); }
+    for (var i = 0; i < 2; i++) { var x = all[Math.floor(rr() * all.length)], pl = x.sure && rr() < 0.4 ? TX().SURE.post : CPOST[x.job] || CPOST[x.arc] || CPOST.star; posts.push({ a: 'c:' + x.id, c: 'news', t: pl[Math.floor(rr() * pl.length)], k: 'fan', mag: 0.8 }); }
     var mk = Object.keys(MPOST), m = mk[Math.floor(rr() * mk.length)];
     if (rr() < 0.5) posts.push({ a: m, c: 'news', t: MPOST[m][Math.floor(rr() * MPOST[m].length)], k: 'fan', mag: 0.8 });
     var nm = { me: P.name, mh: handleOf(P.name), her: c ? c.name : '', job: c ? c.job.toLowerCase() : '', f: c ? bigN(c.fol) : '' };
