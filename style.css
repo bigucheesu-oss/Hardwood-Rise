@@ -3858,3 +3858,39 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .dcirc.gdon { animation: gdon .35s ease-out; }
 @keyframes gdon { 0% { transform: scale(1); } 35% { transform: scale(1.08); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .dcirc.gdon { animation: none; } }
+
+/* ---------------------------------------------------------------- Shine: what matters reads first
+   Rules for every menu tab: a page's section titles are bright with a marker and a rule so a long page can be scanned;
+   one main action per page is the only loud button; the key number of a card is its biggest text; housekeeping is quiet. */
+.tabpage > .sec, .sp-zone + .sec { font-size: 9px; color: #d9d4ff; margin: 10px 2px 9px; }
+.tabpage > .sec::before { content: ""; flex: none; width: 6px; height: 10px; background: var(--gold); box-shadow: 2px 2px 0 var(--deep); }
+.tabpage > .sec::after { content: ""; order: 1; flex: 1; min-width: 8px; height: 2px; background: var(--line); }
+.tabpage > .sec .r { order: 2; margin-left: 0; }
+.tabpage > .sec:first-child { margin-top: 2px; }
+/* today: train and rest sit right under PLAY GAME; the exhibition is a quiet side door at the bottom */
+.row2.day-acts { margin-top: -4px; }
+.row2.day-acts .btn { min-height: 56px; }
+.row2.day-acts .btn small { font-size: 9px; }
+.btn.exh-hub { flex-direction: column; gap: 5px; min-height: 52px; font-size: 10px; background: var(--panel); color: var(--dim); box-shadow: inset 0 0 0 2px var(--line), 0 4px 0 var(--deep); }
+.btn.exh-hub small { font-size: 7px; }
+/* player: unspent skill points follow you down the ratings, then let go */
+.sp-row span { display: flex; flex-direction: column; gap: 5px; }
+.sp-row span small { font: 7px/1 var(--hd); color: var(--gold); letter-spacing: 1px; }
+.sp-row.has { position: sticky; top: -14px; z-index: 6; background: #241d08; box-shadow: 0 4px 0 var(--deep); }
+.sp-row.has b { font-size: 22px; text-shadow: 2px 2px 0 var(--deep); }
+.grp-h { font-size: 9px; }
+.grp-h b { font-size: 11px; color: var(--ink); }
+.more-acts { display: grid; gap: 10px; margin-bottom: 14px; }
+.more-acts .btn { width: 100%; font-size: 8px; background: var(--panel); color: var(--dim); box-shadow: inset 0 0 0 2px var(--line), 0 4px 0 var(--deep); }
+.more-acts .btn.danger { background: #2a1220; color: var(--coral); box-shadow: inset 0 0 0 2px #7a2a35, 0 4px 0 var(--deep); }
+.more-acts .btn .glyph { height: 10px; }
+/* team: the record is the headline */
+.tm-head > div:nth-child(2) { flex: 1; min-width: 0; }
+.tm-big { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.tm-big b { font: 20px/1 var(--hd); color: var(--gold); text-shadow: 2px 2px 0 var(--deep); }
+.tm-big small { font: 7px/1 var(--hd); color: var(--dim); letter-spacing: 1px; }
+.you-seed .tm-name small { font: 8px var(--hd); color: var(--dim); }
+.you-seed .tag { margin-top: 6px; }
+/* city: the money you have is the big number */
+.cy-money div:first-child b { font-size: 13px; }
+.cy-note { text-shadow: 0 2px 0 var(--deep), 0 0 6px var(--deep); color: #c9c4ee; }

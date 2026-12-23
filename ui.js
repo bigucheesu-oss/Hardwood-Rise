@@ -2572,8 +2572,7 @@ window.HR = window.HR || {};
           <div class="gc-teams">${side(my, true)}<div class="gc-vs">${ng.home ? 'VS' : 'AT'}</div>${side(opp)}</div>
           <div class="gc-names"><span>${esc(teamName(my))}</span><span>${esc(teamName(opp))}</span></div>
         </div>
-        <button class="btn big coral play ${tired ? 'off' : ''}" data-act="play">${ico('play')}<span>PLAY GAME</span><small>${tired ? 'TOO TIRED' : '-25'}${tired ? '' : ico('energy', 'sm')}</small></button>
-        <button class="btn big teal exh-hub" data-act="exh"><span>EXHIBITION</span><small>WATCH ANY TWO TEAMS</small></button>`;
+        <button class="btn big coral play ${tired ? 'off' : ''}" data-act="play">${ico('play')}<span>PLAY GAME</span><small>${tired ? 'TOO TIRED' : '-25'}${tired ? '' : ico('energy', 'sm')}</small></button>`;
       const oid = identityOf(opp), mid = identityOf(my), meR = mid && (mid.roles || []).find(r => r.isMe);
       let top = rosterOf(opp.id)[0];
       if (oid && oid.builtAround.length) top = rosterOf(opp.id).find(x => x.id === oid.builtAround[0].id) || top;
@@ -2600,15 +2599,17 @@ window.HR = window.HR || {};
       <div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${news}</span><span>${news}</span></div></div></div>
       ${matchup}${results}`;
     }
+    // Shine: what you do today comes first (play, train, rest), then what you need to know, then the shows and feeds
     return `${card}
+      <div class="row2 day-acts"><button class="btn teal" data-act="train">${ico('up')}<span>TRAIN</span><small>-20${ico('energy', 'sm')}</small></button>
+        <button class="btn" data-act="rest">${ico('calendar')}<span>REST DAY</span><small>+60${ico('energy', 'sm')}</small></button></div>
       ${ng ? extCard() : ''}
+      ${results}${matchup}
       ${ng ? dynCard() : ''}
       ${twCard()}
       ${enCard('today')}
-      <div class="row2"><button class="btn teal" data-act="train">${ico('up')}<span>TRAIN</span><small>-20</small></button>
-        <button class="btn" data-act="rest">${ico('calendar')}<span>REST DAY</span><small>+60</small></button></div>
       <div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${news}</span><span>${news}</span></div></div></div>
-      ${matchup}${results}`;
+      ${ng ? `<button class="btn wide exh-hub" data-act="exh"><span>EXHIBITION</span><small>WATCH ANY TWO TEAMS</small></button>` : ''}`;
   }
   function tabPlayer() {
     const p = state.player, lv = sim('level', state) || { level: 1, xp: 0, next: 1 }, o = Math.round(sim('ovr', p) || 0);
@@ -2629,7 +2630,7 @@ window.HR = window.HR || {};
           <div class="ar-name ${nameLen(arch.name)}">${esc(arch.name)}</div></div><button class="btn qbtn" data-act="guide" aria-label="Archetype guide">?</button></div>
         ${arch.desc ? `<p>${esc(arch.desc)}</p>` : ''}
         ${archFacts(p, arch, { hint: !full, mine: true })}${potLine(p, arch)}</div>
-      <div class="sp-row ${p.skillPoints > 0 && !full ? 'has' : ''}">${ico('star')}<span>SKILL POINTS</span><b>${p.skillPoints}</b></div>
+      <div class="sp-zone"><div class="sp-row ${p.skillPoints > 0 && !full ? 'has' : ''}">${ico('star')}<span>SKILL POINTS${p.skillPoints > 0 && !full ? '<small>TAP + TO SPEND</small>' : ''}</span><b>${p.skillPoints}</b></div>
       ${TM ? `<div class="tot-row ${full ? 'full' : tot >= TM - 20 ? 'near' : ''}" id="tot-row"><div class="tot-h"><small>ATTRIBUTE TOTAL</small><b>${tot}<small> / ${TM}</small></b></div>
         <span class="bar tot-bar"><i style="width:${clamp(tot / TM, 0, 1) * 100}%"></i></span>
         <small class="tot-note">${full ? 'Limit reached. Your build is set: nobody can be great at everything.' : `${TM - tot} rating points left before the limit. Be elite somewhere, give up elsewhere.`}</small></div>` : ''}
@@ -2642,7 +2643,7 @@ window.HR = window.HR || {};
             <div class="bar cap"><i style="width:${v}%;--c:${statColor(v)}"></i><u style="left:${cap}%"></u></div></div><b class="st-val">${v}</b>
             <button class="btn plus ${maxed ? 'off max' : full ? 'off lim' : can ? 'teal' : 'off'}" data-act="up" data-arg="${k}" aria-disabled="${can ? 'false' : 'true'}">${maxed ? '<small>MAX</small>' : full ? '<small>LIMIT</small>' : `<b>+</b><small>${c} SP</small>`}</button></div>`;
         }).join('')}</div></div>`;
-      }).join('')}
+      }).join('')}</div>
       <p class="dim sm center">Level up by playing and training to earn skill points. ${B ? 'Your build sets each rating\'s ceiling: reach all of them and you are a 99.' : 'Your body sets each rating\'s ceiling.'}</p>
       ${originCardHTML(p)}
       ${myTendCard()}
@@ -2652,13 +2653,14 @@ window.HR = window.HR || {};
     const t = myTeam(); if (!t) return '<div class="card dim center">No team.</div>';
     const R = records(), r = R[t.id];
     return `<div class="card tm-head" style="--tc:${t.primary}">${logo(t, 'lg')}<div><div class="tm-city">${esc(t.city)}</div><div class="tm-name">${esc(t.name)}</div>
-        <div class="tm-rec">${r ? `${r.w}-${r.l} · #${r.rank} OF ${Object.keys(R).length}` : ''}</div></div></div>
-      ${historyCard(t)}
-      ${coachCard(t)}
+        </div>${r ? `<div class="tm-big"><b>${r.w}-${r.l}</b><small>#${r.rank} OF ${Object.keys(R).length}</small></div>` : ''}</div>
       ${relCard()}
       ${identityCard(t, identityOf(t))}
       ${rosterHTML(t)}
-      <p class="dim sm center legend">${crownB()} superstar &nbsp; ${starB()} team star &nbsp; Tap a player for their card</p>`;
+      <p class="dim sm center legend">${crownB()} superstar &nbsp; ${starB()} team star &nbsp; Tap a player for their card</p>
+      <div class="sec">COACH AND HISTORY</div>
+      ${coachCard(t)}
+      ${historyCard(t)}`;
   }
   function tabLeague() {
     const ph = { regular: 'REGULAR SEASON', playoffs: 'PLAYOFFS', offseason: 'OFFSEASON' }[state.phase] || '';
@@ -2705,7 +2707,15 @@ window.HR = window.HR || {};
         <td class="n">${r.w}</td><td class="n">${r.l}</td><td class="n">${(r.pct || 0).toFixed(3).replace(/^0/, '')}</td></tr>${i === 5 ? '<tr class="cut"><td colspan="5"><span>PLAYOFFS</span></td></tr>' : i === 9 && rows.length > 10 ? '<tr class="cut pi"><td colspan="5"><span>PLAY-IN</span></td></tr>' : ''}`).join('')}
       </tbody></table></div>`;
     };
-    return `${sub}${PV ? bracketHTML(PV) : ''}<div class="sec">SEASON ${state.season} · ${ph}</div>
+    // Shine: where you stand, before the full tables
+    const seed = (() => {
+      if (me === '-' || state.phase !== 'regular') return '';
+      const rows = confRows(myConf), i = rows.findIndex(r => r.team.id === me); if (i < 0) return '';
+      const r = rows[i], zone = !(r.w + r.l) ? null : i < 6 ? ['PLAYOFF SPOT', 'teal'] : i < 10 ? ['PLAY-IN SPOT', 'gold'] : ['OUTSIDE THE PLAY-IN', 'coral'];
+      return `<div class="card tm-head you-seed" style="--tc:${r.team.primary}">${logo(r.team, 'lg')}<div><div class="tm-city">${esc(String(myConf).toUpperCase())}ERN CONFERENCE</div>
+        <div class="tm-name">SEED ${i + 1}<small> OF ${rows.length}</small></div>${zone ? `<span class="tag ${zone[1]}">${zone[0]}</span>` : ''}</div><div class="tm-big"><b>${r.w}-${r.l}</b><small>YOUR RECORD</small></div></div>`;
+    })();
+    return `${sub}${PV ? bracketHTML(PV) : ''}${seed}<div class="sec">SEASON ${state.season} · ${ph}</div>
       ${order.map(table).join('')}
       <p class="dim sm center">Seeds 1-6 in each conference make the playoffs. Seeds 7-10 play the play-in for the last two spots. Then it's best-of-7 all the way to the Finals. Tap a team to see its coach and roster.</p>`;
   }
@@ -2874,9 +2884,10 @@ window.HR = window.HR || {};
       <div class="sec">AWARDS</div>
       ${awards.length ? `<div class="card awards">${awards.map(([s, a]) => `<div class="aw">${ico('trophy')}<span>${esc(a)}</span><small>S${s}</small></div>`).join('')}</div>`
         : `<div class="card dim center">No awards yet. Go earn some.</div>`}
-      <button class="btn gold wide" data-act="cmGo">${glyph('crown', '#14122b')} COMMISSIONER MODE</button>
-      <button class="btn teal wide" data-act="moveOut">MOVE CAREER TO ANOTHER APP</button>
-      <button class="btn danger wide" data-act="reset">RESET CAREER</button>`;
+      <div class="sec">MORE</div>
+      <div class="more-acts"><button class="btn sm" data-act="cmGo">${glyph('crown', '#ffd23f')} COMMISSIONER MODE</button>
+      <button class="btn sm" data-act="moveOut">MOVE CAREER TO ANOTHER APP</button>
+      <button class="btn sm danger" data-act="reset">RESET CAREER</button></div>`;
   }
 
   // hub actions
@@ -5306,8 +5317,8 @@ window.HR = window.HR || {};
     const S = CMS(), b = (k, lab, cls) => `<button class="btn ${cls || ''}" data-act="cmSim" data-arg="${k}">${lab}</button>`;
     let main = '';
     if (S.phase === 'regular') {
-      main = `<div class="cm-sims">${b('night', S.allStarDue ? 'SIM ALL-STAR WEEKEND' : 'SIM NIGHT', 'gold')}${b('week', 'SIM 7 NIGHTS', 'teal')}
-        ${S.night < S.allStarAt ? b('allstar', 'TO ALL-STAR BREAK') : ''}${b('playoffs', 'TO PLAYOFFS')}${b('season', 'FINISH SEASON', 'coral')}</div>`;
+      main = `<div class="cm-sims">${b('night', S.allStarDue ? 'SIM ALL-STAR WEEKEND' : 'SIM NIGHT', 'gold')}${b('week', 'SIM 7 NIGHTS')}
+        ${S.night < S.allStarAt ? b('allstar', 'TO ALL-STAR BREAK') : ''}${b('playoffs', 'TO PLAYOFFS')}${b('season', 'FINISH SEASON')}</div>`;
     } else if (S.phase === 'playoffs') {
       main = `<div class="cm-sims">${b('night', 'SIM NIGHT', 'gold')}${b('round', 'FINISH ROUND', 'teal')}${b('season', 'TO THE CHAMPION', 'coral')}</div>`;
     } else {
