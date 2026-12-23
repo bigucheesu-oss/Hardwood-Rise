@@ -1,17 +1,24 @@
-// Hardwood Rise — HR.Love (v46, Shine: "love will open Findr which is a celebrity dating app, that works like tinder").
-// FINDR: a deck of fictional celebrities (every name, face and career here is invented), each with a photo, a bio, what
-// she does, a fame meter and a money meter. Swipe right (or ⭐ super like) and she might swipe back: the more fans you
-// have the further up the fame meter you can match. A match closes Findr, and on off days LOVE in your activities
-// becomes "TAKE ___ ON A DATE?". Every date is a scene with choices: a first date, the paparazzi (go public or not),
-// a date in her world, asking her to be your girlfriend, a rumor, the kids talk, her parents, a trip and moving in,
-// then the question each date: "Is this the date you want to propose?". Then the prenup, the wedding, a baby.
-// Rumors and her own posts go on Tweeter. Plain JS, state in st.love (the cast itself is rebuilt from a seed).
+// Hardwood Rise — HR.Love (v72, Shine: "a full revamp... they should all have their own personalities... match with
+// multiple girls and take them on dates, one each, and they get upset if you don't... then you decide which one you want
+// as your girlfriend and which ones you want to cut off (or keep 👀) and even with a girlfriend Findr should be available").
+//
+// This file is the life around the dates: the cast (every name, face and career is invented), Findr, everybody's text
+// threads, the date book, jealousy, getting caught, girlfriends, breakups, exes who come back. Who she is comes from
+// lovetext.js (12 personalities) and lovearcs.js (23 storylines, two per woman); the dates are lovedates.js; the screens
+// are loveui.js. The cast is rebuilt from a seed: 52 women, and ten new ones join Findr every season.
+//
+// st.love (v2): { rels: { id: r }, main: id of your girlfriend / fiancee / wife, book: [planned dates], th: { id: messages },
+//   ex: { id: how it ended }, exq: an ex who texted, kids, seen / liked / spark / sw (Findr), sn (season last seen) }
+// r: { chem 0-100, n dates, f flags, q the text waiting for your answer, next the off day she wants to see you by,
+//   sus how close she is to catching you, str strikes, arc { j, p } her two storylines }
 (function () {
   'use strict';
   var HR = window.HR = window.HR || {};
   function Dy() { return HR.Days; }
   function S() { return HR.Sim; }
   function G() { return HR.LoveGfx; }
+  function TX() { return HR.LoveText; }
+  function AR() { return HR.LoveArcs; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { var a = (seed >>> 0) || 1; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -85,14 +92,13 @@
   var CITIES = ['Atlanta', 'Lagos', 'Seoul', 'Miami', 'London', 'Toronto', 'Paris', 'Houston', 'São Paulo', 'Chicago', 'Oakland', 'Manila', 'Brooklyn', 'New Orleans', 'Stockholm', 'Mexico City', 'Accra', 'Sydney'];
 
   var CACHE = {};
-  function cast(st) {
-    var L = ensure(st); if (!L) return [];
-    if (CACHE[L.seed]) return CACHE[L.seed];
-    var r = rng(L.seed), out = [], fi = FIRST.slice(), la = LAST.slice(), sn = STAGE.slice();
+  // n women from one seed. `pre` names them (c0, c1... are the first 52; s1_0... joined in your second season on Findr)
+  function build(seed, n, pre) {
+    var r = rng(seed), out = [], fi = FIRST.slice(), la = LAST.slice(), sn = STAGE.slice();
     function rp(a) { return a[Math.floor(r() * a.length)]; }
     function take(a) { return a.splice(Math.floor(r() * a.length), 1)[0]; }
-    for (var i = 0; i < 52; i++) {
-      var J = JOBS[i % JOBS.length], f = take(fi), l = take(la), vibe = rp(VIBES);
+    for (var i = 0; i < n; i++) {
+      var J = JOBS[(pre === 'c' ? i : Math.floor(r() * JOBS.length)) % JOBS.length], f = take(fi), l = take(la) || LAST[(i * 7) % LAST.length], vibe = rp(VIBES);
       var fame = Math.round(J[3][0] + Math.pow(r(), 1.35) * (J[3][1] - J[3][0]));
       var stage = (J[1] === 'star' && sn.length && r() < 0.45) ? take(sn) : null;
       var worth = Math.round(Math.pow(10, 5.4 + fame / 100 * 3.3 + (r() - 0.5) * 0.5) / 10000) * 10000;
@@ -106,36 +112,164 @@
         lip: rp(['#c83a5a', '#a83040', '#d86a7a', '#8a2a3a', '#c85a5a', '#6a1a2a']), top: rp(J[4]), tc: rp(TC), acc: rp(['hoops', 'studs', 'drops', 'none', 'hoops']),
         neck: rp(['chain', 'pearls', 'choker', 'none', 'pendant']), metal: r() < 0.6 ? '#e8c050' : '#d8d8e0', shades: J[1] === 'star' && r() < 0.15, mole: r() < 0.15, freck: r() < 0.15,
         liner: r() < 0.7, bg: rp(J[2]), mood: rp(['smile', 'smirk', 'smile', 'open', 'laugh']) };
-      var c = { id: 'c' + i, first: f, last: l, name: stage || f + ' ' + l, real: f + ' ' + l, stage: stage, job: J[0], arc: J[1], fame: fame, worth: worth, fol: fol,
+      var c = { id: pre + i, first: f, last: l, name: stage || f + ' ' + l, real: f + ' ' + l, stage: stage, job: J[0], arc: J[1], fame: fame, worth: worth, fol: fol,
         age: 22 + Math.floor(r() * 13), from: rp(CITIES), vibe: vibe, kids: kids, likes: TASTE[vibe][0], hates: TASTE[vibe][1], lk: lk, h: 62 + Math.floor(r() * 12) };
       if (stage) c.first = stage.split(' ')[0];
-      var mp = { n: 1 + Math.floor(r() * 6), f: bigN(fol) };
-      c.bio = [fill(rp(JOB_LINE[J[1]]), mp), rp(VIBE_LINE[vibe]), rp(KIDS_LINE[kids])].filter(Boolean).join(' ');
+      var mp = { n: Math.max(2, 1 + Math.floor(r() * 6)), f: bigN(fol) };
+      c.bio = [fill(rp(JOB_LINE[J[1]]), mp), rp(VIBE_LINE[vibe]), rp(KIDS_LINE[kids])];
       c.handle = handleOf(stage || f + l);
       out.push(c);
     }
-    CACHE[L.seed] = out; return out;
+    return out;
   }
-  function byId(st, id) { var a = cast(st); for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
+  // who she is underneath: her personality, her two storylines, the small facts. A separate seed, so the women in saves
+  // from before v72 keep their names, faces and careers. Personalities and storylines are dealt out like cards, so the
+  // whole deck of twelve goes round before one comes up twice.
+  function shuffled(a, r) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function traits(L, list, tag) {
+    var T = TX(), A = AR(), r = rng(hash(L.seed + ':traits:' + tag)), bag = [], pbag = [], jbag = {}, per = A.KEYS.filter(function (k) { return A.A[k].per; });
+    list.forEach(function (c) {
+      if (!bag.length) bag = shuffled(T.KEYS, r);
+      c.pk = bag.pop(); var P = T.P[c.pk]; c.type = P.n; c.likes = P.like; c.hates = P.hate;
+      var q = rng(hash(L.seed + ':w:' + c.id)); function rp(a) { return a[Math.floor(q() * a.length)]; }
+      var jk = A.KEYS.filter(function (k) { var o = A.A[k].on; return o && (o.job ? o.job.indexOf(c.job) >= 0 : o.arc === c.arc); });
+      if (!jk.length) jk = ['masters'];
+      if (!jbag[c.job] || !jbag[c.job].length) jbag[c.job] = shuffled(jk, r);
+      c.aj = jbag[c.job].pop();
+      if (!pbag.length) pbag = shuffled(per, r);
+      c.ap = pbag.pop();
+      if (A.A[c.ap].mom && (c.kids === 'no' || c.age0 < 26)) { var alt = per.filter(function (k) { return !A.A[k].mom; }); c.ap = alt[Math.floor(q() * alt.length)]; }
+      c.mom = !!A.A[c.ap].mom;
+      var F = A.FACTS, pet = rp(F.pet);
+      c.facts = { flower: rp(F.flower), food: rp(F.food), drink: rp(F.drink), pet: pet[1], petKind: pet[0], fear: rp(F.fear), dream: rp(F.dream) };
+      c.fav = shuffled(P.fav, q);
+      c.bio = [rp(P.bio), JOB_OWN[c.job] ? rp(JOB_OWN[c.job]) : c.bio[0], c.kids === 'maybe' ? '' : c.bio[2]].filter(Boolean).map(function (t) { return /[.!?)😇🎬😈]$/.test(t) ? t : t + '.'; }).join(' ');
+    });
+    return list;
+  }
+  // everyone on Findr this season: the first 52, plus ten new faces for every season since you joined
+  var JOB_OWN = {
+    'Celebrity chef': ['My restaurant has a 6-month waitlist. You\'d skip it.', 'I judge people by how they hold a knife.'], 'Bestselling novelist': ['Wrote a bestseller. Can\'t write a dating bio, apparently.', 'Everyone I date ends up in chapter four.'],
+    'Prima ballerina': ['Ballet at 9, ice bath at 5, you at 7?', 'My feet are insured and hideous.'], 'Tech founder': ['Ask me about my startup (please don\'t).', 'I built an app 80 million people use. I still print directions.'],
+    'Stand-up comedian': ['If this goes badly it\'s going in the act.', 'I\'m funnier on stage. I\'m sadder in the car.'], 'Talk show host': ['I ask questions for a living. Come prepared.', 'On air at 11. Asleep by 11:45.'], 'Fashion designer': ['I will judge your shoes. Lovingly.', 'I can guess your inseam from here.'], 'Streamer': ['Live six nights a week. Free on the seventh.', 'I will beat you at every video game and I won\'t be gracious.']
+  };
+  var NEWPER = 10;
+  function cast(st) {
+    var L = ensure(st); if (!L) return [];
+    var k = clamp((st.season || 0) - L.s0, 0, 60), key = L.seed + ':' + k;
+    if (CACHE.key === key) return CACHE.list;
+    if (CACHE.seed !== L.seed) { CACHE = { seed: L.seed, co: [] }; }
+    for (var i = CACHE.co.length; i <= k; i++) {
+      var a = i ? build(hash(L.seed + ':co:' + i), NEWPER, 's' + i + '_') : build(L.seed, 52, 'c'), used = {};
+      CACHE.co.forEach(function (b) { b.forEach(function (c) { used[c.name] = 1; used[c.real] = 1; }); });
+      a.forEach(function (c) {
+        c.age0 = c.age; c.co = i;
+        if (used[c.name]) { c.stage = null; c.name = c.real; c.first = first(c.real); }
+        for (var z = 0; used[c.name] && z < 40; z++) { c.last = LAST[(LAST.indexOf(c.last) + 1 + z) % LAST.length]; c.name = c.real = first(c.real) + ' ' + c.last; }
+        used[c.name] = 1; c.handle = handleOf(c.name);
+      });
+      CACHE.co.push(traits(L, a, i));
+    }
+    var out = [], idx = {};
+    for (i = 0; i <= k; i++) CACHE.co[i].forEach(function (c) { c.age = c.age0 + (k - i); out.push(c); idx[c.id] = c; });
+    CACHE.key = key; CACHE.list = out; CACHE.idx = idx;
+    return out;
+  }
+  function byId(st, id) { cast(st); return (CACHE.idx && CACHE.idx[id]) || null; }
+  // women leave the app after five seasons (unless you know her)
+  function onApp(st, c) { return clamp((st.season || 0) - ensure(st).s0, 0, 60) - c.co < 5; }
+  var FIGS = {};
+  function fig(st, id) {
+    var c = typeof id === 'string' ? byId(st, id) : id; if (!c || !HR.Fig) return null;
+    var k = c.id + ':' + ensure(st).seed; if (!FIGS[k]) FIGS[k] = HR.Fig.make(c.lk, hash(ensure(st).seed + c.id), c.job);
+    var T = S() && S().myTeam ? S().myTeam(st) : null; if (T) FIGS[k].team = { primary: T.primary, secondary: T.secondary, number: st.player.number };
+    return FIGS[k];
+  }
 
   // ------------------------------------------------------------------ state
   function ensure(st) {
     if (!st || !st.player) return null;
     var L = st.love;
-    if (!L || L.v !== 1) {
-      var sd = hash((st.player.name || '') + ':findr:' + (st.rng || 0));
-      L = st.love = { v: 1, seed: sd, r: sd ^ 0x9e37, seen: {}, liked: {}, spark: {}, sw: 0, swDay: -1, sup: 0, gold: 0, rel: null, ex: [], deck: 0, texted: -1, hist: [], kids: [], stat: { sw: 0, m: 0, d: 0 } };
+    if (L && L.v === 2) return L;
+    var old = L && L.v === 1 ? L : null, sd = old ? old.seed : hash((st.player.name || '') + ':findr:' + (st.rng || 0));
+    L = st.love = { v: 2, seed: sd, r: old ? old.r : sd ^ 0x9e37, s0: st.season || 0, sn: st.season || 0, seen: old ? old.seen : {}, liked: old ? old.liked : {}, spark: old ? old.spark : {}, sw: old ? old.sw : 0, swDay: old ? old.swDay : -1, sup: old ? old.sup : 0, gold: old ? old.gold : 0,
+      rels: {}, main: null, ex: {}, exq: {}, book: [], th: {}, un: {}, used: {}, hist: old ? old.hist || [] : [], kids: old ? old.kids || [] : [], stat: old ? old.stat || { sw: 0, m: 0, d: 0 } : { sw: 0, m: 0, d: 0 } };
+    if (old) {
+      (old.ex || []).forEach(function (id) { L.ex[id] = { n: offN(st), why: 'old', chem: 20 }; });
+      if (old.rel) {
+        var r = L.rels[old.rel.id] = Object.assign(newRel(st, old.rel.chem), old.rel, { f: old.rel.f || {}, ch: old.rel.ch || {} });
+        r.next = offN(st) + 3;
+        if (r.f.gf || r.f.engaged || r.f.married) L.main = r.id;
+        r.f.caught = 0;
+        // you never got her opening line, so the thread starts where you two are now
+        L.fresh = r.id;
+      }
     }
     return L;
   }
+  function newRel(st, chem) {
+    var N = offN(st);
+    return { id: null, since: dayN(st), sinceN: N, chem: chem, n: 0, f: {}, ch: {}, last: dayN(st), lastN: N, next: N + 2, step: 'match', sus: 0, str: 0, tx: -1, know: {}, used: {}, gifts: {}, bd: N + 7 + Math.floor(R(st.love && st.love.v === 2 ? st.love : { r: hash(String(chem) + N) }) * 22), arc: {} };
+  }
   function dayN(st) { var D = Dy() && Dy().ensure(st); return D ? D.day : 0; }
   function offN(st) { var D = Dy() && Dy().ensure(st); return D ? (D.n || 0) : 0; }
+  function ids(L) { return Object.keys(L.rels); }
+  function persona(c) { return TX().P[c.pk]; }
+  // off days are every other day of the calendar, so a plan `k` off days from now has a weekday
+  var WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function dayName(st, n) { return WD[(dayN(st) + (n - offN(st)) * 2 + 7000) % 7]; }
+  function dayLabel(st, n) { var d = n - offN(st); return d === 0 ? 'Today' : dayName(st, n); }
 
+  // ------------------------------------------------------------------ how she types
+  // the lines a storyline shares between women are written plainly; this is her keyboard
+  var LOWER = { sunny: 1, dry: 1, wild: 1, shy: 1 }, NODOT = { sunny: 1, wild: 1, shy: 1, tease: 1, hoop: 1 }, PROPER = /^(I|I'm|I'll|I've|I'd|Nana|Poppy|Doris|King|Findr|Mister|Princess|Kevin|Biscuit|Turbo|Speedy|Champagne|Meatball|Gerald|Iceland|Milan|Texas|God|Sundays|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)$/;
+  function voice(pk, s) {
+    s = String(s);
+    if (LOWER[pk]) s = s.replace(/(^|[.!?…]\s+)([A-Z][a-z']*)(?![A-Za-z])/g, function (a, p, w) { return p + (PROPER.test(w) ? w : w.charAt(0).toLowerCase() + w.slice(1)); });
+    if (NODOT[pk] && !/\.\.\.$/.test(s)) s = s.replace(/\.$/, '');
+    if (pk === 'sunny') s = s.replace(/([a-z])$/, '$1!');
+    return s;
+  }
+  function names(st, id, more) {
+    var L = ensure(st), c = byId(st, id), f = c.facts, m = { her: c.first, me: first(st.player.name), job: c.job.toLowerCase(), work: WORK[c.arc], from: c.from, flower: f.flower, food: f.food, drink: f.drink, pet: f.pet, gf: L.main && byId(st, L.main) ? byId(st, L.main).first : 'her' };
+    if (more) for (var k in more) m[k] = more[k];
+    return m;
+  }
+  var WORK = { star: 'the tour', screen: 'the shoot', runway: 'fashion week', social: 'the launch', athlete: 'the championship', quiet: 'the deadline' };
+
+  // ------------------------------------------------------------------ the threads
+  // m: { f: 'h' her | 'm' me | 's' a note, t, n: off day, p: a photo she sent }
+  function push(st, id, from, t, extra) {
+    var L = ensure(st), a = L.th[id] || (L.th[id] = []), m = { f: from, t: t, n: offN(st) };
+    if (extra) for (var k in extra) m[k] = extra[k];
+    a.push(m); if (a.length > 36) a.splice(0, a.length - 36);
+    if (from === 'h') L.un[id] = (L.un[id] || 0) + 1;
+    L.tn = (L.tn || 0) + 1; if (L.rels[id]) L.rels[id].tn = L.tn;
+    return m;
+  }
+  function herText(st, id, lines, more, plain, cap) { var c = byId(st, id), m = names(st, id, more); (Array.isArray(lines) ? lines : [lines]).forEach(function (t) { t = fill(t, m); if (cap && !LOWER[c.pk]) t = sentence(t); push(st, id, 'h', plain ? t : voice(c.pk, t)); }); }
+  // a text that wants an answer. opts: [what you say, tag, [her answer], extra]
+  function ask(st, id, kind, opts, more, plain) {
+    var r = ensure(st).rels[id], m = names(st, id, more);
+    var q = { k: kind, n: offN(st), p: plain ? 1 : 0, o: opts.map(function (o) { return { t: fill(o[0], m), g: o[1], a: (o[2] || []).map(function (x) { return fill(x, m); }), x: o[3] || null }; }) };
+    if (r) r.q = q; else ensure(st).exq[id] = q;
+    return q;
+  }
+  function rx(st, id, k) { var c = byId(st, id); return fill(fresh(ensure(st), 'rx:' + c.pk + k, persona(c).rx[k]), names(st, id)); }
+  // pick a line nobody else has used yet, so two of them never send you the same text
+  function fresh(L, key, arr) {
+    var u = L.used, a = arr.map(function (x, i) { return i; }).filter(function (i) { return !u[key + i]; });
+    if (!a.length) { arr.forEach(function (x, i) { delete u[key + i]; }); a = arr.map(function (x, i) { return i; }); }
+    var i = a[Math.floor(R(L) * a.length)]; u[key + i] = 1; return arr[i];
+  }
+
+  // ------------------------------------------------------------------ FINDR
   // how far up the fame meter you can match: your fans (log scale) and your own fame
   function power(st) { var P = st.player, f = Math.max(+P.fans || 0, 1000); return clamp((Math.log(f) / Math.LN10 - 4) * 28 + (+P.fame || 0) * 0.35, 0, 100); }
   function oddsOf(st, c) {
     var L = ensure(st), p = power(st), o = 0.5 + (p - c.fame) * 0.018;
     if (L.spark[c.id]) o += 0.35;
+    if (L.main && L.rels[L.main] && L.rels[L.main].f.pub) o -= 0.12;   // everyone knows you're taken. Some of them swipe anyway
     return clamp(o, 0.03, 0.95);
   }
   function oddsWord(o) { return o >= 0.8 ? 'She\'d swipe right' : o >= 0.55 ? 'Good odds' : o >= 0.3 ? 'Maybe' : o >= 0.12 ? 'Long shot' : 'Out of your league'; }
@@ -143,38 +277,40 @@
   function likesYou(st, c, sup) { var L = ensure(st), r = (hash(L.seed + ':' + c.id + ':' + offN(st)) % 10000) / 10000; return r < Math.min(0.97, oddsOf(st, c) + (sup ? 0.15 : 0)); }
   function swipesMax(st) { return ensure(st).gold ? 40 : 15; }
   function refresh(st) { var L = ensure(st), n = offN(st); if (L.swDay !== n) { L.swDay = n; L.sw = 0; L.sup = 0; } }
-
-  // ------------------------------------------------------------------ FINDR
+  var MAXR = 8;
   function deck(st, n) {
     var L = ensure(st); refresh(st);
-    var d = dayN(st), all = cast(st), r = rng(L.seed ^ (offN(st) * 7919)), out = [];
-    var avail = all.filter(function (c) {
-      if (L.rel && L.rel.id === c.id) return false;
-      if (L.ex.indexOf(c.id) >= 0) return false;
-      if (L.liked[c.id] != null && d - L.liked[c.id] < 16) return false;
-      if (L.seen[c.id] != null && d - L.seen[c.id] < 10) return false;
-      return true;
-    });
-    avail.sort(function (a, b) { return (L.spark[b.id] ? 1 : 0) - (L.spark[a.id] ? 1 : 0) || (hash(a.id + L.seed + offN(st)) % 997) - (hash(b.id + L.seed + offN(st)) % 997); });
+    var N = offN(st), d = dayN(st), all = cast(st), out = [], have = {};
+    ids(L).forEach(function (id) { var c = byId(st, id); if (c) have[c.pk] = 1; });
+    function ago(x) { return x == null ? 999 : x > d ? 999 : d - x; }   // the calendar starts over each season
+    var avail = all.filter(function (c) { return !L.rels[c.id] && (!L.ex[c.id] || (!L.ex[c.id].d && N - L.ex[c.id].n >= 24)) && onApp(st, c) && ago(L.liked[c.id]) >= 16 && ago(L.seen[c.id]) >= 10; });
+    function rank(c) { return (L.spark[c.id] ? -1e6 : 0) + (have[c.pk] ? 500 : 0) + hash(c.id + L.seed + N) % 997; }
+    avail.sort(function (a, b) { return rank(a) - rank(b); });
     avail.slice(0, n || 6).forEach(function (c) { var o = oddsOf(st, c); out.push({ c: c, odds: o, word: oddsWord(o), likes: L.gold ? likesYou(st, c) : null, met: L.spark[c.id] || null }); });
-    return { cards: out, left: Math.max(0, swipesMax(st) - L.sw), max: swipesMax(st), sup: L.sup ? 0 : 1, gold: !!L.gold, locked: L.rel ? relView(st) : null, power: Math.round(power(st)), empty: !avail.length };
+    return { cards: out, left: Math.max(0, swipesMax(st) - L.sw), max: swipesMax(st), sup: L.sup ? 0 : 1, gold: !!L.gold, main: L.main ? view(st, L.main) : null, active: ids(L).length, cap: MAXR, power: Math.round(power(st)), empty: !avail.length };
   }
   // dir: 'r' | 'l' | 's' (super like)
   function swipe(st, id, dir) {
     var L = ensure(st); refresh(st);
-    if (L.rel) return { err: 'Findr is closed. You\'re seeing ' + byId(st, L.rel.id).name + '.' };
     if (L.sw >= swipesMax(st)) return { err: 'Out of swipes until your next off day.' };
-    var c = byId(st, id); if (!c) return { err: 'Gone.' };
+    var c = byId(st, id); if (!c || L.rels[id]) return { err: 'Gone.' };
+    if (dir !== 'l' && ids(L).length >= MAXR) return { err: 'You\'re already talking to ' + MAXR + ' women. Cut somebody off first.' };
     L.sw++; L.stat.sw++;
     var d = dayN(st);
     if (dir === 'l') { L.seen[id] = d; return { ok: 1, match: false }; }
     if (dir === 's') { if (L.sup) return { err: 'One super like a day.' }; L.sup = 1; }
+    // a friend of your girlfriend's is on here too
+    var M = L.main && L.rels[L.main]; if (M && !M.findr && !M.f.openrel) { M.sus = clamp(M.sus + 2, 0, 100); if (chance(L, 0.05)) M.findr = 1; }
     var m = likesYou(st, c, dir === 's');
     if (!m) { L.liked[id] = d; return { ok: 1, match: false }; }
     L.stat.m++;
-    L.rel = { id: id, since: d, sinceN: offN(st), chem: 32 + (L.spark[id] ? 10 : 0) + (dir === 's' ? 4 : 0), n: 0, f: {}, last: d, lastN: offN(st), step: 'match', ch: {}, hist: [] };
-    delete L.spark[id];
-    return { ok: 1, match: true, c: c, line: pick(L, ['I was hoping you\'d swipe 👀', 'Okay, a pro hooper. Impress me.', 'My friends dared me to swipe on you. Glad I did.', 'Finally someone tall enough.', 'You\'re funnier in your interviews than you look.']) };
+    var r = L.rels[id] = newRel(st, 32 + (L.spark[id] ? 10 : 0) + (dir === 's' ? 4 : 0)); r.id = id;
+    if (M) r.f[M.f.pub ? 'side' : 'dark'] = 1;
+    delete L.spark[id]; delete L.ex[id];
+    var op = fresh(L, 'op:' + c.pk + ':', persona(c).open);
+    if (M && M.f.pub) { if (persona(c).side || R(L) < 0.5) push(st, id, 's', c.first + ' knows about ' + byId(st, L.main).first + '. She swiped anyway.'); else { r.f.side = 0; r.f.dark = 1; push(st, id, 's', c.first + ' hasn\'t heard about ' + byId(st, L.main).first + '. Yet.'); } }
+    herText(st, id, op.m, null, 1); ask(st, id, 'open', op.r, null, 1);
+    return { ok: 1, match: true, c: c, line: L.th[id].filter(function (x) { return x.f === 'h'; })[0].t };
   }
   function buyGold(st) {
     var L = ensure(st), P = st.player; if (L.gold) return { err: 'You already have Findr Gold.' };
@@ -182,419 +318,480 @@
     P.cash -= 25000; L.gold = 1; return { ok: 1 };
   }
 
-  // ------------------------------------------------------------------ the relationship
-  var STAGES = { match: 'Matched', talking: 'Talking', dating: 'Dating', gf: 'Girlfriend', engaged: 'Engaged', married: 'Wife' };
-  function relView(st) {
-    var L = ensure(st), r = L.rel; if (!r) return null;
-    var c = byId(st, r.id); if (!c) { L.rel = null; return null; }
-    return { id: c.id, c: c, name: c.name, first: c.first, job: c.job, stage: r.step, label: r.f.married ? 'Wife' : r.f.engaged ? 'Fiancée' : STAGES[r.step] || 'Dating', chem: Math.round(r.chem), dates: r.n,
-      days: dayN(st) - r.since, public: !!r.f.pub, gf: !!r.f.gf, engaged: !!r.f.engaged, married: !!r.f.married, moved: !!r.f.moved, kids: L.kids.slice(), preg: !!r.f.preg,
-      serious: !!(r.f.gf || r.f.engaged || r.f.married), heart: r.chem >= 85 ? 'In love' : r.chem >= 65 ? 'Falling for you' : r.chem >= 45 ? 'Into you' : r.chem >= 25 ? 'Interested' : 'Cooling off',
-      textedToday: L.texted === offN(st) };
+  // ------------------------------------------------------------------ how it's going
+  function label(L, r) {
+    if (r.f.married) return 'Wife'; if (r.f.engaged) return 'Fiancée'; if (L.main === r.id) return 'Girlfriend';
+    if (r.f.side) return 'On the side 👀'; if (r.f.dark) return 'Doesn\'t know';
+    return r.n >= 2 ? 'Dating' : r.n === 1 ? 'Talking' : 'Matched';
   }
-  function status(st) { var v = relView(st); return v ? { id: v.id, name: v.name, first: v.first, serious: v.serious, public: v.public, label: v.label } : null; }
+  function view(st, id) {
+    var L = ensure(st), r = L.rels[id]; if (!r) return null;
+    var c = byId(st, id); if (!c) { delete L.rels[id]; if (L.main === id) L.main = null; return null; }
+    var N = offN(st), mine = L.main === id, pl = L.book.filter(function (b) { return b.id === id && b.n >= N; })[0] || null;
+    return { id: id, c: c, name: c.name, first: c.first, job: c.job, type: c.type, stage: r.step, label: label(L, r), chem: Math.round(r.chem), dates: r.n, days: Math.max(0, (N - r.sinceN) * 2),
+      public: !!r.f.pub, gf: mine, engaged: !!r.f.engaged, married: !!r.f.married, moved: !!r.f.moved, side: !!r.f.side, dark: !!r.f.dark, kids: L.kids.filter(function (k) { return !k.m || k.m === id; }), preg: !!r.f.preg, away: r.away || 0,
+      serious: mine, heart: r.mad ? 'Mad at you' : r.chem >= 85 ? 'In love' : r.chem >= 65 ? 'Falling for you' : r.chem >= 45 ? 'Into you' : r.chem >= 25 ? 'Interested' : 'Cooling off', mad: !!r.mad,
+      sus: mine ? Math.round(r.sus) : 0, susWord: !mine ? null : r.sus >= 60 ? 'She knows something' : r.sus >= 35 ? 'Suspicious' : r.sus >= 15 ? 'A little curious' : 'Trusts you',
+      unread: L.un[id] || 0, waiting: !!r.q, textedToday: r.tx === N, dated: r.lastN === N && r.n > 0 && !!r.dt, plan: pl, planText: pl ? (pl.n === N && pl.w === 'night' ? 'Tonight' : dayLabel(st, pl.n) + (pl.w === 'night' ? ' night' : '')) + (pl.vn ? ' · ' + pl.vn : '') : null,
+      due: r.next, dueText: pl ? null : r.next <= N ? 'Wants to see you today' : r.next <= N + 3 ? 'Wants to see you by ' + dayName(st, r.next) : null, late: !pl && r.next < N,
+      know: Object.keys(c.facts).filter(function (k) { return r.know[k]; }).map(function (k) { return { k: k, v: c.facts[k] }; }), likes: r.n >= 2 ? c.likes : null, birthday: r.bd === N ? 'today' : r.bd === N + 1 ? dayName(st, r.bd) : null,
+      arcs: ['j', 'p'].map(function (w) { var a = r.arc[w], X = arcOf(c, w, r); return a && a.i > 0 ? { n: X.n, i: Math.min(3, a.i), end: a.end || null } : null; }).filter(Boolean) };
+  }
+  // everyone you're seeing: your girlfriend first, then whoever wrote last
+  function list(st) {
+    var L = ensure(st);
+    return ids(L).map(function (id) { return view(st, id); }).filter(Boolean).sort(function (a, b) { return (b.gf ? 1 : 0) - (a.gf ? 1 : 0) || (L.rels[b.id].tn || 0) - (L.rels[a.id].tn || 0); });
+  }
+  function exes(st) { var L = ensure(st); return Object.keys(L.exq).map(function (id) { var c = byId(st, id); return c ? { id: id, c: c, name: c.name, first: c.first, ex: true, unread: L.un[id] || 0, waiting: true } : null; }).filter(Boolean); }
+  function thread(st, id) { var L = ensure(st); return { msgs: (L.th[id] || []).slice(), q: (L.rels[id] ? L.rels[id].q : L.exq[id]) || null }; }
+  function read(st, id) { var L = ensure(st); delete L.un[id]; }
+  function unread(st) { var L = ensure(st), n = 0; Object.keys(L.un).forEach(function (k) { if (L.rels[k] || L.exq[k]) n++; }); return n; }
+  // the person the rest of the game asks about: your girlfriend, or whoever you like most
+  function top(st) { var L = ensure(st); if (L.main && L.rels[L.main]) return L.main; var a = ids(L).sort(function (x, y) { return L.rels[y].chem - L.rels[x].chem; }); return a[0] || null; }
+  function rel(st) { var L = ensure(st), id = L.with && L.rels[L.with] ? L.with : top(st); return id ? view(st, id) : null; }
+  function status(st) { var v = rel(st); return v ? { id: v.id, name: v.name, first: v.first, serious: v.serious, public: v.public, label: v.label } : null; }
   function tagD(c, tag, L) {
     if (tag === 'cold') return -8 - Math.floor(R(L) * 4);
-    var base = c.likes.indexOf(tag) >= 0 ? 8 : tag === c.hates ? -9 : 3;
+    var base = c.likes.indexOf(tag) >= 0 ? 8 : tag === c.hates ? -8 : 3;
     return base + Math.floor(R(L) * 4) - 1;
   }
-  var POS = ['She laughs, really laughs.', 'She looks at you a second longer than she needs to.', 'She grabs your hand across the table.', '"Okay," she says, smiling. "Okay."', 'You can tell that one landed.'];
-  var NEG = ['She smiles, but it doesn\'t reach her eyes.', 'She checks her phone.', '"Hm," she says. Just "hm."', 'An awkward silence. A long one.'];
-  var NEU = ['She nods. You can\'t tell what she\'s thinking.', 'She seems to like that.', 'Fair enough, her face says.'];
-  function react(L, d) { return d >= 9 ? pick(L, POS) : d <= -4 ? pick(L, NEG) : pick(L, NEU); }
+  function bump(r, d) { var c0 = r.chem; if (d > 0 && r.chem > 80) d *= 0.6; r.chem = clamp(r.chem + d, r.f.married ? 5 : 0, 100); return r.chem - c0; }
+  function restep(L, r) { r.step = r.f.married ? 'married' : r.f.engaged ? 'engaged' : L.main === r.id ? 'gf' : r.n >= 2 ? 'dating' : r.n ? 'talking' : 'match'; }
 
-  // the date venues: what they cost you
-  var COST = { rooftop: 3500, sushi: 2400, bowling: 300, gallery: 800, beach: 0, arcade: 250, premiere: 0, studio: 0, runway: 0, kitchen: 0, court: 0, track: 0, yacht: 45000, paris: 70000, home: 0, gala: 0, chapel: 0, hospital: 0, courtside: 0, family: 600, museum: 120 };
-  var FIRST_V = { romantic: 'rooftop', party: 'arcade', ambitious: 'sushi', homebody: 'bowling', adventure: 'beach' };
-  var ARC_V = { star: 'studio', screen: 'premiere', runway: 'runway', social: 'home', athlete: 'track', quiet: 'kitchen' };
-  var FREE_V = ['rooftop', 'sushi', 'bowling', 'gallery', 'beach', 'arcade', 'museum', 'court', 'home', 'kitchen'];
-  var WORK = { star: 'her tour', screen: 'a role she really wants', runway: 'fashion week', social: 'her brand launch', athlete: 'a meet next month', quiet: 'a deadline' };
-  var MEN = { rhett: 'Rhett Calloway', jaxon: 'Jaxon Reign', monarch: 'King Monarch', mateo: 'Mateo Sol', luca: 'Luca Ferraro', theo: 'Theo Ashgrove' };
-
-  // pick tonight's date. opt.propose: undefined (ask first if she could be proposed to), -1 (not tonight), or a ring index
-  var RINGS = [{ n: 'A simple band', p: 18000, b: -4 }, { n: 'A classic 2-carat', p: 120000, b: 4 }, { n: 'The Iceberg (6 carats)', p: 900000, b: 10 }];
-  function canPropose(st) { var L = ensure(st), r = L.rel; return !!(r && r.f.gf && !r.f.engaged && !r.f.married && r.n >= 9 && r.chem >= 55 && (r.noProp || 0) <= offN(st)); }
-  function planDate(st, opt) {
-    var L = ensure(st), r = L.rel; opt = opt || {};
-    if (!r) return null;
-    var c = byId(st, r.id), P = st.player, me = first(P.name), nm = { her: c.first, me: me, job: c.job.toLowerCase(), work: WORK[c.arc] };
-    if (canPropose(st) && opt.propose == null) return { ask: 'propose', rings: RINGS.map(function (x, i) { return { i: i, n: x.n, p: x.p, ok: (P.cash || 0) >= x.p }; }), name: c.first };
-    var sc = null;
-    if (opt.propose != null && opt.propose >= 0) sc = chProposal(st, L, r, c, nm, RINGS[opt.propose]);
-    else {
-      if (opt.propose === -1) r.noProp = offN(st) + 1;
-      sc = chapter(st, L, r, c, nm);
-    }
-    sc.cid = c.id; sc.cost = sc.cost != null ? sc.cost : (COST[sc.v] || 0);
-    if (sc.cost && (P.cash || 0) < sc.cost) { sc.v = 'home'; sc.cost = 0; sc.title = sc.title + ' (at your place: you\'re short on cash)'; }
-    L.cur = sc;
-    return sc;
+  // ------------------------------------------------------------------ answering her
+  // extras on a choice: fx (Days effects), cost, set (flags), s (her storyline), sus, d (more or less love), and the
+  // things a text can do: book a night, own up, lie, end it, come back
+  function extra(st, id, x, out) {
+    var L = ensure(st), r = L.rels[id], k; if (!x) return;
+    var fx = {}; if (x.fx) for (k in x.fx) fx[k] = x.fx[k]; if (x.cost) fx.cash = (fx.cash || 0) - x.cost;
+    if (fx.haters) fx.haters = Math.max(fx.haters, Math.round((+st.player.fans || 0) * 0.002));
+    if (Object.keys(fx).length) out.fx = (out.fx || []).concat(Dy().apply(st, fx));
+    if (r && x.set) { for (k in x.set) if (k === 'away') r.away = x.set.away; else if (k === 'pub') goPublic(st, id); else r.f[k] = x.set[k]; }
+    if (r && x.s && x.arc && r.arc[x.arc]) r.arc[x.arc].s += x.s;
+    var M = L.main && L.rels[L.main]; if (x.sus && M && L.main !== id) M.sus = clamp(M.sus + x.sus, 0, 100);
+    if (r && x.d) out.d += bump(r, x.d);
+    if (r && x.book) { var b = x.book, at = L.book.filter(function (q) { return q.n === b.n && q.w === b.w && q.id !== id; })[0]; addPlan(st, id, b.n, b.w, b.v, 1); if (at) out.clash = byId(st, at.id).first; }
+    if (r && x.later) { r.next = offN(st) + 2; }
+    if (r && x.calm) r.mad = 0;
+    if (r && x.lie) { r.lied = 1; r.jeal = null; }
+    if (r && x.own) { r.jeal = null; r.lied = 0; r.f.open = 1; r.sus = 0; }
+    if (r && x.caught) { r.f.caught = 1; r.ch.caught = 0; r.next = Math.min(r.next, offN(st) + 1); }
+    if (x.leave && r) out.left = leave(st, id, x.leave === 1 ? 'her' : x.leave);
+    if (x.back) { comeBack(st, id); out.back = 1; }
+    if (x.nope) { delete L.exq[id]; delete L.un[id]; if (L.ex[id]) L.ex[id].shut = 1; }
+    if (x.pickMe && r) { r.f.open = 1; r.chem = Math.max(r.chem, 60); r.askN = 0; r.ult = 2; r.next = offN(st) + 1; }
   }
-  function step(lines, ch) { return { lines: lines, ch: ch }; }
-  function opt(L, c, t, tag, res, extra) { var o = { t: t, tag: tag, d: tagD(c, tag, L), res: res || [] }; if (extra) for (var k in extra) o[k] = extra[k]; o.res = o.res.concat([['nar', react(L, o.d)]]); return o; }
-
-  function chapter(st, L, r, c, nm) {
-    var n = r.n, f = r.f, P = st.player;
-    if (f.caught && !r.ch.caught) return chCaught(L, r, c, nm);
-    if (r.born) return chBorn(L, r, c, nm);
-    if (n === 0) return chFirst(L, r, c, nm);
-    if (n === 1) return chPaps(L, r, c, nm);
-    if (n === 2) return chArc(L, r, c, nm);
-    if (!f.gf && n >= 3 && (!r.askN || offN(st) >= r.askN)) return chAsk(L, r, c, nm);
-    if (f.gf && !r.ch.drama && n >= 5) return chDrama(L, r, c, nm);
-    if (f.gf && !r.ch.kids && n >= 6) return chKids(L, r, c, nm);
-    if (f.gf && !r.ch.family && n >= 7) return chFamily(L, r, c, nm);
-    if (f.gf && !r.ch.trip && n >= 8) return chTrip(st, L, r, c, nm);
-    if (f.engaged && !f.married && n - (r.engN || 0) >= 2) return chWedding(st, L, r, c, nm);
-    if (f.married && !f.preg && L.kids.length < 3 && c.kids !== 'no' && f.meKids !== 'no' && n - (r.wedN || 0) >= 2 && n - (r.bornN || -99) >= 6 && chance(L, 0.45)) return chBaby(L, r, c, nm);
-    return chFree(L, r, c, nm);
-  }
-  function chFirst(L, r, c, nm) {
-    var v = FIRST_V[c.vibe];
-    return { k: 'first', v: v, title: 'First date: ' + G().VENUES[v].name, steps: [
-      step([['nar', fill('{her} shows up ten minutes late in sunglasses and a hoodie. Nobody recognizes her. Then everybody does.', nm)], ['her', fill('So. A real basketball player. Do you always look this nervous?', nm)]].concat(v === 'sushi' || v === 'rooftop' ? [['do', v === 'sushi' ? 'The chef sends out the first pieces.' : 'The waiter brings the first course.', 'food']] : []), [
-        opt(L, c, 'Ask about her work', 'deep', [['me', fill('Tell me about being a {job}. The real version.', nm)], ['her', 'Nobody ever asks me that. Okay. Get comfortable.']]),
-        opt(L, c, 'Tell the rookie hazing story', 'funny', [['me', 'My first week, the vets made me carry everyone\'s bags. In a pink backpack.'], ['her', 'Stop. Was there a photo?']]),
-        opt(L, c, 'Tell her she looks amazing', 'sweet', [['me', 'For the record, you look incredible.'], ['do', 'You raise your glass to her.', 'cheers'], ['her', 'For the record, I know. But thank you.']]),
-        opt(L, c, 'Talk about your stats', 'flashy', [['me', 'I\'m averaging ' + (Math.round((L.r % 15) + 8)) + ' a game, by the way.'], ['her', 'Oh. Wow. Numbers.']])]),
-      step([['do', 'The waiter sets the check down between you.', 'check']], [
-        opt(L, c, 'Pay for everything', 'sweet', [['do', 'You grab the check before she can reach for it.', 'pay'], ['her', 'Smooth.']]),
-        opt(L, c, 'Split it', 'humble', [['me', 'Split it?'], ['her', 'A man with a budget. Interesting.']]),
-        opt(L, c, 'Tip the waiter $1,000', 'flashy', [['do', 'You leave the waiter a $1,000 tip.', 'tip'], ['nar', 'The waiter almost faints. Everyone in the place is watching.'], ['her', 'Was that for me or for them?']], { cost: 1000 })])],
-      outro: [['nar', fill('Later, a text from {her}: "that was fun. don\'t be weird about it 🙂"', nm)]] };
-  }
-  function chPaps(L, r, c, nm) {
-    var v = c.arc === 'screen' || c.arc === 'runway' ? 'gallery' : c.arc === 'athlete' ? 'bowling' : pick(L, ['sushi', 'rooftop', 'arcade']);
-    return { k: 'paps', v: v, title: 'Second date: ' + G().VENUES[v].name, steps: [
-      step([['nar', 'The date is great. Then you see them through the window: photographers. A lot of them.'], ['her', 'Somebody tipped them off. So. Do we give them the picture or not?']], [
-        opt(L, c, 'Hold her hand. Let them get the shot', 'bold', [['do', 'You take her hand.', 'hand'], ['nar', 'You walk out together, her hand in yours. The flashes go off like a lightning storm.']], { set: { pub: 1 } }),
-        opt(L, c, 'Back door. Keep it private', 'humble', [['nar', 'You go out through the kitchen. A dishwasher gives you a thumbs up.']]),
-        opt(L, c, 'Ask her what she wants', 'sweet', [['me', 'Your call. I\'m good either way.'], ['her', c.vibe === 'party' || c.vibe === 'ambitious' ? 'Let them look.' : 'Not yet. I want this to be ours for a little while.']], { set: c.vibe === 'party' || c.vibe === 'ambitious' ? { pub: 1 } : null })])],
-      outro: [['nar', 'By the morning, half the internet is asking who she was with.']] };
-  }
-  function chArc(L, r, c, nm) {
-    var v = ARC_V[c.arc], S1;
-    if (c.arc === 'star') S1 = step([['nar', fill('{her} brings you to the studio at midnight and plays you a song nobody has heard.', nm)], ['her', 'Be honest. It\'s the first single.'], ['nar', 'It is... not great.']], [
-      opt(L, c, 'Be honest: the chorus is weak', 'deep', [['me', 'The verses are crazy. The chorus doesn\'t hit yet.'], ['her', '...Everyone else said it was perfect. You\'re right. Ugh.']]),
-      opt(L, c, '"It\'s a hit. Song of the year."', 'sweet', [['me', 'Song of the year. Easy.'], ['her', 'You\'re sweet. You\'re a liar, but you\'re sweet.']]),
-      opt(L, c, 'Ask to get on the track', 'flashy', [['me', 'What if I did a verse?'], ['her', 'Please don\'t ever say that again.']])]);
-    else if (c.arc === 'screen') S1 = step([['nar', fill('{her} takes you to the premiere of her new movie. Red carpet, then three hours in the dark.', nm)], ['nar', 'Her co-star, a very handsome man, keeps touching her arm.']], [
-      opt(L, c, 'Clap the loudest at the end', 'sweet', [['nar', 'You start the standing ovation. She sees it.']]),
-      opt(L, c, 'Introduce yourself to the co-star. Firmly.', 'bold', [['me', 'Big fan of your work. I\'m with her.'], ['nar', 'He gets the message.']]),
-      opt(L, c, 'Take selfies with fans on the carpet', 'flashy', [['nar', 'You spend twenty minutes taking selfies. On her night.']])]);
-    else if (c.arc === 'runway') S1 = step([['nar', fill('Front row at {her}\'s show. Backstage, she holds up a look she wants you to wear to the after-party: a skirt.', nm)]], [
-      opt(L, c, 'Wear the skirt. Own it.', 'bold', [['nar', 'You walk into the after-party in the skirt. Fashion Twitter loses its mind (in a good way).']], { fx: { fansP: 0.01 } }),
-      opt(L, c, 'Laugh and wear it as a cape', 'funny', [['her', 'That is somehow worse. And better.']]),
-      opt(L, c, '"I\'ll stick with my suit"', 'humble', [['her', 'Coward. A handsome coward.']])]);
-    else if (c.arc === 'social') S1 = step([['nar', fill('{her} wants to film a video with you for her {f} followers.', { her: c.first, f: bigN(c.fol) })]], [
-      opt(L, c, 'Prank your teammate on camera', 'funny', [['nar', 'You fill your teammate\'s car with balloons. It gets 9 million views.']], { fx: { fansP: 0.012 } }),
-      opt(L, c, 'A couples Q&A', 'sweet', [['her', 'What\'s my favorite food?'], ['me', 'Mango. And fries. But only other people\'s fries.']], { fx: { fansP: 0.008 } }),
-      opt(L, c, '"No cameras tonight. Just us."', 'deep', [['her', '...Okay. I like that, actually.']])]);
-    else if (c.arc === 'athlete') S1 = step([['nar', fill('{her} takes you to her training track. "Race me. 100 meters."', nm)]], [
-      opt(L, c, 'Let her win', 'sweet', [['nar', 'You "trip." She knows. She is furious and charmed.']]),
-      opt(L, c, 'Go all out', 'bold', [['nar', 'She beats you by four meters and doesn\'t let you forget it.']]),
-      opt(L, c, 'Trash talk the whole way', 'funny', [['me', 'I\'m saving my legs for the season.'], ['her', 'You\'re saving them for the hospital.']])]);
-    else S1 = step([['nar', fill('{her} invites you to her place and cooks. Something with saffron. You burn the bread.', nm)]], [
-      opt(L, c, 'Do the dishes without being asked', 'humble', [['nar', 'You do every dish. She leans on the counter and watches.']]),
-      opt(L, c, 'Ask about her favorite book', 'deep', [['her', 'Nobody asks me about me. Okay. Sit down.']]),
-      opt(L, c, 'Order a $400 dessert to the door', 'flashy', [['her', 'I made dessert.']])]);
-    return { k: 'arc', v: v, title: 'Her world: ' + G().VENUES[v].name, steps: [S1], outro: [['nar', 'You walk her home. She doesn\'t go in right away.']] };
-  }
-  function chAsk(L, r, c, nm) {
-    var ok = r.chem >= 55, v = pick(L, ['beach', 'rooftop', 'museum']);
-    return { k: 'ask', v: v, title: 'The talk: ' + G().VENUES[v].name, steps: [
-      step([['nar', fill('Three dates in. {her} gets quiet halfway through dinner.', nm)], ['her', 'So what are we doing? Like, actually.']], [
-        { t: fill('Ask {her} to be your girlfriend', nm), tag: 'ask', d: ok ? 12 : -4, set: ok ? { gf: 1 } : null, ask: ok ? 'yes' : 'no',
-          res: ok ? [['me', 'I don\'t want to see anybody else. Be my girlfriend.'], ['her', 'I thought you\'d never ask. Yes. Obviously yes.'], ['do', 'She reaches across and takes your hand.', 'hand']] : [['me', 'Be my girlfriend.'], ['her', 'I like you. A lot. But I\'m not there yet. Ask me again?']] },
-        opt(L, c, '"Let\'s keep it fun for now"', 'humble', [['her', 'Fun. Okay. Fun.']]),
-        opt(L, c, '"I\'m seeing where it goes"', 'cold', [['her', 'Right. Me too, I guess.']])])],
-      outro: ok ? [['nar', 'You leave holding hands. It feels different.']] : [['nar', 'Not yet. But not no.']] };
-  }
-  function chDrama(L, r, c, nm) {
-    var man = pick(L, Object.keys(MEN)); r.dramaMan = man; nm.man = MEN[man];
-    return { k: 'drama', v: 'home', title: 'The rumor', man: man, steps: [
-      step([['nar', fill('StarWatch Live posted photos of {her} at dinner with {man}. Everyone has sent you the link. Twice.', nm)], ['her', 'I know you saw it. Do you want to talk about it?']], [
-        opt(L, c, '"I trust you. You don\'t owe me an explanation"', 'sweet', [['her', 'It was a work dinner. His label wants a duet. That\'s all. Thank you for not making me say it.']], { d2: 6 }),
-        opt(L, c, '"What was that?"', 'bold', [['her', 'It was a WORK dinner. I can\'t believe I have to explain this.']]),
-        opt(L, c, 'Post a petty subtweet first', 'flashy', [['nar', 'You post "some people move different 🤔". The internet does the rest.'], ['her', 'Seriously? You put us on blast?']], { d2: -10, fx: { haters: 1 }, post: 'petty' })])],
-      outro: [['nar', 'You fall asleep on the couch with the TV on.']] };
-  }
-  function chKids(L, r, c, nm) {
-    var her = c.kids === 'yes' ? 'I want kids. Like, three. Maybe four.' : c.kids === 'no' ? 'Honestly? I don\'t want kids. I never have.' : 'I don\'t know yet. Someday, maybe?';
-    var mk = function (me) { var d = me === 'maybe' ? 2 : c.kids === 'maybe' ? 4 : me === c.kids ? 14 : -15; return d; };
-    return { k: 'kids', v: 'kitchen', title: 'The kids talk', steps: [
-      step([['nar', fill('{her} is holding her friend\'s baby in a photo she sends you. Then, at dinner:', nm)], ['her', 'Can I ask you something big?']], [
-        { t: 'Ask her if she wants kids', tag: 'ask', d: 3, res: [['me', 'Do you want kids?'], ['her', her]], set: { askedKids: 1 } },
-        { t: 'Tell her you don\'t want kids', tag: 'nokids', d: mk('no'), set: { meKids: 'no' }, res: [['me', 'Before you ask: I don\'t want kids. I want you to know that now.'], ['her', c.kids === 'yes' ? '...Oh. Okay. That\'s a lot to think about.' : c.kids === 'no' ? 'Oh thank God. Me neither.' : 'Okay. I respect that you said it.']] }])],
-      // the second step only matters if you asked her first
-      steps2: [['I want kids too', 'yes'], ['I don\'t want kids', 'no'], ['Someday. Not yet.', 'maybe']].map(function (x) {
-        return { t: x[0], tag: 'kids', d: mk(x[1]), set: { meKids: x[1] }, res: [['me', x[0] + '.'], ['her', x[1] === c.kids ? 'Then we\'re on the same page.' : x[1] === 'maybe' || c.kids === 'maybe' ? 'We\'ve got time to figure it out.' : 'Oh. Okay. We should talk about that more.']] };
-      }),
-      outro: [['nar', 'A big conversation. You\'re glad you had it.']] };
-  }
-  function chFamily(L, r, c, nm) {
-    var bless = r.chem >= 70;
-    return { k: 'family', v: 'family', title: 'Meet her parents', steps: [
-      step([['nar', fill('{her} brings you home to {from}. Her dad is short and does not care about basketball. Her mom has questions.', { her: c.first, from: c.from })]], [
-        opt(L, c, 'Bring flowers for her mom', 'sweet', [['nar', 'Her mom puts them in the good vase. That means something.']]),
-        opt(L, c, 'Help her dad grill', 'humble', [['nar', 'You burn the first batch. He laughs for the first time all day.']]),
-        { t: 'Ask her dad for his blessing', tag: 'bold', d: bless ? 12 : -6, set: bless ? { bless: 1 } : null, res: bless ? [['nar', 'Out by the grill, you ask him. He shakes your hand for a long time.'], ['nar', 'He says yes.']] : [['nar', 'Her dad stares at you. "It\'s been a few months, son." Ouch.']] }])],
-      outro: [['nar', fill('{her} squeezes your hand in the car. "They liked you. My dad never likes anyone."', nm)]] };
-  }
-  function chTrip(st, L, r, c, nm) {
-    var v = (st.player.cash || 0) > 300000 ? 'paris' : 'beach', ok = r.chem >= 62;
-    return { k: 'trip', v: v, title: v === 'paris' ? 'A night in Paris' : 'A weekend away', steps: [
-      step([['nar', v === 'paris' ? 'A private flight, dinner by the river, the tower lighting up at midnight.' : 'Two days at the beach. No phones. Well, fewer phones.'], ['her', 'I could get used to this. To you.']], [
-        { t: 'Ask her to move in with you', tag: 'ask', d: ok ? 12 : -3, set: ok ? { moved: 1 } : null, res: ok ? [['me', 'Move in with me.'], ['her', 'I already have a drawer. I want the whole closet.']] : [['me', 'Move in with me.'], ['her', 'Slow down, superstar. Not yet.']] },
-        opt(L, c, 'Just enjoy the moment', 'sweet', [['do', 'You take her hand and watch the lights.', 'hand'], ['nar', 'You don\'t say anything. You don\'t need to.']])])],
-      outro: [['nar', 'Best trip of your life. Your teammates are sick of hearing about it.']] };
-  }
-  function chProposal(st, L, r, c, nm, ring) {
-    var v = c.vibe === 'romantic' ? 'paris' : c.vibe === 'adventure' ? 'beach' : c.vibe === 'homebody' ? 'home' : c.arc === 'athlete' ? 'court' : 'rooftop';
-    var base = r.chem + ring.b + (r.f.bless ? 6 : 0) - (r.f.kidsRift ? 25 : 0) + (c.worth > 50e6 && ring.p < 100000 ? -8 : 0);
-    var mk = function (t, tag, lines) { var d = tagD(c, tag, L), yes = base + d >= 72; return { t: t, tag: tag, d: yes ? 20 : -14, set: yes ? { engaged: 1 } : null, prop: yes ? 'yes' : 'no', ring: ring.p,
-      res: lines.concat(yes ? [['nar', 'She\'s crying. She\'s nodding. She can\'t talk.'], ['her', 'YES. Yes. Get up, everyone is looking. YES.'], ['do', 'You slide the ring onto her finger.', 'ringon']] : [['nar', 'She looks at the ring for a long time.'], ['her', 'I love you. I\'m not ready. I\'m so sorry.']]) }; };
-    return { k: 'propose', v: v, title: 'The proposal (' + ring.n + ')', cost: (COST[v] || 0), steps: [
-      step([['nar', fill('The ring has been in your pocket all night. Your hands are shaking more than at the free throw line.', nm)], ['do', 'You get down on one knee and open the box.', 'ring']], [
-        mk('"You\'re my best friend. Marry me."', 'sweet', [['me', fill('{her}, you\'re my best friend. Marry me.', nm)]]),
-        mk('"I\'ve never been scared of anything until you."', 'deep', [['me', 'I\'ve never been scared of anything until I met you. Marry me.']]),
-        mk('"Will you be the Mrs. to my MVP?"', 'funny', [['me', 'Will you be the Mrs. to my MVP?']])])],
-      outro: [] };
-  }
-  function chWedding(st, L, r, c, nm) {
-    var cost = clamp(Math.round((80000 + c.fame * 12000) / 10000) * 10000, 100000, 1500000), P = st.player, afford = (P.cash || 0) >= cost;
-    return { k: 'wedding', v: 'chapel', title: 'The wedding', cost: afford ? cost : 0, steps: [
-      step([['nar', 'A week before the wedding, her lawyer sends over a prenup.']], [
-        opt(L, c, 'Sign it, no questions', 'humble', [['nar', 'You sign it at the kitchen table.'], ['do', 'She kisses the top of your head.', 'kiss']]),
-        opt(L, c, 'Add a clause: she gets your sneaker collection', 'funny', [['her', 'I\'m going to sell every single pair.']]),
-        opt(L, c, 'Refuse to sign', 'bold', [['her', 'Wow. Okay. We\'ll talk about this later.']], { d2: -8 })]),
-      step([['nar', afford ? 'The wedding costs ' + usd(cost) + '. You pay for all of it. It is worth every cent.' : 'You can\'t cover the whole wedding. She pays for most of it. She says it doesn\'t matter.'], ['nar', 'The vows.']], [
-        opt(L, c, 'Write them yourself. Cry halfway through.', 'sweet', [['nar', 'You make it two lines in before you lose it. So does everyone else.']]),
-        opt(L, c, 'Make everyone laugh', 'funny', [['nar', 'The whole room laughs. Then you say the last line, and nobody does.']]),
-        opt(L, c, 'Keep it short and true', 'deep', [['me', 'I promise to show up. Every day. Like it\'s game day.']])])],
-      outro: [['do', 'You kiss the bride.', 'kiss'], ['nar', fill('Mr. and Mrs. {last}. Or Mr. and Mrs. {hl}. You\'ll figure it out.', { last: st.player.name.split(' ').slice(-1)[0], hl: c.last })]], fx: { fansP: 0.06, fame: 2 } };
-  }
-  function chBaby(L, r, c, nm) {
-    return { k: 'baby', v: 'home', title: 'Big news', steps: [
-      step([['nar', fill('{her} hands you a small box after dinner. Inside: a tiny pair of basketball shoes.', nm)], ['her', 'So... I\'m pregnant.']], [
-        opt(L, c, 'Pick her up and spin her around', 'sweet', [['do', 'You pick her up and spin her around.', 'spin'], ['nar', 'You almost hit the ceiling fan. Neither of you cares.']]),
-        opt(L, c, 'Cry. Immediately.', 'deep', [['nar', 'You sit on the kitchen floor and cry. She sits down with you.']]),
-        opt(L, c, '"Is it a point guard?"', 'funny', [['her', 'It\'s the size of a blueberry, babe.']])])],
-      outro: [['nar', 'The due date is a few weeks away. You tell nobody. (You tell your mom.)']], preg: 1 };
-  }
-  var BABY = [['Kai', 'Nova', 'Jordan'], ['Zion', 'Luna', 'Rio'], ['Miles', 'Aaliyah', 'Ezra'], ['Sage', 'Theo', 'Amani']];
-  function chBorn(L, r, c, nm) {
-    var names = BABY[L.kids.length % BABY.length];
-    return { k: 'born', v: 'hospital', title: 'Welcome to the world', steps: [
-      step([['nar', 'You got the call at 4 AM. You made it with twenty minutes to spare.'], ['her', 'Say hi to your kid.'], ['nar', 'What do you name them?']], names.map(function (n) {
-        return { t: n, tag: 'name', d: 10, baby: n, res: [['me', n + '.'], ['her', 'Hi, ' + n + '. We\'ve been waiting for you.']] };
-      }))],
-      outro: [['do', 'You hold your kid for the first time.', 'holdbaby'], ['nar', 'Nothing has ever weighed less or meant more.']], fx: { fansP: 0.02 } };
-  }
-  function chCaught(L, r, c, nm) {
-    return { k: 'caught', v: 'home', title: 'She saw the photos', steps: [
-      step([['nar', 'The club photos. You in VIP. She has them up on her phone when you walk in.'], ['her', 'Explain.']], [
-        opt(L, c, 'Apologize. No excuses.', 'humble', [['me', 'I shouldn\'t have been there. I\'m sorry.'], ['her', '...Thank you for not lying to me.']], { d2: 6 }),
-        opt(L, c, '"It was nothing. You\'re overreacting."', 'cold', [['her', 'Get out. Sleep on the couch. Actually, go home. Wait, this is your home. I\'m going home.']]),
-        opt(L, c, 'Make it a joke', 'funny', [['her', 'This is not the time.']], { d2: -6 })])],
-      outro: [['nar', 'A long night.']] };
-  }
-  // the dates in between: small moments
-  var FREE = [
-    function (L, c, nm) { return step([['nar', 'A kid comes up to the table and asks for a photo.']], [
-      opt(L, c, 'Take it, and invite his family to a game', 'sweet', [['nar', 'The kid shakes. His dad shakes harder.']]),
-      opt(L, c, 'Make it a group selfie with her', 'flashy', [['nar', 'She photobombs it. It\'s everywhere by morning.']], { fx: { fansP: 0.004 } }),
-      opt(L, c, '"Not right now, buddy"', 'cold', [['nar', 'The kid walks away. She watches him go.']])]); },
-    function (L, c, nm) { return step([['nar', fill('{her} steals a fry off your plate. Then another. Then four.', nm)]], [
-      opt(L, c, 'Steal her dessert in revenge', 'funny', [['her', 'This is war.']]),
-      opt(L, c, 'Slide her the whole plate', 'sweet', [['do', 'You slide her the whole plate.', 'fry'], ['her', 'You\'re a good man.']]),
-      opt(L, c, 'Order her her own fries', 'humble', [['her', 'They don\'t taste as good when they\'re mine.']])]); },
-    function (L, c, nm) { return step([['her', 'If you didn\'t play basketball, what would you be doing?']], [
-      opt(L, c, 'The honest answer', 'deep', [['me', 'Probably still in my hometown. Working. Wondering what if.'], ['do', 'She takes your hand.', 'hand']]),
-      opt(L, c, '"A dentist"', 'funny', [['her', 'A seven-foot dentist. Your patients would be terrified.']]),
-      opt(L, c, '"I\'d be great at anything"', 'flashy', [['her', 'Humble too.']])]); },
-    function (L, c, nm) { return step([['nar', 'Her phone buzzes. Her ex. She flips it face down.']], [
-      opt(L, c, 'Say nothing', 'humble', [['nar', 'You let it go. She notices that you did.']]),
-      opt(L, c, '"Tell him I said hi"', 'funny', [['her', 'I\'m going to. He\'s going to hate it.']]),
-      opt(L, c, 'Ask what he wants', 'bold', [['her', 'Attention. He wants attention.']])]); },
-    function (L, c, nm) { return step([['nar', 'The band starts a slow song.']], [
-      opt(L, c, 'Ask her to dance', 'sweet', [['do', 'You take her hand and pull her close.', 'dance'], ['nar', 'You\'re a foot and a half taller. You make it work.']]),
-      opt(L, c, 'Dance terribly on purpose', 'funny', [['nar', 'She laughs so hard she has to sit down.']]),
-      opt(L, c, '"I don\'t dance"', 'cold', [['her', 'Noted.']])]); },
-    function (L, c, nm) { return step([['nar', fill('Someone recognizes {her}. Not you. They have no idea who you are.', nm)]], [
-      opt(L, c, 'Offer to take the photo for them', 'humble', [['nar', 'You take the photo. You\'re a great photographer.']]),
-      opt(L, c, '"I\'m kind of famous too"', 'flashy', [['nar', '"Are you her bodyguard?"']]),
-      opt(L, c, 'Pretend to be her bodyguard', 'funny', [['nar', 'You stay in character all night. She loves it.']])]); },
-    function (L, c, nm) { return step([['her', fill('I\'m so stressed about {work}.', nm)]], [
-      opt(L, c, 'Just listen', 'deep', [['nar', 'You let her talk for an hour. You don\'t try to fix it.']]),
-      opt(L, c, 'Make her forget about it', 'funny', [['nar', 'By the end of the night she\'s forgotten what she was stressed about.']]),
-      opt(L, c, 'Offer to throw money at it', 'flashy', [['her', 'I have money. I wanted you.']])]); },
-    function (L, c, nm) { return step([['nar', 'It starts pouring on the way back to the car.']], [
-      opt(L, c, 'Give her your jacket', 'sweet', [['do', 'You put your jacket around her shoulders.', 'hug'], ['nar', 'It goes down to her knees.']]),
-      opt(L, c, 'Race her to the car', 'bold', [['nar', 'She wins. You\'re both soaked and laughing.']]),
-      opt(L, c, 'Dance in the rain', 'funny', [['nar', 'A stranger films it. It\'s kind of beautiful.']])]); },
-    function (L, c, nm) { return step([['her', 'Okay, explain the pick-and-roll to me. Like I\'m five.']], [
-      opt(L, c, 'Use the salt and pepper shakers', 'humble', [['nar', 'The pepper shaker sets a great screen. She gets it.']]),
-      opt(L, c, 'Run it on her in the parking lot', 'funny', [['nar', 'She screens you so hard you fall into a bush.']]),
-      opt(L, c, '"It\'s complicated"', 'cold', [['her', 'I went to college, babe.']])]); },
-    function (L, c, nm) { return step([['her', 'Tell me something nobody knows about you.']], [
-      opt(L, c, 'That you\'re scared of not being enough', 'deep', [['do', 'She doesn\'t say anything. She just moves closer.', 'lean']]),
-      opt(L, c, 'That you can\'t swim', 'funny', [['her', 'You\'re seven feet tall. Just stand up.']]),
-      opt(L, c, 'That you\'ve never lost at Uno', 'flashy', [['her', 'Challenge accepted.']])]); }
-  ];
-  function chFree(L, r, c, nm) {
-    var v = pick(L, FREE_V), i = Math.floor(R(L) * FREE.length);
-    if (r.lastFree === i) i = (i + 1) % FREE.length; r.lastFree = i;
-    var ask = !r.f.gf && r.n >= 3;
-    var s1 = FREE[i](L, c, nm);
-    return { k: 'free', v: v, title: G().VENUES[v].name, steps: [s1], outro: [['nar', pick(L, ['Another good night.', 'You don\'t want it to end.', 'She falls asleep on your shoulder in the car.', 'You walk her to the door. Then you walk around the block again.'])]], ask: ask };
-  }
-
-  // ------------------------------------------------------------------ after the date
-  // picks: the choice index at each step; for the kids talk, picks[1] is the follow-up (when you asked her)
-  function endDate(st, picks) {
-    var L = ensure(st), r = L.rel, sc = L.cur; if (!r || !sc) return null;
-    var c = byId(st, r.id), P = st.player, D = Dy(), DD = D.ensure(st), chem0 = r.chem, d = 0, fx = { energy: -6 }, ev = [], posts = [], nm = { me: P.name, her: c.name, hf: c.first, hh: c.handle, mh: handleOf(P.name) };
-    picks = picks || [];
-    var chosen = [];
-    sc.steps.forEach(function (s, i) { var o = s.ch[picks[i] || 0] || s.ch[0]; chosen.push(o); });
-    if (sc.k === 'kids' && chosen[0] && chosen[0].set && chosen[0].set.askedKids && sc.steps2) chosen.push(sc.steps2[picks[1] || 0] || sc.steps2[0]);
-    chosen.forEach(function (o) {
-      d += o.d + (o.d2 || 0);
-      if (o.set) for (var k in o.set) r.f[k] = o.set[k];
-      if (o.fx) for (var k2 in o.fx) fx[k2] = (fx[k2] || 0) + o.fx[k2];
-      if (o.cost) fx.cash = (fx.cash || 0) - o.cost;
-      if (o.baby) { L.kids.push({ n: o.baby, d: DD.day, s: st.season }); r.born = 0; r.f.preg = 0; r.bornN = r.n + 1; ev.push('baby'); posts.push({ a: 'c:' + c.id, c: 'news', t: fill('welcome to the world, ' + o.baby + ' 🤍 our whole heart. @{mh}', nm), k: 'fan', ab: ['me'], mag: 2.5 }); }
-      if (o.post === 'petty') posts.push({ a: 'me', c: 'news', t: 'some people move different 🤔', k: 'fan', ab: ['me'] });
-      if (o.ring) { fx.cash = (fx.cash || 0) - o.ring; }
-    });
-    if (sc.k === 'kids') {
-      var mine = r.f.meKids;
-      if (mine && c.kids !== 'maybe' && mine !== 'maybe' && mine !== c.kids) { r.f.kidsRift = 1; ev.push('rift'); } else if (mine) r.f.kidsRift = 0;
-    }
-    if (sc.k === 'drama') { r.ch.drama = 1; }
-    if (sc.k === 'caught') { r.ch.caught = 1; r.f.caught = 0; }
-    if (sc.k === 'kids') r.ch.kids = 1;
-    if (sc.k === 'family') r.ch.family = 1;
-    if (sc.k === 'trip') r.ch.trip = 1;
-    if (sc.k === 'ask' && !r.f.gf) r.askN = offN(st) + 2;
-    if (sc.k === 'propose') { var o0 = chosen[0]; if (o0 && o0.prop === 'yes') { r.engN = r.n + 1; ev.push('engaged'); } else { ev.push('declined'); r.noProp = offN(st) + 3; } }
-    if (sc.k === 'wedding') { r.f.married = 1; r.f.moved = 1; r.wedN = r.n + 1; ev.push('married'); }
-    if (sc.k === 'baby') { r.f.preg = 1; r.due = offN(st) + 5; ev.push('preg'); }
-    if (sc.fx) for (var k3 in sc.fx) fx[k3] = (fx[k3] || 0) + sc.fx[k3];
-    if (sc.cost) fx.cash = (fx.cash || 0) - sc.cost;
-    // dating someone famous, in public, is a lot of attention
-    if (r.f.pub) fx.fansP = (fx.fansP || 0) + 0.002 + c.fame / 100 * 0.008;
-    r.chem = clamp(r.chem + d, 0, 100);
-    r.n++; r.last = DD.day; r.lastN = offN(st); L.stat.d++; DD.dated = 1; DD.st.dates++;
-    r.step = r.f.married ? 'married' : r.f.engaged ? 'engaged' : r.f.gf ? 'gf' : r.n >= 2 ? 'dating' : 'talking';
-    if (fx.haters) fx.haters = Math.round(Math.max(60, (+P.fans || 0) * 0.004));
-    D.useSlot(st, 'night');
-    var chips = D.apply(st, fx);
-    chips.unshift({ k: 'chem', v: r.chem - chem0, t: (r.chem - chem0 >= 0 ? '+' : '') + Math.round(r.chem - chem0) + ' ❤' });
-    // the internet finds out
-    var img = { m: 'ext', x: 'date', v: sc.v, c: c.id };
-    if (sc.k === 'paps' && r.f.pub) posts.push({ a: 'tea', c: 'rum', t: fill('EXCLUSIVE 📸 {me} and {her} leaving dinner together tonight. Hand in hand. Findr really works 👀', nm), k: 'rumor', ab: ['me'], img: img, mag: 1.8 });
-    else if (sc.k === 'paps') posts.push({ a: 'starwatch', c: 'rum', t: fill('Blind item: which {job} snuck out the back of a restaurant last night with a pro basketball player? 👀', { job: c.job.toLowerCase() }), k: 'rumor', ab: ['me'] });
-    if (ev.indexOf('baby') < 0 && sc.k === 'ask' && r.f.gf) {
-      posts.push({ a: 'c:' + c.id, c: 'news', t: fill('it\'s official 🤍 @{mh}', nm), k: 'fan', ab: ['me'], img: img, mag: 2 });
-      posts.push({ a: 'tea', c: 'rum', t: fill('IT\'S OFFICIAL: {her} just posted {me}. The internet is not okay. 💕', nm), k: 'rumor', ab: ['me'], mag: 1.6 });
-      r.f.pub = 1;
-    }
-    if (sc.k === 'drama') posts.unshift({ a: 'starwatch', c: 'rum', t: fill('👀 {her} spotted at a late dinner with {man} in West Hollow. Where\'s {me}?', { her: c.name, man: MEN[sc.man] || 'a mystery man', me: P.name }), k: 'rumor', ab: ['me'], mag: 1.5 });
-    if (ev.indexOf('engaged') >= 0) { posts.push({ a: 'c:' + c.id, c: 'news', t: 'I SAID YES 💍🤍', k: 'fan', ab: ['me'], img: img, mag: 3 }); posts.push({ a: 'tea', c: 'rum', t: fill('ENGAGED!!! {me} proposed to {her} tonight. The ring is visible from space 💍', nm), k: 'rumor', ab: ['me'], mag: 2 }); r.f.pub = 1; }
-    if (ev.indexOf('declined') >= 0 && r.f.pub) posts.push({ a: 'starwatch', c: 'rum', t: fill('Sources say {me} proposed to {her}... and she said NOT YET. 😬', nm), k: 'rumor', ab: ['me'], mag: 2 });
-    if (ev.indexOf('married') >= 0) {
-      var T = S().myTeam(st);
-      posts.push({ a: 'c:' + c.id, c: 'news', t: fill('Mr. & Mrs. 🤍 forever starts today. @{mh}', nm), k: 'fan', ab: ['me'], img: { m: 'ext', x: 'date', v: 'chapel', c: c.id }, mag: 3 });
-      if (T) posts.push({ a: 't:' + T.id, c: 'news', t: fill('Congratulations to {me} and {her} on their wedding! 🤍', nm), k: 'team', ab: ['me'] });
-    }
-    if (ev.indexOf('baby') >= 0) { var T2 = S().myTeam(st); if (T2) posts.push({ a: 't:' + T2.id, c: 'news', t: fill('Welcome to the family, little one! Congratulations {me} and {her}! 🍼', nm), k: 'team', ab: ['me'] }); }
-    if (posts.length) D.twPost(st, 'love:' + r.id + ':' + r.n, posts);
-    var text = sc.k === 'propose' ? (ev.indexOf('engaged') >= 0 ? 'You\'re engaged.' : 'She said not yet.') : sc.k === 'ask' ? (r.f.gf ? c.first + ' is your girlfriend.' : 'Not yet.') : null;
-    var res = { chem0: Math.round(chem0), chem: Math.round(r.chem), d: Math.round(r.chem - chem0), fx: chips, ev: ev, text: text, rel: relView(st) };
-    L.cur = null;
-    return res;
-  }
-  // bring her to the game you go watch from courtside: a date, and everybody sees it
-  function courtsideDate(st) {
-    var L = ensure(st), r = L.rel; if (!r) return null;
-    var c = byId(st, r.id), d = tagD(c, 'bold', L) + 2;
-    r.chem = clamp(r.chem + d, 0, 100); r.n++; r.last = dayN(st); r.lastN = offN(st); if (!r.f.pub) r.f.pub = 1;
-    r.step = r.f.married ? 'married' : r.f.engaged ? 'engaged' : r.f.gf ? 'gf' : r.n >= 2 ? 'dating' : 'talking';
-    var DD = Dy().ensure(st); DD.dated = 1; DD.dateAtt = 1;
-    return { d: d, name: c.first };
-  }
-  // a text, once an off day
-  var TEXTS = {
-    early: [['her', 'what are you doing'], ['me', 'thinking about what to text you'], ['her', 'this is a good start']],
-    early2: [['her', 'my driver just asked if "the tall one" is coming over'], ['me', 'tell him the tall one says hi'], ['her', '🙄 he says hi back']],
-    gf: [['her', 'come over after practice?'], ['me', 'say less'], ['her', 'bring snacks. the good ones']],
-    gf2: [['her', 'I miss you and I saw you this morning'], ['me', 'that\'s crazy because same']],
-    wife: [['her', 'the dog ate your shoe. the expensive one'], ['me', 'which one'], ['her', 'you know which one'], ['me', '💔']],
-    wife2: [['her', 'proud of you. that\'s it. that\'s the text 🤍']]
-  };
-  function text(st) {
-    var L = ensure(st), r = L.rel; if (!r) return null;
-    if (L.texted === offN(st)) return { err: 'You already texted today. Don\'t be weird about it.' };
-    L.texted = offN(st);
-    var c = byId(st, r.id), k = r.f.married ? (chance(L, 0.5) ? 'wife' : 'wife2') : r.f.gf ? (chance(L, 0.5) ? 'gf' : 'gf2') : (chance(L, 0.5) ? 'early' : 'early2');
-    var d = 2 + Math.floor(R(L) * 3); r.chem = clamp(r.chem + d, 0, 100);
-    return { msgs: TEXTS[k], d: d, name: c.first };
-  }
-  function breakUp(st, why) {
-    var L = ensure(st), r = L.rel; if (!r) return null;
-    var c = byId(st, r.id), P = st.player, nm = { me: P.name, her: c.name };
-    L.ex.push(r.id); L.hist.unshift({ id: r.id, n: r.n, s: st.season, why: why || 'you' }); L.rel = null; L.cur = null;
-    var posts = [];
-    if (r.f.pub) {
-      posts.push({ a: 'tea', c: 'rum', t: fill(why === 'her' ? '💔 {her} and {me} are DONE. She unfollowed him at 3 AM. Sources say she ended it.' : '💔 {me} and {her} have split. Sources close to the couple say it was his call.', nm), k: 'rumor', ab: ['me'], mag: 1.8 });
-      posts.push({ a: 'c:' + c.id, c: 'news', t: pick(L, ['new chapter. 🕊️', 'protect your peace.', 'some things just run their course. grateful for all of it.']), k: 'fan' });
-    }
-    if (posts.length) Dy().twPost(st, 'split:' + r.id + ':' + r.n, posts);
-    if (r.f.married) { var half = Math.round((P.cash || 0) * 0.15); P.cash = (P.cash || 0) - half; }
-    return { name: c.name };
-  }
-
-  // ------------------------------------------------------------------ the days going by
-  function onDay(st) {
-    var L = ensure(st); refresh(st);
-    var r = L.rel; if (!r) return;
-    if (r.f.preg && r.due != null && offN(st) >= r.due) r.born = 1;
-  }
-  // the end of an off day: a relationship you don't show up for cools off. Returns what happened (for the morning).
-  function endDay(st, D) {
-    var L = ensure(st), r = L.rel; if (!r) return null;
-    var c = byId(st, r.id), out = null;
-    if (!D.dated) {
-      var dec = r.f.married ? 1 : r.f.engaged ? 2 : r.f.gf ? 3 : r.n === 0 ? 9 : 5;
-      if (L.texted === offN(st)) dec = Math.max(0, dec - 2);
-      r.chem = clamp(r.chem - dec, r.f.married ? 20 : 0, 100);
-    }
-    if (r.n === 0 && offN(st) - r.sinceN >= 3) { out = { k: 'unmatch', t: c.name + ' unmatched you. You never asked her out.' }; L.ex.push(r.id); L.rel = null; return out; }
-    if (!r.f.married && r.chem <= 8) { breakUp(st, 'her'); out = { k: 'split', t: c.name + ' ended it. "You\'re never around."' }; }
+  function reply(st, id, i) {
+    var L = ensure(st), r = L.rels[id], q = r ? r.q : L.exq[id]; if (!q || !q.o[i]) return null;
+    var o = q.o[i], c = byId(st, id), out = { d: 0, fx: [] };
+    if (o.x && o.x.cost && (st.player.cash || 0) < o.x.cost) return { err: 'You can\'t afford that.' };
+    push(st, id, 'm', o.t);
+    if (r) { r.q = null; r.tx = offN(st); if (o.g && o.g !== 'none') out.d += bump(r, tagD(c, o.g, L) * 0.55); }
+    o.a.forEach(function (t) { push(st, id, 'h', q.p ? t : voice(c.pk, t)); });
+    extra(st, id, o.x, out);
+    delete L.un[id];
+    out.tag = o.g;
     return out;
+  }
+  // you text first: one a day each. How she takes it depends on who she is
+  var HEY = {
+    flirt: { l: 'Flirt', tag: 'bold', em: '😏', t: ['I had a dream about you. It was mostly you being better looking than me.', 'I keep checking my phone and it keeps not being you.', 'You owe me sleep. I was up thinking about you.', 'Whoever invented you was showing off.'] },
+    care: { l: 'Check on her', tag: 'sweet', em: '🤍', t: ['How\'s today really going? Not the short version.', 'You were on my mind. That\'s the whole text.', 'Did anybody ask how you\'re doing today? I\'m asking.', 'Proud of you. I don\'t say it enough.'] },
+    joke: { l: 'Make her laugh', tag: 'funny', em: '😂', t: ['I just held the door for a man who was a full parking lot away. We both suffered.', 'Coach drew a play today and it looked like a duck. We ran the duck. It worked.', 'I called the ref "mom" by accident. In front of everyone.', 'My knee predicted rain. I\'m that old now.'] },
+    pic: { l: 'Send a pic', tag: 'flashy', em: '📸', t: ['📸 (you, post-practice, great lighting)', '📸 (you in the tunnel fit)', '📸 (you, pretending not to pose)'] }
+  };
+  function hey(st, id, k) {
+    var L = ensure(st), r = L.rels[id], H = HEY[k]; if (!r || !H) return null;
+    if (r.q) return { err: 'She\'s waiting for an answer first.' };
+    if (r.tx === offN(st)) return { err: 'You already texted today. Don\'t be weird about it.' };
+    var c = byId(st, id), P = persona(c), hate = c.hates === H.tag;
+    r.tx = offN(st); push(st, id, 'm', fresh(L, 'hey:' + k + ':', H.t));
+    if (r.mad) { herText(st, id, ['...', 'I\'m not ready to be normal with you yet.']); return { d: Math.round(bump(r, 1)) }; }
+    herText(st, id, rx(st, id, k), null, 1);
+    if (k === 'pic' && !hate) push(st, id, 'h', '', { p: r.n >= 2 && R(L) < 0.4 ? 1 : 2, pv: pick(L, c.fav) });
+    return { d: Math.round(bump(r, hate ? -2 : c.likes.indexOf(H.tag) >= 0 ? 5 : 3)) };
+  }
+  function gifts(st, id) {
+    var L = ensure(st), r = L.rels[id], c = byId(st, id), N = offN(st); if (!r) return [];
+    return AR().GIFTS.map(function (g) {
+      var known = !g.fact || r.know[g.fact], why = (st.player.cash || 0) < g.p ? 'Can\'t afford it' : r.gifts.n === N ? 'One gift a day' : g.once && r.gifts[g.k] != null ? 'She has it' : r.gifts[g.k] != null && N - r.gifts[g.k] < (g.cd || 2) ? 'Too soon' : null;
+      return { k: g.k, em: g.em, p: g.p, why: why, n: g.k === 'flowers' ? (known ? c.facts.flower.charAt(0).toUpperCase() + c.facts.flower.slice(1) : 'Some flowers') : g.k === 'food' ? (known ? 'Late-night ' + c.facts.food : 'Late-night takeout') : g.n, hint: g.fact ? (known ? 'Her favorite' : 'You don\'t know her favorite') : '' };
+    });
+  }
+  function gift(st, id, k) {
+    var L = ensure(st), r = L.rels[id], g = AR().GIFTS.filter(function (x) { return x.k === k; })[0], v = gifts(st, id).filter(function (x) { return x.k === k; })[0]; if (!r || !g || !v) return null;
+    if (v.why) return { err: v.why };
+    var c = byId(st, id), d = g.d, known = !g.fact || r.know[g.fact];
+    st.player.cash -= g.p; r.gifts.n = offN(st); r.gifts[k] = offN(st);
+    if (g.fact) d = known ? d + 4 : 2;
+    if (g.tag && c.hates === g.tag) d = -1; else if (g.tag && c.likes.indexOf(g.tag) >= 0) d += 3;
+    if (r.bd === offN(st)) { d += 5; r.bdDone = 1; }
+    push(st, id, 's', 'You sent ' + (g.k === 'jersey' ? 'your game-worn jersey' : g.k === 'letter' ? 'a handwritten letter' : g.k === 'chain' ? 'a necklace' : g.k === 'bag' ? 'the bag' : v.n.toLowerCase()) + ' ' + g.em);
+    if (d < 0) herText(st, id, 'It\'s beautiful. It\'s also a lot. You know you don\'t have to buy me, right?');
+    else herText(st, id, fresh(L, 'gift:' + c.pk + ':', persona(c).rx.gift), null, 1);
+    if (g.fact && !known) herText(st, id, g.fact === 'flower' ? 'For next time, it\'s ' + c.facts.flower + '. Those are my favorite.' : 'For next time? ' + c.facts.food.charAt(0).toUpperCase() + c.facts.food.slice(1) + '.'), r.know[g.fact] = 1;
+    if (g.k === 'jersey') push(st, id, 'h', '', { p: 1, pj: 1 });
+    var M = L.main && L.main !== id && L.rels[L.main]; if (M && g.p >= 5000) M.sus = clamp(M.sus + 8, 0, 100);   // the card statement
+    if (r.mad && d >= 5) r.mad = 0;
+    return { d: Math.round(bump(r, d)) };
+  }
+
+  // ------------------------------------------------------------------ the date book
+  function addPlan(st, id, n, w, v, hers) {
+    var L = ensure(st), V = G() && G().VENUES;
+    L.book = L.book.filter(function (b) { return b.id !== id; });
+    var b = { id: id, n: n, w: w, v: v || null, vn: v ? placeName(v) : null }; if (hers) b.hers = 1; L.book.push(b); void V;
+    var r = L.rels[id]; if (r) { r.next = Math.max(r.next, n); r.neg = 0; }
+    return b;
+  }
+  function placeName(v) { return (HR.Places && HR.Places.name && HR.Places.name(v)) || (G() && G().VENUES && G().VENUES[v] && G().VENUES[v].name) || v; }
+  // the place in the middle of a sentence: "take me to {place}"
+  var SAY = { rooftop: 'the rooftop', sushi: 'the sushi counter', paris: 'Paris', gala: 'the gala', bowling: 'the bowling alley', arcade: 'the arcade', beach: 'the beach', gallery: 'the gallery', museum: 'the museum', cafe: 'the corner café', couch: 'movie night', court: 'the empty gym', track: 'the track', yacht: 'the yacht', club: 'the club', drive: 'the lookout', fair: 'the fair', family: 'my parents\' house', courtside: 'the game' };
+  function placeSay(v, hers) { return v === 'home' ? (hers ? 'your place' : 'my place') : v === 'kitchen' ? (hers ? 'my kitchen' : 'your kitchen') : SAY[v] || placeName(v); }
+  function sentence(t) { return t.replace(/(^|[.!?]\s+)([a-z])/g, function (a, p, c) { return p + c.toUpperCase(); }); }
+  function plans(st) { var L = ensure(st), N = offN(st), c = {}; L.book.forEach(function (b) { var k = b.n + b.w; c[k] = (c[k] || 0) + 1; }); return L.book.filter(function (b) { return b.n >= N && L.rels[b.id]; }).sort(function (a, b) { return a.n - b.n || (a.w === 'day' ? -1 : 1); }).map(function (b) { return { id: b.id, c: byId(st, b.id), n: b.n, w: b.w, v: b.v, vn: b.vn, today: b.n === N, day: dayLabel(st, b.n), clash: c[b.n + b.w] > 1 }; }); }
+  // ask her out for a later off day. She might be busy; she might be mad
+  function invite(st, id, n, w, v) {
+    var L = ensure(st), r = L.rels[id]; if (!r) return null;
+    var c = byId(st, id), P = persona(c);
+    push(st, id, 'm', sentence(fill(pick(L, ['You free {day}? {place}?', '{day}. Me, you, {place}.', '{place} on {day}? Say yes.', 'I\'ve got {day} open. I was thinking {place}. And you.']), { day: dayName(st, n) + (w === 'night' ? ' night' : ''), place: placeSay(v) })));
+    if (r.away) { herText(st, id, 'I\'m still out of town. Call me instead?'); return { no: 1 }; }
+    if (r.mad && R(L) < 0.5) { herText(st, id, 'I don\'t know. I\'m still upset. Ask me later.'); return { no: 1 }; }
+    if (r.busy !== n && hash(L.seed + id + n) % 100 < 14) { r.busy = n; herText(st, id, rx(st, id, 'busy'), null, 1); return { no: 1 }; }
+    herText(st, id, rx(st, id, 'yes'), null, 1); addPlan(st, id, n, w, v); bump(r, 2);
+    return { ok: 1 };
+  }
+  function cancelPlan(st, id) {
+    var L = ensure(st), r = L.rels[id], b = L.book.filter(function (x) { return x.id === id; })[0]; if (!b) return null;
+    L.book = L.book.filter(function (x) { return x !== b; });
+    if (!r) return null;
+    var same = b.n <= offN(st), P = persona(byId(st, id));
+    push(st, id, 'm', same ? 'I\'m so sorry, I have to cancel today.' : 'Something came up for ' + dayName(st, b.n) + '. Can we move it?');
+    herText(st, id, P.cancel, null, 1); r.next = offN(st) + 1; r.canc = (r.canc || 0) + 1;
+    return { d: Math.round(bump(r, same ? -6 - P.jl * 4 : -2 - Math.min(4, r.canc))) };
+  }
+
+  // ------------------------------------------------------------------ jealousy, and getting caught
+  // you were out with `id` tonight: who else hears about it? how: 'pub' (hand in hand, posted), 'seen' (a public place), 'home'
+  function seenWith(st, id, how) {
+    var L = ensure(st), c = byId(st, id), out = [];
+    ids(L).forEach(function (oid) {
+      if (oid === id) return;
+      var o = L.rels[oid], oc = byId(st, oid), P = persona(oc), p = how === 'pub' ? 0.95 : how === 'home' ? 0.05 : 0.16 + c.fame * 0.0025;
+      if (o.f.openrel) return;
+      if (L.main === oid) {
+        var hit = chance(L, p); o.sus = clamp(o.sus + (hit ? 48 + P.jl * 22 : how === 'home' ? 4 : 9), 0, 100);
+        if (hit) { o.who = id; out.push(oid); }
+      } else if (!o.f.side && !o.jeal && o.n >= 1 && o.chem >= 30 && offN(st) - (o.jn == null ? -99 : o.jn) >= 4 && chance(L, p * (0.45 + P.jl * 0.6) * (o.f.open ? 0.5 : 1))) { o.jeal = id; out.push(oid); }
+    });
+    return out;
+  }
+  function goPublic(st, id) {
+    var L = ensure(st), r = L.rels[id];
+    if (L.main && L.main !== id && L.rels[L.main]) { var M = L.rels[L.main]; M.sus = 100; M.who = id; r.f.scandal = 1; return; }
+    r.f.pub = 1;
+  }
+  // the one you kept finds out you have a girlfriend: some of them are fine with it, most of them aren't
+  function findsOut(st, id) {
+    var L = ensure(st), r = L.rels[id]; if (!r || !L.main || L.main === id) return null;
+    var c = byId(st, id), P = persona(c); r.f.dark = 0;
+    herText(st, id, P.secret, { other: byId(st, L.main).first }, 1);
+    if (P.side || (r.chem >= 78 && chance(L, 0.35))) { r.f.side = 1; bump(r, P.side ? -4 : -14); return 'stays'; }
+    leave(st, id, 'side', 1); return 'leaves';
+  }
+
+  // ------------------------------------------------------------------ endings
+  function gone(st, id, why) {
+    var L = ensure(st), r = L.rels[id]; if (!r) return;
+    L.ex[id] = { n: offN(st), why: why, chem: Math.round(r.chem), d: r.n, f: r.f.pub ? 1 : 0, sv: { n: r.n, know: r.know, used: r.used, arc: r.arc, bd: r.bd } };
+    L.hist.unshift({ id: id, n: r.n, s: st.season, why: why }); if (L.hist.length > 40) L.hist.length = 40;
+    delete L.rels[id]; delete L.exq[id]; L.book = L.book.filter(function (b) { return b.id !== id; }); if (L.with === id) L.with = null;
+    if (L.main === id) { L.main = null; ids(L).forEach(function (o) { L.rels[o].f.side = 0; L.rels[o].f.dark = 0; }); }
+  }
+  // it's over. why: 'you' (cut her off), 'ghost', 'her' (she'd had enough), 'side' (she won't be a secret), 'cheat'
+  function breakUp(st, id, why, quiet) {
+    var L = ensure(st); if (typeof id !== 'string' || !L.rels[id]) { why = id || why; id = top(st); }   // the old call was breakUp(st, why)
+    var r = L.rels[id]; if (!r) return null; why = why || 'you';
+    var c = byId(st, id), P = persona(c), PL = st.player, nm = { me: PL.name, her: c.name, mh: handleOf(PL.name) }, posts = [], was = L.main === id, pub = r.f.pub;
+    if (why === 'you') { push(st, id, 'm', pick(L, ['I don\'t want to waste your time. I think we should stop here.', 'You deserve a straight answer. This isn\'t working for me.', 'I think this is where it ends for us. I\'m sorry.'])); herText(st, id, P.cut, null, 1); }
+    else if (why === 'her' && !quiet) herText(st, id, P.out, null, 1);
+    else if (why === 'cheat' && !quiet) herText(st, id, ['Don\'t call. Don\'t send flowers.'].concat(P.out.slice(-1)), null, 1);
+    push(st, id, 's', why === 'you' ? 'You ended it.' : why === 'ghost' ? 'You stopped answering.' : c.first + ' ended it.');
+    delete L.un[id];
+    if (pub || was) {
+      if (why === 'cheat') posts.push({ a: 'tea', c: 'rum', t: fill('💔 {her} and {me} are OVER, and sources say there was somebody else. Several somebodies. 👀', nm), k: 'rumor', ab: ['me'], mag: 2.2 });
+      else if (pub) posts.push({ a: 'tea', c: 'rum', t: fill(why === 'her' ? '💔 {her} and {me} are DONE. She unfollowed him at 3 AM. Sources say she ended it.' : '💔 {me} and {her} have split. Sources close to the couple say it was his call.', nm), k: 'rumor', ab: ['me'], mag: 1.8 });
+      if (pub) posts.push({ a: 'c:' + c.id, c: 'news', t: why === 'cheat' ? pick(L, ['he fumbled. anyway 💅', 'imagine having all of this and still losing the ball', 'I hope the group chat was worth it 🤍']) : pick(L, ['new chapter. 🕊️', 'protect your peace.', 'some things just run their course. grateful for all of it.']), k: 'fan' });
+    }
+    if (posts.length) Dy().twPost(st, 'split:' + id + ':' + r.n, posts);
+    var half = 0; if (r.f.married) { half = Math.round((PL.cash || 0) * (why === 'cheat' ? 0.3 : 0.15)); PL.cash = (PL.cash || 0) - half; }
+    if (why === 'cheat') { try { Dy().apply(st, { haters: Math.max(80, Math.round((+PL.fans || 0) * 0.006)), image: pub ? -2 : 0 }); } catch (e) { warn(e); } }
+    gone(st, id, why);
+    return { name: c.name, first: c.first, half: half };
+  }
+  function leave(st, id, why, quiet) { var c = byId(st, id); breakUp(st, id, why, quiet); return { id: id, name: c.name, first: c.first, why: why }; }
+  function comeBack(st, id) {
+    var L = ensure(st), x = L.ex[id]; if (!x) return; delete L.ex[id]; delete L.exq[id];
+    var r = L.rels[id] = newRel(st, 42); r.id = id; r.ret = 1;
+    if (x.sv) { r.n = x.sv.n; r.know = x.sv.know || {}; r.used = x.sv.used || {}; r.arc = x.sv.arc || {}; r.bd = Math.max(offN(st) + 3, x.sv.bd || 0); }
+    var M = L.main && L.rels[L.main]; if (M) r.f[M.f.pub ? 'side' : 'dark'] = 1;
+    r.askN = offN(st) + 2; r.next = offN(st) + 1; restep(L, r);
+  }
+
+  // ------------------------------------------------------------------ making it official (the end of The Talk, lovedates.js)
+  // o: { post: tell the world, keep: { id: true } } everybody not kept is cut off, properly, by you
+  function official(st, id) { var L = ensure(st), r = L.rels[id]; L.main = id; r.f.gf = 1; r.f.side = 0; r.f.dark = 0; r.sus = 0; r.ult = 0; r.jeal = null; restep(L, r); return ids(L).filter(function (x) { return x !== id; }).map(function (x) { return view(st, x); }); }
+  function decide(st, o) {
+    var L = ensure(st), id = L.main, r = L.rels[id], out = { cut: [], kept: [], left: [] }; if (!r) return out; o = o || {};
+    var c = byId(st, id), nm = { me: st.player.name, her: c.name, mh: handleOf(st.player.name) };
+    ids(L).forEach(function (x) {
+      if (x === id) return; var xc = byId(st, x), xr = L.rels[x];
+      if (!(o.keep && o.keep[x])) { breakUp(st, x, 'you'); out.cut.push(xc.first); return; }
+      if (o.post) { if (findsOut(st, x) === 'stays') out.kept.push(xc.first); else out.left.push(xc.first); }
+      else { xr.f.dark = 1; out.kept.push(xc.first); }
+    });
+    if (o.post) {
+      r.f.pub = 1;
+      Dy().twPost(st, 'off:' + id + ':' + r.n, [{ a: 'c:' + id, c: 'news', t: fill(OFFICIAL[c.pk] || 'it\'s official 🤍 @{mh}', nm), k: 'fan', ab: ['me'], img: { m: 'ext', x: 'date', v: r.lv || 'rooftop', c: id }, mag: 2 },
+        { a: 'tea', c: 'rum', t: fill('IT\'S OFFICIAL: {her} just posted {me}. The internet is not okay. 💕', nm), k: 'rumor', ab: ['me'], mag: 1.6 }]);
+    } else r.f.quiet = 1;
+    return out;
+  }
+  var OFFICIAL = { sunny: 'I HAVE A BOYFRIEND!!! he\'s so tall!!! @{mh} 🌞🌞', dry: 'this is him. he\'s fine. @{mh}', diva: 'You may congratulate me. @{mh}', poet: 'I wrote this down so I\'d remember the exact day. @{mh} 🤍', boss: 'Acquisition complete. @{mh}', wild: 'he said yes to the boat so I said yes to him 🛥️ @{mh}', shy: 'um. hi. this is him 🤍', tease: 'He begged. (He did not beg. I begged.) @{mh} 😏', guarded: 'One photo. That\'s all you get. 🤍', mama: 'He cleaned his plate. I\'m keeping him. @{mh}', nerd: 'Results are in. Statistically significant. @{mh} 🤓', hoop: 'Signed a long-term deal. No trade clause. @{mh} 🏀' };
+  // tell the world later on
+  function announce(st) { var L = ensure(st), r = L.main && L.rels[L.main]; if (!r || r.f.pub) return null; var keep = {}; ids(L).forEach(function (x) { keep[x] = 1; }); r.f.quiet = 0; return decide(st, { post: 1, keep: keep }); }
+  // leave your girlfriend for one of the others
+  function switchTo(st, id) { var L = ensure(st), r = L.rels[id], old = L.main; if (!r || !old || old === id) return null; var o = breakUp(st, old, 'you'); r.askN = 0; r.ult = 2; r.chem = clamp(r.chem + 6, 0, 100); return o; }
+
+  // ------------------------------------------------------------------ the morning of an off day: who texts you
+  function rollover(st) {
+    var L = ensure(st); if (L.sn === st.season) return; L.sn = st.season; L.book = [];
+    var N = offN(st);
+    ids(L).forEach(function (id) {
+      var r = L.rels[id], c = byId(st, id); if (!c) { delete L.rels[id]; return; }
+      if (r.n === 0) { gone(st, id, 'old'); return; }
+      r.q = null; r.mad = 0; r.neg = 0; r.jeal = null; r.away = 0; r.str = Math.max(0, r.str - 1); r.sus = Math.round(r.sus * 0.5); r.next = N + 1; r.lastN = N; if (r.f.preg) r.due = Math.min(r.due == null ? N + 1 : r.due, N + 1);
+      if (L.main !== id) r.chem = Math.max(20, r.chem - 10); else if (!r.f.married) r.chem = Math.max(40, r.chem - 4);
+      push(st, id, 's', 'A summer went by.');
+      herText(st, id, L.main === id ? pick(L, ['New season. I missed you having an actual schedule.', 'Okay. Season\'s starting. I bought new earplugs for the arena.']) : pick(L, ['You survived the summer. Do I get to see you now?', 'New season, same you? Let\'s find out.']));
+    });
+    Object.keys(L.th).forEach(function (id) { if (!L.rels[id] && !L.exq[id]) { if (L.ex[id] && N - L.ex[id].n < 30) { if (L.th[id].length > 10) L.th[id] = L.th[id].slice(-10); } else delete L.th[id]; } });
+    L.used = {};
+  }
+  var MADQ = [['I messed up. No excuse. I\'m sorry', 'humble', null, { d: 5, calm: 1 }], ['Let me make it up to you. Tomorrow. Anywhere', 'sweet', null, { d: 3, calm: 1, later: 1 }], ['I had a lot going on', 'cold', ['So did I.']]];
+  function booked(L, n, w) { return L.book.filter(function (b) { return b.n === n && b.w === w; })[0]; }
+  function seesOther(L, r) { return r.jeal && L.rels[r.jeal] ? r.jeal : null; }
+  var JEAL2 = [['{other} again?', 'I\'m not going to make a thing of it. I\'m making a small thing of it.'], ['You two looked cozy. You and {other}.', 'I zoomed in. I wish I hadn\'t.'], ['So how was dinner with {other}?', 'Don\'t look surprised. The whole city was there.'], ['I keep telling myself I\'m fine with this.', 'Then I see you with {other} and I\'m not.'], ['Someone sent me a video of you and {other}.', 'You held the door for her. You never hold the door.'], ['Is {other} funnier than me?', 'You don\'t have to answer that. Actually, answer it.'], ['I had a dream you were with {other}.', 'Then I opened my phone and it wasn\'t a dream.']];
+  var STOOD2 = [['I\'m not even surprised this time.', 'I brought a book.'], ['Again. You did it again.', 'I told the waiter you were stuck in traffic. He gave me a look. He remembers me from last time.'], ['I sat in the car for a while so I wouldn\'t be the first one there.', 'I didn\'t need to worry about that.'], ['The table next to me asked if I wanted to join them.', 'I said yes. They were lovely. They showed up.']];
+  function incoming(st, L, r, c) {   // returns how loud it was: 2 needs an answer, 1 just a text, 0 nothing
+    var N = offN(st), P = persona(c), id = r.id, mine = L.main === id, D = Dy().ensure(st), A = AR();
+    if (r.q) return 0;
+    if (L.fresh === id) { L.fresh = null; }
+    // 1. she's angry
+    if (r.mad === 1) { r.mad = 2; }
+    // 2. she's worked it out
+    if (mine && (r.sus >= 60 || r.findr) && !r.f.caught) {
+      var who = r.who && byId(st, r.who) ? byId(st, r.who).first : null;
+      if (r.findr && !(r.sus >= 60)) {
+        r.findr = 0; herText(st, id, ['My friend just sent me a screenshot.', 'It\'s your Findr profile. It says "active today."']);
+        ask(st, id, 'findr', [['It\'s old. I\'m deleting it right now', 'sweet', ['Okay. Send me a video of you deleting it.', 'Thank you.'], { lie: 1, sus: 0, d: 2 }], ['You\'re right. I was on it. I\'m sorry', 'deep', ['...', 'I hate that. But you told me the truth.'], { d: -6, own: 1 }], ['Tell your friend to mind her business', 'cold', ['She IS minding her business. Her business is me.'], { d: -6 }]]);
+        r.sus = clamp(r.sus + 15, 0, 100); return 2;
+      }
+      r.f.caught = 1; r.ch.caught = 0; r.cn = N; r.next = N + 1;
+      if (who) herText(st, id, P.jeal.m, { other: who }, 1); else herText(st, id, ['I\'m not stupid, you know.', 'You keep turning your phone over.']);
+      herText(st, id, 'We need to talk. Not over text.');
+      ask(st, id, 'caught', [['I\'ll come over. I\'ll tell you everything', 'deep', ['Okay.'], { d: 2 }], ['It\'s not what you think', 'cold', P.jeal.l, { lie: 1, d: -4 }], ['Can we do this later?', 'cold', P.jeal.d, { d: -6 }]], { other: who || 'her' }, 1);
+      return 2;
+    }
+    // 3. somebody saw you with somebody
+    var j = seesOther(L, r);
+    if (j) {
+      var oj = byId(st, j).first, again = r.lied; r.jeal = null; r.jn = N; r.jk = (r.jk || 0) + 1;
+      if (r.jk === 1) herText(st, id, P.jeal.m, { other: oj }, 1); else herText(st, id, fresh(L, 'jl:', JEAL2), { other: oj });
+      if (again) herText(st, id, 'And you already lied to me about this once.');
+      ask(st, id, 'jeal', [['Yes. I\'m seeing her too. I should have told you', 'none', P.jeal.h, { own: 1, d: again ? -10 : -3 - P.jl * 4 }], ['She\'s just a friend', 'none', P.jeal.l, { lie: 1, d: again ? -16 : 0 }], ['Are we doing this right now?', 'none', P.jeal.d, { d: -6 - P.jl * 5 }]], { other: oj }, 1);
+      return 2;
+    }
+    // 4. her or me
+    if (!L.main && r.f.open && r.n >= 4 && r.chem >= 62 && !r.ult && ids(L).length > 1 && P.jl >= 0.35 && chance(L, 0.5)) {
+      r.ult = 1; herText(st, id, rx(st, id, 'ult'), null, 1);
+      ask(st, id, 'ult', [['You. It\'s you. Let me ask you properly', 'bold', ['Then take me out and ask me.'], { d: 5, pickMe: 1 }], ['I need a little more time', 'humble', ['How much is a little?', 'Okay. A little.'], { d: -6 }], ['I\'m not ready to pick', 'cold', ['Then I\'ll make it easy for you.'], { leave: 1 }]]);
+      return 2;
+    }
+    // 5. it's her birthday
+    if (r.bd === N) { push(st, id, 's', 'It\'s ' + c.first + '\'s birthday today 🎂'); }
+    // 6. her storylines
+    var a = arcText(st, L, r, c); if (a) return a;
+    // 7. she wants to see you
+    var pl = L.book.filter(function (b) { return b.id === id && b.n >= N; })[0];
+    if (!pl && !r.away && !r.f.caught && r.next <= N + 1 && r.lastN !== N && r.n + (N - r.sinceN) >= 1) {
+      var w = chance(L, 0.6) ? 'night' : 'day', n = N + (chance(L, 0.45) ? 1 : 2), v = r.n === 0 ? c.fav[0] : pick(L, c.fav), dn = dayName(st, n) + (w === 'night' ? ' night' : ''), cl = booked(L, n, w);
+      if (!r.n) r.fv = v;
+      herText(st, id, fresh(L, 'ask:' + c.pk + ':', P.ask), { day: dn, place: placeSay(v, 1) }, 1, 1);
+      ask(st, id, 'date', [['It\'s a date', 'none', [rx(st, id, 'yes')], { d: 3, book: { n: n, w: w, v: v } }], ['Can\'t that day. Soon, I promise', 'none', [voice(c.pk, pick(L, ['Soon. Okay. I\'ll hold you to it.', 'You\'d better.', 'You say that.', 'All right. Soon, then.']))], { d: -2, later: 1 }], ['I\'m really busy right now', 'cold', [voice(c.pk, pick(L, ['Right.', 'You always are.', 'Okay. Sorry I asked.']))]]], null, 1);
+      if (cl && L.rels[cl.id]) r.q.o[0].w = 'You have a date with ' + byId(st, cl.id).first + ' then'; r.q.at = { n: n, w: w, v: v };
+      return 2;
+    }
+    // 8. the two of you, or the two of you in secret
+    if (mine && r.n >= 4 && chance(L, 0.45)) { var g = pickNew(L, r, 'g', TX().GF, function (x) { return !(x.k === 'tour' && r.away); }); if (g) { herText(st, id, g.m); ask(st, id, 'gf', g.r); return 2; } }
+    if (r.f.side && L.main && r.n >= 1 && chance(L, 0.5)) { var s = pickNew(L, r, 's', TX().SIDE); if (s) { herText(st, id, s.m); ask(st, id, 'side', s.r); return 2; } }
+    // 9. just talking
+    if (chance(L, 0.75)) {
+      var ch = P.chat.filter(function (x, i) { return !r.used['c' + i] && (x.s !== 'g' || mine); });
+      if (ch.length && r.n >= 1 && chance(L, 0.6)) { var x = ch[Math.floor(R(L) * ch.length)]; r.used['c' + P.chat.indexOf(x)] = 1; herText(st, id, x.m, null, 1); ask(st, id, 'chat', x.r, null, 1); return 2; }
+      var un = Object.keys(A.TELL).filter(function (k) { return !r.know[k]; });
+      if (un.length && chance(L, 0.7)) {
+        var k = un[Math.floor(R(L) * un.length)]; r.know[k] = 1;
+        herText(st, id, pick(L, A.TELL[k]), { x: k === 'pet' ? c.facts.pet : c.facts[k], y: c.facts.petKind });
+        if (k === 'pet' || chance(L, 0.3)) push(st, id, 'h', '', { p: 2, pv: 'home' });
+        return 1;
+      }
+      if (D.last && !D.last.sat && D.last.us != null && r.n >= 1) { var w2 = D.last.us > D.last.them, ln = (w2 ? P.win : P.loss).filter(function (t) { return t.indexOf('{pts}') < 0 || (D.last.pts || 0) >= 18; }); herText(st, id, pick(L, ln), { pts: D.last.pts }, 1); return 1; }
+      if (r.n >= 2 && chance(L, 0.5)) { push(st, id, 'h', '', { p: chance(L, 0.5) ? 1 : 2, pv: pick(L, c.fav) }); herText(st, id, pick(L, ['Thinking of you.', 'Wish you were here.', 'Does this go with your shoes?'])); return 1; }
+    }
+    return 0;
+  }
+  // something from a list this woman hasn't sent you, and nobody else has this season
+  function pickNew(L, r, pre, arr, ok) { var a = arr.filter(function (x) { return !r.used[pre + x.k] && !L.used[pre + x.k] && (!ok || ok(x)); }); if (!a.length) return null; var x = a[Math.floor(R(L) * a.length)]; r.used[pre + x.k] = 1; L.used[pre + x.k] = 1; return x; }
+
+  // ------------------------------------------------------------------ her storylines
+  // arc.j starts once you've been out twice, arc.p once she trusts you. A beat is either texts (here) or a date (lovedates.js)
+  // two women never tell you the same story: if hers is already somebody else's, she has another one
+  function arcOf(c, w, r) { return AR().A[(r && r.arc[w] && r.arc[w].k) || (w === 'j' ? c.aj : c.ap)]; }
+  function arcKey(st, r, w) {
+    var L = ensure(st), A = AR(), c = byId(st, r.id), u = L.arcs || (L.arcs = {}), want = w === 'j' ? c.aj : c.ap, N = offN(st);
+    var fits = function (k) { var a = A.A[k], o = a.on; if (r.arc.j && r.arc.j.k === k || r.arc.p && r.arc.p.k === k) return false; if (a.mom && (c.kids === 'no' || c.age < 26)) return false; return w === 'j' ? (o ? (o.job ? o.job.indexOf(c.job) >= 0 : o.arc === c.arc) : false) : !!a.per; };
+    var a = [want].concat(A.KEYS.filter(function (k) { return k !== want && fits(k); }), w === 'j' ? A.KEYS.filter(function (k) { return A.A[k].per && !A.A[k].mom && k !== c.ap; }) : []);
+    var free = a.filter(function (k) { return u[k] == null; }), k = free[0] || a.sort(function (x, y) { return u[x] - u[y]; })[0];
+    if (!free.length && N - u[k] < 12) return null;   // everybody's in the middle of theirs: hers can wait
+    u[k] = N; return k;
+  }
+  function arcTick(st, r) {
+    var N = offN(st), k;
+    if (r.n >= 2 && !r.arc.j) { k = arcKey(st, r, 'j'); if (k) r.arc.j = { k: k, i: 0, s: 0, nx: N }; }
+    if (r.n >= 4 && r.chem >= 45 && !r.arc.p) { k = arcKey(st, r, 'p'); if (k) r.arc.p = { k: k, i: 0, s: 0, nx: N + 1 }; }
+  }
+  function arcText(st, L, r, c) {
+    arcTick(st, r); var N = offN(st);
+    for (var k = 0; k < 2; k++) {
+      var w = 'jp'[k], a = r.arc[w]; if (!a || a.end || a.nx > N) continue;
+      var X = arcOf(c, w, r), b = X.b[a.i];
+      if (!b) { arcEnd(st, L, r, c, w); return 1; }
+      if (b.x !== 't') continue;
+      a.i++; a.nx = N + 2;
+      herText(st, r.id, b.m); ask(st, r.id, 'arc', b.r.map(function (o) { var x = Object.assign({}, o[3] || {}); if (x.s) x.arc = w; return [o[0], o[1], o[2], x]; }));
+      return 2;
+    }
+    return 0;
+  }
+  function arcEnd(st, L, r, c, w) {
+    var a = r.arc[w], X = arcOf(c, w, r), won = a.s >= 2, E = won ? X.win : X.lose, nm = { me: st.player.name, her: c.name, mh: handleOf(st.player.name) };
+    a.end = won ? 'w' : 'l'; a.i = 3;
+    herText(st, r.id, E.m); push(st, r.id, 's', (won ? '★ ' : '') + X.n + ': ' + (won ? 'you were there for it.' : 'it didn\'t work out.'));
+    bump(r, won ? 12 : -9); if (E.fx && L.main === r.id) Dy().apply(st, E.fx);
+    var tw = (E.tw || []).map(function (t) { var hers = !/\{her\}|Sources|Critics|Fans are|The |Three|Ouch|Whatever|People are|Everybody|After a|Another final|A 14|"I\'m fine"/.test(t); return hers ? { a: 'c:' + c.id, c: 'news', t: fill(t, nm), k: 'fan', mag: 1.4 } : { a: 'starwatch', c: 'rum', t: fill(t, nm), k: 'rumor', mag: 1.4 }; });
+    if (tw.length) Dy().twPost(st, 'arc:' + c.id + ':' + w, tw);
+    if (won && c.fame < 97) L.up = (L.up || 0) + 1;
+  }
+
+  function onDay(st) {
+    var L = ensure(st); rollover(st); refresh(st); L.with = null;
+    var N = offN(st), order = ids(L).sort(function (a, b) { return (L.main === b ? 200 : 0) + L.rels[b].chem - (L.main === a ? 200 : 0) - L.rels[a].chem; });
+    // rotate the ones who aren't your girlfriend, so the quiet ones get a turn
+    var loud = 0, soft = 0, today = L.book.filter(function (b) { return b.n === N; });
+    order.forEach(function (id) {
+      var r = L.rels[id]; if (!r) return; var c = byId(st, id); if (!c) { delete L.rels[id]; return; }
+      r.dt = 0; r.tx = r.tx === N ? -1 : r.tx;
+      if (r.f.preg && r.due != null && N >= r.due) r.born = 1;
+      if (r.away > 0) { r.away--; if (!r.away) herText(st, id, 'I\'m home. I\'m HOME. When do I see you?'); r.next = N + 1; }
+      if (r.bd < N) r.bd = N + 22 + Math.floor(R(L) * 4);
+      // left on read
+      if (r.q && N - r.q.n >= 2) { var k = r.q.k; r.q = null; push(st, id, 's', 'You left her on read.'); bump(r, k === 'arc' ? -9 : k === 'open' ? -8 : -4); if (k === 'caught') { r.cn = r.cn || N; } }
+      var pl = today.filter(function (b) { return b.id === id; })[0];
+      if (pl) { herText(st, id, (pl.w === 'day' ? function (x) { return x.replace(/tonight/g, 'today').replace(/Tonight/g, 'Today'); } : String)(fresh(L, 'wt:' + c.pk + ':', persona(c).wait)), { place: pl.v ? placeSay(pl.v, 1) : 'wherever you want' }, 1, 1); return; }
+      if (loud >= 4 || (loud + soft) >= 5) return;
+      var x = incoming(st, L, r, c); if (x === 2) loud++; else if (x) soft++;
+    });
+    // an ex, late at night
+    if (ids(L).length < MAXR && !Object.keys(L.exq).length && chance(L, 0.16)) {
+      var E = Object.keys(L.ex).filter(function (id) { var x = L.ex[id]; return !x.shut && !x.tried && (x.d || 0) >= 2 && x.why !== 'cheat' && N - x.n >= 5 && N - x.n <= 60 && byId(st, id); });
+      if (E.length) {
+        var e = pick(L, E), ec = byId(st, e); L.ex[e].tried = 1; push(st, e, 's', 'It\'s been a while.');
+        herText(st, e, persona(ec).back, null, 1);
+        ask(st, e, 'ex', [['I\'ve been thinking about you too', 'sweet', ['Then take me out.'], { back: 1 }], ['I hope you\'re doing well. Take care', 'humble', ['You too. I mean it.'], { nope: 1 }], ['Leave it on read', 'cold', [], { nope: 1 }]]);
+      }
+    }
+  }
+  // the end of an off day: who you stood up, who's tired of waiting. Returns the lines for the morning
+  function endDay(st, D) {
+    var L = ensure(st), N = offN(st), notes = [], lost = null; void D;
+    ids(L).forEach(function (id) {
+      var r = L.rels[id]; if (!r) return; var c = byId(st, id), P = persona(c), mine = L.main === id;
+      var pl = L.book.filter(function (b) { return b.id === id && b.n <= N; })[0];
+      if (pl) {
+        L.book = L.book.filter(function (b) { return b !== pl; });
+        if (!r.dt) {   // you never came
+          r.str++; r.mad = 1; bump(r, -11 - P.jl * 8); if ((r.st2 = (r.st2 || 0) + 1) === 1) herText(st, id, pick(L, P.stood), null, 1); else herText(st, id, fresh(L, 'st:', STOOD2));
+          notes.push({ k: 'stood', id: id, t: 'You stood ' + c.first + ' up. She waited for you.' });
+          if (r.str >= (mine ? 4 : P.pat <= 2 ? 2 : 3) || (!mine && r.chem <= 12)) { lost = leave(st, id, 'her'); notes.push({ k: 'split', id: id, t: c.name + ' is done with you.' }); return; }
+          r.next = N + 2; ask(st, id, 'mad', MADQ.map(function (o) { return [o[0], o[1], o[2] || [rx(st, id, 'forg')], o[3]]; }), null, 0);
+          return;
+        }
+      }
+      if (r.bd === N && !r.dt && !r.bdDone && r.n >= 2) { bump(r, mine ? -14 : -8); herText(st, id, ['It was my birthday today.', 'I just wanted to see if you\'d remember.']); r.mad = 1; notes.push({ k: 'bday', id: id, t: 'You forgot ' + c.first + '\'s birthday.' }); }
+      r.bdDone = 0;
+      if (r.f.caught && r.cn != null && N - r.cn >= 3) { lost = leave(st, id, 'cheat'); notes.push({ k: 'split', id: id, t: c.name + ' got tired of waiting for the truth.' }); return; }
+      if (r.dt) { r.neg = 0; return; }
+      // nobody waits forever
+      var dec = r.f.married ? 0.7 : r.f.engaged ? 1 : mine ? 1.5 : r.n === 0 ? 4 : 2; if (r.tx === N) dec = Math.max(0, dec - 2); if (r.away) dec = 0; bump(r, -dec);
+      if (r.n === 0 && N - r.sinceN >= 5) { gone(st, id, 'old'); delete L.un[id]; notes.push({ k: 'unmatch', id: id, t: c.name + ' unmatched you. You never took her out.' }); return; }
+      if (!r.away && N > r.next && !L.book.some(function (b) { return b.id === id; })) {
+        r.neg = (r.neg || 0) + 1; r.next = N + Math.max(2, P.pat - 1 + (mine ? 1 : 0)); bump(r, -5 - P.jl * 3);
+        if (r.neg >= 3 && !r.f.married) { lost = leave(st, id, 'her'); notes.push({ k: 'split', id: id, t: c.name + ' ended it. "You\'re never around."' }); return; }
+        if (!r.q) herText(st, id, fresh(L, 'neg:' + c.pk + ':', P.neglect), null, 1);
+      }
+      if (!r.f.married && r.chem <= 8) { lost = leave(st, id, 'her'); notes.push({ k: 'split', id: id, t: c.name + ' ended it.' }); }
+      else if (r.f.married && r.chem <= 6) { lost = leave(st, id, 'her'); notes.push({ k: 'split', id: id, t: c.name + ' filed for divorce.' }); }
+    });
+    L.book = L.book.filter(function (b) { return b.n > N && L.rels[b.id]; });
+    if (!notes.length) return null;
+    return { k: notes[0].k, t: notes.map(function (x) { return x.t; }).join(' '), list: notes, lost: lost };
   }
   // something you did at night reached her (Days: the club)
   function event(st, k) {
-    var L = ensure(st), r = L.rel; if (!r) return;
-    if (k === 'club') { r.f.caught = 1; r.ch.caught = 0; r.chem = clamp(r.chem - 10, 0, 100); }
+    var L = ensure(st), r = L.main && L.rels[L.main]; if (!r) return;
+    if (k === 'club') { r.who = null; r.club = 1; r.sus = clamp(r.sus + 65, 0, 100); bump(r, -8); }
   }
   // you met someone (a gala, the club, a music video): she's at the top of your Findr deck with better odds
   function spark(st) {
-    var L = ensure(st), d = dayN(st), all = cast(st).filter(function (c) { return !(L.rel && L.rel.id === c.id) && L.ex.indexOf(c.id) < 0 && !L.spark[c.id]; });
+    var L = ensure(st), all = cast(st).filter(function (c) { return !L.rels[c.id] && !L.ex[c.id] && !L.spark[c.id] && onApp(st, c); });
     if (!all.length) return null;
     var p = power(st), near = all.filter(function (c) { return Math.abs(c.fame - p) < 30; }), c = pick(L, near.length ? near : all);
-    L.spark[c.id] = d; delete L.seen[c.id]; delete L.liked[c.id];
+    L.spark[c.id] = dayN(st) || 1; delete L.seen[c.id]; delete L.liked[c.id];
     return { id: c.id, name: c.name, job: c.job };
   }
   function pickSinger(st) {
-    var L = ensure(st), all = cast(st).filter(function (c) { return c.arc === 'star' && !(L.rel && L.rel.id === c.id) && L.ex.indexOf(c.id) < 0; });
+    var L = ensure(st), all = cast(st).filter(function (c) { return c.arc === 'star' && !L.rels[c.id] && !L.ex[c.id] && onApp(st, c); });
     if (!all.length) return null; var c = pick(L, all);
     return { id: c.id, name: c.name, job: c.job, fol: c.fol };
   }
-  function boost(st, id, why) { var L = ensure(st); if (L.rel && L.rel.id === id) { L.rel.chem = clamp(L.rel.chem + 8, 0, 100); return; } L.spark[id] = dayN(st); delete L.seen[id]; delete L.liked[id]; }
+  function boost(st, id) { var L = ensure(st); if (L.rels[id]) { bump(L.rels[id], 8); return; } L.spark[id] = dayN(st) || 1; delete L.seen[id]; delete L.liked[id]; }
+  // bring her to the game you go watch from courtside: a date, and everybody sees it
+  function courtsideDate(st, id) {
+    var L = ensure(st); id = id && L.rels[id] ? id : top(st); var r = L.rels[id]; if (!r) return null;
+    var c = byId(st, id), d = tagD(c, 'bold', L) + 2;
+    L.with = id; went(st, id, 'courtside'); bump(r, d); goPublic(st, id); seenWith(st, id, 'pub');
+    var DD = Dy().ensure(st); DD.dateAtt = 1;
+    return { d: d, name: c.first };
+  }
+  // the bookkeeping of having been out with her today
+  function went(st, id, v) {
+    var L = ensure(st), r = L.rels[id], c = byId(st, id), P = persona(c), N = offN(st), DD = Dy().ensure(st);
+    r.n++; r.dt = 1; r.last = dayN(st); r.lastN = N; r.neg = 0; r.lv = v; r.next = N + P.pat + (r.f.married ? 2 : 0); r.str = Math.max(0, r.str - 0.34); if (r.bd === N) r.bdDone = 1;
+    L.stat.d++; DD.dated = 1; DD.st.dates++; L.book = L.book.filter(function (b) { return !(b.id === id && b.n <= N); }); arcTick(st, r); restep(L, r);
+  }
 
+  var MEN = { rhett: 'Rhett Calloway', jaxon: 'Jaxon Reign', monarch: 'King Monarch', mateo: 'Mateo Sol', luca: 'Luca Ferraro', theo: 'Theo Ashgrove' };
   // ------------------------------------------------------------------ Tweeter: the celebrities post, the gossip accounts talk
   var CPOST = {
     star: ['new single friday. I\'m not okay about it 🎤', 'tour rehearsals day 3. my voice is gone. my spirit is not', 'studio till 5am. worth it', 'thank you for 1 billion streams. I\'m going to cry in the car'],
@@ -610,6 +807,7 @@
   var MPOST = { rhett: ['on set in the rain for 14 hours. the glamorous life', 'new movie trailer tomorrow 🎬'], jaxon: ['album done. I mean it this time', 'tonight\'s show was crazy. thank you'], monarch: ['THE KING IS BACK. album friday.', 'courtside tonight. somebody tell the refs'],
     mateo: ['gracias por todo. 20 sold-out nights 🌴', 'summer song is coming 🔥'], luca: ['P2 today. the car was flying 🏎️', 'quali tomorrow. sleep now'], theo: ['we just raised another round. back to work', 'my rocket company is hiring'] };
   var GOSSIP = {
+    multi: ['{me} seen with a DIFFERENT woman tonight. That\'s three this month. We\'re making a chart 📊👀', 'Findr\'s busiest man in the Hardwood League? Sources say {me}. Sources say it\'s not close.', 'Somebody tell {her} to check {me}\'s other DMs 👀'],
     none: ['Who is the most eligible bachelor in the Hardwood League right now? We\'ll wait 👀', '{me} spotted alone at a steakhouse. Again. Ladies? 👀'],
     early: ['Blind item: which rookie point guard has been seen leaving a {job}\'s building at 1 AM? 👀', 'Somebody\'s been liking a lot of {her}\'s photos at 2 AM... 👀 @{mh}'],
     pub: ['{me} and {her} spotted at a farmers market. Matching hats. We\'re sick 🤢💕', 'Is {her} at the game tonight? Asking for {f} people.', 'Sources: {me} and {her} are already talking about moving in 🏡'],
@@ -618,22 +816,25 @@
     married: ['{me} and {her} out for date night. Married and still disgustingly cute.', 'Is {her} PREGNANT? Fans think she\'s hiding something in her latest post 👀']
   };
   function tweetDay(st, D) {
-    var L = ensure(st), P = st.player, r = L.rel, c = r ? byId(st, r.id) : null, all = cast(st), posts = [], k = offN(st), rr = rng(L.seed + k * 31);
+    var L = ensure(st), P = st.player, id = top(st), r = id ? L.rels[id] : null, c = r ? byId(st, id) : null, all = cast(st).filter(function (x) { return onApp(st, x) || L.rels[x.id]; }), posts = [], k = offN(st), rr = rng(L.seed + k * 31), mine = L.main === id; void D;
+    if (!all.length) return;
     // two celebrities post about their lives
     for (var i = 0; i < 2; i++) { var x = all[Math.floor(rr() * all.length)], pl = CPOST[x.job] || CPOST[x.arc] || CPOST.star; posts.push({ a: 'c:' + x.id, c: 'news', t: pl[Math.floor(rr() * pl.length)], k: 'fan', mag: 0.8 }); }
     var mk = Object.keys(MPOST), m = mk[Math.floor(rr() * mk.length)];
     if (rr() < 0.5) posts.push({ a: m, c: 'news', t: MPOST[m][Math.floor(rr() * MPOST[m].length)], k: 'fan', mag: 0.8 });
     var nm = { me: P.name, mh: handleOf(P.name), her: c ? c.name : '', job: c ? c.job.toLowerCase() : '', f: c ? bigN(c.fol) : '' };
-    var tier = !r ? 'none' : r.f.married ? 'married' : r.f.engaged ? 'engaged' : r.f.gf && r.f.pub ? 'gf' : r.f.pub ? 'pub' : 'early';
+    var out = ids(L).filter(function (q) { return L.rels[q].f.pub; }).length;
+    var tier = !r ? 'none' : r.f.married ? 'married' : r.f.engaged ? 'engaged' : out >= 2 || (!mine && ids(L).length >= 3) ? 'multi' : mine && r.f.pub ? 'gf' : r.f.pub ? 'pub' : 'early';
     if (rr() < (r ? 0.6 : 0.25)) posts.push({ a: rr() < 0.5 ? 'tea' : 'starwatch', c: 'rum', t: fill(GOSSIP[tier][Math.floor(rr() * GOSSIP[tier].length)], nm), k: 'rumor', ab: ['me'] });
     // her own posts about you once it's public
-    if (r && r.f.pub && rr() < 0.4) posts.push({ a: 'c:' + c.id, c: 'news', t: fill(r.f.married ? ['home 🤍', 'my husband made breakfast. it was cereal. I\'m proud of him'][Math.floor(rr() * 2)] : ['🤍', 'him. @{mh}', 'date night 🍷'][Math.floor(rr() * 3)], nm), k: 'fan', ab: ['me'], img: rr() < 0.6 ? { m: 'ext', x: 'date', v: FREE_V[Math.floor(rr() * FREE_V.length)], c: c.id } : null });
+    if (r && mine && r.f.pub && rr() < 0.4) posts.push({ a: 'c:' + c.id, c: 'news', t: fill(r.f.married ? ['home 🤍', 'my husband made breakfast. it was cereal. I\'m proud of him'][Math.floor(rr() * 2)] : ['🤍', 'him. @{mh}', 'date night 🍷'][Math.floor(rr() * 3)], nm), k: 'fan', ab: ['me'], img: rr() < 0.6 ? { m: 'ext', x: 'date', v: c.fav[Math.floor(rr() * c.fav.length)], c: c.id } : null });
     Dy().twPost(st, 'cel:' + k, posts.filter(function (p) { if (!p.img) delete p.img; return true; }));
   }
   // after your game: she posts about it (once you're public)
   function afterGame(st, night) {
-    var L = ensure(st), r = L.rel; if (!r || !r.f.pub || !night || !night.my || night.my.sat) return;
-    var c = byId(st, r.id), won = night.my.sa > night.my.sb, pts = night.my.line ? night.my.line.pts : 0, mh = handleOf(st.player.name), rr = rng(L.seed + (night.key ? hash(night.key) : 1));
+    var L = ensure(st), r = L.main && L.rels[L.main]; if (!r || !r.f.pub || !night || !night.my || night.my.sat) return;
+    var c = byId(st, L.main); if (!c) return;
+    var won = night.my.sa > night.my.sb, pts = night.my.line ? night.my.line.pts : 0, mh = handleOf(st.player.name), rr = rng(L.seed + (night.key ? hash(night.key) : 1));
     if (rr() > (pts >= 25 || !won ? 0.6 : 0.35)) return;
     var t = pts >= 30 ? ['THAT\'S MY MAN 🔥🔥 ' + pts + ' PIECE @' + mh, 'he really did that. ' + pts + ' points. I\'m screaming'] : won ? ['W 🤍 @' + mh, 'so proud of you', 'my favorite player 🏀🤍'] : ['proud of you always. next one 🤍', 'rough night. still my MVP'];
     Dy().twPost(st, 'her:' + (night.key || dayN(st)), [{ a: 'c:' + c.id, c: 'news', t: t[Math.floor(rr() * t.length)], k: 'fan', ab: ['me'] }]);
@@ -643,37 +844,35 @@
     return { id: 'c:' + id, name: c.name + (c.fame >= 80 ? ' ✨' : ''), handle: c.handle, tier: 'celeb', ver: c.fame >= 25 ? 'blue' : null, fol: c.fol, av: { k: 'celeb', id: id }, color: G().css(c.lk.tc),
       title: c.job.toUpperCase(), bio: c.job + ' · ' + c.from + '. ' + c.bio.split('. ')[0].replace(/\.$/, '') + '.' };
   }
-  function dirIds(st) { return cast(st).map(function (c) { return 'c:' + c.id; }); }
-  // her Findr photo, cropped to a square for Tweeter
-  var AV = {};
-  function avatar(st, id) {
-    var c = byId(st, id); if (!c) return null;
-    var k = c.id + ':' + JSON.stringify(c.lk); if (AV[k]) return AV[k];
-    var src = G().portrait(c.lk), cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
-    var g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(src, 14, 10, 68, 68, 0, 0, 64, 64);
-    AV[k] = cv; return cv;
-  }
+  function dirIds(st) { var L = ensure(st); return cast(st).filter(function (c) { return onApp(st, c) || L.rels[c.id]; }).map(function (c) { return 'c:' + c.id; }); }
+  // her face for Tweeter and the chats
+  function avatar(st, id, mood) { var f = fig(st, id); return f ? HR.Fig.avatar(f, 72, mood) : null; }
+  // her Findr photos: 0 her profile, 1 head to toe somewhere, 2 a selfie
+  function pic(st, id, o) { var f = fig(st, id); return f ? HR.Fig.photo(f, o || {}) : null; }
   // a photo of the two of you (Tweeter img { m: 'ext', x: 'date', v: venue, c: id }), 320x200
   function photo(st, m) {
     var c = byId(st, m.c); if (!c) return null;
-    var cv = document.createElement('canvas'); cv.width = 320; cv.height = 200;
-    var g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
-    g.drawImage(G().venue(m.v || 'rooftop', hash(m.c)), 0, 0, 320, 200);
-    var sp = HR.Sprites, T = S().myTeam(st), kit = { primary: T ? T.primary : '#c00', secondary: T ? T.secondary : '#fff', number: '' };
+    var cv = document.createElement('canvas'), F = HR.Fig, f = fig(st, c.id); cv.width = 320; cv.height = 200;
+    var g = cv.getContext('2d'), v = m.v || 'rooftop'; g.imageSmoothingEnabled = false;
     try {
-      var her = sp.player(G().bodyLook(c.lk, c.h), kit, 'idle', 0), myL = HR.Designer && HR.Designer.street ? HR.Designer.street(st.player.look) : Object.assign({}, st.player.look, { casual: true });
-      var me = sp.player(myL, kit, 'idle', 0), k = 2.2;
-      g.drawImage(me, 130 - me.width * k / 2, 196 - me.height * k, me.width * k, me.height * k);
-      g.drawImage(her, 190 - her.width * k / 2, 196 - her.height * k, her.width * k, her.height * k);
+      if (HR.Places && F) { var z = 320 / HR.Places.W; HR.Places.draw(g, v, 1, 0, -Math.round(HR.Places.H * z * 0.22), z); } else g.drawImage(G().venue(v, hash(m.c)), 0, 0, 320, 200);
+      var T = S().myTeam(st), kit = { primary: T ? T.primary : '#c00', secondary: T ? T.secondary : '#fff', number: '' }, myL = HR.Designer && HR.Designer.street ? HR.Designer.street(st.player.look) : Object.assign({}, st.player.look, { casual: true });
+      var me = HR.Sprites.player(myL, kit, 'idle', 0), k = 5.2; g.drawImage(me, 96 - me.width * k / 2, 8, me.width * k, me.height * k);
+      if (f) { var h = F.render(f, { tilt: -3, hip: -4, smile: 0.9, hRx: 31, hRy: 118, hLx: -25, hLy: 82, aL: 0.6, gL: 'fist' }, { w: 200, h: 180, cx: 100, cy: 66, outfit: F.outfit(f, v, 3) }); g.drawImage(h, 112, 20); }
     } catch (e) { warn(e); }
     return cv;
   }
   function look(st, id) { var c = byId(st, id); return c ? c.lk : null; }
-  // her body in the 3D house (the couch) once she's moved in
-  function house(st) { var L = ensure(st), r = L.rel; if (!r || !(r.f.moved || r.f.married)) return null; var c = byId(st, r.id); return { look: G().bodyLook(c.lk, c.h), name: c.first, kids: L.kids.length }; }
+  // her body in the arena and in the 3D house: the same build as her pictures
+  function body(st, id) { var c = byId(st, id), f = fig(st, id), b = G().bodyLook(c.lk, c.h); if (f && f.B && f.B.w) b.weightLb = f.B.w; return b; }
+  // she's on the couch once she's moved in
+  function house(st) { var L = ensure(st), r = L.main && L.rels[L.main]; if (!r || !(r.f.moved || r.f.married)) return null; var c = byId(st, L.main); return { look: body(st, c.id), name: c.first, kids: L.kids.length }; }
 
-  HR.Love = { ensure: ensure, cast: cast, byId: byId, power: power, odds: oddsOf, oddsWord: oddsWord, deck: deck, swipe: swipe, buyGold: buyGold,
-    rel: relView, status: status, planDate: planDate, endDate: endDate, courtsideDate: courtsideDate, text: text, breakUp: breakUp, canPropose: canPropose, RINGS: RINGS,
-    onDay: onDay, endDay: endDay, event: event, spark: spark, pickSinger: pickSinger, boost: boost, tweetDay: tweetDay, afterGame: afterGame,
-    acct: acct, dirIds: dirIds, avatar: avatar, photo: photo, look: look, house: house, MEN: MEN };
+  HR.Love = { ensure: ensure, cast: cast, byId: byId, onApp: onApp, power: power, odds: oddsOf, oddsWord: oddsWord, deck: deck, swipe: swipe, buyGold: buyGold,
+    list: list, view: view, exes: exes, thread: thread, read: read, unread: unread, reply: reply, HEY: HEY, hey: hey, gifts: gifts, gift: gift,
+    plans: plans, invite: invite, cancelPlan: cancelPlan, placeName: placeName, dayName: dayName, dayLabel: dayLabel, official: official, decide: decide, announce: announce, switchTo: switchTo,
+    rel: rel, status: status, top: top, courtsideDate: courtsideDate, breakUp: breakUp, onDay: onDay, endDay: endDay, event: event, spark: spark, pickSinger: pickSinger, boost: boost, tweetDay: tweetDay, afterGame: afterGame,
+    acct: acct, dirIds: dirIds, avatar: avatar, photo: photo, pic: pic, fig: fig, look: look, body: body, house: house, MEN: MEN,
+    // for lovedates.js
+    _: { R: R, pick: pick, chance: chance, fill: fill, clamp: clamp, hash: hash, usd: usd, names: names, persona: persona, tagD: tagD, bump: bump, went: went, seenWith: seenWith, goPublic: goPublic, leave: leave, push: push, herText: herText, extra: extra, arcOf: arcOf, arcTick: arcTick, offN: offN, dayN: dayN, ids: ids, restep: restep, handleOf: handleOf, first: first, findsOut: findsOut, booked: booked } };
 })();

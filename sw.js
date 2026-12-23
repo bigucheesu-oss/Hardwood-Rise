@@ -2,10 +2,10 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = 'f83ea7b1e91d';
+const VERSION = '264192e6fc4d';
 const FILES = {
-"./": "3ed21fbd155d24a0",
-"index.html": "3ed21fbd155d24a0",
+"./": "fc70dbe2a27449ce",
+"index.html": "fc70dbe2a27449ce",
 "sprites.js": "7f36754e4b500a26",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
@@ -46,13 +46,21 @@ const FILES = {
 "homes.js": "9d993b16d94f713e",
 "designer.js": "68ad19b8477b9c3a",
 "days.js": "b52483c4069b53c9",
-"lovegfx.js": "0befbf33003597b7",
-"love.js": "029984788dd2df2c",
+"lovegfx.js": "47f4fa31a9e9953f",
+"figure.js": "27975657e1a106ef",
+"figdraw.js": "44db1db7a3f19f83",
+"dateplaces.js": "d42e58ff8565be8d",
+"dateview.js": "70d405974c41c08d",
+"lovetext.js": "a129f598fb07fc56",
+"lovearcs.js": "a5647fcdc80f8a96",
+"love.js": "00c4e0eaffbeb4d7",
+"lovedates.js": "29a00c317ca3be69",
 "datepov.js": "2207462ffb2e5c11",
 "actscene.js": "c91b3c24a9bdefa4",
-"offday.js": "4db82140d52caced",
+"loveui.js": "394a53f0a36d2a41",
+"offday.js": "ab4caa4898acc165",
 "awards.js": "562a411854ecc4b2",
-"ui.js": "5cd56fd11878ce5f",
+"ui.js": "2e8c436cc65af9d7",
 "style.css": "8091c7cb8b76464f",
 "hall.css": "d16e955dcfd96f83",
 "music/chosen.mp3": "f2426b747af2d21d",

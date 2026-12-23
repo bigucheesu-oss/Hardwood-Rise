@@ -13,8 +13,6 @@
   const usd = n => Dy().usd(n), big = n => Dy().bigN(n);
   const URLS = new Map();
   function curl(key, make) { if (URLS.has(key)) return URLS.get(key); let u = ''; try { const c = make(); u = c ? c.toDataURL() : ''; } catch (e) { u = ''; } URLS.set(key, u); return u; }
-  const herPic = c => curl('pt:' + c.id + JSON.stringify(c.lk), () => LG().portrait(c.lk));
-  const venuePic = (v, c) => curl('ph:' + v + ':' + (c ? c.id : ''), () => c ? Lv().photo(S(), { v, c: c.id }) : LG().venue(v, 1));
 
   // ------------------------------------------------------------------ CSS
   const CSS = `
@@ -51,14 +49,8 @@
 .od-ag .od-neg{display:block;font:8px/1.6 var(--hd);font-style:normal;color:var(--dim);margin-top:2px}
 .od-noag{display:grid;grid-template-columns:40px 1fr;gap:10px;align-items:center;opacity:.85}
 .od-noag i{font-size:30px;font-style:normal;text-align:center} .od-noag b{display:block;font:9px/1.5 var(--hd);color:var(--dim)} .od-noag span{font:500 13px/1.3 var(--bd);color:var(--dim)}
-.od-rel{display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center}
-.od-rel img{width:64px;height:80px;image-rendering:pixelated;border:2px solid #ff5aa8}
-.od-rel .nm{font:12px/1.3 var(--hd);color:#ffc4e0}
-.od-rel .lb{font:600 14px/1.2 var(--bd);color:var(--dim)}
 .heart{height:10px;background:var(--deep);border:2px solid var(--line);margin:6px 0 4px;position:relative}
 .heart i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff5aa8,#ff8ac8)}
-.od-rel .btns{grid-column:1/-1;display:flex;gap:8px}
-.od-rel .btns .btn{flex:1;font-size:9px;min-height:44px}
 .btn.big.od-sleep{background:#2a2a5a;flex-direction:column;gap:4px}
 .od-story{text-align:center}
 .od-story .ic{font-size:44px;line-height:1;margin:2px 0 10px}
@@ -160,10 +152,6 @@
 .cs-in b{display:block;font:italic 800 40px/0.95 "Barlow Condensed",Arial;color:#fff;text-shadow:3px 3px 0 #000}
 .cs-in span{display:block;font:600 16px/1.3 var(--bd);color:#e8e4ff;margin-top:6px;text-shadow:2px 2px 0 #000}
 .cs-skip{position:absolute;right:10px;bottom:calc(var(--sab) + 14px);z-index:61}
-.od-chat{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
-.od-chat p{max-width:80%;padding:9px 12px;font:600 16px/1.25 var(--bd);border-radius:14px}
-.od-chat p.her{align-self:flex-start;background:#3a2a50;border-bottom-left-radius:2px}
-.od-chat p.me{align-self:flex-end;background:#2a6ab0;border-bottom-right-radius:2px}
 .od-agm{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:center;margin-bottom:10px}
 .od-agm b{display:block;font:8px/1.4 var(--hd);color:var(--dim)} .od-agm span{font:600 15px/1.2 var(--bd);color:var(--gold)}
 .od-res{display:flex;flex-direction:column;gap:4px;margin:8px 0 12px}
@@ -212,32 +200,20 @@
       </div>
       <button class="btn big coral od-sched" data-act="od" data-arg="sched"><span>SCHEDULE</span><small>${games.length ? `${games.length} GAME${games.length === 1 ? '' : 'S'} TONIGHT${left ? ' · GO WATCH ONE' : ''}` : 'NO OTHER GAMES TONIGHT'}</small></button>
       ${agHTML}
+      ${HR.LoveUI ? HR.LoveUI.cardHTML(st) : ''}
       <div class="sec">ACTIVITIES<small class="r dim">☀ DAY · ☾ NIGHT</small></div>
       <div class="od-acts">${actsHTML(st)}</div>
-      ${relHTML(st)}
       <button class="btn big od-sleep" data-act="od" data-arg="sleep"><span>🌙 GO TO SLEEP</span><small>+ENERGY · TOMORROW IS GAME DAY</small></button>`;
   }
   function actsHTML(st) {
-    const D = Dy(), L = Lv(), rel = L ? L.rel(st) : null, P = st.player;
+    const D = Dy();
     const W = { day: '☀', night: '☾', free: '' };
-    let love;
-    if (rel) {
-      const why = !D.canUse(st, 'night') ? 'Your evening is booked' : P.energy < 6 ? 'Too tired' : null;
-      love = `<button class="od-act love ${why ? 'off' : ''}" data-act="od" data-arg="date" data-why="${esc(why || '')}"><i>💘</i><span><b>Take ${esc(rel.first)} on a date?</b><small>${esc(rel.label)} · ${esc(rel.heart)}</small></span><em>☾ −6⚡${why ? `<u>${esc(why)}</u>` : ''}</em></button>`;
-    } else love = `<button class="od-act love" data-act="od" data-arg="findr"><i>💘</i><span><b>Love</b><small>Open Findr, the celebrity dating app</small></span><em>FREE</em></button>`;
+    const love = HR.LoveUI ? HR.LoveUI.actHTML(st) : '';
     return love + D.actView(st).map(a => {
       const cost = [a.when !== 'free' ? W[a.when] : '', a.en > 0 ? '−' + a.en + '⚡' : a.en < 0 ? '+' + (-a.en) + '⚡' : '', a.cost ? usd(a.cost) : ''].filter(Boolean).join(' ') || 'FREE';
       return `<button class="od-act ${a.why ? 'off' : ''}" data-act="od" data-arg="a:${a.id}" data-why="${esc(a.why || '')}"><i>${a.ico}</i><span><b>${esc(a.name)}</b><small>${esc(a.sub)}</small></span><em>${esc(cost)}${a.why ? `<u>${esc(a.why)}</u>` : ''}</em></button>`;
     }).join('');
   }
-  function relHTML(st) {
-    const L = Lv(), r = L ? L.rel(st) : null; if (!r) return '';
-    return `<div class="card od-rel"><img src="${herPic(r.c)}" alt="">
-      <div><div class="nm">${esc(r.name)}</div><div class="lb">${esc(r.label)} · ${esc(r.job)}${r.public ? ' · public' : ''}</div>
-        <div class="heart"><i style="width:${r.chem}%"></i></div><div class="lb">${esc(r.heart)} · ${r.dates} date${r.dates === 1 ? '' : 's'} · ${r.days} days${r.kids.length ? ' · 👶 ' + r.kids.map(k => esc(k.n)).join(', ') : ''}${r.preg ? ' · 🤰' : ''}</div></div>
-      <div class="btns"><button class="btn ${r.textedToday ? 'off' : 'teal'}" data-act="od" data-arg="text">💬 TEXT ${esc(r.first.toUpperCase())}</button><button class="btn" data-act="od" data-arg="findr">FINDR</button><button class="btn danger" data-act="od" data-arg="brk">${r.married ? 'DIVORCE' : 'BREAK UP'}</button></div></div>`;
-  }
-
   // ------------------------------------------------------------------ taps
   function act(a, el) {
     const st = S(), D = Dy();
@@ -248,10 +224,8 @@
     if (a === 'sched') return openSchedule();
     if (a === 'agent') return openAgent();
     if (a === 'sleep') return doSleep();
-    if (a === 'findr') return openFindr();
-    if (a === 'date') return startDate();
-    if (a === 'text') return doText();
-    if (a === 'brk') return doBreak();
+    if (a === 'love') return HR.LoveUI.open(Lv().list(st).length || Lv().exes(st).length ? 'chats' : 'findr');   // v72 loveui.js: chats, the date book, Findr
+    if (a.indexOf('chat:') === 0) return HR.LoveUI.open('chats', a.slice(5));
     if (a.indexOf('a:') === 0) return doAct(a.slice(2));
   }
   function doAct(id) {
@@ -316,14 +290,15 @@
       .then(idx => { if (idx == null) return; attendAsk(+idx); });
   }
   function attendAsk(idx) {
-    const st = S(), D = Dy(), g = D.gamesToday(st).filter(x => x.idx === idx)[0], L = Lv(), rel = L ? L.rel(st) : null;
+    const st = S(), D = Dy(), g = D.gamesToday(st).filter(x => x.idx === idx)[0], L = Lv(), girls = L ? L.list(st).filter(v => !v.dated && !v.away && v.dates) : [];
     if (!g || g.done) return;
     if (!D.canUse(st, 'night')) { A.toast('Your evening is already booked.', 'bad'); return; }
     if (st.player.energy < 4) { A.toast('Too tired. Get some sleep.', 'bad'); return; }
-    const btns = [{ label: 'NO', value: null }, { label: 'YES, GO', value: 'solo', cls: 'gold' }];
-    if (rel) btns.push({ label: 'BRING ' + rel.first.toUpperCase(), value: 'her', cls: 'coral' });
-    A.modal({ title: 'ATTEND THIS GAME?', html: `<div class="m-body">${esc(g.away.city + ' ' + g.away.name)} at ${esc(g.home.city + ' ' + g.home.name)}, ${esc(g.tip)}. Courtside seats, your own clothes, every camera in the building on you.${rel ? `<br><br>Bring ${esc(rel.first)}? It counts as a date${rel.public ? '' : ', and everyone will know'}.` : ''}</div>`, buttons: btns })
-      .then(v => { if (!v) return; A.attend(idx, v === 'her'); });
+    const mine = girls.filter(v => v.gf)[0], tonight = L ? L.plans(st).filter(p => p.today && p.w === 'night') : [];
+    A.modal({ title: 'ATTEND THIS GAME?', cls: 'picker', html: `<div class="m-body">${esc(g.away.city + ' ' + g.away.name)} at ${esc(g.home.city + ' ' + g.home.name)}, ${esc(g.tip)}. Courtside seats, your own clothes, every camera in the building on you.${tonight.length ? `<br><br><b style="color:var(--coral)">You have a date with ${esc(tonight[0].c.first)} tonight.</b>` : ''}${girls.length ? `<br><br>Bring somebody? It counts as a date, and everyone will see it${mine && girls.length > 1 ? ', ' + esc(mine.first) + ' too' : ''}.` : ''}</div>
+      ${girls.length ? `<div class="pick-grid">${girls.map(v => `<button class="btn pick" data-pick="${v.id}"><img src="${HR.LoveUI.face(v.c)}" style="width:36px;height:36px;border-radius:50%;image-rendering:pixelated" alt=""><span>${esc(v.first)}<small style="display:block;font:600 12px var(--bd);color:var(--dim)">${esc(v.label)}</small></span></button>`).join('')}</div>` : ''}`,
+      buttons: [{ label: 'NO', value: null }, { label: 'GO ALONE', value: 'solo', cls: 'gold' }] })
+      .then(v => { if (!v) return; A.attend(idx, v === 'solo' ? false : v); });
   }
 
   // ------------------------------------------------------------------ your agent calls
@@ -421,7 +396,7 @@
       const r = D.sleep(st), nm = { };
       A.Snd.play('coin'); A.save();
       const res = (r.results || []).map(x => { const a = A.teamById(x.a), b = A.teamById(x.b); if (!a || !b) return ''; return `<div>${A.logo(a)}${esc(a.abbr)} ${x.sa}<span class="dim">–</span>${x.sb} ${esc(b.abbr)}${A.logo(b)}</div>`; }).join('');
-      const extra = [r.love ? `<p style="color:#ff8ac8;margin-bottom:8px">💔 ${esc(r.love.t)}</p>` : '', r.scandal ? `<p style="color:var(--coral);margin-bottom:8px">⚠️ ${esc(r.scandal)}</p>` : ''].join('');
+      const extra = [r.love ? (r.love.list || [r.love]).map(x => `<p style="color:#ff8ac8;margin-bottom:8px">${x.k === 'stood' || x.k === 'bday' ? '😞' : '💔'} ${esc(x.t)}</p>`).join('') : '', r.scandal ? `<p style="color:var(--coral);margin-bottom:8px">⚠️ ${esc(r.scandal)}</p>` : ''].join('');
       A.modal({ title: '☀ GAME DAY', html: `<div class="m-body">You slept like a baby. <b style="color:var(--teal)">+${r.energy} energy</b>.</div>${extra}${res ? `<div class="sec">LAST NIGHT AROUND THE LEAGUE</div><div class="od-res">${res}</div>` : ''}`, buttons: [{ label: 'LET\'S GO', value: 1, cls: 'gold' }] })
         .then(() => A.goHub('today'));
     };
@@ -429,176 +404,5 @@
     else go();
   }
 
-  // ------------------------------------------------------------------ texting her
-  function doText() {
-    const st = S(), r = Lv().text(st);
-    if (!r) return; if (r.err) { A.toast(r.err, 'bad'); return; }
-    A.Snd.play('coin'); A.save(); A.refreshHub();
-    A.modal({ title: '💬 ' + r.name.toUpperCase(), html: `<div class="od-chat">${r.msgs.map(m => `<p class="${m[0]}">${esc(m[1])}</p>`).join('')}</div>${chipsHTML([{ k: 'chem', v: r.d, t: '+' + r.d + ' ❤' }])}`, buttons: [{ label: '❤', value: 1, cls: 'gold' }] });
-  }
-  function doBreak() {
-    const st = S(), r = Lv().rel(st); if (!r) return;
-    A.modal({ title: r.married ? 'DIVORCE?' : 'BREAK UP?', cls: 'danger', body: r.married ? `You and ${r.first} split for good. The lawyers take their share, and the internet takes the rest.` : `End it with ${r.first}? ${r.public ? 'Everyone will know by morning.' : ''} Findr opens back up.`, buttons: [{ label: 'NO', value: false, cls: 'teal' }, { label: 'END IT', value: true, cls: 'danger' }] })
-      .then(ok => { if (!ok) return; Lv().breakUp(st, 'you'); A.Snd.play('bad'); done(); A.toast('It\'s over with ' + r.first + '.', ''); });
-  }
-
-  // ------------------------------------------------------------------ FINDR
-  let FD = null;
-  function openFindr() {
-    css();
-    const st = S(), L = Lv(); if (!L) return;
-    FD = { el: overlay('fd', ''), busy: false };
-    renderFindr();
-  }
-  function closeFindr() { if (FD) { FD.el.remove(); FD = null; } A.save(); A.refreshHub(); }
-  function meter(lab, k, col, txt) { return `<div class="fd-m"><span>${lab}</span><span class="b"><i style="width:${Math.round(clamp(k, 0.03, 1) * 100)}%;background:${col}"></i></span><em>${esc(txt)}</em></div>`; }
-  function cardHTML(x, under) {
-    const c = x.c, wk = clamp((Math.log10(Math.max(c.worth, 1e5)) - 5.3) / 4.2, 0, 1);
-    return `<div class="fd-card ${under ? 'under' : ''}" data-id="${c.id}">
-      <div class="fd-pic"><img src="${herPic(c)}" alt="">
-        <div class="fd-tags"><i>${esc(x.word.toUpperCase())}</i>${x.likes ? '<i class="lk">★ LIKES YOU</i>' : ''}${x.met ? '<i class="met">YOU MET HER</i>' : ''}</div>
-        <div class="fd-stamp like">LIKE</div><div class="fd-stamp nope">NOPE</div>
-        <div class="nm"><b>${esc(c.name)}</b>${c.fame >= 25 ? '<span class="ver" style="display:inline-block">✓</span>' : ''}<span>${c.age} · ${esc(c.job)} · ${esc(c.from)}${c.stage ? ` · real name ${esc(c.real)}` : ''}</span></div></div>
-      <div class="fd-info"><div class="fd-bio">${esc(c.bio)}</div>
-        ${meter('FAME', c.fame / 100, 'linear-gradient(90deg,#ff5aa8,#ffd23f)', c.fame + '/100')}
-        ${meter('MONEY', wk, 'linear-gradient(90deg,#2ec4b6,#9affb0)', usd(c.worth))}
-        ${meter('FOLLOWS', clamp((Math.log10(c.fol) - 4) / 4, 0, 1), '#3aa0ff', big(c.fol))}</div></div>`;
-  }
-  function renderFindr() {
-    if (!FD) return;
-    const st = S(), L = Lv(), dk = L.deck(st, 2), P = st.player;
-    const head = `<div class="fd-h"><span class="fd-logo">findr</span><small>CELEBRITIES ONLY · VERIFIED</small>
-      <span class="fd-sw">${dk.locked ? 'TAKEN' : `${dk.left}/${dk.max} SWIPES`}<br>${dk.gold ? '<span style="color:#ffd23f">★ GOLD</span>' : ''}</span>${dk.gold || dk.locked ? '' : '<button class="fd-gold" data-fd="gold">GOLD $25K</button>'}</div>
-      <button class="btn ibtn x" data-fd="close">✕</button>`;
-    let body;
-    if (dk.locked) {
-      const r = dk.locked;
-      body = `<div class="fd-body"><div class="fd-empty"><img src="${herPic(r.c)}" style="width:144px;height:180px;image-rendering:pixelated;border:3px solid #ff5aa8" alt=""><b>YOU'RE TAKEN</b>You're ${r.married ? 'married to' : r.engaged ? 'engaged to' : r.gf ? 'with' : 'talking to'} ${esc(r.name)}. Findr is closed.<br>${r.married || r.gf ? '' : 'Take her out. If it doesn\'t work out, the app opens back up.'}</div></div>`;
-    } else if (!dk.cards.length || !dk.left) {
-      body = `<div class="fd-body"><div class="fd-empty"><b>${dk.left ? 'NOBODY NEW' : 'OUT OF SWIPES'}</b>${dk.left ? 'You\'ve seen everyone for now. Come back another day.' : 'More profiles on your next off day.'}<br><br><small style="font:8px var(--hd);color:var(--dim)">YOUR PULL: ${dk.power}/100 · MORE FANS, MORE MATCHES</small></div></div>`;
-    } else {
-      body = `<div class="fd-body">${dk.cards[1] ? cardHTML(dk.cards[1], true) : ''}${cardHTML(dk.cards[0], false)}</div>
-        <div class="fd-btns"><button class="no" data-fd="l">✕</button><button class="sup ${dk.sup ? '' : 'off'}" data-fd="s" style="${dk.sup ? '' : 'opacity:.35'}">★</button><button class="yes" data-fd="r">♥</button></div>`;
-    }
-    FD.el.innerHTML = head + body;
-    FD.el.onclick = e => {
-      const b = e.target.closest('[data-fd]'); if (!b || FD.busy) return;
-      const k = b.dataset.fd; A.Snd.play('tap');
-      if (k === 'close') return closeFindr();
-      if (k === 'gold') { const r = L.buyGold(st); if (r.err) { A.toast(r.err, 'bad'); return; } A.Snd.play('coin'); A.toast('Findr Gold: 40 swipes a day, and you see who already likes you.', 'good'); A.save(); A.renderTop(); renderFindr(); return; }
-      if (k === 'l' || k === 'r' || k === 's') fling(k);
-    };
-    const top = FD.el.querySelector('.fd-card:not(.under)'); if (top) dragCard(top);
-  }
-  function dragCard(card) {
-    let x0 = 0, y0 = 0, dx = 0, on = false;
-    const like = card.querySelector('.like'), nope = card.querySelector('.nope');
-    card.addEventListener('pointerdown', e => { if (FD.busy) return; on = true; x0 = e.clientX; y0 = e.clientY; dx = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
-    card.addEventListener('pointermove', e => { if (!on) return; dx = e.clientX - x0; const dy = (e.clientY - y0) * 0.3; card.style.transform = `translate(${dx}px,${dy}px) rotate(${dx / 18}deg)`; like.style.opacity = clamp(dx / 90, 0, 1); nope.style.opacity = clamp(-dx / 90, 0, 1); });
-    const end = () => { if (!on) return; on = false; if (Math.abs(dx) > 90) fling(dx > 0 ? 'r' : 'l', true); else { card.style.transition = 'transform .15s'; card.style.transform = ''; like.style.opacity = 0; nope.style.opacity = 0; } };
-    card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
-  }
-  function fling(dir, dragged) {
-    if (!FD || FD.busy) return;
-    const st = S(), L = Lv(), card = FD.el.querySelector('.fd-card:not(.under)'); if (!card) return;
-    const id = card.dataset.id;
-    if (dir === 's' && !L.deck(st, 1).sup) { A.toast('One super like a day.', 'bad'); return; }
-    const r = L.swipe(st, id, dir);
-    if (r.err) { A.toast(r.err, 'bad'); return; }
-    FD.busy = true;
-    const out = dir === 'l' ? -1 : 1;
-    card.style.transition = 'transform .28s ease-in'; card.style.transform = `translate(${out * 520}px,${dir === 's' ? -200 : 40}px) rotate(${out * 28}deg)`;
-    const st2 = card.querySelector(dir === 'l' ? '.nope' : '.like'); if (st2) st2.style.opacity = 1;
-    A.Snd.play(dir === 'l' ? 'tap' : 'coin');
-    setTimeout(() => {
-      FD.busy = false;
-      if (r.match) return matchScreen(r);
-      if (dir !== 'l' && Math.random() < 0.35) A.toast('No match (yet). She might not be checking the app.', '');
-      renderFindr();
-    }, 300);
-    A.save();
-  }
-  function matchScreen(r) {
-    const st = S(), P = st.player;
-    A.Snd.play('perfect'); A.flash('#ff5aa8');
-    const m = document.createElement('div'); m.className = 'fd-match';
-    m.innerHTML = `<h2>IT'S A<br>MATCH!</h2><div class="two"><img src="${A.portraitURL(P.look, A.myKitN(P.number))}" alt=""><img src="${herPic(r.c)}" alt=""></div>
-      <p><b style="font:8px var(--hd);color:#ff8ac8;display:block;margin-bottom:6px">${esc(r.c.name.toUpperCase())}</b>${esc(r.line)}</p>
-      <div style="font:8px/1.5 var(--hd);color:var(--dim);max-width:280px">Findr is closed while you see where this goes. Ask her out tonight: <span style="color:#ffc4e0">TAKE ${esc(r.c.first.toUpperCase())} ON A DATE?</span> is in your activities.</div>
-      <button class="btn big coral" style="max-width:280px">💘 LET'S GO</button>`;
-    FD.el.appendChild(m);
-    m.querySelector('button').addEventListener('click', () => { A.Snd.play('tap'); closeFindr(); });
-  }
-
-  // ------------------------------------------------------------------ the date
-  function startDate() {
-    const st = S(), L = Lv(), r = L.rel(st); if (!r) return;
-    if (!Dy().canUse(st, 'night')) { A.toast('Your evening is booked.', 'bad'); return; }
-    if (st.player.energy < 6) { A.toast('Too tired. Get some sleep.', 'bad'); return; }
-    let sc = L.planDate(st);
-    if (sc && sc.ask === 'propose') {
-      return A.modal({ title: '💍 IS THIS THE DATE?', html: `<div class="m-body">The ring has been in your sock drawer for a week. Is this the date you want to propose to ${esc(sc.name)}?</div>
-        <div class="pick-grid" style="grid-template-columns:1fr">${sc.rings.map(x => `<button class="btn pick ${x.ok ? '' : 'off'}" ${x.ok ? `data-pick="${x.i}"` : ''}>💍<span>${esc(x.n)}</span><b>${usd(x.p)}</b></button>`).join('')}</div>`,
-        buttons: [{ label: 'NOT TONIGHT', value: '-1' }] })
-        .then(v => { if (v == null) return; sc = L.planDate(st, { propose: +v }); if (sc) runDate(sc); });
-    }
-    if (sc) runDate(sc);
-  }
-  function runDate(sc) {
-    const st = S(), L = Lv(), r = L.rel(st), c = r.c, nm = { her: c.first.toUpperCase(), me: 'YOU' };
-    A.music && A.music('menu');
-    // v47 (Shine): the date through your eyes (datepov.js); the old still picture if it can't be drawn
-    const el = overlay('dt', `<div class="dt-pic pov" id="dt-pic"><div class="ttl">💘 ${esc(sc.title)}${sc.cost ? ' · ' + usd(sc.cost) : ''}</div></div>
-      <div class="dt-chem pov">❤<div class="heart"><i id="dt-h" style="width:${r.chem}%"></i></div><span id="dt-c">${r.chem}</span></div><div class="dt-box" id="dt-box"></div>`);
-    const box = el.querySelector('#dt-box'), picks = [], picEl = el.querySelector('#dt-pic');
-    let pov = null;
-    try {
-      const myL = HR.Designer && HR.Designer.street ? HR.Designer.street(st.player.look) : Object.assign({}, st.player.look, { casual: true });
-      pov = HR.DatePOV ? HR.DatePOV.mount(picEl, { v: sc.v, k: sc.k, her: { look: LG().bodyLook(c.lk, c.h), lk: c.lk, name: c.first }, me: { look: myL } }) : null;
-    } catch (e) { console.warn('date pov', e); pov = null; }
-    if (!pov) { picEl.classList.remove('pov'); picEl.insertAdjacentHTML('afterbegin', `<img src="${venuePic(sc.v, c)}" alt="">`); }
-    const closeDt = () => { if (pov) pov.stop(); el.remove(); };
-    let steps = sc.steps.slice(), si = 0, chemShown = r.chem;
-    const say = (lines, then) => {
-      let i = 0;
-      const one = () => {
-        if (i >= lines.length) return then();
-        const l = lines[i++], who = l[0];
-        if (pov) { try { pov.line(l); } catch (e) { console.warn(e); } }
-        const txt = who === 'do' ? '*' + String(l[1]).replace(/^./, ch => ch.toLowerCase()).replace(/\.$/, '') + '*' : l[1];
-        box.innerHTML = `<div class="dt-line ${who}">${who !== 'nar' && who !== 'do' ? `<small>${who === 'her' ? nm.her : nm.me}</small>` : ''}${esc(txt)}<span class="more">TAP ▸</span></div>`;
-        box.firstChild.addEventListener('click', () => { A.Snd.play('tap'); one(); });
-      };
-      one();
-    };
-    const choose = () => {
-      if (si >= steps.length) return say(sc.outro || [], finish);
-      const s = steps[si];
-      say(s.lines || [], () => {
-        box.innerHTML = `<div class="dt-ch">${s.ch.map((o, i) => `<button class="btn" data-i="${i}">${esc(o.t)}${o.ring ? ` · ${usd(o.ring)}` : ''}</button>`).join('')}</div>`;
-        box.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => {
-          const i = +b.dataset.i, o = s.ch[i]; picks.push(i); A.Snd.play('tap');
-          chemShown = clamp(chemShown + o.d + (o.d2 || 0), 0, 100);
-          el.querySelector('#dt-h').style.width = chemShown + '%'; el.querySelector('#dt-c').textContent = Math.round(chemShown);
-          if (o.d + (o.d2 || 0) >= 9) A.Snd.play('coin'); else if (o.d + (o.d2 || 0) < 0) A.Snd.play('bad');
-          if (pov) { try { pov.react(o.d + (o.d2 || 0), o.tag); } catch (e) {} }
-          if (sc.k === 'kids' && si === 0 && o.set && o.set.askedKids && sc.steps2) steps.splice(1, 0, { lines: [], ch: sc.steps2 });
-          si++;
-          say(o.res || [], choose);
-        }));
-      });
-    };
-    const finish = () => {
-      const res = L.endDate(st, picks);
-      A.save();
-      if (!res) { closeDt(); A.refreshHub(); return; }
-      const ev = res.ev || [], big2 = ev.indexOf('engaged') >= 0 ? '💍 YOU\'RE ENGAGED!' : ev.indexOf('married') >= 0 ? '💒 JUST MARRIED' : ev.indexOf('baby') >= 0 ? '👶 IT\'S A BABY!' : ev.indexOf('preg') >= 0 ? '🤰 A BABY IS COMING' : ev.indexOf('declined') >= 0 ? '💔 NOT YET' : res.text ? res.text.toUpperCase() : (res.d >= 8 ? 'GREAT NIGHT' : res.d >= 0 ? 'GOOD NIGHT' : 'ROUGH NIGHT');
-      if (ev.indexOf('engaged') >= 0 || ev.indexOf('married') >= 0 || ev.indexOf('baby') >= 0 || (res.rel && res.rel.gf && sc.k === 'ask')) { A.Snd.play('perfect'); A.flash('#ff5aa8'); }
-      box.innerHTML = `<div class="dt-res"><div class="hd">${esc(big2)}</div>${ev.indexOf('rift') >= 0 ? '<p style="font:600 15px var(--bd);color:var(--coral)">You want different things. That will come up again.</p>' : ''}${chipsHTML(res.fx)}<button class="btn big gold">GOOD NIGHT</button></div>`;
-      box.querySelector('button').addEventListener('click', () => { A.Snd.play('tap'); closeDt(); A.refreshHub(); A.twSync(); });
-    };
-    choose();
-  }
-
-  HR.OffDay = { init: api => { A = api; css(); }, todayHTML, act, agentAuto, herPic, _runDate: sc => runDate(sc) };
+  HR.OffDay = { init: api => { A = api; css(); if (HR.LoveUI) HR.LoveUI.init(api, { overlay, chipsHTML }); }, todayHTML, act, agentAuto };
 })();

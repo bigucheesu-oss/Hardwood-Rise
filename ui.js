@@ -2424,7 +2424,7 @@ window.HR = window.HR || {};
     if (!D.useSlot(state, 'night')) { toast('Your evening is already booked.', 'bad'); return; }
     const homeId = sl[2] ? sl[0] : sl[1], awayId = sl[2] ? sl[1] : sl[0];
     let her = null;
-    if (withHer && window.HR.Love) { try { window.HR.Love.courtsideDate(state); const h = window.HR.Love.rel(state); if (h) her = { look: window.HR.LoveGfx.bodyLook(h.c.lk, h.c.h), name: h.first }; } catch (e) { console.warn('love', e); } }
+    if (withHer && window.HR.Love) { try { window.HR.Love.courtsideDate(state, withHer === true ? null : withHer); const h = typeof withHer === 'string' ? window.HR.Love.view(state, withHer) : window.HR.Love.rel(state); if (h) her = { look: window.HR.Love.body(state, h.id), name: h.first }; } catch (e) { console.warn('love', e); } }
     save();
     let s = null;
     try { s = sim('exhibition', state, homeId, awayId); } catch (e) { console.warn(e); }

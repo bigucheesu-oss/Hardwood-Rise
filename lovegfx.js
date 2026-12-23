@@ -248,6 +248,9 @@
     (BG[kind] || BG.skyline)();
   }
 
+  // v72 her job's backdrop on its own (figdraw.js paints her in front of it)
+  function backdrop(lk) { var k = 'bd:' + lk.bg + ':' + (lk.bgc || lk.tc); if (CACHE[k]) return CACHE[k]; var b = new Buf(96, 120); background(b, lk.bg || 'stage', lk, rng(hash(k))); return (CACHE[k] = b.canvas()); }
+
   // ------------------------------------------------------------------ the places you take her (160x100)
   var VENUES = {
     rooftop: { name: 'Rooftop dinner', sky: ['#0a0a24', '#3a1a4a', '#d86a4a'], floor: 0x3a3038 },
@@ -312,5 +315,5 @@
     return { heightIn: h || 67, weightLb: 130, skin: clamp(lk.skin | 0, 0, 5), hair: SP_HAIR[lk.hair] || 'long', hairColor: css(hx(lk.hc || '#2a1a12')), beard: false,
       mom: { top: css(hx(lk.tc || '#c8304a')), bot: css(hx(lk.bot || '#1d1c2b')) } };
   }
-  HR.LoveGfx = { portrait: portrait, venue: venue, VENUES: VENUES, bodyLook: bodyLook, SKIN: SKIN, css: css, Buf: Buf };
+  HR.LoveGfx = { portrait: portrait, backdrop: backdrop, venue: venue, VENUES: VENUES, bodyLook: bodyLook, SKIN: SKIN, css: css, Buf: Buf };
 })();
