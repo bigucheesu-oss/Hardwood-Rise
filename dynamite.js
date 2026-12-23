@@ -93,7 +93,7 @@
     var F = { st: st, S: S, T: {}, order: [], P: {} };
     var table = S.standings(st), me = st.player, myT = me.teamId;
     var cut = 99; try { cut = S.superCut(st); } catch (e) { cut = 99; }
-    F.week = (function () { var g = S.nextGame(st); return g ? g.week : (st.schedule ? st.schedule.length : 24); })();
+    F.week = (function () { var g = S.nextGame(st); return g ? g.week : (st.schedule ? st.schedule.length : 82); })();
     F.gmax = 0; table.forEach(function (r) { F.gmax = Math.max(F.gmax, r.w + r.l); });
     F.early = F.gmax < 3;                  // the season has barely started: talk about last year and reputations
     // players
@@ -1345,10 +1345,10 @@
       say(c, 'tripp', "The best basketball ever played was the two-handed set shot. Everything since has been *decoration*.", {}, { m: 'smirk', g: 'palm' });
       say(c, 'tone', c.m.gag.noun ? "This from the man who brought us the {noun}." : "Tripp wasn't alive for that. Tripp ain't hardly alive for *this*.", { noun: c.m.gag.noun }, { to: 'tripp', m: 'laugh', g: 'point', rx: { duke: 'laugh', deac: 'laugh', tripp: 'flat' }, sfx: 'laugh' });
     } },
-    { id: 'race', w: function (c) { return c.st.phase === 'regular' && c.F.week >= 15 && c.F.order.length >= 12 && c.F.my && c.F.my.conf ? 11 : 0; }, run: function (c) {
+    { id: 'race', w: function (c) { return c.st.phase === 'regular' && c.F.week >= seasonAt(c.st, 0.62) && c.F.order.length >= 12 && c.F.my && c.F.my.conf ? 11 : 0; }, run: function (c) {
       // v64: the race is inside a conference: six get in, seven through ten play in, eleven goes home
       var my = c.F.my, cf = my.conf, O = c.F.order.filter(function (t) { return t.conf === cf; });
-      var t6 = O[5], t7 = O[6], t10 = O[9], t11 = O[10], far = O[c.R.int(11, Math.min(13, O.length - 1))], left = Math.max(1, (c.st.schedule ? c.st.schedule.length : 24) - c.F.week + 1);
+      var t6 = O[5], t7 = O[6], t10 = O[9], t11 = O[10], far = O[c.R.int(11, Math.min(13, O.length - 1))], left = Math.max(1, (c.st.schedule ? c.st.schedule.length : 82) - c.F.week + 1);
       gfx(c, { type: 'list', kicker: cf.toUpperCase() + ' · TOP 6 IN, 7-10 PLAY-IN', title: 'PLAYOFF RACE', rows: O.slice(4, 11).map(function (t, i) { return { n: i + 5, name: t.full, team: t.abbr, color: t.color, val: recSay(t), isMe: t.mine, cut: i === 1 || i === 5 }; }) });
       say(c, 'deac', "{left} to play in the {cf}. Six teams get in clean. The {a} hold the sixth spot at {ar}, the {b} are seventh at {br}, and seventh means the play-in. One bad week and you're playing for your life.", { left: cap1(numW(left)), cf: cf, a: t6.name, ar: recSay(t6), b: t7.name, br: recSay(t7) }, { m: 'flat', g: 'count', cam: 'wide' });
       var pk = c.R.chance(0.5) ? t6 : t7;
@@ -1390,7 +1390,7 @@
       say(c, 'tripp', x.id === c.m.bias.nemesis ? "I have been saying this for *years*. Nobody listened. Look at the numbers. Look at them!" : "I thought it was his best game. He took what the defense gave him. The defense gave him *nothing*.", v, { m: 'smirk', g: 'palm' });
       say(c, 'tone', "Wrap it up. Put it in the fridge. That's *Leftovers*.", v, { m: 'laugh', g: 'chop' });
     } },
-    { id: 'allstar', w: function (c) { var me = c.F.me; return c.st.phase === 'regular' && c.F.week >= 12 && c.F.week <= 21 && me.a && me.g >= 8 ? 7 : 0; }, run: function (c) {
+    { id: 'allstar', w: function (c) { var me = c.F.me; return c.st.phase === 'regular' && c.F.week >= seasonAt(c.st, 0.5) && c.F.week <= seasonAt(c.st, 0.875) && me.a && me.g >= 8 ? 7 : 0; }, run: function (c) {
       var me = c.F.me, v = meVars(c), sc = function (x) { return x.ovr + (x.t.pct - 0.5) * 8 + (x.a ? clamp((x.a.pts - 14) * 0.25, -3, 4) : 0); };
       var all = c.F.best.slice().sort(function (a, b) { return sc(b) - sc(a); }), r = all.indexOf(me) + 1, st = c.m.me;
       v.r = ord(r);
@@ -1564,8 +1564,11 @@
   }
 
   // Check the tightest conference cutoff as well as the stars at the top.
+  // v74: how far into the season this is, whatever its length: the game number at share f, and the games between desk updates
+  function seasonAt(st, f) { return Math.round((st.schedule || []).length * f); }
+  function deskStep(st) { return Math.max(1, Math.round((st.schedule || []).length / 8)); }
   function standingsTalk(c) {
-    var n = c.epData.night, cut = n < 10 ? 1 : n % 2 ? 10 : 6;
+    var n = c.epData.night, cut = n < seasonAt(c.st, 0.42) ? 1 : Math.round(n / deskStep(c.st)) % 2 ? 10 : 6;
     var pair = c.S.CONFS.map(function (conf) {
       var table = c.S.confStandings(c.st, conf);
       return { a: table[cut - 1], b: table[cut], conf: conf };
@@ -1588,7 +1591,7 @@
         v.p = first.name; v.pts = f1(first.a.pts); v.q = second.name; v.fg = f1(second.a.fgp); v.ast = f1(second.a.ast);
         say(c, 'duke', ["I'll take the {a}! It's a tie game, you hand it to {p}. That's {pts} a night!",
           "How you moving the {a} out of first? Who's got {p}? That's {pts} points you gotta find an answer for."], v, { m: 'open', g: 'wide' });
-        say(c, 'tripp', n < 7 ? "I'm taking the {b}. {q} shoots {fg} percent. You can keep the last shot. I like the first forty." :
+        say(c, 'tripp', n < seasonAt(c.st, 0.29) ? "I'm taking the {b}. {q} shoots {fg} percent. You can keep the last shot. I like the first forty." :
           "Double him. Now try that on {q}. He's already giving you {ast} assists. You just made his job easier.", v, { to: 'duke', m: 'smirk', g: 'point' });
       }
     }
@@ -1605,7 +1608,7 @@
     var key = st.season + ':desk:' + (result ? 'result' : n);
     if (old && old.key === key) return old;
     // Keep the last pregame picks intact until the winner has actually been announced.
-    var checkpoint = n === 7 || n === half - 2 || n === st.schedule.length - 1 || (n >= half && (n - half) % 3 === 0);
+    var checkpoint = n === seasonAt(st, 0.29) || n === half - 2 || n === st.schedule.length - 1 || (n >= half && (n - half) % deskStep(st) === 0);
     if (!result && (n < 4 || n === st.schedule.length || (old && !checkpoint))) return old;
     var ep = { key: key, season: st.season, night: n, kind: 'pre', title: 'DYNAMITE', beats: [], result: !!result };
     var c = { st: st, S: S, m: m, epData: ep, beats: ep.beats, said: {}, ep: m.eps, R: mkRng(strHash(key)) };
@@ -1620,7 +1623,7 @@
       }
       raceTalk(c, L, old);
     }
-    if (!result && (!ep.head || n >= half + 3)) standingsTalk(c);
+    if (!result && (!ep.head || n >= half + deskStep(st))) standingsTalk(c);
     if (!ep.beats.length) return old;
     // Keep a repeatable show on reload and let the existing line picker avoid recent jokes.
     Object.keys(c.said).forEach(function (h) { m.used[h] = m.eps; });

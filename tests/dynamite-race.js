@@ -6,18 +6,18 @@ const D = require('../dynamite');
 const db = new Map();
 global.localStorage = { getItem: k => db.get(k), setItem: (k,v) => db.set(k,v) };
 const shapes = new Set();
-for (const seed of [1, 2]) {
+for (const seed of [1, 2, 12]) {
   let st = S.cmNew({seed});
   const weeks = [];
   let last;
-  for (let i=0; i<30 && !S.seasonReady(st); i++) {
+  for (let i=0; i<100 && !S.seasonReady(st); i++) {
     S.cmNight(st,{noSave:true});
     const rng = st.rng;
     const ep = D.league(st);
     assert.equal(st.rng,rng);
     if (!ep || ep.key === last?.key) continue;
     last = ep;
-    if (ep.night < 10) {
+    if (ep.night < S.REG_GAMES / 2 - 2) {
       assert.equal(ep.sub,'LEAGUE WATCH');
       for (const host of D.WHO) assert(ep.beats.some(b => b.w === host));
       continue;
@@ -36,7 +36,7 @@ for (const seed of [1, 2]) {
     st=S.cmLoad();
     assert.deepEqual(D.league(st),ep);
   }
-  assert.deepEqual(weeks,[10,12,15,18,21,23]);
+  assert.deepEqual(weeks,[39,41,51,61,71,81]);
   const first = S.mvpLadder(st)[0];
   assert(S.endRegularSeason(st,true));
   const result = D.league(st);
@@ -48,7 +48,7 @@ for (const seed of [1, 2]) {
 }
 assert.deepEqual(shapes,new Set(['RUNAWAY','CLOSE RACE','TOSS-UP']));
 const career = S.newCareer({name:'Ace West',seed:7});
-for (let i=0;i<10;i++) {
+for (let i=0;i<39;i++) {
   career.player.energy=100;
   S.startGame(career).simToEnd();
 }

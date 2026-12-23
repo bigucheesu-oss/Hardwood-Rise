@@ -72,10 +72,18 @@
     if (X.us === X.them) return X.us ? (X.us === 3 ? 'Game 7. Win or go home.' : 'Series tied ' + X.us + '-' + X.them + '.') : 'Game 1.';
     return (X.us > X.them ? a : b) + ' lead the series ' + Math.max(X.us, X.them) + '-' + Math.min(X.us, X.them) + '.';
   }
-  function regN() { var S = SimM(); return (S && S.REG_GAMES) || 24; }
-  function gameTime(s, week) {
-    var y = yearOf(s), n = regN();
-    if (week <= n) return T(y, 10, 21) + Math.round((week - 1) * (170 / Math.max(1, n - 1)) * DAY / 60) * 60 + 19 * 60 + 30;
+  function regN(st) { var S = SimM(); return S && S.regGames ? S.regGames(st) : 82; }
+  function pace(st) { var S = SimM(); return S && S.seasonPace ? S.seasonPace(st) : 1; }   // v74: per-game effects on an 82-game season
+  // late October to mid-April: a game every other day or so (v74: 82 of them in 170 days). A season stretched part-way
+  // (sim.js stretchSeason) keeps the dates of the games already played and fits the rest in behind them
+  function gameTime(s, week, st) {
+    var y = yearOf(s), n = regN(st), z = st && st.sched0 && st.sched0.s === s ? st.sched0 : null, d;
+    if (week <= n) {
+      if (z && week <= z.k) d = (week - 1) * (170 / Math.max(1, z.n - 1));
+      else if (z) { var d0 = (z.k - 1) * (170 / Math.max(1, z.n - 1)); d = d0 + (week - z.k) * (170 - d0) / Math.max(1, n - z.k); }
+      else d = (week - 1) * (170 / Math.max(1, n - 1));
+      return T(y, 10, 21) + Math.round(d) * DAY + 19 * 60 + 30;
+    }
     // v64: the play-in in mid-April, then best-of-7 rounds every other day or so into mid-June
     return T(y + 1, 4, 14) + Math.round((week - n) * 2.2) * DAY + 20 * 60;
   }
@@ -929,7 +937,7 @@
     w.done[key] = 1;
     w.arc.gn = (w.arc.gn || 0) + 1;   // v32: games counted, for how often players post (03b-players.js)
     var season = +String(night.key).split(':')[0] || st.season;
-    var gt = gameTime(season, night.week), C = Batch(st, key, gt + 150, gt + 330);
+    var gt = gameTime(season, night.week, st), C = Batch(st, key, gt + 150, gt + 330);
     C.night = night; C.season = season;
     if (w.tlS !== season) { w.tl = {}; w.tlS = season; }
     // every game of the night, with the lines of the players who played in it
@@ -1683,7 +1691,7 @@
       var base = id.indexOf('photo-') === 0 ? 'photo' : id;
       if (CLIP[base]) list.push({ id: base, who: base === 'photo' ? id.slice(6) : CLIP[base].who });
     });
-    var at0 = slot === 'epPre' ? gameTime(C.season || st.season, C.night.week) - 40 : null, dd = 0;
+    var at0 = slot === 'epPre' ? gameTime(C.season || st.season, C.night.week, st) - 40 : null, dd = 0;
     var jer = ep.jersey && ep.jersey.duke ? ep.jersey.duke : null;
     // the cone comes round often: not every one gets clipped (the first of the season always does)
     if (list.length && list[0].id === 'cone') { var cs = C.w.arc.dcone = C.w.arc.dcone || {}; if (cs.s === st.season && !C.R.chance(0.5)) list.shift(); else cs.s = st.season; }
@@ -2627,7 +2635,7 @@
     });
     C.w.rum = C.w.rum.filter(function (r) { return r.st === 'o' || r.s >= C.season - 1; }).slice(-80);
     // the GM hot seat, late in the season
-    if (!C.night.po && C.night.week >= Math.round(regN() * 0.72) && !C.w.done['hot:' + C.season] && C.R.chance(0.5)) {
+    if (!C.night.po && C.night.week >= Math.round(regN(C.st) * 0.72) && !C.w.done['hot:' + C.season] && C.R.chance(0.5)) {
       var rk = rankMap(C), n = st.league.teams.length;
       var hot = st.league.teams.filter(function (t) { var g = t.gm; return g && (C.season - g.hired + 1) >= 3 && (t.fo.miss || 0) >= 1 && g.rep <= 42 && (rk[t.id] || {}).rank > n - 10; })[0];
       if (hot) { C.w.done['hot:' + C.season] = 1; rumor(C, 'okafor', fill('Hearing ownership in {c} is running out of patience with GM {GM}. Another season without the playoffs and there could be a change at the top.', { c: hot.city, GM: hot.gm.name }), { k: 'gmfire', tid: hot.id, soft: 1 }, { dt: 180, x: { gm: hot.id } }); }
@@ -2788,13 +2796,13 @@
   }
   function infl(st) { return 1 + Math.max(0, st.player.fame || 0) / 20; }   // fame inflation: 1x at 0 fame, 6x at 100
   function fx(st, o) {   // apply effects; returns the words the app shows
-    var P = st.player, FO = FOM(), out = [];
-    if (o.fans) { var d = Math.round((P.fans || 0) * o.fans + (o.fans > 0 ? 40 : 0)); P.fans = Math.max(0, Math.round((P.fans || 0) + d)); out.push((d >= 0 ? '+' : '') + bigNum(d) + ' followers'); }
-    if (o.fansN) { var d2 = Math.round(o.fansN * infl(st)); P.fans = Math.max(0, Math.round((P.fans || 0) + d2)); out.push((d2 >= 0 ? '+' : '') + bigNum(d2) + ' followers'); }
-    if (o.haters) { P.haters = Math.max(0, Math.round((P.haters || 0) + o.haters)); out.push((o.haters > 0 ? '+' : '') + o.haters + ' haters'); }
-    if (o.fame) P.fame = clamp((P.fame || 0) + o.fame, 0, 100);
-    if (o.gm && FO && FO.relAdj) { FO.relAdj(st, 'gm', o.gm, o.why || 'Something you did on Tweeter'); out.push(o.gm > 0 ? 'the front office noticed (good)' : 'the front office noticed'); }
-    if (o.coach && FO && FO.relAdj) { FO.relAdj(st, 'coach', o.coach, o.why || 'Something you did on Tweeter'); out.push(o.coach > 0 ? 'your coach liked that' : 'your coach noticed'); }
+    var P = st.player, FO = FOM(), out = [], K = pace(st);   // v74: you post around every game, and there are 82 of them
+    if (o.fans) { var d = Math.round(((P.fans || 0) * o.fans + (o.fans > 0 ? 40 : 0)) * K); P.fans = Math.max(0, Math.round((P.fans || 0) + d)); out.push((d >= 0 ? '+' : '') + bigNum(d) + ' followers'); }
+    if (o.fansN) { var d2 = Math.round(o.fansN * infl(st) * K); P.fans = Math.max(0, Math.round((P.fans || 0) + d2)); out.push((d2 >= 0 ? '+' : '') + bigNum(d2) + ' followers'); }
+    if (o.haters) { var hh = o.haters > 0 ? Math.ceil(o.haters * K) : Math.floor(o.haters * K); P.haters = Math.max(0, Math.round((P.haters || 0) + hh)); out.push((hh > 0 ? '+' : '') + hh + ' haters'); }
+    if (o.fame && (K === 1 || u01('fame:' + mem(st).n + ':' + mem(st).salt) < Math.abs(o.fame) * K)) P.fame = clamp((P.fame || 0) + (K === 1 ? o.fame : o.fame > 0 ? 1 : -1), 0, 100);
+    if (o.gm && FO && FO.relAdj) { FO.relAdj(st, 'gm', o.gm, o.why || 'Something you did on Tweeter', false, K); out.push(o.gm > 0 ? 'the front office noticed (good)' : 'the front office noticed'); }
+    if (o.coach && FO && FO.relAdj) { FO.relAdj(st, 'coach', o.coach, o.why || 'Something you did on Tweeter', false, K); out.push(o.coach > 0 ? 'your coach liked that' : 'your coach noticed'); }
     if (o.host && st.dyn && st.dyn.me && st.dyn.me[o.host] != null) { st.dyn.me[o.host] = clamp(st.dyn.me[o.host] + o.hd, -2, 2); out.push(CAST[o.host].name.split(' ')[0] + (o.hd > 0 ? ' warmed up to you' : ' will remember that')); }
     if (o.heat) { var r = mem(st).riv[o.heat]; if (r) r.heat = (r.heat || 0) + 1; out.push('the rivalry heats up'); }
     return out.join(' · ');
@@ -3021,7 +3029,7 @@
     h.done = 1;
     var hp = byId(w, h.id), win = night.my.sa > night.my.sb;
     if (win) {
-      var P = st.player, gain = Math.round(((P.fans || 0) * 0.008 + 60) * (0.8 + u01(night.key + w.salt) * 0.5));
+      var P = st.player, gain = Math.round(((P.fans || 0) * 0.008 + 60) * (0.8 + u01(night.key + w.salt) * 0.5) * (night.po ? 1 : pace(st)));
       P.fans = Math.round((P.fans || 0) + gain);
       w.my.notice = { t: '+' + bigNum(gain) + ' followers since your GAME DAY post 📈', at: w.now };
       return;
@@ -3033,7 +3041,7 @@
     if (p) { reply(C, p, 'f:hater', C.R.pick(['GAME DAY BABY 🤡🤡', 'should\'ve stayed off the app', 'he\'s so quiet now']), { dt: 6 }); if (O) reply(C, p, 't:' + O.id, C.R.pick(['🤫', 'Game day indeed. 🙂', 'Thanks for the hype. 🙂'])); }
     if (hp) reply(C, hp, 'f:gripe', C.R.pick(['aged like milk 🥛', 'not so game day now huh', 'delete this']), { dt: 0 });
     commit(C);
-    var lost = Math.round((20 + C.R.int(0, 25)) * infl(st));
+    var lost = Math.round((20 + C.R.int(0, 25)) * infl(st) * (night.po ? 1 : pace(st)));
     st.player.fans = Math.max(0, Math.round((st.player.fans || 0) - lost));
   }
   function takeNotice(st) { var w = mem(st), n = w.my.notice; if (n) delete w.my.notice; return n ? n.t : null; }
@@ -3046,7 +3054,7 @@
     var w = mem(st), key = st.season + ':' + st.phase + ':' + g.week, bk = 'pre:' + key;
     if (w.done[bk]) return 0;
     w.done[bk] = 1;
-    var gt = gameTime(st.season, g.week), t0 = g.week > 1 ? gameTime(st.season, g.week - 1) + 400 : seasonStart(st.season) + DAY;
+    var gt = gameTime(st.season, g.week, st), t0 = g.week > 1 ? gameTime(st.season, g.week - 1, st) + 400 : seasonStart(st.season) + DAY;
     t0 = Math.max(t0, w.now + 5); if (t0 > gt - 120) t0 = gt - 600;
     var C = Batch(st, bk, t0, gt - 40);
     C.gameAt = gt; C.season = st.season; C.week = g.week; C.opp = g.opp; C.home = g.home; C.po = st.phase === 'playoffs';
@@ -3371,7 +3379,7 @@
     var g = S.nextGame(st); if (!g || g.week !== 1) return 0;
     w.done[bk] = 1;
     var t0 = s > 1 ? offTime(s - 1, 'camp') : seasonStart(s) - 4 * DAY;
-    var C = Batch(st, bk, Math.max(t0, w.now + 5), gameTime(s, 1) - 8 * 60);
+    var C = Batch(st, bk, Math.max(t0, w.now + 5), gameTime(s, 1, st) - 8 * 60);
     C.season = s; C.week = 0; C.opp = g.opp;
     var P = st.player, T = myT(C), top = st.league.teams.slice().sort(function (a, b) { return (b.rating || 0) - (a.rating || 0); }), mid = top.slice(8, 18);
     var Y = yearOf(s), yy = String(Y).slice(2) + '-' + String(Y + 1).slice(2);
@@ -3440,7 +3448,7 @@
     (st.news || []).forEach(function (n) { if (n && n.t) w.newsT = Math.max(w.newsT || 0, n.t); });
     snapNow(C0);
     if (st.phase === 'offseason' && F && F.off) w.now = Math.max(w.now, offTime(F.off.s, 'review'));
-    else { var g = C0.S.nextGame(st); w.now = Math.max(w.now, g ? gameTime(st.season, g.week) - 3 * DAY : seasonStart(st.season)); if (g && g.week > 1) w.done['ss:' + st.season] = 1; }
+    else { var g = C0.S.nextGame(st); w.now = Math.max(w.now, g ? gameTime(st.season, g.week, st) - 3 * DAY : seasonStart(st.season)); if (g && g.week > 1) w.done['ss:' + st.season] = 1; }
   }
 
   // One opening campaign per save. Only its short key lives in the post, never the video bytes.
@@ -3463,7 +3471,7 @@
     var w = mem(st), cm = st.commish, key = st.season + ':' + (cm.n || 0);
     if (w.cmKey === key) return 0;
     var last = cm.last, played = st.schedule.filter(function (g) { return g.played; }).length;
-    var at = played ? gameTime(st.season, played) + 150 : seasonStart(st.season);
+    var at = played ? gameTime(st.season, played, st) + 150 : seasonStart(st.season);
     var C = Batch(st, 'cm:' + key, Math.max(w.now, at));
     C.season = st.season;
     if (!last) {

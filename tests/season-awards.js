@@ -19,14 +19,14 @@ function checkBallot(s) {
 
 let s = S.cmNew({seed: 5});
 assert.equal(S.endRegularSeason(s, true), false);
-for (let i = 0; i < 30 && !S.seasonReady(s); i++) S.cmNight(s, {noSave: true});
+for (let i = 0; i < 100 && !S.seasonReady(s); i++) S.cmNight(s, {noSave: true});
 assert(S.seasonReady(s));
 assert.equal(s.phase, 'regular');
 assert(!s.broadcast);
 // A bench player's two stints, taken together, should beat a higher rated starter.
 // Neither a gigantic playoff line nor the RNG seed should affect this award.
 const t = s.league.teams[0], bench = t.roster.at(-1);
-const line = [12,0,300,720,0,60,48,48,36,12,300,510,100,200,20,24];
+const line = [12,0,300,720,0,60,48,48,36,12,300,510,100,200,20,24].map(n => n * 3);   // 36 games a stint, 72 of 82 in all
 bench.exp = 0;
 bench.cx = [{s:s.season, t:s.league.teams[1].id, r:line}];
 bench.sx = {s:s.season, t:t.id, r:line};
@@ -39,7 +39,7 @@ checkBallot(s);
 assert.deepEqual(s.broadcast.ids, clone.broadcast.ids);
 assert.equal(s.broadcast.ids[0][0], bench.id);
 assert.equal(s.broadcast.ids[6][0], bench.id);
-assert.equal(s.broadcast.photos[bench.id].g, 24);
+assert.equal(s.broadcast.photos[bench.id].g, 72);
 assert(s.broadcast.photos[s.broadcast.ids[2][0]].change.split);
 s.broadcast.step = 4;
 S.save(s);
@@ -56,19 +56,19 @@ assert(s.playoff.bracket.champion);
 S.cmOffseason(s);
 assert(!s.broadcast);
 assert.equal(s.player.career.seasons[0].honors[6][0][0], bench.id);
-for (let i=0; i<90 && s.phase !== 'offseason'; i++) S.cmNight(s, {noSave:true, autoEnd:true});
+for (let i=0; i<200 && s.phase !== 'offseason'; i++) S.cmNight(s, {noSave:true, autoEnd:true});
 checkBallot(s);
 assert(!s.broadcast.photos[s.broadcast.ids[2][0]].change.split);
 assert.equal(s.phase, 'offseason');
 
-for (const wins of [0, 24]) {
+for (const wins of [0, S.REG_GAMES]) {
   const career = S.newCareer({seed:2, name:'Test Player', position:'PG'});
   for (let i=0; i<career.schedule.length; i++) {
     career.player.energy=100;
     S.startGame(career).simToEnd();
   }
   S.myTeam(career).w=wins;
-  S.myTeam(career).l=24-wins;
+  S.myTeam(career).l=S.REG_GAMES-wins;
   assert(S.seasonReady(career));
   assert(S.endRegularSeason(career, true));
   const resumed=S.load();

@@ -60,7 +60,7 @@
       about: 'Performance first. Lab-tested cushioning, reinforced uppers, and athletes who show up every night.',
       rep: { id: 'kessler', name: 'Victor Kessler', title: 'Chief Executive Officer', pitch: 0.82 },
       style: { first: 0.76, firstWar: 0.84, ceil: 1.07, step: 0.45, pat: 4, insult: 1, yrs: [5, 6], win: 12, w: { buzz: 0.30, perf: 0.58, steady: 0.12 }, agree: 0.35, longPay: 0.03, minYrs: 3 },
-      bonus: [['games', 'Play 20 or more games', 0.06], ['allleague', 'All-League', 0.14], ['champ', 'Win the title', 0.12]],
+      bonus: [['games', 'Play 65 or more games', 0.06], ['allleague', 'All-League', 0.14], ['champ', 'Win the title', 0.12]],
       perk: 'Lab fitting: your shoes built around your own foot scan.'
     },
     boxis: {
@@ -300,7 +300,11 @@
   function myTeam(st) { var S = SimM(); return S && S.myTeam ? S.myTeam(st) : null; }
   function teamOf(st, id) { var S = SimM(); return S && S.team ? S.team(st, id) : null; }
   function marketOf(st, t) { t = t || myTeam(st); return (t && t.fo && t.fo.market) || 'mid'; }
-  function regN() { var S = SimM(); return (S && S.REG_GAMES) || 24; }
+  function regN(st) { var S = SimM(); return S && S.regGames ? S.regGames(st) : 82; }
+  function payShare(st) { var S = SimM(); return S && S.payShare ? S.payShare(st) : 1 / regN(st); }
+  // v74: offers, gaps and promos were timed on a 24-game season. The clock (E.gi) moves by this much a game and the chances
+  // after a game are scaled by it, so a season brings as many of them as it always did
+  function pace(st) { var S = SimM(); return S && S.seasonPace ? S.seasonPace(st) : 1; }
 
   // ------------------------------------------------------------------ the city's companies
   // companies(st, teamId) -> the market's shoe brand first, then the city's own (big 7, mid 5, small 3)
@@ -454,7 +458,7 @@
     var E = ensure(st);
     if (E.pending) return null;
     var el = E.gi >= E.cdShoe ? shoeElig(st, pr) : [];
-    if (el.length && R(E) < CONFIG.SHOE_CHANCE) {
+    if (el.length && R(E) < CONFIG.SHOE_CHANCE * pace(st)) {
       var home = homeBrand(pr.market), cur = activeShoe(st);
       var b = pickW(E, el, function (x) { var w = x === home ? 3 : 1; if (x === 'swish') w *= 1 + pr.buzz / 60; if (cur && cur.b === x) w *= 2.5; return w; });
       var o = makeShoeOffer(st, b, pr);
@@ -463,7 +467,7 @@
     }
     // smaller companies, when no shoe brand came by
     var nLocal = activeDeals(st).filter(function (d) { return d.kind === 'local'; }).length + E.offers.filter(function (o) { return o.kind === 'local' && isOpen(o); }).length;
-    if (nLocal < CONFIG.MAX_LOCAL && E.gi >= E.cdLocal && pr.fans >= CONFIG.LOCAL_MIN_FANS && R(E) < CONFIG.LOCAL_CHANCE) {
+    if (nLocal < CONFIG.MAX_LOCAL && E.gi >= E.cdLocal && pr.fans >= CONFIG.LOCAL_MIN_FANS && R(E) < CONFIG.LOCAL_CHANCE * pace(st)) {
       var held = {}; E.deals.forEach(function (d) { if (!d.gone && d.end >= st.season && d.co) held[d.co] = 1; }); E.offers.forEach(function (o) { if (o.co && isOpen(o)) held[o.co] = 1; });
       var inds = {}; E.deals.forEach(function (d) { if (!d.gone && d.end >= st.season && d.co) { var c0 = coById(st, d.co); if (c0) inds[c0.ind] = 1; } });
       var cands = companies(st).filter(function (c) {
@@ -494,17 +498,17 @@
     var E = ensure(st), P = st.player, out = { dollars: 0, deals: 0 };
     tick(st);
     if (!night || !night.my) return out;
-    E.gi++;
+    E.gi = Math.round((E.gi + pace(st)) * 1000) / 1000;
     try { lgNight(st, night); } catch (e) { if (typeof console !== 'undefined') console.warn('endorse league', e); }   // v32: everybody else
     var sat = !!night.my.sat, gn = GRADE_N[night.my.grade];
     if (!sat && gn != null) { E.form.push(gn); if (E.form.length > 8) E.form.shift(); }
-    E.fh.push(Math.round(P.fans || 0)); if (E.fh.length > 12) E.fh.shift();
+    E.fh.push(Math.round(P.fans || 0)); while (E.fh.length > Math.round(12 / pace(st))) E.fh.shift();
     // paid like a salary: every game, at the salary's coin rate; the dollars count once per regular-season game
     var po = !!night.po;
     activeDeals(st).forEach(function (d) {
       var a = annual(d, st.season);
       out.deals++;
-      if (!po) { var dd = a / regN(); E.earn += dd; E.es[st.season] = (E.es[st.season] || 0) + dd; d.paid = (d.paid || 0) + dd; out.dollars += dd * 1000; }
+      if (!po) { var dd = a * payShare(st); E.earn += dd; E.es[st.season] = (E.es[st.season] || 0) + dd; d.paid = (d.paid || 0) + dd; out.dollars += dd * 1000; }
     });
     // v35: the cheques are held with the rest of your pay until the season ends (money.js)
     if (out.dollars) { var MN = moneyMod(); if (MN) MN.endorse(st, out.dollars); if (res) res.endorse = { dollars: Math.round(out.dollars), n: out.deals }; }
@@ -582,7 +586,7 @@
       var a = annual(d, s);
       d.bonus.forEach(function (bk) {
         var hit = bk[0] === 'allstar' ? aw.indexOf('All-Star') >= 0 : bk[0] === 'mvp' ? aw.indexOf('MVP') >= 0 : bk[0] === 'scoring' ? aw.indexOf('Scoring title') >= 0
-          : bk[0] === 'allleague' ? aw.indexOf('All-League') >= 0 : bk[0] === 'champ' ? champ : bk[0] === 'games' ? (e.gp || 0) >= 20 : bk[0] === 'loyal' ? E.tm[s] === P.teamId : false;
+          : bk[0] === 'allleague' ? aw.indexOf('All-League') >= 0 : bk[0] === 'champ' ? champ : bk[0] === 'games' ? (e.gp || 0) >= gamesBar(st) : bk[0] === 'loyal' ? E.tm[s] === P.teamId : false;
         if (!hit) return;
         var k = round50(a * bk[2]), MN2 = moneyMod();
         if (MN2) MN2.endorse(st, k * 1000);
@@ -597,7 +601,7 @@
   function moralsCheck(st, pr) {
     var E = ensure(st); if (pr.image >= 30 || E.moral === st.season) return;
     var d = activeDeals(st).filter(function (x) { if (x.kind !== 'local') return false; var c = coById(st, x.co); return c && IND[c.ind].img >= 45; })[0];
-    if (!d || R(E) > 0.3) return;
+    if (!d || R(E) > 0.3 * pace(st)) return;
     E.moral = st.season; d.gone = 1; d.end = st.season;
     var L = E.loc[d.co] = E.loc[d.co] || {}; L.cd = E.gi + 40;
     log(st, { k: 'drop', co: d.co });
@@ -616,7 +620,7 @@
     var E = ensure(st), d = activeShoe(st);
     if (!d || d.sig || E.pending) return;
     var yrsIn = st.season - d.start, rel = E.rel[d.b].v;
-    if ((yrsIn >= 1 || rel >= 45) && pr.buzz >= CONFIG.SIG_BUZZ && (pr.asAll >= 1 || pr.fame >= 70) && R(E) < CONFIG.SIG_CHANCE)
+    if ((yrsIn >= 1 || rel >= 45) && pr.buzz >= CONFIG.SIG_BUZZ && (pr.asAll >= 1 || pr.fame >= 70) && R(E) < CONFIG.SIG_CHANCE * pace(st))
       E.pending = { id: d.id, k: 'sig', gi: E.gi };
   }
   function sigAccept(st, did) {
@@ -639,8 +643,9 @@
     boxis: [['camp', 'Boxi\'s youth clinic', 'Ray hands out free shoes to a gym full of kids. You coach a drill.'], ['commercial', 'Shoot a Boxi\'s commercial', 'You, Ray and his dad\'s old garage. Somehow it works.']],
     local: [['appearance', 'Store appearance', 'Sign autographs at the grand opening.'], ['photoshoot', 'Photo shoot', 'A poster for the front window.'], ['commercial', 'Local TV commercial', 'Thirty seconds on the late news. Very low budget. Very sincere.']]
   };
+  function gamesBar(st) { return Math.round(regN(st) * 65 / 82); }   // the 'plays most of the season' bonus: 65 of 82
   function promoRoll(st) {
-    var E = ensure(st); if (E.promo || E.gi < E.cdPromo || R(E) > CONFIG.PROMO_CHANCE) return;
+    var E = ensure(st); if (E.promo || E.gi < E.cdPromo || R(E) > CONFIG.PROMO_CHANCE * pace(st)) return;
     var ds = activeDeals(st); if (!ds.length) return;
     var d = pickW(E, ds, function (x) { return x.kind === 'shoe' ? 3 : 1; }), pool = d.kind === 'shoe' ? PROMO[d.b] || PROMO.local : PROMO.local, p = pool[Math.floor(R(E) * pool.length)];
     E.promo = { d: d.id, k: p[0], lab: p[1], txt: p[2], left: 3, gi: E.gi };
@@ -808,7 +813,7 @@
         k += g.us > g.them ? 0.002 : -0.001;
       }
       var tg = fanTarget(st, p);
-      f = f + (tg - f) * 0.04 + f * k;
+      f = f + ((tg - f) * 0.04 + f * k) * pace(st);
       L.f[p.id] = Math.round(clamp(f, 3000, FAN_CAP) / 100) * 100;
     });
     if (st.phase === 'offseason') return;
@@ -820,7 +825,7 @@
       if (fansOf(st, p) < 1500000) return;   // nobody under every brand's lowest line: skip the work
       var pr = npcProfile(st, p, x.t), dn = L.d[p.id];
       var el = SHOE_IDS.filter(function (b) { return shoeElig2(st, pr, b) && !(dn && dn[0] === b && dn[1] >= st.season); });
-      if (!el.length || R(E) >= CONFIG.SHOE_CHANCE) return;
+      if (!el.length || R(E) >= CONFIG.SHOE_CHANCE * pace(st)) return;
       lgShoe(st, L, x, pr, el, cur);
     });
     // city companies: each one with a free slot may call the player in town who fits it best
@@ -829,7 +834,7 @@
       companies(st, t.id).forEach(function (co) {
         if (!co || co.shoe) return;
         var held = L.c[co.id] || [];
-        if (held.length >= LG_LOCAL_SLOTS || R(E) >= CONFIG.LOCAL_CHANCE * 0.5) return;
+        if (held.length >= LG_LOCAL_SLOTS || R(E) >= CONFIG.LOCAL_CHANCE * 0.5 * pace(st)) return;
         inds = inds || lgInds(st, L);
         var c = lgCands(st, co, t, L, inds)[0]; if (!c) return;
         if (R(E) < 0.12) { lgLog(st, { k: 'ldecline', pid: c.p.id, n: c.p.name, tid: t.id, co: co.id }); return; }
@@ -876,7 +881,7 @@
   function lgSig(st, L, x, cur) {
     var E = ensure(st); if (cur[4] || cur[5] || st.season - cur[2] < 1) return;
     var pr = npcProfile(st, x.p, x.t);
-    if (pr.buzz < CONFIG.SIG_BUZZ || !(x.p.as >= 2 || x.p.superstar) || R(E) >= CONFIG.SIG_CHANCE * 0.08) return;
+    if (pr.buzz < CONFIG.SIG_BUZZ || !(x.p.as >= 2 || x.p.superstar) || R(E) >= CONFIG.SIG_CHANCE * 0.08 * pace(st)) return;
     cur[4] = 1;
     var n = sigName(cur[0], x.p);
     lgLog(st, { k: 'sig', pid: x.p.id, n: x.p.name, tid: x.t.id, b: cur[0], name: n.full, short: n.name });

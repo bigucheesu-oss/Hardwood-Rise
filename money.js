@@ -2,7 +2,7 @@
 // One place for every rule about the player's own money, so the hub, the bank, the agency, the draft paperwork and free
 // agency all read the same numbers:
 //   - The balance is real dollars (st.player.cash). A new career starts at exactly $0.
-//   - Salary is NOT paid when you sign. It builds up game by game (regular season, 24 games = one season's salary) and,
+//   - Salary is NOT paid when you sign. It builds up game by game (regular season, 82 games = one season's salary) and,
 //     with every bonus, merch royalty and endorsement cheque, is held until the season ends. payday() pays it all at once.
 //   - The contract itself (st.player.contract.amt, $K, kept by frontoffice.js) never changes because of an agent. What
 //     changes is what you KNOW about it: know() turns the real number into what you remember (a range) or what your
@@ -17,7 +17,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 (function () {
   'use strict';
 
-  var REG = 24;                 // regular-season games a season (sim.js REG_GAMES): one season's salary is paid over these
+  var REG = 82;                 // regular-season games a season (sim.js REG_GAMES): one season's salary is paid over these
   var COIN_USD = 25000;         // saves from before v35: one coin was about this much of a salary (1.4 coins a game per $1M a year)
   // contract incentives, paid with the salary at the end of the season (the old coin rewards, now in dollars)
   var BONUS = { win: 20000, grade: 40000, pog: 30000, playoff: 75000 };
@@ -57,7 +57,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function usdRange(n) { return usdShort(n); }
 
   function Sim() { return (typeof window !== 'undefined' && window.HR && window.HR.Sim) || null; }
-  function regGames() { var S = Sim(); return (S && S.REG_GAMES) || REG; }
+  function regGames(st) { var S = Sim(); return S && S.regGames ? S.regGames(st) : REG; }   // v74: this save's season
+  function payShare(st) { var S = Sim(); return S && S.payShare ? S.payShare(st) : 1 / REG; }
+  function pace(st) { var S = Sim(); return S && S.seasonPace ? S.seasonPace(st) : 1; }
 
   // ------------------------------------------------------------------ the player's money in the save
   // st.player.cash: dollars in your account. st.player.fin: everything else (held pay, debt, your agent, payday history).
@@ -68,8 +70,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       F = p.fin = { v: 1, pend: null, debt: 0, borrowed: 0, agent: null, met: {}, paid: {}, log: [], last: null };
       if (typeof p.cash !== 'number') p.cash = Math.round((+p.coins || 0) * COIN_USD);   // a save from before v35: coins become dollars
       // a season already under way was paid in coins game by game: those games count as paid
-      var t = myTeam(st), gp = st.phase === 'regular' && t ? (t.w || 0) + (t.l || 0) : st.phase === 'regular' ? 0 : regGames();
-      F.pend = freshPend(st.season, Math.min(regGames(), gp));
+      var t = myTeam(st), gp = st.phase === 'regular' && t ? (t.w || 0) + (t.l || 0) : st.phase === 'regular' ? 0 : regGames(st);
+      F.pend = freshPend(st.season, Math.min(regGames(st), gp));
       if (st.phase === 'offseason') F.paid[st.season] = 1;   // last season was paid in coins already
     }
     if (Object.prototype.hasOwnProperty.call(p, 'coins')) delete p.coins;
@@ -93,10 +95,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var F = ensure(st); if (!F) return null;
     var P = F.pend, out = { sal: 0, bon: 0, merch: 0 };
     if (P.s !== st.season) { if (!F.paid[P.s] && P.s < st.season) payday(st); P = F.pend; if (P.s !== st.season) P = F.pend = freshPend(st.season, 0); }
-    if (!o.po && P.g < regGames()) { out.sal = salaryK(st) * 1000 / regGames(); P.sal += out.sal; P.g++; }
+    if (!o.po && P.g < regGames(st)) { out.sal = salaryK(st) * 1000 * payShare(st); P.sal += out.sal; P.g++; }
     if (!o.sat) {
       var b = (o.win ? BONUS.win : 0) + (o.grade === 'A+' || o.grade === 'A' ? BONUS.grade : 0) + (o.mvp ? BONUS.pog : 0) + (o.po ? BONUS.playoff : 0);
       var m = o.fans ? Math.round(Math.sqrt(Math.max(0, o.fans)) * MERCH) : 0;
+      if (!o.po) { var k = pace(st); b = Math.round(b * k / 100) * 100; m = Math.round(m * k); }   // v74: a season's worth, spread over more games
       P.bon += b; P.merch += m; out.bon = b; out.merch = m;
     }
     return out;
@@ -117,7 +120,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // salary, but the number would give away the contract.
   function held(st) {
     var F = ensure(st), P = F.pend;
-    return { s: P.s, games: P.g, of: regGames(), bon: Math.round(P.bon), merch: Math.round(P.merch), end: Math.round(P.end), extra: Math.round(P.bon + P.merch + P.end), aw: P.aw.slice() };
+    return { s: P.s, games: P.g, of: regGames(st), bon: Math.round(P.bon), merch: Math.round(P.merch), end: Math.round(P.end), extra: Math.round(P.bon + P.merch + P.end), aw: P.aw.slice() };
   }
 
   // ------------------------------------------------------------------ payday
@@ -134,8 +137,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (EN && EN.payBonuses && st.endorse) EN.payBonuses(st, s);
     } catch (e) { if (typeof console !== 'undefined') console.warn('endorse bonuses', e); }
     P = F.pend;
-    var miss = Math.max(0, regGames() - P.g);
-    if (miss) { P.sal += salaryK(st) * 1000 / regGames() * miss; P.g += miss; }
+    var miss = Math.max(0, regGames(st) - P.g);
+    if (miss) { P.sal += salaryK(st) * 1000 * payShare(st) * miss; P.g += miss; }
     var team = Math.round(P.sal + P.bon), merch = Math.round(P.merch), end = Math.round(P.end), gross = team + merch + end;
     var p = st.player;
     p.cash += gross;

@@ -367,16 +367,18 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return r;
   }
   function relV(st, who) { return relObj(st)[who].v; }
-  function relAdj(st, who, d, why, quiet) {
+  // k (v74): the share of a full step this was, for things that happen every game (Sim.seasonPace): d is scaled by it
+  function relAdj(st, who, d, why, quiet, k) {
     if (!d) return 0;
+    k = k == null ? 1 : k; d *= k;
     var p = st.player, r = relObj(st), tr = p.traits || {};
     if (who === 'gm' && d < 0) d *= clamp(1.25 - (+tr.composure || 50) / 200, 0.75, 1.15);   // composure: shrugs off the noise
     if (who === 'coach' && d > 0) d *= clamp(0.9 + (+tr.compassion || 50) / 400, 0.9, 1.15); // heart: buys in
     var v0 = r[who].v;
-    r[who].v = clamp(Math.round((v0 + d) * 10) / 10, -100, 100);
+    r[who].v = clamp(Math.round((v0 + d) * 100) / 100, -100, 100);
     var real = r[who].v - v0;
-    if (!quiet && Math.abs(real) >= 0.95 && why) {
-      r.log.unshift({ s: st.season, w: who, d: Math.round(real), why: why });
+    if (!quiet && Math.abs(real) >= 0.95 * k && why) {
+      r.log.unshift({ s: st.season, w: who, d: Math.abs(real) >= 0.95 ? Math.round(real) : Math.round(real * 10) / 10, why: why });
       if (r.log.length > 14) r.log.length = 14;
     }
     return real;
@@ -413,10 +415,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     postb: function (L) { return L.pts >= 10; }, popper: function (L) { return L.tpa >= 2; }, stopper: function (L) { return (L.stl || 0) + (L.blk || 0) >= 2; },
     anchor: function (L) { return (L.blk || 0) >= 2 || L.reb >= 8; }, board: function (L) { return L.reb >= 8; }, glue: function (L) { return L.ast + L.reb + (L.stl || 0) >= 9; }
   };
+  function pace(st) { return H && H.seasonPace ? H.seasonPace(st) : 1; }   // v74: one game of an 82-game season
   function afterMyGame(st, o) {
     if (!st.fo) return;
     var p = st.player, r = relObj(st), L = o.line || {}, d = 0, why = [];
-    if (o.sat) { relAdj(st, 'coach', -1.2, 'Missed a game'); return; }
+    if (o.sat) { relAdj(st, 'coach', -1.2, 'Missed a game', false, pace(st)); return; }
     var gd = { 'A+': 2.2, A: 1.6, 'B+': 1, B: 0.5, 'C+': 0, C: -0.6, D: -1.6 }[o.grade] || 0;
     d += gd;
     r.grades = (r.grades || []).concat([o.grade]).slice(-6);
@@ -433,9 +436,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (o.playoff) d *= 1.4;
     if (+((p.traits || {}).hustle) >= 75) d += 0.25;
     var label = why[0] || (gd >= 1.5 ? 'Big game' : gd >= 1 ? 'Good game' : gd <= -1.5 ? 'Rough game' : gd < 0 ? 'Off night' : null);
-    relAdj(st, 'coach', d, label);
+    relAdj(st, 'coach', d, label, false, pace(st));
     // the GM watches too, from further away: only standout nights register
-    if (gd >= 2 && o.win) relAdj(st, 'gm', 0.4, null, true);
+    if (gd >= 2 && o.win) relAdj(st, 'gm', 0.4, null, true, pace(st));
   }
   // every league player's game: the coach judges it against what his rating promises (called from sim's box score)
   function leagueGame(st, p, a, po) {
@@ -444,11 +447,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var expd = min / 36 * Math.max(4, (p.ovr - 40) * 0.42);
     var d = clamp((gsc - expd) / 9, -1, 1) * 0.45 * (po ? 1.4 : 1);
     if (((p.traits && p.traits.hustle) || 50) >= 75) d += 0.1;
-    p.cr = clamp(Math.round(((p.cr || 0) + d) * 10) / 10, -100, 100);
+    p.cr = clamp(Math.round(((p.cr || 0) + d * pace(st)) * 100) / 100, -100, 100);
   }
   // how the coach rates a league player as a share of his rotation decisions (-4 .. +4 OVR-equivalent)
   function trustEdge(p) { return p && !p.isMe && p.cr != null ? clamp(p.cr / 25, -4, 4) : 0; }
-  function onTrain(st) { if (st.fo) relAdj(st, 'coach', 0.35, 'Works hard in practice', true); }
+  function onTrain(st) { if (st.fo) relAdj(st, 'coach', 0.35, 'Works hard in practice', true, pace(st)); }
   function onRest(st) { /* rest days are the player's own business */ }
 
   // ------------------------------------------------------------------ league setup + old saves

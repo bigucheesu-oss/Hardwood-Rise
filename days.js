@@ -21,6 +21,7 @@
   function ri(D, a, b) { return a + Math.floor(R(D) * (b - a + 1)); }
   function pick(D, a) { return a[Math.floor(R(D) * a.length)]; }
   function chance(D, p) { return R(D) < p; }
+  function pace(st) { var s = S(); return s && s.seasonPace ? s.seasonPace(st) : 1; }
   function first(n) { return String(n || '').split(' ')[0]; }
   function sur(n) { var p = String(n || '').split(' '); return p[p.length - 1]; }
   function usd(n) { n = Math.round(+n || 0); var a = Math.abs(n), s = n < 0 ? '−$' : '$'; if (a >= 1e6) return s + (a / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/, '') + 'M'; if (a >= 1e4) return s + Math.round(a / 1e3) + 'K'; if (a >= 1e3) return s + (a / 1e3).toFixed(1).replace(/\.0$/, '') + 'K'; return s + a; }
@@ -109,9 +110,18 @@
 
   // ------------------------------------------------------------------ effects
   // fx: { cash, fansP (a share of your fans), fans (flat), haters, image (goodwill), coach, gm, energy, xp, fame, brand: {key, d, b}, chem: {pid: d} }
-  function apply(st, fx, why) {
+  // v74: an 82-game season has 3.4 times the off days, so what one of them does for your fans, name and standing is scaled to
+  // match (Sim.seasonPace). full: things that come round as often as ever in a season (your agent's calls) count in full
+  function apply(st, fx, why, full) {
     var P = st.player, out = [];
     if (!fx) return out;
+    var K = full ? 1 : pace(st);
+    if (K !== 1) {
+      fx = Object.assign({}, fx);
+      ['fansP', 'fans', 'image'].forEach(function (k) { if (fx[k]) fx[k] *= K; });
+      if (fx.haters) fx.haters = fx.haters > 0 ? Math.ceil(fx.haters * K) : Math.floor(fx.haters * K);
+      if (fx.fame) fx.fame = chance(ensure(st), Math.abs(fx.fame) * K) ? (fx.fame > 0 ? 1 : -1) : 0;
+    }
     if (fx.cash) { var c = Math.round(fx.cash); P.cash = Math.round((+P.cash || 0) + c); out.push({ k: 'cash', v: c, t: (c >= 0 ? '+' : '') + usd(c) }); }
     var df = 0;
     if (fx.fansP) df += Math.round((+P.fans || 0) * fx.fansP);
@@ -121,12 +131,12 @@
     if (fx.fame) { P.fame = clamp((+P.fame || 0) + fx.fame, 0, 100); }
     if (fx.image) { var E = En(); if (E) { var EE = E.ensure(st); EE.gw = clamp((EE.gw || 0) + fx.image, -10, 14); } out.push({ k: 'image', v: fx.image, t: (fx.image > 0 ? 'Image ▲' : 'Image ▼') }); }
     if (fx.energy) { var e0 = P.energy; P.energy = clamp(Math.round(P.energy + fx.energy), 0, 100); var de = P.energy - e0; if (de) out.push({ k: 'energy', v: de, t: (de > 0 ? '+' : '') + de + ' energy' }); }
-    if (fx.xp) { var s = S(); try { var lv = s.addXP(st, fx.xp); out.push({ k: 'xp', v: fx.xp, t: '+' + fx.xp + ' XP' }); if (lv) out.push({ k: 'lv', v: lv, t: 'LEVEL ' + lv + '!' }); } catch (e) { warn(e); } }
+    if (fx.xp) { var s = S(); try { var xv = s.xpAmt ? s.xpAmt(st, fx.xp) : fx.xp, lv = s.addXP(st, xv); out.push({ k: 'xp', v: xv, t: '+' + xv + ' XP' }); if (lv) out.push({ k: 'lv', v: lv, t: 'LEVEL ' + lv + '!' }); } catch (e) { warn(e); } }
     var F = FO();
     ['coach', 'gm'].forEach(function (w) {
       if (!fx[w] || !F || !st.fo || !F.relAdj) return;
-      var r = 0; try { r = F.relAdj(st, w, fx[w], why || null, !why); } catch (e) { r = 0; }
-      if (Math.abs(r) >= 0.3) out.push({ k: w, v: r, t: (w === 'gm' ? 'GM ' : 'Coach ') + (r > 0 ? '▲' : '▼') });
+      var r = 0; try { r = F.relAdj(st, w, fx[w], why || null, !why, K); } catch (e) { r = 0; }
+      if (Math.abs(r) >= 0.3 * K) out.push({ k: w, v: r, t: (w === 'gm' ? 'GM ' : 'Coach ') + (r > 0 ? '▲' : '▼') });
     });
     if (fx.brand) {
       var D = ensure(st), k = fx.brand.key, b0 = D.bh[k] == null ? 70 : D.bh[k];
@@ -303,7 +313,7 @@
     if (!A) return null;
     var q = negQ(A), p = 0.12 + 0.55 * q;
     if (D.day - D.agLast < 3) p *= 0.5;
-    if (!chance(D, p)) return null;
+    if (!chance(D, p * pace(st))) return null;   // v74: as many calls a season as before
     var f = Math.max(+P.fans || 0, 5000), fame = +P.fame || 0, ds = deals(st), out = null, tries = 0;
     var pool = [['post', 6], ['charity', 4], ['pod', 3], ['gala', 1.5], ['clubapp', 1.5], ['merch', f > 200000 ? 1.5 : 0], ['talk', fame >= 30 ? 1.5 : 0], ['cameo', fame >= 45 ? 1 : 0],
       ['cover', fame >= 60 ? 0.8 : 0], ['mv', 1.2], ['wish', 1], ['dealer', 1.4], ['shoot', ds.length ? 4 : 0], ['expo', ds.length ? 4 : 0.8]];
@@ -453,10 +463,10 @@
       else if (q.k === 'talk') text = 'You hit 7 of 10 paper balls into the trash can. The host gives you a standing ovation.';
       else if (q.k === 'cameo') text = '"That\'s my ball." Nailed it on take 14.';
       else if (q.k === 'cover') text = 'The throne photo is ridiculous. It\'s on every newsstand.';
-      out.text = text; out.fx = apply(st, fx, q.k === 'charity' ? 'Showed up for the community' : null);
+      out.text = text; out.fx = apply(st, fx, q.k === 'charity' ? 'Showed up for the community' : null, true);
     } else {
       out.text = q.k === 'shoot' || q.k === 'expo' ? (q.dname || 'Your sponsor') + ' is not happy about it.' : q.k === 'wish' ? 'Your agent sounds disappointed. Somebody else will go.' : q.k === 'charity' ? 'The community office says they understand. The coach heard about it.' : 'Your agent passes.';
-      out.fx = apply(st, q.no || {}, q.k === 'charity' ? 'Skipped a team community event' : null);
+      out.fx = apply(st, q.no || {}, q.k === 'charity' ? 'Skipped a team community event' : null, true);
     }
     q.done = 1; D.agSeen++;
     D.log.unshift({ d: D.day, k: 'ag', q: q.k, yes: !!yes }); if (D.log.length > 30) D.log.length = 30;
@@ -468,7 +478,7 @@
     D.risk.forEach(function (x) {
       if (x.k === 'brand' && D.day >= x.d) {
         var h = Math.round(Math.max(150, (+P.fans || 0) * 0.01));
-        apply(st, { haters: h, image: -2 });
+        apply(st, { haters: h, image: -2 }, null, true);
         out.scandal = x.brand + ' collapsed. Everyone who promoted it is getting dragged, you included.';
         twPost(st, 'scam:' + D.day, [{ a: 'leaks', c: 'rum', t: x.brand + ' is under investigation after customers lost millions. Athletes who promoted it, including ' + P.name + ', are catching heat.', k: 'rumor', ab: ['me'], mag: 1.5 }]);
       } else if (x.k !== 'club') keep.push(x);

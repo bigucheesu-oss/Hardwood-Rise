@@ -20,7 +20,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var SHOE_COLORS = ['#f4f1ff', '#14122b', '#ff5a4e', '#2ec4b6', '#ffd23f', '#3a6df0', '#8e44ad', '#e8702a', '#1f9e6e'];
   var HEIGHT_MIN = 68, HEIGHT_MAX = 88, WEIGHT_MIN = 160, WEIGHT_MAX = 300;
   var ATTR_MIN = 25, ATTR_MAX = 99;
-  var REG_GAMES = 24;
+  var REG_GAMES = 82, PACE_GAMES = 24;   // v74: an 82-game season; per-game progress was balanced on 24 (seasonPace)
   var SP_PER_LEVEL = 3;
   var UP_COST_HI = [2, 3];   // skill-point cost of +1 at 75-89 / 90+ (v3: 3 / 4)
   var N_SUPER = 15;
@@ -1779,12 +1779,70 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     st.nickModel = NICK_MODEL;
   }
 
-  function makeSchedule(st) {
-    var me = st.player.teamId;
-    var others = shuffle(st, st.league.teams.filter(function (t) { return t.id !== me; }).map(function (t) { return t.id; }));
-    var list = shuffle(st, others.slice(0, REG_GAMES));
-    var off = ri(st, 0, 1);
-    return list.map(function (o, i) { return { opp: o, home: (i + off) % 2 === 0, played: false }; });
+  // v74 (Shine: "Make the season 82 games"): the NBA's shape. Everybody in the other conference twice (home and away), your own
+  // conference three or four times, 41 home and 41 away. Built from the league as it is, so it holds for any set of teams:
+  // the counts are evened out until they add up to n. `keep` = games already on the calendar that must stay where they are.
+  function buildSchedule(st, n, keep) {
+    var me = st.player.teamId, mine = confOf(me), cnt = {}, slots = [], total = 0, i;
+    var ids = shuffle(st, st.league.teams.filter(function (t) { return t.id !== me; }).map(function (t) { return t.id; }));
+    var near = ids.filter(function (id) { return confOf(id) === mine; }), far = ids.filter(function (id) { return confOf(id) !== mine; });
+    if (!ids.length) return (keep || []).slice();
+    if (!near.length) near = far;
+    ids.forEach(function (id) { cnt[id] = near.indexOf(id) >= 0 ? 3 : 2; total += cnt[id]; });
+    for (i = 0; total < n; i++) { cnt[near[i % near.length]]++; total++; }
+    for (i = 0; total > n; i++) { var x = ids[i % ids.length]; if (cnt[x] > 0) { cnt[x]--; total--; } }
+    var extra = ri(st, 0, 1);   // an odd series: one team hosts the extra game, the next one doesn't
+    ids.forEach(function (id) {
+      var c = cnt[id], h = Math.floor(c / 2); if (c % 2) h += (extra++) % 2;
+      for (var k = 0; k < c; k++) slots.push({ opp: id, home: k < h });
+    });
+    (keep || []).forEach(function (g) {
+      var at = -1; slots.forEach(function (s, j) { if (s.opp === g.opp && (at < 0 || (s.home === g.home && slots[at].home !== g.home))) at = j; });
+      slots.splice(at < 0 ? 0 : at, 1);
+    });
+    // the order: spread the rematches out and keep home stands and road trips short
+    var best = null, bad = Infinity;
+    for (var tries = 0; tries < 12 && bad > 0; tries++) {
+      var left = shuffle(st, slots.slice()), out = (keep || []).slice(), b = 0;
+      while (left.length) {
+        var pickI = 0, top = -Infinity, run = 0, last = out[out.length - 1], rem = {}, hl = 0;
+        for (i = out.length - 1; i >= 0 && out[i].home === last.home; i--) run++;
+        left.forEach(function (s) { rem[s.opp] = (rem[s.opp] || 0) + 1; if (s.home) hl++; });
+        left.forEach(function (s, j) {
+          var gap = 99; for (var k = out.length - 1; k >= 0 && k >= out.length - 14; k--) if (out[k].opp === s.opp) { gap = out.length - k; break; }
+          var v = rnd(st) * 6 + rem[s.opp] * 3 - (gap < 14 ? (14 - gap) * 2 : 0) + (s.home ? hl : left.length - hl) / left.length * 8;
+          if (last && s.home === last.home) v -= run >= 4 ? 60 : run >= 2 ? 5 : 0;
+          if (gap < 4) v -= 100;
+          if (v > top) { top = v; pickI = j; }
+        });
+        if (top < -20) b++;
+        var g = left.splice(pickI, 1)[0]; out.push({ opp: g.opp, home: g.home, played: false });
+      }
+      if (b < bad) { bad = b; best = out; }
+    }
+    return best;
+  }
+  function makeSchedule(st) { delete st.sched0; return buildSchedule(st, REG_GAMES); }
+  // the season in this save: its own length (a season that began before v74 may still be a 24-game one)
+  function regGames(st) { return (st && st.schedule && st.schedule.length) || REG_GAMES; }
+  // v74: everything that builds up game by game (XP, fans, fame, trust, bonuses, sponsors) was balanced on a 24-game season.
+  // One regular-season game now counts for 24 / 82 of what it did, so a year is still worth a year. Playoff games are as before.
+  function seasonPace(st) { return st && st.phase === 'regular' ? Math.min(1, PACE_GAMES / regGames(st)) : 1; }
+  function chanceRound(st, x) { var f = Math.floor(x); return f + (x > f && chance(st, x - f) ? 1 : 0); }
+  // the share of a season's salary one game pays. A season stretched part-way had already paid part of it at the old rate.
+  function payShare(st) {
+    var z = st && st.sched0, n = regGames(st);
+    return z && z.s === st.season && n > z.k ? (1 - z.k / z.n) / (n - z.k) : 1 / n;
+  }
+  // a save from before v74: a season that hasn't reached its All-Star break is stretched to the full length, keeping every
+  // game played and the next one on the calendar. Past the break it finishes as it is and the next season is a full one.
+  function stretchSeason(st) {
+    if (st.phase !== 'regular' || st.schedule.length >= REG_GAMES || (st.broadcast && !st.broadcast.done)) return false;
+    var k = asPlayed(st), n = st.schedule.length, A = asCur(st);
+    if (k >= asBreakAt(st) || (A && A.done)) return false;
+    st.schedule = buildSchedule(st, REG_GAMES, st.schedule.slice(0, k + 1));
+    if (k) st.sched0 = { s: st.season, k: k, n: n };
+    return true;
   }
 
   // ------------------------------------------------------------------ Team sims (AI vs AI)
@@ -1899,7 +1957,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var m = myPlayoffMatch(st), me = st.player.teamId;
       if (m && !m.winner) {
         var meA = m.a === me, aH = poHomeA(m);
-        return { opp: team(st, meA ? m.b : m.a), home: meA ? aH : !aH, label: poLabel(st.playoff, m), week: REG_GAMES + (st.playoff.n || 0) + 1,
+        return { opp: team(st, meA ? m.b : m.a), home: meA ? aH : !aH, label: poLabel(st.playoff, m), week: regGames(st) + (st.playoff.n || 0) + 1,
           series: poSeriesView(st, m), round: st.playoff.round };
       }
     }
@@ -2086,7 +2144,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var D = opts.draft && typeof opts.draft === 'object' ? opts.draft : null, pk = D ? clamp(parseInt(D.pick, 10) || 0, 0, 60) : 0;
     var drafted = D && D.teamId && TEAM_DEFS.some(function (d) { return d[2].toLowerCase() === D.teamId; }) ? D.teamId : START_TEAM;
     var p = { name: String(opts.name || 'Rookie').slice(0, 18), number: clamp(parseInt(opts.number, 10) || 0, 0, 99),
-      position: pos, look: look, age: CR.age, attrs: attrs, archetype: null, potential: null, xp: 0, skillPoints: 3, cash: 0,
+      position: pos, look: look, age: CR.age, attrs: attrs, archetype: null, potential: null, xp: 0, xpM: REG_GAMES, skillPoints: 3, cash: 0,
       energy: 100, fame: 5, teamId: START_TEAM, contract: null, owned: [], career: { seasons: [] } };
     // v24: the rookie scale ($15M for the first pick, down the board; 4 years). Undrafted: 2 years at the minimum.
     var FOn = FOMod();
@@ -2187,6 +2245,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (st.statModel !== STAT_MODEL) upgradeStatModel(st);         // contract v9: box scores + career stats
       var FOl = FOMod();
       if (FOl) FOl.ensure(st);                                       // v24: GMs, contracts and the cap for old saves
+      stretchSeason(st);                                             // v74: 82 games
       upgradePlayoffs(st);                                           // v64: an old 8-team bracket restarts as NBA playoffs
       return st;
     } catch (e) { return null; }
@@ -2194,8 +2253,20 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function reset() { try { var ls = getLS(); if (ls) ls.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } }
 
   // ------------------------------------------------------------------ Progression
-  function xpNeed(lv) { return 90 + 15 * lv; }
+  // v74: levels cost as much more as the season is longer, so a game still shows the XP it always did and a season is still
+  // worth the same number of levels. XP saved before that is converted once, keeping your level and how far along you were.
+  var XP_X = REG_GAMES / PACE_GAMES;
+  function xpNeed(lv) { return Math.round((90 + 15 * lv) * XP_X); }
+  function xpFix(p) {
+    if (!p || p.xpM === REG_GAMES) return;
+    var xp = p.xp || 0, lv = 1, cum = 0, to = 0;
+    while (xp >= cum + 90 + 15 * lv) { cum += 90 + 15 * lv; to += xpNeed(lv); lv++; }
+    p.xp = to + Math.floor((xp - cum) / (90 + 15 * lv) * xpNeed(lv)); p.xpM = REG_GAMES;
+  }
+  // what n (on the old 24-game scale) is worth today; once: something that happens once a season, however long it is
+  function xpAmt(st, n, once) { return Math.round(n * XP_X * (once ? 1 : seasonPace(st))); }
   function level(state) {
+    xpFix(state && state.player);
     var xp = (state && state.player && state.player.xp) || 0, lv = 1, cum = 0;
     while (xp >= cum + xpNeed(lv)) { cum += xpNeed(lv); lv++; }
     return { level: lv, xp: xp - cum, next: xpNeed(lv) };
@@ -2204,7 +2275,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var v = (player && player.attrs && player.attrs[key]) || 0;
     return v < 60 ? 1 : v < 75 ? 2 : v < 90 ? UP_COST_HI[0] : UP_COST_HI[1]; // v4: cheaper at the top, the attribute budget is the long-run limit
   }
-  function gainXP(st, n) {
+  function gainXP(st, n) {   // n: XP as shown (xpAmt)
     var before = level(st).level;
     st.player.xp += Math.max(0, Math.round(n));
     var after = level(st).level;
@@ -2253,11 +2324,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var full = !hasBuild(p) && totalAttrs(p.attrs) >= TOTAL_MAX; // the attribute budget also stops training breakthroughs (older careers)
     var keys = full ? [] : ATTR_GROUPS[g].filter(function (k) { return p.attrs[k] < attrCap(p, k); });
     if (ATTR_KEYS.indexOf(groupName) >= 0 && keys.indexOf(groupName) >= 0) keys = [groupName];
-    var xp = Math.round(ri(st, 14, 22) * qm), up = null;
+    var xp = xpAmt(st, ri(st, 14, 22) * qm), up = null;
     if (keys.length) {
       var k = keys.slice().sort(function (a, b) { return p.attrs[a] - p.attrs[b]; })[chance(st, 0.6) ? 0 : ri(st, 0, keys.length - 1)];
       var v = p.attrs[k];
-      if (chance(st, (v < 60 ? 0.4 : v < 75 ? 0.26 : 0.14) * qm)) { p.attrs[k] = v + 1; up = k; }
+      if (chance(st, (v < 60 ? 0.4 : v < 75 ? 0.26 : 0.14) * qm * seasonPace(st))) { p.attrs[k] = v + 1; up = k; }
     }
     var lv = gainXP(st, xp);
     var text = pick(st, TRAIN_TEXT[g]) + ' +' + xp + ' XP' + (up ? '. Breakthrough! ' + ATTR_LABELS[up] + ' +1.' : full ? '. (Attribute limit reached: ' + TOTAL_MAX + '/' + TOTAL_MAX + ')' : '.');
@@ -3914,7 +3985,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (p.badRun >= 2) { d += Math.min(20, 4 * (p.badRun - 1)); why.push(p.badRun + ' bad games in a row'); }
     if (lose >= 3) { d += Math.min(35, 7 * (lose - 2)); why.push(lose + '-game losing streak'); }
     if (!d) {
-      if (o.win && (o.grade === 'A+' || o.grade === 'A' || o.grade === 'B+') && h0 > 0) { var cut = Math.max(1, Math.round(h0 * 0.03)); p.haters = h0 - cut; return { haters: p.haters, d: -cut, why: [] }; }
+      if (o.win && (o.grade === 'A+' || o.grade === 'A' || o.grade === 'B+') && h0 > 0) { var cut = Math.min(h0, chanceRound(st, Math.max(1, h0 * 0.03) * seasonPace(st))); p.haters = h0 - cut; return { haters: p.haters, d: -cut, why: [] }; }
       return { haters: h0, d: 0, why: [] };
     }
     // a team that was supposed to win: ranked by team rating (top 8 of the league x2.2, top half x1.3, bottom 8 x0.5)
@@ -3926,7 +3997,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     } catch (e) { ex = 1; }
     // already established: more people watching, more people waiting for you to fail
     var est = clamp(0.4 + 0.55 * Math.log(Math.max(+p.fans || 0, 10000) / 25000) / Math.LN10 + (p.fame || 0) / 200, 0.4, 2.4);
-    var tot = Math.max(1, Math.round(d * ex * est * (s.playoff ? 1.5 : 1)));
+    var tot = chanceRound(st, Math.max(1, d * ex * est * (s.playoff ? 1.5 : 1)) * seasonPace(st));
     p.haters = h0 + tot;
     return { haters: p.haters, d: tot, why: why };
   }
@@ -3946,7 +4017,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     else if (pr.cMake && (spot0 || rnd(st) < 0.35)) { gain += 1; why.push('delivering in the clutch'); }
     if (big && (o.grade === 'A' || o.grade === 'A+')) { gain += 1; why.push(s.playoff ? 'a big playoff game' : 'showing up in a big game'); }
     var spot = spot0, mult = spot && loss ? SPOTLIGHT_X : 1, before = trait(p, 'composure');
-    t.composure = clamp(Math.round(before - loss * mult + gain), TRAIT_MIN, TRAIT_MAX);
+    var dc = gain - loss * mult;
+    t.composure = clamp(Math.round(before + (dc < 0 ? -1 : 1) * chanceRound(st, Math.abs(dc) * seasonPace(st))), TRAIT_MIN, TRAIT_MAX);
     var delta = t.composure - before, freed = false;
     if (spot && t.composure >= COMP_A) {
       p.spotlight = 'won'; freed = true;
@@ -3963,7 +4035,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var fr = (gp + (o.win ? 0.006 : -0.002) + (o.fame || 0) * 0.02 + fw.rec + fw.streak) * (s.playoff ? 2 : 1);
     if (spot && loss) fr -= 0.01 * loss;
     if (fr > 0) fr *= (1 + FAN_MOM * Math.max(0, Math.log(F / 20000) / Math.LN10)) * Math.max(0, 1 - F / FAN_CAP);
-    var nf = Math.max(500, Math.min(FAN_CAP, Math.round(F * (1 + fr))));
+    var nf = Math.max(500, Math.min(FAN_CAP, Math.round(F * (1 + fr * seasonPace(st)))));
     p.fans = nf;
     var hz = hatersFromGame(st, s, o);
     return { composure: t.composure, delta: delta, loss: loss, mult: mult, gain: gain, why: why, freed: freed, spotlight: p.spotlight || null,
@@ -3983,11 +4055,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var topO = s._top('them'), topU = s._top('us');
     var oppStar = topO ? topO.pl : op.roster[0], oppTop = topO ? topO.pts : 0;
     var mvp = !s.sat && win && (L.pts >= oppTop || grade === 'A+' || grade === 'A');
-    var FOa = FOMod(), xp = 0, fame = 0, lv = null;   // v35: no coins. Salary and bonuses are held until payday (money.js onGame)
+    var FOa = FOMod(), xp = 0, fame = 0, big = 0, lv = null;   // v35: no coins. Salary and bonuses are held until payday (money.js onGame)
     if (!s.sat) {
       xp = GRADE_XP[grade] + (win ? 12 : 0);
-      if (s.playoff) xp = Math.round(xp * 1.4);
+      if (s.playoff) xp = xp * 1.4;
+      xp = xpAmt(st, xp);
       fame = (grade === 'A+' && chance(st, 0.6) ? 1 : 0) + (mvp && chance(st, 0.3) ? 1 : 0) + (L.pts >= 30 ? 1 : 0) + (s.playoff && win ? 1 : 0);
+      big = fame; fame = chanceRound(st, fame * seasonPace(st));
     }
     var vs = (s.home ? 'vs ' : '@ ') + op.city + ' ' + op.name;
     var oppStarName = oppStar.superstar && oppStar.nickname ? oppStar.nickname : (oppStar.last || sur(oppStar.name));
@@ -4018,7 +4092,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     p.fame = clamp(p.fame + fame, 0, 100);
     if (!s.sat) {
-      try { result.mind = pressureResult(st, s, { grade: grade, win: win, first: firstGame, week: g && g.week, op: op, fame: fame }); } catch (e3) { if (typeof console !== 'undefined') console.warn('pressure', e3); }
+      try { result.mind = pressureResult(st, s, { grade: grade, win: win, first: firstGame, week: g && g.week, op: op, fame: big }); } catch (e3) { if (typeof console !== 'undefined') console.warn('pressure', e3); }
     }
     // v35: the game's pay goes on the books (salary for a regular-season game, bonuses, merch), paid out at season end
     var MnG = MoneyMod();
@@ -4704,7 +4778,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function genFringe(st, t, pos) { var sn = {}; t.roster.forEach(function (q) { sn[q.last] = 1; }); return genPlayer(st, { pos: pos, ovr: ri(st, 55, 66), age: ri(st, 22, 28), maxOvr: NON_SUPER_MAX }, sn); }
   (function () {
     var F = FOMod();
-    if (F) F.bind({ rnd: rnd, team: team, myTeam: myTeam, ovr: ovr, addNews: addNews, standings: standings, refreshTeam: refreshTeam,
+    if (F) F.bind({ rnd: rnd, seasonPace: seasonPace, team: team, myTeam: myTeam, ovr: ovr, addNews: addNews, standings: standings, refreshTeam: refreshTeam,
       seasonAvg: seasonAvg, myHonors: myHonors, legendChase: legendChase, makeCoach: makeCoach, POSITIONS: POSITIONS, ageLeague: ageLeague,
       findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genProspect: genProspect, genFringe: genFringe, leaveLeague: leaveLeague });
   })();
@@ -4918,7 +4992,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (mine) {
       st.player.fame = clamp(st.player.fame + (mvp && mvp.id === 'me' ? 4 : 1), 0, 100);
       if (mvp && mvp.id === 'me') { st.player.asgMvp = (st.player.asgMvp || 0) + 1; addNews(st, 'ALL-STAR MVP: ' + st.player.name + ' takes home the trophy (' + mine.pts + ' pts)'); }
-      var xp = 40 + mine.pts * 2; gainXP(st, xp); A.game.xp = xp;
+      var xp = xpAmt(st, 40 + mine.pts * 2, 1); gainXP(st, xp); A.game.xp = xp;
     } else if (mvp) { var q = findAny(st, mvp.id); if (q) q.asgMvp = (q.asgMvp || 0) + 1; }
     asFinish(st); save(st);
     return A.game;
@@ -4989,7 +5063,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var best = st.league.teams.slice().sort(function (a, b) { return b.rating - a.rating; })[0];
     addNews(st, 'Season ' + st.season + ' tips off! The ' + teamName(best) + ' (' + best.rating + ') are the team to beat');
   }
-  // one night of the league. Regular season: every team plays once (a 24-night schedule). The All-Star weekend is a night
+  // one night of the league. Regular season: every team plays once (as many nights as the season has games). The All-Star weekend is a night
   // of its own at the break. Playoffs: one game of every matchup still going; a finished stage opens the next one.
   function cmNight(st, o) {
     if (!cmOn(st) || (st.broadcast && !st.broadcast.done)) return null;
@@ -5329,7 +5403,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }),
     ARCH_MODIFIERS: ARCH_MODIFIERS, ARCH_TIERS: { full: TIER2, elite: TIER3 }, ARCH_RULES: { comboSlack: COMBO_SLACK, swissN: SWISS_N },
     COACH_STYLES: COACH_STYLES.map(function (c) { return { id: c.id, name: c.name, desc: c.desc }; }),
-    SHOP: SHOP, SAVE_KEY: SAVE_KEY, REG_GAMES: REG_GAMES,
+    SHOP: SHOP, SAVE_KEY: SAVE_KEY, REG_GAMES: REG_GAMES, regGames: regGames, seasonPace: seasonPace, payShare: payShare, xpAmt: xpAmt,
     HEIGHT_MIN: HEIGHT_MIN, HEIGHT_MAX: HEIGHT_MAX, WEIGHT_MIN: WEIGHT_MIN, WEIGHT_MAX: WEIGHT_MAX,
     newCareer: newCareer, load: load, save: save, reset: reset, ovr: ovr, level: level, upgradeCost: upgradeCost,
     upgrade: upgrade, myTeam: myTeam, team: team, nextGame: nextGame, standings: standings, train: train,

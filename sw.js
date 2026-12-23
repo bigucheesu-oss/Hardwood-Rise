@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = 'e5b41f93e2d1';
+const VERSION = '75485af79125';
 const FILES = {
 "./": "fc70dbe2a27449ce",
 "index.html": "fc70dbe2a27449ce",
@@ -12,16 +12,16 @@ const FILES = {
 "cityvoice.js": "8e8243bf0560dd25",
 "tendencies.js": "1b7d865116f60e07",
 "coach.js": "5ac7081bae36f5d3",
-"money.js": "f44e5fce8f43ae6b",
-"frontoffice.js": "9da21deb4f44394b",
+"money.js": "655cc80a184c4167",
+"frontoffice.js": "a87100eaba040a1c",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "efd198236b8acc4e",
 "hall.js": "16965850fa65178e",
 "saves.js": "77901d2e7e0ba578",
-"sim.js": "16045afb67d06832",
-"dynamite.js": "70c46e09cdcde59b",
-"tweeter.js": "0b248cafb8a98dd0",
-"endorse.js": "ff5a1a200be2ab68",
+"sim.js": "47a213d75080a572",
+"dynamite.js": "9c2daf6f4eff496b",
+"tweeter.js": "8eb313e1cbd99346",
+"endorse.js": "a9dce2f4924dfb67",
 "dribble.js": "c1c1eab32003c20c",
 "dribbleai.js": "7cec8a349433fab8",
 "match.js": "cc7dad0a79301772",
@@ -45,7 +45,7 @@ const FILES = {
 "jewels.js": "8fd1e97e9f50af73",
 "homes.js": "9d993b16d94f713e",
 "designer.js": "68ad19b8477b9c3a",
-"days.js": "b52483c4069b53c9",
+"days.js": "b8cda5771408949e",
 "lovegfx.js": "47f4fa31a9e9953f",
 "figure.js": "be544f5e82126bc8",
 "figdraw.js": "e8d1b03a77fa1412",
