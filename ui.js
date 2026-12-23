@@ -124,7 +124,7 @@ window.HR = window.HR || {};
     const d = defList(p, a), n = nextOf(p, a);
     if (!d.length && !n) return '';
     const f = famOf(a.fam), full = (f && f.full) || a.base || 'Full name';
-    const chip = x => `<span class="afx-k">${ico(x.key, 'sm')}<span>${esc(opt.short ? (SHORT[x.key] || lab4(x.key)) : lab4(x.key))}</span><b style="color:${statColor(x.value)}">${x.value}</b></span>`;
+    const chip = x => `<span class="afx-k">${ico(x.key, 'sm')}<span data-s="${esc(SHORT[x.key] || lab4(x.key))}">${esc(opt.short ? (SHORT[x.key] || lab4(x.key)) : lab4(x.key))}</span><b style="color:${statColor(x.value)}">${x.value}</b></span>`;
     let next = '';
     if (n && n.none) next = `<div class="afx-next top"><small>NEXT</small><span class="afx-nt">The next tier is beyond this body's caps.</span></div>`;
     else if (n) {
@@ -144,6 +144,11 @@ window.HR = window.HR || {};
     return `<div class="pot ${opt.cls || ''}">
       <div class="pot-h"><small>${esc(opt.label || 'POTENTIAL')}</small>${glyph('arrowR', '#ffd23f', 'pot-ar')}<b>${esc(pot.name)}</b>${opt.tag && pot.tier ? tierTag(pot, 'sm') : ''}</div>
     </div>`;
+  }
+  // The PLAYER tab's compact card: when the DEFINED BY chips do not fit on one row, they switch to their short names
+  function archFit(root) {
+    const ks = $('#arch-card .afx-ks', root), k = ks && ks.firstElementChild;
+    if (k && ks.offsetHeight > k.offsetHeight * 1.5) $$('.afx-k > span[data-s]', ks).forEach(e => { e.textContent = e.dataset.s; });
   }
   // "Archetype guide" modal: how it works + every family + the hybrid words
   function openGuide() {
@@ -2529,6 +2534,7 @@ window.HR = window.HR || {};
     const sc = body.scrollTop;
     try { html = f(); } catch (e) { console.error(e); html = `<div class="card">Something went wrong here.</div>`; }
     body.innerHTML = `<div class="tabpage ${keepScroll ? 'still' : ''}">${html}</div>`; body.scrollTop = keepScroll ? sc : 0;
+    if (tab === 'player') archFit(body);
     runCounts(body);
   }
   // Shine: only the first tab (TODAY, or the commissioner's HOME) shares the screen with the stage. Every other tab's page
@@ -2609,9 +2615,7 @@ window.HR = window.HR || {};
     const pct = clamp(lv.next ? lv.xp / lv.next : 0, 0, 1) * 100, L = p.look || {}, arch = archOf(p), G = AGROUPS();
     const me = (rosterOf(p.teamId).find(x => x && x.isMe)) || {};
     const TM = totalMax(), tot = totalOf(attrsOf(p)), full = !!TM && tot >= TM;
-    // v16: how far along the build is (rating points earned of the ones the build still holds)
-    const B = built(p) ? p.build : null, bk = B ? AK() : [];
-    const bGot = bk.reduce((s, k) => s + Math.max(0, av(p, k) - 25), 0), bAll = bk.reduce((s, k) => s + Math.max(0, Math.round(+B[k] || 25) - 25), 0), bDone = !!B && bk.every(k => av(p, k) >= Math.round(+B[k] || 25));
+    const B = built(p) ? p.build : null;
     return `<div class="card pcard">
         <div class="ovr"><small>OVR</small><b data-count="${o}">${o}</b></div>
         <div class="pinfo"><div class="pname">${esc(p.name)}${me.star ? starB() : ''}</div>${p.nickname ? `<div class="p-nick ${p.legendOf ? 'lg' : ''}">“${esc(p.nickname)}”${p.legendOf ? ' ' + legendTag() : ''}</div>` : ''}<div class="dim">${esc(p.position)} · #${p.number} · AGE ${p.age}</div>
@@ -2620,14 +2624,12 @@ window.HR = window.HR || {};
           <div class="lvl"><span class="tag gold">LV ${lv.level}</span><div class="xpbar"><i style="width:${pct}%"></i></div></div>
           <div class="dim sm">${lv.xp} / ${lv.next} XP</div></div>
       </div>
-      <div class="card arch t${arch.tier || 0}" id="arch-card">
-        <div class="ar-top"><small>ARCHETYPE</small>${tierTag(arch)}<button class="btn qbtn" data-act="guide" aria-label="Archetype guide">?</button></div>
-        <div class="ar-name ${nameLen(arch.name)}">${esc(arch.name)}</div>${arch.desc ? `<p>${esc(arch.desc)}</p>` : ''}
+      <div class="card arch cmp t${arch.tier || 0}" id="arch-card">
+        <div class="ar-top"><div class="ar-id"><div class="ar-lab"><small>ARCHETYPE</small>${tierTag(arch)}</div>
+          <div class="ar-name ${nameLen(arch.name)}">${esc(arch.name)}</div></div><button class="btn qbtn" data-act="guide" aria-label="Archetype guide">?</button></div>
+        ${arch.desc ? `<p>${esc(arch.desc)}</p>` : ''}
         ${archFacts(p, arch, { hint: !full, mine: true })}${potLine(p, arch)}</div>
       <div class="sp-row ${p.skillPoints > 0 && !full ? 'has' : ''}">${ico('star')}<span>SKILL POINTS</span><b>${p.skillPoints}</b></div>
-      ${B ? `<div class="tot-row bld ${bDone ? 'full' : ''}" id="tot-row"><div class="tot-h"><small>YOUR BUILD</small><b>${o}<small> / 99 OVR</small></b></div>
-        <span class="bar tot-bar"><i style="width:${clamp(bAll ? bGot / bAll : 1, 0, 1) * 100}%"></i></span>
-        <small class="tot-note">${bDone ? 'Build complete. This is the player you designed.' : `${bAll - bGot} rating points to go. Each rating grows up to the number you gave it in your build, shown as MAX.`}</small></div>` : ''}
       ${TM ? `<div class="tot-row ${full ? 'full' : tot >= TM - 20 ? 'near' : ''}" id="tot-row"><div class="tot-h"><small>ATTRIBUTE TOTAL</small><b>${tot}<small> / ${TM}</small></b></div>
         <span class="bar tot-bar"><i style="width:${clamp(tot / TM, 0, 1) * 100}%"></i></span>
         <small class="tot-note">${full ? 'Limit reached. Your build is set: nobody can be great at everything.' : `${TM - tot} rating points left before the limit. Be elite somewhere, give up elsewhere.`}</small></div>` : ''}

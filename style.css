@@ -1037,6 +1037,20 @@ body.building .title-logo.compact { opacity: 0; transition: opacity .2s; }
 .afx.sm .afx-k { font-size: 13px; }
 .afx.bd { margin-top: 10px; padding: 8px 8px 8px 10px; background: var(--deep); border: 2px solid var(--line); box-shadow: inset 3px 0 0 var(--ac, var(--teal)); gap: 6px; }
 .card.arch .afx + .pot { margin-top: 10px; }
+/* Shine: the PLAYER tab's archetype card, compact, so the ratings start higher up the page */
+.card.arch.cmp { padding: 8px 10px 9px 16px; margin-bottom: 12px; }
+.card.arch.cmp .ar-top { align-items: flex-start; gap: 8px; min-height: 0; }
+.ar-id { flex: 1; min-width: 0; }
+.ar-lab { display: flex; align-items: center; gap: 8px; min-height: 18px; }
+.card.arch.cmp .ar-name { margin: 5px 0 0; line-height: 1.3; }
+.card.arch.cmp .qbtn { margin: 0 0 0 auto; width: 40px; min-width: 40px; min-height: 36px; }
+.card.arch.cmp > p { font-size: 14px; line-height: 1.2; margin-top: 4px; }
+.card.arch.cmp .afx { gap: 6px; margin-top: 7px; }
+.card.arch.cmp .afx-def > small { line-height: 20px; }
+.card.arch.cmp .afx-k { font-size: 13px; padding: 1px 5px 1px 3px; gap: 4px; }
+.card.arch.cmp .afx-nt { font-size: 14px; line-height: 1.15; }
+.card.arch.cmp .afx-next { row-gap: 4px; }
+.card.arch.cmp .pot, .card.arch.cmp .afx + .pot { margin-top: 7px; padding-top: 7px; }
 .cr-arch .pot.cr { margin-top: 8px; }
 /* player tab: attribute total */
 .tot-row { margin: 0 0 14px; padding: 10px 12px; background: var(--deep); border: 2px solid var(--line); display: grid; grid-template-columns: 1fr; gap: 7px; }
