@@ -605,7 +605,7 @@ window.HR = window.HR || {};
     const ex = extra.map(t => `<span class="o-eff up k-note">${esc(t)}</span>`).join('');
     if (!v.effects.length && !ex) return `<div class="o-effs ${cls || ''}"><span class="o-eff none">NO BONUSES · NO DRAWBACKS</span></div>`;
     return `<div class="o-effs ${cls || ''}">${ex}${v.effects.map(e => {
-      const lab = e.kind === 'trait' ? e.label.toUpperCase() : e.kind === 'fame' ? 'FAME' : e.key === 'all' ? 'ALL CEILINGS' : (SHORT[e.key] || e.key) + ' CEILING';
+      const lab = e.kind === 'trait' ? e.label.toUpperCase() : e.kind === 'fame' ? 'FAME' : e.kind === 'age' ? 'LONGEVITY' : e.key === 'all' ? 'ALL CEILINGS' : (SHORT[e.key] || e.key) + ' CEILING';
       return `<span class="o-eff ${e.v > 0 ? 'up' : 'dn'} k-${e.kind}">${e.v > 0 ? '+' : '−'}${Math.abs(e.v)} ${esc(lab)}</span>`; }).join('')}</div>`;
   }
   // tappable origin chip (opens the origin's story)
@@ -624,7 +624,8 @@ window.HR = window.HR || {};
     const T = (ORI() && ORI().TRAITS) || [];
     modal({ title: 'INTANGIBLES', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
       html: `<div class="ti-list">${T.map(t => `<div class="ti"><b>${esc(t.label.toUpperCase())}</b><p>${esc(t.desc)}</p></div>`).join('')}
-        <p class="dim sm">Scale 25-99, league average 50. Your origin sets where you start. Composure grows with experience (and clutch plays); hustle and compassion fade late in a career. They are separate from your 13 ratings.</p>
+        <p class="dim sm">Scale 25-99, league average 50. Your origin sets where you start. Composure grows with experience (and clutch plays); hustle fades late in a career. Compassion moves with the career: honours and titles raise it, losing seasons and missed playoffs lower it, and it fades a little after 33. They are separate from your 13 ratings.</p>
+        <p class="dim sm">Every player's decline starts at an age from 32 to 36, the later ages rarer. High compassion and an origin with longevity push it later.</p>
         <p class="dim sm">Other players' intangibles show as scouting grades (A+ to F).</p></div>` });
   }
   // the three intangibles: exact numbers for you, scouting grades for everyone else

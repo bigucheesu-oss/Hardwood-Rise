@@ -149,7 +149,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // ------------------------------------------------------------------ valuation
   // the neutral market: what an average team pays a season of this OVR
   function ovrValue(o) { var x = clamp((o - 45) / 50, 0, 1.08); return MIN_SAL + 63000 * Math.pow(x, 2.3); }
-  function devStep(age) { return age <= 22 ? 3 : age <= 25 ? 1.2 : age <= 29 ? 0 : age <= 32 ? -1.5 : -3; }
+  // v75: the decline starts somewhere from 32 to 36 (sim.js, declineOdds), so the market prices in the odds: what a GM cannot see is
+  // which year it is for this player
+  function devStep(age) { return age <= 22 ? 3 : age <= 25 ? 1.2 : age <= 31 ? 0 : age <= 32 ? -0.5 : age <= 33 ? -1.2 : age <= 34 ? -2 : age <= 35 ? -2.5 : -3; }
   function projOvr(o, age, k) { for (var i = 0; i < k; i++) o = Math.min(99, o + devStep(age + i + 1)); return o; }
   function ovrOf(st, p) { return isMe(p) ? H.ovr(st.player) : p.ovr; }
   function ageOf(st, p) { return isMe(p) ? st.player.age : p.age; }

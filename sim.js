@@ -393,12 +393,56 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     p.origin = O ? O.roll(function () { return rnd(st); }) : 'normal';
     p.traits = makeTraits(p.origin, leagueTraitBase(st, p));
   }
-  // yearly change: composure grows with experience, hustle and compassion fade late in a career
+  // yearly change: composure grows with experience, hustle and compassion fade late in a career (compassion also moves with the career: heart, below)
   function ageTraits(st, p, age, deepRun) {
     var t = p.traits || (p.traits = makeTraits(p.origin || 'normal'));
     t.composure = clamp(t.composure + (age <= 30 ? ri(st, 1, 2) : chance(st, 0.4) ? 1 : 0) + (deepRun ? 1 : 0), TRAIT_MIN, TRAIT_MAX);
     if (age > 30) t.hustle = clamp(t.hustle - (age > 33 ? 2 : 1), TRAIT_MIN, TRAIT_MAX);
     if (age > 33) t.compassion = clamp(t.compassion - 1, TRAIT_MIN, TRAIT_MAX);
+  }
+  // ------------------------------------------------------------------ v75 (Shine): the love of the game, and when the legs go
+  // Compassion moves with the career. The season's honours feed it (All-Star and All-League a little, a title more, a Finals
+  // MVP or an MVP the most) and losing wears it down (a missed playoffs, and again for a bad team). Steps shrink toward
+  // either end of the scale, so a career adds up without running away. The same rules for every player, you included.
+  var HEART = { as: 1, alg: 1, ring: 3, fmvp: 4, mvp: 4, miss: -1, bad: -1 }, BAD_TEAM = 0.35;
+  function heart(st, p, d) {
+    if (!p || !d) return;
+    var t = p.traits || (p.traits = makeTraits(p.origin || 'normal')), c = +t.compassion || 50;
+    var m = Math.abs(d) * (d > 0 ? clamp((TRAIT_MAX - c) / (TRAIT_MAX - 50), 0, 1.2) : clamp((c - TRAIT_MIN) / (50 - TRAIT_MIN), 0, 1.2));
+    t.compassion = clamp(Math.round(c) + (d > 0 ? 1 : -1) * chanceRound(st, m), TRAIT_MIN, TRAIT_MAX);
+  }
+  // The decline starts at an age from 32 to 36, each later age rarer than the one before (31 / 24 / 19 / 15 / 11% at a
+  // Compassion of 50; across a simulated league about 39 / 25 / 15 / 11 / 10%). Compassion and the origin's longevity lean
+  // the odds: the ones who still love it, on a body that has held up, get more years (at 70 it is 7 / 11 / 17 / 26 / 39%,
+  // at 35 it is 54 / 26 / 12 / 6 / 3%). Rolled once per birthday; the age it started is kept (p.declAt), the last prime age
+  // in p.primeAt.
+  var DECL_FROM = 32, DECL_TO = 36, DECL_STEP = 0.78, DECL_HEART = 30;
+  function driveOf(p) {
+    var O = OriginMod(), lg = O && O.longevity ? O.longevity(p.origin) + O.longevity(p.origin2) : 0;
+    return trait(p, 'compassion') + lg;
+  }
+  // the chance that the decline starts at this age, for a player still in his prime
+  function declineOdds(p, age) {
+    if (age < DECL_FROM) return 0;
+    if (age >= DECL_TO) return 1;
+    var r = DECL_STEP * Math.exp((driveOf(p) - 50) / DECL_HEART), sum = 0;
+    for (var k = 0; k <= DECL_TO - age; k++) sum += Math.pow(r, k);
+    return 1 / sum;
+  }
+  // true once the decline has begun. Birthdays nobody rolled (an older save, a veteran generated mid-career) are caught up.
+  function declining(st, p, age) {
+    if (p.declAt) return true;
+    for (var a = Math.max(DECL_FROM, (p.primeAt || 0) + 1); a <= age; a++) {
+      if (chance(st, declineOdds(p, a))) { p.declAt = a; delete p.primeAt; return true; }
+    }
+    if (age >= DECL_FROM) p.primeAt = age;
+    return false;
+  }
+  // a veteran's summer (30 and older): the prime holds, give or take a point (nobody gets better at 33), until the
+  // decline starts, and then it goes quickly
+  function vetStep(st, p) {
+    if (!declining(st, p, p.age)) return ri(st, -1, 0);
+    return p.age === p.declAt ? ri(st, -4, -1) : ri(st, -5, -2);
   }
   // scouting grade for a 25-99 intangible
   function traitGrade(v) { return v >= 85 ? 'A+' : v >= 77 ? 'A' : v >= 70 ? 'B+' : v >= 62 ? 'B' : v >= 55 ? 'C+' : v >= 46 ? 'C' : v >= 38 ? 'D' : 'F'; }
@@ -1690,10 +1734,59 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       L.champions.push({ season: st.season, teamId: champ });
       ct.titles = ct.titles || []; ct.titles.push(st.season);
       sortRoster(ct);   // a title counts for the rotation (the top 9), not the end of the bench
-      ct.roster.slice(0, ROTATION_N).forEach(function (q) { q.rings = (q.rings || 0) + 1; });
+      ct.roster.slice(0, ROTATION_N).forEach(function (q) { q.rings = (q.rings || 0) + 1; heart(st, q, HEART.ring); });
+      var mine = !st.commish && st.player.teamId === champ;
+      if (mine) heart(st, st.player, HEART.ring);
+      var fm = finalsMVP(st, b, ct);   // v75
+      if (fm) {
+        L.champions[L.champions.length - 1].fmvp = [fm.id, fm.p.name];
+        heart(st, fm.p, HEART.fmvp);
+        if (fm.id === 'me') {
+          var e = curEntry(st); e.awards = e.awards || []; e.awards.push('Finals MVP');
+          if (st.awards && st.awards !== e.awards) st.awards.push('Finals MVP');
+          fm.p.fame = clamp((fm.p.fame || 0) + 6, 0, 100);
+          addNews(st, 'FINALS MVP: ' + fm.p.name + ' is the Finals MVP! (' + fm.a.pts.toFixed(1) + ' ppg in the Finals)');
+        } else {
+          fm.p.fmvp = (fm.p.fmvp || 0) + 1;
+          addNews(st, 'FINALS MVP: ' + fm.p.name + ' of the ' + ct.name + ' (' + fm.a.pts.toFixed(1) + ' ppg in the Finals)');
+        }
+      }
     }
+    // v75: losing wears on everybody in the locker room: a missed playoffs, and again for a bad team
+    var made = {}, any = false;
+    (b && b.r1 ? b.r1.reduce(function (o, m) { o.push(m.a, m.b); return o; }, []) : (st.playoff && st.playoff.seeds) || []).forEach(function (id) { made[id] = 1; any = true; });
+    L.teams.forEach(function (t) {
+      var gp = (t.w || 0) + (t.l || 0), d = (any && !made[t.id] ? HEART.miss : 0) + (gp && t.w / gp < BAD_TEAM ? HEART.bad : 0);
+      if (!d) return;
+      t.roster.forEach(function (q) { heart(st, q, d); });
+      if (!st.commish && st.player.teamId === t.id) heart(st, st.player, d);
+    });
     L.teams.forEach(function (t) { t.roster.forEach(function (q) { q.yrs = (q.yrs || 0) + 1; }); });
     checkLegends(st);
+  }
+  // v75: the Finals MVP is the champion's best player over the Finals (the box scores of those games; a save from before
+  // box scores falls back to his whole playoff run). You are in the running like anybody else on the roster.
+  function finalsMVP(st, b, ct) {
+    var f = b && b.final; if (!f || !ct) return null;
+    var opp = f.a === ct.id ? f.b : f.a, rows = [];
+    function add(id, p, games, run) {
+      var L = games.reduce(addLine, zline());
+      if (!L[0] && run && run[0]) L = run;
+      if (L[0] && L[SI.pts] != null) rows.push({ id: id, p: p, g: L[0], a: avgOf(L) });
+    }
+    ct.roster.forEach(function (q) {
+      add(q.id, q, (q.gl || []).filter(function (g) { return g[0] === st.season && g[1] && g[2] === opp; }).map(function (g) { return g.slice(7); }),
+        q.sx && q.sx.s === st.season ? q.sx.p : null);
+    });
+    if (!st.commish && st.player.teamId === ct.id) {
+      var me = st.player;
+      add('me', me, (st.gameLog || []).filter(function (g) { return g.s === st.season && g.po && g.opp === opp && g.line && g.line[0]; }).slice(-GAME_LOG_N).map(function (g) { return g.line; }),
+        me.sx && me.sx.s === st.season ? me.sx.p : null);
+    }
+    var most = rows.reduce(function (m, r) { return Math.max(m, r.g); }, 0);
+    rows = rows.filter(function (r) { return r.g * 2 >= most; });
+    rows.forEach(function (r) { r.score = statImpact(r.a); });
+    return rankAward(rows, 'score')[0] || null;
   }
   function legendRecord(st, t, x, h) {
     var p = x.p;
@@ -4152,7 +4245,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // history, playoff games, the commissioner's ghost, or the player's overall rating.
   function awardRows(st, games, ladderOnly) {
     var rows = [], min = Math.ceil(games * 0.55);
-    function impact(a) { return a.pts + 0.7 * a.reb + 1.25 * a.ast + 2 * (a.stl + a.blk) - a.tov - 0.35 * (a.fga - a.fgm); }
+    var impact = statImpact;
     function collect(p, t) {
       var me = p === st.player, now = zline(), prev = zline();
       function count(x) {
@@ -4188,6 +4281,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var eligible = rows.filter(function (x) { return x.a.g >= min; });
     return { rows: rows, min: min, leaders: rankAward(eligible.length >= 15 ? eligible : rows, 'score') };
   }
+  function statImpact(a) { return a.pts + 0.7 * a.reb + 1.25 * a.ast + 2 * (a.stl + a.blk) - a.tov - 0.35 * (a.fga - a.fgm); }
   function rankAward(list, key) {
     return list.slice().sort(function (a, b) { return b[key] - a[key] || b.a.g - a.a.g || (a.id < b.id ? -1 : 1); });
   }
@@ -4246,13 +4340,16 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // Keep the actual All-Star weekend selections, with a performance fallback for old saves.
     var asPool = ballot.leaders.map(function (x) { return { me: x.id === 'me', p: x.player, t: x.team }; });
     var asMid = asMidSel(st, asPool), asSel = asMid || asPool.slice(0, ALL_STARS);   // v65: the All-Star weekend's picks
-    asSel.forEach(function (x) { if (x.me) awards.push('All-Star'); else x.p.as = (x.p.as || 0) + 1; });
+    asSel.forEach(function (x) { if (x.me) awards.push('All-Star'); else { x.p.as = (x.p.as || 0) + 1; heart(st, x.p, HEART.as); } });
+    // v75: the season's honours feed the love of the game (yours are counted with your awards below)
+    ballot.leaders.slice(0, 15).forEach(function (r, i) { if (r.id !== 'me') heart(st, r.player, HEART.alg + (i ? 0 : HEART.mvp)); });
     st.league.allStars = { season: st.season, ids: asSel.map(function (x) { return x.me ? 'me' : x.p.id; }) };
     if (!asMid) addNews(st, 'ALL-STARS named for season ' + st.season + ': ' + asSel.filter(function (x) { return !x.me; }).slice(0, 3).map(function (x) {
       return x.p.name + (x.p.nickname ? " '" + x.p.nickname + "'" : ''); }).join(', ') + ' and more');
     var bonus = { 'Defensive Player of the Year': [6, 0], 'Most Improved Player': [4, 0], MVP: [10, 250], 'Rookie of the Year': [6, 120], 'All-League': [4, 100], 'Scoring title': [4, 100], 'All-Star': [3, 60] };
     var MnA = MoneyMod();
-    awards.forEach(function (a) { p.fame = clamp(p.fame + bonus[a][0], 0, 100); if (MnA) MnA.award(st, a);
+    var lift = { 'All-Star': HEART.as, 'All-League': HEART.alg, MVP: HEART.mvp };
+    awards.forEach(function (a) { p.fame = clamp(p.fame + bonus[a][0], 0, 100); if (MnA) MnA.award(st, a); if (!st.commish) heart(st, p, lift[a] || 0);
       if (a === 'All-Star') { var asN = myHonors(st).asAll + 1; addNews(st, 'ALL-STAR: ' + p.name + ' is named an All-Star' + (asN > 1 ? ' for the ' + ordinal(asN) + ' time' : ' for the first time') + '!'); }
       else addNews(st, 'AWARD: ' + p.name + ' wins ' + a + '! (' + mine.ppg.toFixed(1) + ' ppg)'); });
     checkMyNickname(st);
@@ -4586,7 +4683,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function agePlayer(st, t, p, sn) {
         p.age++;
         var ride = legendChase(p) && p.age <= 41;   // contract v7: one last ride toward a 20th season with the team
-        var retire = !ride && (p.age >= 38 || (p.age >= 35 && chance(st, 0.35 + (p.age - 35) * 0.2) && !(p.superstar && p.age < 36)));
+        // v75: nobody retires out of his prime. The first summer he may go is 35, or two years into the decline if that is later.
+        var down = declining(st, p, p.age), ref = Math.max(35, (p.declAt || 99) + 2);
+        var retire = !ride && (p.age >= 41 || (down && p.age >= ref && (p.age >= ref + 3 || (chance(st, 0.35 + (p.age - ref) * 0.2) && !(p.superstar && p.age < ref + 1)))));
         if (ride && p.age >= 35 && p.yrs === LEGEND_RULE.years - 1) addNews(st, 'LAST RIDE: ' + p.name + ' (' + p.age + ') returns for a 20th season with the ' + t.name);
         if (retire) {
           if (p.legendOf && t.legend && t.legend.pid === p.id) t.legend.retired = st.season;
@@ -4596,11 +4695,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
           return false;
         }
         var d, tgt;
-        if (p.pot) {   // v63: drafted players grow toward their potential (see potGrowth); the prime and the decline are the same for everybody
+        if (p.pot) {   // v63: drafted players grow toward their potential (see potGrowth); the prime and the decline follow the same rules for everybody
           d = potGrowth(st, p);
           tgt = clamp(p.ovr + d, 38, Math.max(p.ovr, Math.min(99, p.pot + (p.potX || 0) + 1)));
         } else {
-          d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? ri(st, -1, 3) : p.age <= 29 ? ri(st, -1, 1) : p.age <= 32 ? ri(st, -3, 0) : ri(st, -5, -1);
+          d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? ri(st, -1, 3) : p.age <= 29 ? ri(st, -1, 1) : vetStep(st, p);
           if (!p.superstar && p.ovr + d > NON_SUPER_MAX + 3) d = Math.min(d, chance(st, 0.4) ? 1 : 0);   // rising stars can grow past the creation cap
           tgt = clamp(p.ovr + d, 38, p.superstar ? 99 : 92);
         }
@@ -4632,7 +4731,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function potGrowth(st, p) {
     var a = p.age;
-    if (a >= 28) return a <= 29 ? ri(st, -1, 1) : a <= 32 ? ri(st, -3, 0) : ri(st, -5, -1);
+    if (a >= 28) return a <= 29 ? ri(st, -1, 1) : vetStep(st, p);
     var gap = p.pot + (p.potX || 0) - p.ovr, f = POT_STEP[clamp(a, 20, 27)];
     if (gap <= 0) return ri(st, -1, 1);
     var d = Math.round(gap * f + gauss(st) * 1.1);
@@ -4683,7 +4782,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (st.commish) p.age = 25;   // v66: the commissioner league's placeholder never ages out of anything
     p.fame = Math.round(p.fame * 0.9); // buzz fades a little every summer
     ageTraits(st, p, p.age, deepRun);   // contract v8: experience calms you down, age slows the legs
-    if (p.age > 31 && !st.commish) {
+    if (!st.commish && declining(st, p, p.age)) {   // v75: your decline starts at 32-36 too, later if you still love the game
       ATTR_KEYS.forEach(function (k) {
         var athletic = k === 'dunk' || k === 'perD' || k === 'steal' || k === 'block' || k === 'layup';
         var d = athletic ? ri(st, 1, 3) : ri(st, 0, 1);
@@ -5451,6 +5550,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     financeView: foCall('financeView'), gmView: foCall('gmView'), relView: foCall('relView'), myContract: foCall('myContractView'),
     foMoves: foCall('movesView'), leagueFinance: foCall('leagueFinance'), playerContract: foCall('playerContract'), myRole: myRole,
     // v66 commissioner mode
+    declineOdds: declineOdds, declining: declining, driveOf: driveOf, heart: heart, HEART: HEART, finalsMVP: finalsMVP,
     CM_KEY: CM_KEY, cmNew: cmNew, cmTonight: cmTonight, cmWatched: cmWatched, cmLoad: cmLoad, cmReset: cmReset, cmNight: cmNight, cmOffseason: cmOffseason, cmFind: cmFind, cmList: cmList,
     cmEdit: cmEdit, cmPlace: cmPlace, cmCreate: cmCreate, cmRetire: cmRetire, cmStatus: cmStatus, cmSetOvr: cmSetOvr, refreshSuperstars: refreshSuperstars
   };
