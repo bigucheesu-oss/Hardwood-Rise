@@ -416,7 +416,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // the odds: the ones who still love it, on a body that has held up, get more years (at 70 it is 7 / 11 / 17 / 26 / 39%,
   // at 35 it is 54 / 26 / 12 / 6 / 3%). Rolled once per birthday; the age it started is kept (p.declAt), the last prime age
   // in p.primeAt.
-  var DECL_FROM = 32, DECL_TO = 36, DECL_STEP = 0.78, DECL_HEART = 30;
+  var DECL_FROM = 32, DECL_TO = 36, DECL_STEP = 0.78, DECL_HEART = 30, PRIME_UP = 0.12;
   function driveOf(p) {
     var O = OriginMod(), lg = O && O.longevity ? O.longevity(p.origin) + O.longevity(p.origin2) : 0;
     return trait(p, 'compassion') + lg;
@@ -454,10 +454,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (age >= DECL_FROM) p.primeAt = age;
     return false;
   }
-  // a veteran's summer (30 and older): the prime holds, give or take a point (nobody gets better at 33), until the
-  // decline starts, and then it goes quickly
+  // v88 (Shine: "97 ovr, regression in 7 years, simmed 5 and he was a 94?"): nobody loses a point before his decline starts.
+  // A finished player holds what he has and now and then finds one more; until v88 he also slipped by one as often as not
+  function primeStep(st, ob) { return chance(st, ob >= 85 ? PRIME_UP / 3 : PRIME_UP) ? 1 : 0; }   // rarer near the top, so the elite stays small
+  // a veteran's summer (30 and older): the prime holds (nobody gets better at 33) until the decline starts, and then it
+  // goes quickly
   function vetStep(st, p) {
-    if (!declining(st, p, p.age)) return ri(st, -1, 0);
+    if (!declining(st, p, p.age)) return 0;
     return p.age === (p.declSet || p.declAt) ? ri(st, -4, -1) : ri(st, -5, -2);
   }
   // scouting grade for a 25-99 intangible
@@ -1614,12 +1617,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (!free.length || !list.length) return [];
     list.sort(function (x, y) { return y.s - x.s || (String(x.p.id) < String(y.p.id) ? -1 : 1); });
     var touched = [], made = [];
-    list.slice(0, free.length).forEach(function (x, i) {
-      var p = x.p, want = Math.min(free[i], buildCap(p.look, 'dunk'));
-      p.highFlyer = true;
-      if (p.attrs.dunk >= want) return;
+    list.some(function (x) {
+      if (!free.length) return true;
+      var p = x.p, want = Math.min(free[0], buildCap(p.look, 'dunk')), was = copy(p.attrs), o = ovrFor(was, p.pos);
+      if (p.attrs.dunk >= want) { p.highFlyer = true; free.shift(); return false; }
       p.attrs.dunk = want;
       fitBudget(p.attrs, function (k) { return k === 'dunk' ? want : ATTR_MIN; });
+      if (ovrFor(p.attrs, p.pos) < o) { p.attrs = was; return false; }   // v88 the bounce never makes him a worse player: the next guard gets the slot
+      p.highFlyer = true; free.shift();
       p.ovr = ovrFor(p.attrs, p.pos);
       setArch(p, p.pos); made.push(p);
       if (touched.indexOf(x.t) < 0) touched.push(x.t);
@@ -4781,13 +4786,15 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
           d = potGrowth(st, p, ob);
           tgt = clamp(ob + d, 38, Math.max(ob, Math.min(99, potBase(p) + (p.potX || 0) + 1)));
         } else {
-          d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? ri(st, -1, 3) : p.age <= 29 ? ri(st, -1, 1) : vetStep(st, p);
+          d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? Math.max(0, ri(st, -2, 3)) : p.age <= 29 ? primeStep(st, ob) : vetStep(st, p);
           if (!p.superstar && ob + d > NON_SUPER_MAX + 3) d = Math.min(d, chance(st, 0.4) ? 1 : 0);   // rising stars can grow past the creation cap
           tgt = clamp(ob + d, 38, p.superstar ? 99 : 92);
         }
         p.look = lookWithBody(p.look, p.pos);
-        var before = p.cmCaps && copy(p.attrs);
+        if (!down) tgt = Math.max(tgt, ob);   // whatever the ceilings above say, he does not get worse in his prime
+        var before = p.cmCaps && copy(p.attrs), was = copy(p.attrs);
         if (p.peak) growTo(p, tgt); else developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
+        if (!down && ovrFor(p.attrs, p.pos) < ovrFor(was, p.pos)) p.attrs = was;   // the attribute budget took more than the summer gave
         if (before) cmGrowSkills(p, before);
         p.ovr = ovrFor(p.attrs, p.pos);
         if (p.peak && p.age >= 28) delete p.peak;   // his prime: the peak has done its job
@@ -4814,11 +4821,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function potBase(p) { return Math.round(ovrDown(p.pot)); }   // the scouts' ceiling on the base scale
   function potGrowth(st, p, ob) {
     var a = p.age;
-    if (a >= 28) return a <= 29 ? ri(st, -1, 1) : vetStep(st, p);
+    if (a >= 28) return a <= 29 ? primeStep(st, ob) : vetStep(st, p);
     var gap = potBase(p) + (p.potX || 0) - ob, f = POT_STEP[clamp(a, 20, 27)];
-    if (gap <= 0) return ri(st, -1, 1);
+    if (gap <= 0) return primeStep(st, ob);
     var d = Math.round(gap * f + gauss(st) * 1.1);
-    return clamp(d, gap >= 4 ? 0 : -1, Math.ceil(gap));
+    return clamp(d, 0, Math.ceil(gap));
   }
   function evolveLeague(st) {
     var table = standings(st), worst = table.slice(-6).map(function (r) { return r.team.id; }).reverse();
@@ -5234,12 +5241,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     st.fo && (st.fo.adds = []);
     st.news = [];
     addNews(st, 'COMMISSIONER: Season ' + st.season + ' is yours. Sim it, edit anybody, add players anywhere');
+    cmSettle(st);
     if (!opts.noSave) save(st);
     return st;
   }
   function cmLoad() {
     var st = load(CM_KEY); if (!st || !st.commish) return null;
     if (!st.commish.fate) st.commish.fate = strHash('fate:' + st.rng);   // a league from before v88
+    cmSettle(st);
     return st;
   }
   function cmReset() { try { var ls = getLS(); if (ls) ls.removeItem(CM_KEY); } catch (e) { /* ignore */ } }
@@ -5247,7 +5256,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var b = st.playoff && st.playoff.bracket, c = b && b.champion ? team(st, b.champion) : null;
     addNews(st, 'Season ' + st.season + ' is in the books' + (c ? ': the ' + teamName(c) + ' are champions' : '') + '. The draft and free agency are next');
   }
+  // everybody's birthdays so far are settled, so a decline the card says has begun stays begun
+  function cmSettle(st) { cmList(st).forEach(function (x) { declining(st, x.p, x.p.age); }); }
   function cmNewSeason(st) {
+    cmSettle(st);
     var best = st.league.teams.slice().sort(function (a, b) { return b.rating - a.rating; })[0];
     addNews(st, 'Season ' + st.season + ' tips off! The ' + teamName(best) + ' (' + best.rating + ') are the team to beat');
   }
@@ -5434,6 +5446,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     if (ch.declAge === null) delete p.declSet;
     else if (ch.declAge != null && isFinite(+ch.declAge)) p.declSet = clamp(Math.round(+ch.declAge), CM_DECL[0], CM_DECL[1]);
+    if (ch.age != null) declining(st, p, p.age);
     if (ch.pos && POSITIONS.indexOf(ch.pos) >= 0) p.pos = ch.pos;
     if (!ch.dest) cmAssignment(st, p, t, ch);
     if (ch.height != null) {
