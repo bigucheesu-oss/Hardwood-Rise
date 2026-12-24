@@ -75,18 +75,22 @@ player playing it for 48 minutes, 240 minutes total, when one's off the other's 
   `new Match({ street: { first: 0, only: 0 } })`. `street.only` = the team that gets the ball whatever ended the
   possession (make, miss, strip, foul, out, shot clock); `_stTake` redirects and the feed says "Your ball again."
 
-## The defender's first step (match.js `FIRST_STEP`, in `_defense`, on the ball)
-Shine, from the lab: "99 does cut you off good, but off the check I was able to just immediately dribble around them to the basket."
-- Why: a drive leaves with a burst (acceleration x1.7 for 0.3 s). The man guarding it started from a standstill at plain
-  acceleration and trailed his man's delayed position, so he gave up a step to any drive, whatever his rating.
-- Rule: when his man's drive starts and he has seen it (after his reaction time), a defender who is set pushes off too:
-  `d.burst = FIRST_STEP (0.45 s) x pd`, pd = (P DEF - 50) / 45, 0 to 1. Nothing at 50, the whole first step at 95+.
-  Not when he is fooled or held: bitten on a fake, recovering from one, stunned, hung on a screen. So a plain drive at
-  a good defender goes nowhere and a move still beats him. Same rule for every defender, computer drives included.
-- Measured (a bot that takes the check and goes straight round him; mirror opponents; scored %):
-  league guards 40 / 55 / 65 / 75 / 85 / 92 / 99 P DEF: 75 / 69 / 66 / 60 / 42 / 36 / 29 (was 75 / 69 / 62 at 40 / 70 / 99).
-  The 8 best guards (92 handle): 88 / 85 / 61 / 42 at 40 / 70 / 85 / 99. Guards generated 4 summers ahead: 66 / 61 / 26.
-- Full 5v5 games (24, computer on everyone): points a team 62.9 -> 61.5, FG% 52.8 -> 50.9, layups made 15.8 -> 12.0,
-  jumpers made 4.1 -> 7.1, fouls 11.4 -> 9.7. The computer drives into a set defender less and pulls up more.
-- tests/controls.js: the finishing trials now wait until the ball is settled with a man on him (`me.hd.gd`). Two of the
-  ten used to start on a fresh catch with nobody near, which is the free dribble (a stick, never a drive).
+## Cutting off a drive (match.js `_cutSpot`, `_defense` on the ball, `_userDrive`)
+Shine, from the lab: "off the check I easily was able to just immediately dribble around a 99 to the basket ... they should
+have cut me off, or backed up and cut me off to get a better angle." A first try (a push-off burst at the ball) made him
+run into you: 1.0 -> 4.5 bumps a drive, and you were sent backwards. "Like a weird bump mechanic, impossible to do
+anything, at some points I get pushed to half court." That is gone. The rule now:
+- The angle: once he has seen the drive (reaction time), a defender who is not square in front heads for the first spot on
+  your way to the rim that his own legs reach before the ball (`_cutSpot`), giving ground to get there, with a push-off
+  along that line only (`CUT_STEP` x pd, never toward the ball). How much of the angle he takes is pd = (P DEF - 50) / 45:
+  none at 50, all of it from about 91. Not when he is bitten on a fake, recovering, stunned or hung on a screen.
+- Standing in: when he has cut you off he holds that spot (`WALL_T` 1.6 s) instead of being walked back to the rim.
+- Contact on your drive is one knock. Keep pushing and he is simply in the way: no more knocks, fouls or strips from the
+  same contact. Contact never sends you, or turns your drive, back against the way your thumb is pushing.
+- Bot off the check against a mirror (scored % / bumps a drive), original -> now:
+  straight round him: 40 P DEF 70 / 0.0 -> same; 70: 65 / 0.6 -> 40 / 1.1; 99: 58 / 1.0 -> 35 / 1.6
+  straight at him, 99: 26 / 4.5 -> 29 / 0.8. A fake one way then the other, 99: 33 / 4.2 -> 37 / 1.0
+  8 best guards round a 99: 47. Guards generated 4 summers ahead: 74 / 68 / 42 at 40 / 70 / 99.
+- Full 5v5 games (40 each, computer on everyone), original -> now: points a team 60.9 -> 61.3, layups and dunks made
+  19.3 -> 19.7, fouls 10.1 -> 10.2. (The full-game numbers noted for the first try were measured against a broken copy
+  of the engine and were wrong.)

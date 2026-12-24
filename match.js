@@ -1644,7 +1644,6 @@
   // position on the perimeter, I DEF the same inside, Steal is seeing when the ball is there to be taken, Block is the
   // swat. How fast they slide and recover is their legs (speed), not a rating. They only ever see what the handler has
   // already done: where he has been (a reaction time ago), which hand the ball is in, what he did the last few times.
-  var FIRST_STEP = 0.45;   // v89: seconds of push-off a 95+ P DEF gets when his man drives (the driver's own burst is 0.3)
   MP._defense = function (D, O, dt) {
     var m = this, b = m.ball, H = b.holder, ohx = O.s * HX;
     var driver = H && H.drive ? H : null, helper = null;
@@ -1696,16 +1695,6 @@
         if (gd.poss !== m.possN) { gd.poss = m.possN; gd.reaches = 0; }
         gd.last = m.time;
         var bitten = !!(d.bite && d.bite.on), asp = hyp(a.vx, a.vz), hopping = !!(a.act && a.act.type === 'stepb');
-        // v89 (Shine: "off the check I was able to just immediately dribble around a 99 to the basket"): the first step.
-        // A drive leaves with a burst; the man guarding it stood still and gave up a step every time, whatever his rating.
-        // A defender in his stance pushes off too, once he has seen the drive go (his reaction time), for as long as his
-        // P DEF says (nothing at 50, the full first step at 95). Not when he is fooled: bitten on a fake, wrong-footed,
-        // stunned or hung on a screen, he is late like before. So a plain drive at a good defender goes nowhere and a
-        // move still beats him.
-        if (a.drive && gd.push !== a.drive && a.drive.t >= d.react) {
-          gd.push = a.drive;
-          if (pd > 0 && !bitten && !(d.biteRec > 0) && !(d.stun > 0) && !(d.hung > 0)) d.burst = Math.max(d.burst || 0, FIRST_STEP * pd);
-        }
         // a hop back: until he recognises it (P DEF) his feet are still where the last dribble left them
         if (hopping && m.time < (d.hopSee || 0)) { setT(d, d.x + d.vx * 0.1, d.z + d.vz * 0.1, 'run'); d.lookAt = a; d.faceLook = true; return; }
         var hop = hopping;
@@ -1749,6 +1738,21 @@
           var la = 0.08 + 0.26 * pd, fr = 0.2 + 0.12 * pd;
           tx = lerp(a.x + a.vx * la, hx, fr); tz = lerp(a.z + a.vz * la, 0, fr);
         }
+        // v89 the angle (Shine: "they should have cut me off, or backed up and cut me off to get a better angle"): on a
+        // drive he has seen, he gives ground to the first spot on the way to the rim he can be at before the ball.
+        // How much of that angle he takes is his P DEF; a man who is fooled or wrong-footed doesn't get it.
+        // Once he is square in front of the ball he is there: he holds his ground as always (1 to 4 above).
+        if (a.drive && a.drive.t >= d.react && dd > 2 && pd > 0 && !bitten && !(d.biteRec > 0)) {
+          var cx = d.x - a.x, cz = d.z - a.z, cu = asp > 1 ? a.vx / asp : fx, cw = asp > 1 ? a.vz / asp : fz, cf = cx * cu + cz * cw, cl = Math.abs(cx * cw - cz * cu);
+          var sq = gd.beat ? 0 : clamp((SQ_IN - cl) / 0.3, 0, 1) * clamp((cf - 0.1) / 0.3, 0, 1);   // 1: square in front, 0: off to the side
+          // he has just cut the drive off: he stands in, a body away, instead of being walked back to the rim
+          if (sq > 0.5 && a.wallT != null && m.time - a.wallT < WALL_T) { tx = px + fx * 0.72; tz = pz + fz * 0.72; }
+          else if (sq < 1) {
+            var cut = m._cutSpot(d, a, hx, dd), rd = clamp(pd * 1.1, 0, 1) * (1 - sq); tx = lerp(tx, cut[0], rd); tz = lerp(tz, cut[1], rd);
+            // his first step, the same push-off the driver gets, along that angle: only while he is giving ground, never into the ball
+            if (gd.push !== a.drive && sq < 0.5) { gd.push = a.drive; if ((tx - d.x) * fx + (tz - d.z) * fz > 0 && !(d.hung > 0)) d.burst = Math.max(d.burst || 0, CUT_STEP * pd); }
+          }
+        }
         setT(d, tx, tz, a.drive || hop || asp > 3 ? 'sprint' : reach > pick ? 'jog' : 'run');
         d.lookAt = a; d.faceLook = true;
         // 7. the ball itself. He reaches when he sees it there to be taken (Steal is how well he sees that and times it):
@@ -1780,6 +1784,28 @@
       }
     });
     m.user.cmd = m.user.cmd === 'steal' ? null : m.user.cmd;
+  };
+  // v89 where to meet a drive: walk along the way he is going (his direction now, bending to the rim, picking up speed) and
+  // take the spot, a body's length ahead of the ball, that the defender's own legs reach in time, the earlier the better.
+  // He never needs to be faster than the driver: giving ground toward the rim he has less far to run.
+  var CUT_GAP = 0.8, CUT_EARLY = 0.1, SQ_IN = 0.75, CUT_STEP = 0.4;
+  MP._cutSpot = function (d, a, hx, dd) {
+    var sp = hyp(a.vx, a.vz), top = Math.max(sp, a.top * 0.8), v = sp, ux = sp > 0.8 ? a.vx / sp : (hx - a.x) / dd, uz = sp > 0.8 ? a.vz / sp : -a.z / dd;
+    var x = a.x, z = a.z, st = 0.1, best = null, bc = 1e9, t, fx, fz, L;
+    for (t = 0; t < 2; t += st) {
+      fx = hx - x; fz = -z; L = hyp(fx, fz) || 1; fx /= L; fz /= L;
+      if (best && L < 1.8) break;
+      var sx = x + fx * Math.min(CUT_GAP, L * 0.6), sz = z + fz * Math.min(CUT_GAP, L * 0.6);
+      // his time to that spot: from the speed he already has toward it, up to his top speed
+      var ex = sx - d.x, ez = sz - d.z, D = hyp(ex, ez), v0 = D > 0.01 ? clamp((d.vx * ex + d.vz * ez) / D, -2, d.top) : 0, tv = (d.top - v0) / d.accel, dv = (d.top + v0) / 2 * tv;
+      var need = D < 0.15 ? 0 : D < dv ? (Math.sqrt(v0 * v0 + 2 * d.accel * D) - v0) / d.accel : tv + (D - dv) / d.top;
+      var c = Math.max(0, need - t) + t * CUT_EARLY;
+      if (c < bc) { bc = c; best = [sx, sz]; }
+      var k = 1 - Math.exp(-st * 3.2); ux += (fx - ux) * k; uz += (fz - uz) * k; L = hyp(ux, uz) || 1;
+      v = Math.min(top, v + a.accel * st);
+      x += ux / L * v * st; z += uz / L * v * st;
+    }
+    return best;
   };
   // how much the ball is there to be taken right now (0 .. about 1.5), as it really is: how near the defender is, where
   // the handler is keeping it, a crossover in front of him, a handle that just got loose, a dribble he keeps repeating
@@ -2598,6 +2624,7 @@
   }
   // your drive. It goes the way you left the circle, turns the corner for the rim once the first steps are down, and
   // ends in a finish at the rim, in contact, or back in your hands when you bring the finger back inside.
+  var WALL_T = 1.6;
   MP._userDrive = function (T, D, H, dt) {
     var m = this, hx = T.s * HX, dr = H.drive; dr.t += dt;
     var dh = dHoop(H, hx), f = [(hx - H.x) / (dh || 1), -H.z / (dh || 1)], sp = hyp(H.vx, H.vz);
@@ -2610,8 +2637,14 @@
       var rx = d.x - H.x, rz = d.z - H.z, fw = rx * dir[0] + rz * dir[1], lat = rx * dir[1] - rz * dir[0];
       if (fw > 0 && fw < 1.2 && Math.abs(lat) < 0.6 && d.stun <= 0 && !(d.act && d.act.type === 'ankle') && fw < wd) { wd = fw; wall = d; }
     });
-    if (wall && wd < 0.62 && !dr.hit && dr.t > 0.12) {
-      dr.hit = true; dr.hitT = dr.t;
+    // v89 (Shine: "a weird bump mechanic ... it was just that they should cut you off"): running into him is one knock.
+    // Keep pushing and he is simply in the way: you go no further through him, with no more knocks, fouls or strips.
+    if (wall && wd < 0.8 && H.wallT != null && m.time - H.wallT < WALL_T) {
+      H.wallT = m.time;
+      var inw = H.vx * dir[0] + H.vz * dir[1], ww = Math.max(0, wall.vx * dir[0] + wall.vz * dir[1]) + Math.max(0, wd - 0.62) * 6;
+      if (inw > ww) { H.vx -= dir[0] * (inw - ww); H.vz -= dir[1] * (inw - ww); }
+    } else if (wall && wd < 0.62 && !dr.hit && dr.t > 0.12) {
+      dr.hit = true; dr.hitT = dr.t; H.wallT = m.time;
       var dsp = hyp(wall.vx, wall.vz), sEdge = clamp(((H.str || 60) - (wall.str || 60)) / 100, -0.2, 0.3);
       H.vx *= 0.35 + sEdge; H.vz *= 0.35 + sEdge;
       if (dsp < 1.0 && sp > 4 && m.R() < 0.035) { m._offFoul(H, wall); return; }                                   // he was set: charge
@@ -3299,7 +3332,7 @@
     var s = lat > 0 ? 1 : -1, n = [dir[1] * s, -dir[0] * s];   // the way to him
     var into = H.vx * n[0] + H.vz * n[1];
     if (into > 0) { H.vx -= n[0] * into * 0.9; H.vz -= n[1] * into * 0.9; }   // that side is shut
-    if (dl < 0.78 && (!H.bumpT || m.time - H.bumpT > 0.75)) {
+    if (dl < 0.78 && (!H.bumpT || m.time - H.bumpT > (H.isMe && !m.autoMe ? WALL_T : 0.75))) {
       H.bumpT = m.time;
       var edge = clamp(((H.str || 60) - (d.str || 60)) / 100, -0.25, 0.3), k = clamp(0.8 - edge, 0.45, 1.1);
       H.vx = H.vx * (0.86 + edge * 0.3) - n[0] * k; H.vz = H.vz * (0.86 + edge * 0.3) - n[1] * k;
@@ -3310,7 +3343,7 @@
   };
   var c55UD = MP._userDrive;
   MP._userDrive = function (T, D, H, dt) {
-    var m = this, dr = H.drive;
+    var m = this, dr = H.drive, th = dr && dr.steer ? dr.steer.slice() : null, th0 = th ? H.vx * th[0] + H.vz * th[1] : 0;   // th: where your thumb is pushing
     if (dr && dr.dir) {
       var hp = m._hipCheck(H, dr.dir, dt);
       if (hp) {   // you can't steer into him
@@ -3321,8 +3354,15 @@
     var hit0 = dr && dr.hit;
     c55UD.call(this, T, D, H, dt);
     if (dr && dr.hit && !hit0 && m.ball.holder === H && H.drive === dr) {   // cut off square: the knock
-      var f = dr.dir; H.vx -= f[0] * 0.9; H.vz -= f[1] * 0.9;
+      var f = dr.dir, kn = Math.min(0.9, Math.max(0, H.vx * f[0] + H.vz * f[1])); H.vx -= f[0] * kn; H.vz -= f[1] * kn;
       m._ev('bump', { who: H.name, by: '', me: H.isMe && !m.autoMe, front: true });
+    }
+    // v89 (Shine: "at some points I get pushed to half court"): a man in the way stops you or makes you go along him. He
+    // never sends you, or turns your drive, back against the way your thumb is pushing.
+    if (th && m.ball.holder === H && H.drive === dr && dr.dir) {
+      var bk = dr.dir[0] * th[0] + dr.dir[1] * th[1], vk = H.vx * th[0] + H.vz * th[1] - Math.min(0, th0);
+      if (hp && bk < 0 && bk > -0.95) dr.dir = unit2(dr.dir[0] - th[0] * bk, dr.dir[1] - th[1] * bk);
+      if (vk < 0) { H.vx -= th[0] * vk; H.vz -= th[1] * vk; }
     }
   };
   var c55D = MP._drive;
