@@ -80,6 +80,7 @@
     if (m.street) { m.refs = null; m.clock = m.qlen = 99999; m.street.to = m.street.to || 11; }
     m.mc = cfg.mc && m.me ? mcNew(m) : null;   // v50 (Shine): MyCareer play, you are on the floor the whole game (see the end of this file)
     if (cfg.allstar) m._asInit(cfg);   // v65 the All-Star Game (see the end of this file)
+    if (cfg.rot) m._lcInit(cfg);       // v89 line changes: the backups play their minutes (see the end of this file)
     m._setupJump();
   }
   var MP = Match.prototype;
@@ -2675,7 +2676,7 @@
   // ------------------------------------------------------------------ results
   MP.result = function () {
     var m = this;
-    return { us: m.score[0], them: m.score[1], ot: m.ot, players: m.all.map(function (p) { return { id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line }; }) };
+    return { us: m.score[0], them: m.score[1], ot: m.ot, players: m.all.map(function (p) { return { id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line, sec: p.sec || 0 }; }) };
   };
   MP.view = function () {
     var m = this;
@@ -2689,7 +2690,14 @@
     var L = s.myLine || (s.myLine = {}), me = m.me;
     if (me) ['pts', 'reb', 'oreb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'dstop', 'dbeat', 'dfga', 'dfgm'].forEach(function (k) { L[k] = me.line[k] || 0; });   // v14: the last four are your defence beyond steals and blocks (the grade reads them; they are not saved)
     s.box = {};
-    m.all.forEach(function (p) { if (!p.isMe && p.line.pts > 0 && s._credit) s._credit(p.pl, p.line.pts); });
+    // v89: everybody who played (the reserves who checked in too), and how long each of them was on the floor: the
+    // box score's minutes are the real ones
+    var sec = { us: {}, them: {} }, tot = 0;
+    m.result().players.forEach(function (p) {
+      if (!p.isMe && p.line.pts > 0 && s._credit) s._credit(p.pl, p.line.pts);
+      if (p.sec > 0) { sec[p.team === 0 ? 'us' : 'them'][p.isMe ? 'me' : p.id] = p.sec; tot += p.sec; }
+    });
+    s.floorSec = tot > 0 && !m.street ? sec : null;
     s.pending = null;
     return s._finish();
   };
@@ -3252,7 +3260,8 @@
     if (A.post && dh < 2.7 && !A.hit) { H.src = 'post'; m._shoot(H, m._shotEV(H, 0), H.canDunk && g(H.a, 'dunk') >= 60 && m.R() < 0.6 * tm(H, 'dunk', 0.4, 1.5) ? 'dunk' : 'layup'); return; }
     if (A.hit) { H.post = false; if (H.hd) { H.hd.ax = H.x; H.hd.az = H.z; H.hd.last = m.time; } H.think = 0.4; return; }
     var sp = hyp(H.vx, H.vz), dir = sp > 0.5 ? [H.vx / sp, H.vz / sp] : A.dir;
-    if (A.user && H.hd) { H.hd.last = m.time; H.drive = { t: 0.3, user: true, dir: dir, held: false, steer: null, auto: true }; }
+    // v89: who has him NOW decides what the spin runs into, not who started it (the stick can change hands mid-spin)
+    if (H.isMe && !m.autoMe) { if (H.hd) { H.hd.last = m.time; H.drive = { t: 0.3, user: true, dir: dir, held: false, steer: null, auto: true }; } }
     else { H.post = false; m._startDrive(T, H); H.drive.t = 0.3; }
   };
   // ---- behind the back, on demand (yours)
@@ -3401,8 +3410,9 @@
     var T = m.teams[H.team], dh = dHoop(H, T.s * HX);
     if (H.hd) { H.hd.ax = H.x; H.hd.az = H.z; H.hd.last = m.time; }
     if (A.hit) { m._postStart(H); return; }          // stood up: back to the post
-    if (!A.user && dh < 3.2) { H.src = 'post'; m._shoot(H, m._shotEV(H, 0), H.canDunk && dh < 2.3 && g(H.a, 'dunk') >= 55 && m.R() < 0.7 * tm(H, 'dunk', 0.4, 1.35) ? 'dunk' : 'layup'); return; }
-    if (!A.user) { H.post = false; m._startDrive(T, H); }
+    var mine = H.isMe && !m.autoMe;   // v89: who has him now, not who started the move
+    if (!mine && dh < 3.2) { H.src = 'post'; m._shoot(H, m._shotEV(H, 0), H.canDunk && dh < 2.3 && g(H.a, 'dunk') >= 55 && m.R() < 0.7 * tm(H, 'dunk', 0.4, 1.35) ? 'dunk' : 'layup'); return; }
+    if (!mine) { H.post = false; m._startDrive(T, H); }
   };
   // a computer player's post game: back him down, then a move from his ratings and his post tendencies.
   // v60 (Shine: "add those and a post fade, and bigs should post up more obviously"; "hooks and stuff like that are based
@@ -5069,6 +5079,93 @@
   // v88: what last night did for you, this game only: calmer hands (a little more green), fresher legs (a little quicker)
   var c88GW = MP.greenWindow;
   MP.greenWindow = function (kind) { var w = c88GW.call(this, kind), G = this.me && this.me.pl && this.me.pl.glow; return G ? w * (1 + G.c * 0.012) : w; };
+
+  // ------------------------------------------------------------------ v89 (Shine): LINE CHANGES
+  // "Each position should have a player playing it for 48 minutes, 240 minutes total, when one's off the other's on."
+  // new Match({ rot: { us: [...], them: [...] } }): one row per starter, { start: his player object, back: his backup's,
+  // min: the starter's minutes of the 48 } (HR.Sim's rotation). The backup plays the rest, on this floor:
+  //  - The starter sits twice, once in each half, half of his rest each time. A team's two heaviest-minute starters rest
+  //    the way stars do: across the quarter break, from the last minute of the 1st into the 2nd, and from late in the
+  //    3rd into the 4th (back with at least five minutes left). The others sit earlier, from the middle of the 1st and
+  //    the 3rd, and are back around the break. So the five who started also finish, and the two groups overlap only
+  //    for a moment.
+  //  - A change waits for a whistle (out of bounds, a foul, free throws, the start of a quarter). If none comes for
+  //    about half a minute, it happens after a made basket.
+  //  - A blowout (18+ in the last six minutes, in a full-length game's points): the starters are done for the night,
+  //    unless it gets back under 10 with more than a minute to play.
+  //  - Overtime is the starters'. You (MyCareer) stay on the floor: your backup doesn't play in a game you play.
+  //  - Every man's time on the floor is counted (p.sec, game seconds); applyTo() hands it to the box score.
+  var LC_LATE = 0.012, LC_MOP = 18;
+  MP._lcInit = function (cfg) {
+    var m = this, R = cfg.rot, slots = []; m.lc = null;
+    if (!R || m.street || cfg.allstar) return;
+    [0, 1].forEach(function (t) {
+      var rows = (t === 0 ? R.us : R.them) || [];
+      m.teams[t].p.forEach(function (p, i) {
+        var row = rows.filter(function (r) { return r && r.start && r.start.id === p.id; })[0];
+        if (!row || !row.back || row.back.isMe || p.isMe) return;
+        slots.push({ t: t, i: i, start: p, back: mkPlayer(m, row.back, t, i), rest: (1 - clamp((+row.min || 32) / 48, 0.5, 1)) / 2, due: -1 });
+      });
+    });
+    [0, 1].forEach(function (t) {   // each team's two heaviest-minute starters rest across the quarter breaks
+      slots.filter(function (s) { return s.t === t; }).sort(function (a, b) { return a.rest - b.rest; }).forEach(function (s, k) { s.late = k < 2; });
+    });
+    // when each of them sits: [from, to) as parts of regulation, one stretch in each half
+    slots.forEach(function (s) {
+      var r = s.rest, a = s.late ? 0.23 : Math.max(0.10, 0.27 - r), b = s.late ? Math.min(0.70, 0.895 - r) : Math.max(0.56, 0.72 - r);
+      s.sit = [[a, a + r], [b, b + r]];
+    });
+    if (slots.length) m.lc = { slots: slots, mop: false, all: m.all.concat(slots.map(function (s) { return s.back; })) };
+  };
+  // how much of regulation has been played (0..1; overtime is 1)
+  MP._lcU = function () { var m = this; return m.quarter > 4 ? 1 : ((m.quarter - 1) * m.qlen + (m.qlen - m.clock)) / (4 * m.qlen); };
+  // who should be playing this position now
+  MP._lcWant = function (s, u) {
+    if (this.lc.mop) return s.back;
+    return (u >= s.sit[0][0] && u < s.sit[0][1]) || (u >= s.sit[1][0] && u < s.sit[1][1]) ? s.back : s.start;
+  };
+  MP._lcSwap = function (where) {
+    var m = this, L = m.lc; if (!L || m.done) return;
+    var u = m._lcU(), lead = Math.abs(m.score[0] - m.score[1]) * Math.sqrt(720 / m.qlen);
+    if (m.quarter === 4 && u >= 0.875 && lead >= LC_MOP) L.mop = true;
+    else if (L.mop && (m.quarter !== 4 || (lead < LC_MOP - 8 && u < 0.98))) L.mop = false;   // it became a game again, with time left: the starters go back
+    var whistle = where === 'side' || m.phase === 'ft' || m.phase === 'break', out = [];
+    L.slots.forEach(function (s) {
+      var T = m.teams[s.t], o = T.p[s.i], n = m._lcWant(s, u);
+      if (o === n) { s.due = -1; return; }
+      if (!whistle) { if (s.due < 0) { s.due = u; return; } if (u - s.due < LC_LATE) return; }
+      s.due = -1;
+      n.x = o.x; n.z = o.z; n.y = 0; n.vx = n.vz = n.vy = 0; n.fx = o.fx; n.fz = o.fz; n.tx = o.tx; n.tz = o.tz; n.i = s.i; n.team = s.t;
+      n.act = null; n.hist = []; n.stun = 0; n.burst = 0; n.bite = null; n.oob = false; n.hold = 0; n.l3 = 0; n.lookAt = o.lookAt;
+      T.p[s.i] = n; out.push({ team: s.t, i: s.i, off: o.name, on: n.name, id: n.id });
+    });
+    if (!out.length) return;
+    m.all = m.teams[0].p.concat(m.teams[1].p);
+    m._ev('subs', { list: out });
+    [0, 1].forEach(function (t) {
+      var l = out.filter(function (x) { return x.team === t; }); if (!l.length) return;
+      m._feed((l.length > 1 ? 'Subs: ' : 'Sub: ') + l.map(function (x) { return x.on + ' for ' + x.off; }).join(', ') + '.', t);
+    });
+  };
+  var lcInb = MP._inbound;
+  MP._inbound = function (team, where) { if (this.lc) this._lcSwap(where); return lcInb.call(this, team, where); };
+  // the clock: every second it runs is a second on the floor for the ten who are out there
+  var lcTick = MP.tick;
+  MP.tick = function (dt) {
+    var m = this, q = m.quarter, c = m.clock, on = m.all, r = lcTick.apply(m, arguments);
+    if (!m.street && m.quarter === q && m.clock < c) { var d = c - m.clock; for (var i = 0; i < on.length; i++) on[i].sec = (on[i].sec || 0) + d; }
+    return r;
+  };
+  // everybody who played, for the box score
+  var lcRes = MP.result;
+  MP.result = function () {
+    var r = lcRes.apply(this, arguments), m = this;
+    if (m.lc) {
+      var seen = {}; r.players.forEach(function (x) { seen[x.id] = 1; });
+      m.lc.all.forEach(function (p) { if (!seen[p.id] && p.sec > 0) { seen[p.id] = 1; r.players.push({ id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line, sec: p.sec }); } });
+    }
+    return r;
+  };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
   HR.Match = Match;

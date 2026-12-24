@@ -3218,7 +3218,8 @@ window.HR = window.HR || {};
       g.mc = g.mom ? true : g.allstar ? !!g.mine : !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too; v65: you in the All-Star Game)
       if (g.prac) g.mc = true;   // v77 practice is always the MyCareer controls
       M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: gameQ(g) * 60, moments: !!g.mom, street: g.street ? { to: g.street.to, prac: g.street.prac } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o),
-        allstar: !!g.allstar, bench: g.allstar ? s.bench : undefined });
+        allstar: !!g.allstar, bench: g.allstar ? s.bench : undefined,
+        rot: g.allstar || g.exh || g.tut || g.street || g.prac ? undefined : s.liveRot });   // v89 line changes: the backups play their minutes
     } catch (e) { console.warn('HR.Match', e); return false; }
     if (g.tut && g.tut.prep) g.tut.prep(M);   // v18: the tutorial flashback puts the game where the memory starts
     if (!scene('startMatch', M)) return false;
@@ -4165,7 +4166,7 @@ window.HR = window.HR || {};
       const L = s.myLine || (s.myLine = {}), me = M.me;
       if (me) ['pts', 'reb', 'oreb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'dstop', 'dbeat', 'dfga', 'dfgm'].forEach(x => { L[x] = me.line[x] || 0; });
       s.box = {};
-      M.all.forEach(p => { if (!p.isMe && p.line.pts > 0 && s._credit) s._credit(p.pl, Math.round(p.line.pts * k)); });
+      M.result().players.forEach(p => { if (!p.isMe && p.line.pts > 0 && s._credit) s._credit(p.pl, Math.round(p.line.pts * k)); });   // v89: the reserves who checked in too
       // the season simulator leaves your boards and assists on a live game alone, so give the simmed part its share
       const rf = clamp(1 - played / (4 * q0), 0, 1), P = state && state.player, at = (P && P.attrs) || {}, pos = (P && P.position) || 'SF';
       const nz = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.6;

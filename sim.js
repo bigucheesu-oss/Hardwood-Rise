@@ -2791,19 +2791,18 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return ch;
   }
   // one game's minutes: { mins {id: minutes}, chart }. G: minutes at each position (48, five more per overtime).
-  // st null: the plan before the game (no night-to-night wobble, no blowout). floor: a game played live, where the
-  // five on the floor never came off.
-  function rotation(st, list, starters, G, meMin, margin, known, floor) {
+  // st null: the plan before the game (no night-to-night wobble, no blowout).
+  function rotation(st, list, starters, G, meMin, margin, known) {
     var ch = depthChart(list, starters), mins = {}, i;
     list.forEach(function (x) { mins[x.id] = 0; });
     for (i = 0; i < 5; i++) {
-      var s = ch.start[i], b = floor ? null : ch.back[i];
+      var s = ch.start[i], b = ch.back[i];
       if (!s || !b) { if (s || b) mins[(s || b).id] = G; continue; }
       var m = s.isMe ? meMin : G * clamp(STARTER_SHARE + (trustOvr(s) - trustOvr(b) - GAP_PAR) * GAP_SHARE + (st ? gauss(st) * 0.03 : 0), SHARE_LO, SHARE_HI);
       m = clamp(Math.round(m), 0, G);
       mins[s.id] = m; mins[b.id] = G - m;
     }
-    if (floor || !st) return { mins: mins, chart: ch };
+    if (!st) return { mins: mins, chart: ch };
     // x comes in at position i for n minutes, for the starter (for the backup when the starter is you or him)
     var sub = function (i, x, n) {
       var s = ch.start[i], out = s && !s.isMe && s !== x ? s : ch.back[i];
@@ -2913,10 +2912,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var main = list.filter(function (x) { return !x.isMe && R.mins[x.id] > 0; }).map(function (x) { return { pl: x, w: rate(x) * R.mins[x.id] }; });
       // a blowout's last minutes belong to the reserves (the box score sits the starters then, too)
       var mop = R.chart.back.concat(R.chart.third).filter(function (x) { return x && !x.isMe; }).map(function (x) { return { pl: x, w: rate(x) }; });
-      return { main: capShares(main, cap), mop: mop };
+      // the same plan for a game played live (match.js line changes): each starter, his backup, his minutes of the 48
+      var rows = R.chart.start.map(function (x, i) { return x ? { start: x, back: R.chart.back[i], min: R.mins[x.id] } : null; });
+      return { main: capShares(main, cap), mop: mop, rows: rows };
     };
     var rU = rot(this.my, usStart, this.gplan.us, true), rT = rot(this.opp, themStart, this.gplan.them, false);
-    this.rot = { us: rU.main, them: rT.main }; this.mop = { us: rU.mop, them: rT.mop };
+    this.rot = { us: rU.main, them: rT.main }; this.mop = { us: rU.mop, them: rT.mop }; this.liveRot = { us: rU.rows, them: rT.rows };
     this.paceStep = 1.85 * (coachStyle(this.my).pace * planPace(state, this.my) + coachStyle(this.opp).pace * planPace(state, this.opp)) / 2;
     this.plan = buildPlan(state, this.sat);
     void self;
@@ -3729,12 +3730,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return fl;
   }
 
-  // phase 1: minutes, points, shooting. side = { t, list (players), starters, pts, known {id: pts}, myLine, meMin, plan, floor }
+  // phase 1: minutes, points, shooting. side = { t, list (players), starters, pts, known {id: pts}, myLine, meMin, plan, given }
   function boxPhase1(st, side, totalMin, margin) {
     var plan = side.plan, list = side.list, starters = side.starters, sIds = {}, known = side.known || {};
     starters.forEach(function (x) { if (x) sIds[x.id] = 1; });
     // the minutes: one starter and one backup at every position, the whole game between them (see rotation)
-    var mins = rotation(st, list, starters, Math.round(totalMin / 5), side.meMin, margin, known, side.floor).mins;
+    // (a game played live brings its own: the time each man really spent on the floor)
+    var mins = side.given || rotation(st, list, starters, Math.round(totalMin / 5), side.meMin, margin, known).mins;
     // points: known (your game) or shared out by shot share
     var cs = coachStyle(side.t), lines = list.map(function (x) {
       return { pl: x, id: x.id, gs: sIds[x.id] ? 1 : 0, min: mins[x.id] || 0, pts: 0, oreb: 0, reb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0 };
@@ -3807,17 +3809,25 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     B.tovN = Math.max(4, Math.round(12.5 + gauss(st) * 2.6));
   }
   // one game, both teams. a/b: { t, pts, known, myLine (you, or null), plan }; returns lines per side
-  // floorMin: a game played live, where the five on the floor never came off: they played all of it (floorMin minutes
-  // each, the real length of the game) and the bench did not play
-  function gameBox(st, a, b, ot, floorMin) {
-    var total = floorMin ? 5 * floorMin : 240 + 25 * (ot || 0), margin = Math.abs(a.pts - b.pts);
-    [a, b].forEach(function (s) {
+  // a game played live: seconds on the floor { id: seconds } become whole minutes that add up to the game's length
+  function floorMinutes(list, sec) {
+    var on = list.filter(function (x) { return sec[x.id] > 0; }), mins = {}, tot = 0, sum = 0;
+    if (!on.length) return null;
+    on.forEach(function (x) { tot += sec[x.id] / 60; mins[x.id] = Math.max(1, Math.round(sec[x.id] / 60)); sum += mins[x.id]; });
+    on.sort(function (a, b) { return sec[b.id] - sec[a.id]; });
+    for (var i = 0, d = Math.round(tot) - sum; d !== 0 && i < 400; i++) { var x = on[i % on.length], st = d > 0 ? 1 : -1; if (mins[x.id] + st >= 1) { mins[x.id] += st; d -= st; } }
+    return mins;
+  }
+  // floor: a game played live, { us: {id: seconds on the floor}, them: {...} }: those are the minutes, as they happened
+  function gameBox(st, a, b, ot, floor) {
+    var total = 240 + 25 * (ot || 0), margin = Math.abs(a.pts - b.pts);
+    [a, b].forEach(function (s, k) {
       if (!s.plan) s.plan = teamPlan(st, s.t);
       var me = s.myLine ? meBoxEntry(st) : null;
       s.list = s.t.roster.slice(); if (me) s.list.push(me);
       s.starters = startersOf(s.t.roster, me ? me.pos : null);
-      s.floor = !!floorMin;
-      if (me) { s.starters[POSITIONS.indexOf(me.pos)] = me; s.meMin = floorMin || (s.meMin != null ? clamp(s.meMin + (ot || 0) * 3, 16, 44) : myMinutes(st, ot)); }
+      s.given = floor && floor[k ? 'them' : 'us'] ? floorMinutes(s.list, floor[k ? 'them' : 'us']) : null;
+      if (me) { s.starters[POSITIONS.indexOf(me.pos)] = me; s.meMin = s.meMin != null ? clamp(s.meMin + (ot || 0) * 3, 16, 44) : myMinutes(st, ot); }
     });
     var A = boxPhase1(st, a, total, margin), B = boxPhase1(st, b, total, margin);
     boxSummary(st, A); boxSummary(st, B);
@@ -3966,7 +3976,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     };
     var us = { t: s.my, pts: s.score.us, known: known(s.my), myLine: s.sat ? null : s.myLine, plan: s.gplan && s.gplan.us, meMin: s.sat || !s.meMin ? null : s.meMin };
     var them = { t: s.opp, pts: s.score.them, known: known(s.opp), plan: s.gplan && s.gplan.them };
-    var bx = gameBox(st, us, them, s._ot || 0, s.floorMin > 0 ? Math.max(1, Math.round(s.floorMin)) : 0);
+    var bx = gameBox(st, us, them, s._ot || 0, s.floorSec || null);
     recordSide(st, s.my, bx.a, s.opp, s.home, s.score.us, s.score.them, po);
     recordSide(st, s.opp, bx.b, s.my, !s.home, s.score.them, s.score.us, po);
     var mine = bx.a.filter(function (L) { return L.pl.isMe; })[0];

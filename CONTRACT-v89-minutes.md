@@ -36,11 +36,31 @@ player playing it for 48 minutes, 240 minutes total, when one's off the other's 
 - The scoring leader is still 31 to 34. Fewer second options average 25+ (about 9 a league, was 18): their extra shots
   are what the role players got.
 
-## Not done here
-- Games played live still have no substitutions: the five starters play the whole game on the floor. The box score still
-  lists the bench with minutes (and no shots) for those games. Next step: real line changes in live games.
+## Games played live: line changes (match.js `_lcInit`, `_lcSwap`; sim.js `session.liveRot`, `floorMinutes`)
+- The same plan as the simmed games. `session.liveRot = { us, them }`, five rows `{ start, back, min }` (min of 48), goes
+  to `new Match({ rot })`. Career games only: not the All-Star Game (its own bench), the park, practice, the tutorial.
+- Each starter (not you) rests `48 - min` minutes in two equal stretches, one a half, as parts of regulation, so it is
+  the same at any quarter length. The two heaviest-minute starters of a team rest across the quarter breaks (end of the
+  1st into the 2nd, end of the 3rd into the 4th), the other three in the middle of the 2nd and around the end of the 3rd.
+  Everyone who started is back with about five minutes left.
+- A change happens at an inbound: at once on a whistle (sideline, after free throws, a quarter break), after a made
+  basket only once it is `LC_LATE` (1.2% of regulation, about 35 seconds of a 48 minute game) overdue.
+- Mop-up: 4th quarter, half of it gone, a lead of `LC_MOP` (18, scaled by the square root of the quarter length): both
+  benches finish. If it gets back under 10 with time left the starters return.
+- You never come off in a live game (your backup does not play); the computer's minutes for you only apply to simmed games.
+- Every man's seconds on the floor are counted (`p.sec`), `applyTo()` hands them to the session (`floorSec`) and the box
+  score's minutes are those (whole minutes that add up to the game's real length, 24 a position with 6 minute quarters).
+  Points, boards and assists in the box are what each man did on the floor, reserves included.
+- Scene and UI needed nothing new: the All-Star Game's `subs` event and `Scene.matchSubs` are reused.
+- Fixed on the way (play by moments, v85): a spin or a post move the computer started on your player and that ended
+  after you took the stick started a computer drive in your hands and crashed `_userDrive`. What a move runs into now
+  depends on who has the player when it ends.
 
 ## Tests
 - tests/minutes.js [seed] [years]: depth chart adds up, season minutes, production follows minutes, stars still lead,
   every box of a simmed career season adds up position by position.
 - tests/dynamite-race.js: the runaway-race seed moved from 29 to 32 (the sim's numbers moved).
+- tests/line-changes.js [summers ahead] [games]: live games on today's rosters and on generated ones years later, at 12
+  and 6 minute quarters, with the computer on your player and with a bot taking the stick at random moments. A starter
+  and his backup cover the whole game, you never come off, the starters close a close game, the minutes follow the plan
+  and the career box score is the floor time.
