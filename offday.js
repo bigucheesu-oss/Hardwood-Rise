@@ -42,6 +42,7 @@
 .od-ex b{display:block;font:600 17px/1.2 var(--bd);color:#fff} .od-ex span{display:block;font:600 14px/1.25 var(--bd);color:var(--dim);margin-top:2px}
 .od-ex em{font:9px/1.4 var(--hd);font-style:normal;background:var(--teal);color:var(--night);padding:10px 9px;max-width:88px;text-align:center}
 .od-ex.k-date{box-shadow:inset 0 0 0 2px #ff5aa8,0 4px 0 var(--deep)} .od-ex.k-date em{background:#ff5aa8}
+.od-ex.k-studio{box-shadow:inset 0 0 0 2px #ffb347,0 4px 0 var(--deep)} .od-ex.k-studio em{background:#ffb347}
 .od-ex.k-agent{box-shadow:inset 0 0 0 2px var(--gold),0 4px 0 var(--deep)} .od-ex.k-agent em{background:var(--gold)}
 .od-ex.off{box-shadow:inset 0 0 0 2px var(--line),0 4px 0 var(--deep)} .od-ex.off em{background:var(--deep);color:var(--coral)} .od-ex.done{opacity:.6;cursor:default}
 .od-co{display:grid;grid-template-columns:60px 1fr;gap:11px;align-items:center;margin-bottom:12px} .od-co img{width:60px;height:60px;image-rendering:pixelated;background:var(--deep)} .od-co b{display:block;font:9px/1.5 var(--hd);color:var(--gold)} .od-co span{font:600 16px/1.3 var(--bd);color:var(--ink)}
@@ -193,7 +194,7 @@
         ${lastHTML}${nextHTML}${calHTML}
       </div>
       ${workHTML(st, DD)}
-      ${extraHTML(st)}
+      ${extraHTML(st)}${studioHTML(st)}
       <button class="btn big od-sleep" data-act="od" data-arg="sleep"><span>🌙 GO TO SLEEP</span><small>+ENERGY · TOMORROW IS GAME DAY</small></button>`;
   }
   function plan(st) { const D = Dy().ensure(st); if (!D.prac) D.prac = HR.Practice.today(st); return D.prac; }   // the three stay put all day
@@ -213,13 +214,14 @@
   }
   function faceOf(e) {
     try {
+      if (e.laz && HR.Messages && HR.Songs.ensure(S()).met) return `<img src="${HR.Messages.crew('laz')}" alt="">`;
       if (e.c && HR.LoveUI) return `<img src="${HR.LoveUI.face(e.c)}" alt="">`;
       if (e.ag && e.ag.who) return A.agentFace(e.ag.who) || `<i>${e.ico}</i>`;
       if (e.look) return `<img src="${A.portraitURL(e.look, A.myKitN(e.number))}" alt="">`;
     } catch (x) { /* an icon will do */ }
     return `<i>${e.ico || '⭐'}</i>`;
   }
-  const GO = { park: 'RUN IT', hang: 'PULL UP', watch: 'GO', date: 'GO', agent: 'ANSWER', act: 'GO' };
+  const GO = { park: 'RUN IT', hang: 'PULL UP', watch: 'GO', date: 'GO', agent: 'ANSWER', act: 'GO', studio: 'PULL UP' };
   function extraHTML(st) {
     const e = Dy().extra(st); if (!e) return '';
     if (e.done) return `<div class="sec">TODAY'S INVITE</div><div class="card od-ex done"><div class="f">${faceOf(e)}</div><div class="t"><b>${esc(e.title)}</b><span>Done for today.</span></div></div>`;
@@ -227,11 +229,17 @@
     return `<div class="sec">TODAY'S INVITE<small class="r dim">ONLY IF YOU WANT TO</small></div>
       <button class="card od-ex k-${e.k} ${e.why ? 'off' : ''}" data-act="od" data-arg="extra" data-why="${esc(e.why || '')}"><div class="f">${faceOf(e)}<u>${e.ico || ''}</u></div><div class="t"><b>${esc(e.title)}</b><span>${esc(e.sub)}${cost ? ' ' + esc(cost) : ''}</span></div><em>${e.why ? esc(e.why) : GO[e.k] || 'GO'}</em></button>`;
   }
+  // v87 the night you booked with Laz, when something else has the invite card
+  function studioHTML(st) {
+    const G = HR.Songs, e = Dy().extra(st), t = G && G.tonight(st); if (!t || (e && e.k === 'studio')) return ''; const I = G.invite(st, 1);
+    return `<div class="sec">YOU ALSO PROMISED</div><button class="card od-ex k-studio ${I.why ? 'off' : ''}" data-act="od" data-arg="studio" data-why="${esc(I.why || '')}"><div class="f"><img src="${HR.Messages.crew('laz')}" alt=""><u>🎙️</u></div><div class="t"><b>${esc(I.t)}</b><span>${esc(I.s)}</span></div><em>${I.why ? esc(I.why) : GO.studio}</em></button>`;
+  }
   function doExtra() {
     const st = S(), D = Dy(), e = D.extra(st); if (!e || e.done) return;
     if (e.k === 'agent') return openAgent();
     if (e.k === 'watch') return attendAsk(e.idx);
     if (e.k === 'date') return HR.LoveUI.plan(e.id);
+    if (e.k === 'studio') return HR.Session.start();
     if (e.k === 'park' || e.k === 'hang') { HR.ActScene.play({ st, A, chipsHTML, esc }, 'mates', { pid: e.pid, kind: e.kind }); return; }
     doAct(e.id);
   }
@@ -257,6 +265,7 @@
     A.Snd.play('tap');
     if (a === 'prac') return openPractice();
     if (a === 'extra') return doExtra();
+    if (a === 'studio') return HR.Session.start();
     if (a === 'agent') return openAgent();
     if (a === 'sleep') return doSleep();
     if (a.indexOf('a:') === 0) return doAct(a.slice(2));
@@ -407,14 +416,15 @@
       const r = D.sleep(st), nm = { };
       A.Snd.play('coin'); A.save();
       const res = (r.results || []).map(x => { const a = A.teamById(x.a), b = A.teamById(x.b); if (!a || !b) return ''; return `<div>${A.logo(a)}${esc(a.abbr)} ${x.sa}<span class="dim">–</span>${x.sb} ${esc(b.abbr)}${A.logo(b)}</div>`; }).join('');
-      const extra = [r.love ? (r.love.list || [r.love]).map(x => `<p style="color:#ff8ac8;margin-bottom:8px">${x.k === 'stood' || x.k === 'bday' ? '😞' : '💔'} ${esc(x.t)}</p>`).join('') : '', r.scandal ? `<p style="color:var(--coral);margin-bottom:8px">⚠️ ${esc(r.scandal)}</p>` : ''].join('');
+      const extra = [r.love ? (r.love.list || [r.love]).map(x => `<p style="color:#ff8ac8;margin-bottom:8px">${x.k === 'stood' || x.k === 'bday' ? '😞' : '💔'} ${esc(x.t)}</p>`).join('') : '', r.scandal ? `<p style="color:var(--coral);margin-bottom:8px">⚠️ ${esc(r.scandal)}</p>` : '', r.laz ? `<p style="color:#ffb347;margin-bottom:8px">🎙️ ${esc(r.laz.t)}</p>` : ''].join('');
       A.modal({ title: '☀ GAME DAY', html: `<div class="m-body">You slept like a baby. <b style="color:var(--teal)">+${r.energy} energy</b>.</div>${extra}${res ? `<div class="sec">LAST NIGHT AROUND THE LEAGUE</div><div class="od-res">${res}</div>` : ''}`, buttons: [{ label: 'LET\'S GO', value: 1, cls: 'gold' }] })
         .then(() => A.goHub('today'));
     };
     const X = D.extra(st), owe = X && X.k === 'date' && !X.done && !X.why && Lv().view(st, X.id) && Lv().view(st, X.id).plan;
-    if (L.day > 0 || owe) A.modal({ title: 'GO TO SLEEP?', body: owe ? `You have a date with ${Lv().view(st, X.id).first} tonight. Go to sleep now and you stand her up.` : 'You haven\'t been to the gym or practice yet. Skip it and you wake up with a little more energy.', buttons: [{ label: 'NOT YET', value: false }, { label: 'SLEEP', value: true, cls: 'gold' }] }).then(ok => { if (ok) go(); });
+    const lz = HR.Songs && HR.Songs.tonight(st);
+    if (L.day > 0 || owe || lz) A.modal({ title: 'GO TO SLEEP?', body: owe && lz ? `You told ${Lv().view(st, X.id).first} you\'d take her out AND you told Laz you\'d be at the studio. Go to sleep now and you stand them both up.` : lz ? 'You told Laz you\'d be at the studio tonight. Go to sleep now and he waits up for you.' : owe ? `You have a date with ${Lv().view(st, X.id).first} tonight. Go to sleep now and you stand her up.` : 'You haven\'t been to the gym or practice yet. Skip it and you wake up with a little more energy.', buttons: [{ label: 'NOT YET', value: false }, { label: 'SLEEP', value: true, cls: 'gold' }] }).then(ok => { if (ok) go(); });
     else go();
   }
 
-  HR.OffDay = { init: api => { A = api; css(); if (HR.LoveUI) HR.LoveUI.init(api, { overlay, chipsHTML }); if (HR.Phone) HR.Phone.init(api, { overlay, openSchedule, doAct }); }, todayHTML, act, agentAuto, chipsHTML };
+  HR.OffDay = { init: api => { A = api; css(); if (HR.LoveUI) HR.LoveUI.init(api, { overlay, chipsHTML }); if (HR.Phone) HR.Phone.init(api, { overlay, openSchedule, doAct }); if (HR.Messages) HR.Messages.init(api, { overlay }); if (HR.Session) HR.Session.init(api, { overlay, chipsHTML }); }, todayHTML, act, agentAuto, chipsHTML };
 })();

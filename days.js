@@ -22,6 +22,7 @@
   function ri(D, a, b) { return a + Math.floor(R(D) * (b - a + 1)); }
   function pick(D, a) { return a[Math.floor(R(D) * a.length)]; }
   function chance(D, p) { return R(D) < p; }
+  function Mu() { return (typeof HR !== 'undefined' && HR && HR.Songs) || null; }   // v87 the music career
   function pace(st) { var s = S(); return s && s.seasonPace ? s.seasonPace(st) : 1; }
   function first(n) { return String(n || '').split(' ')[0]; }
   function sur(n) { var p = String(n || '').split(' '); return p[p.length - 1]; }
@@ -58,6 +59,7 @@
   // ------------------------------------------------------------------ the day after a game: an off day begins
   var TIPS = ['7:00 PM', '7:00 PM', '7:30 PM', '7:30 PM', '8:00 PM', '8:30 PM', '9:00 PM', '10:00 PM', '10:30 PM'];
   function afterGame(st, night, result) {
+    try { if (Mu()) Mu().afterGame(st, night); } catch (e) { warn(e); }
     var D = ensure(st); if (!D) return;
     try { var LV = Lv(); if (LV && LV.afterGame) LV.afterGame(st, night); } catch (e) { warn(e); }
     D.last = night && night.my ? { us: night.my.sa, them: night.my.sb, opp: night.my.b, sat: !!night.my.sat, po: !!night.po, label: night.label || '', pts: night.my.line ? night.my.line.pts : null,
@@ -83,7 +85,8 @@
     Object.keys(D.cd).forEach(function (k) { D.cd[k] = Math.max(0, D.cd[k] - 1); if (!D.cd[k]) delete D.cd[k]; });
     var L = Lv(), dn = null;
     if (D.lday) { try { if (L && L.onDay) L.onDay(st); dn = L && L.nightOf ? L.nightOf(st) : null; } catch (e) { warn(e); } }
-    if (!(dn && dn.plan)) D.ag = rollAgent(st);   // a promise to her comes first; your agent can call another day
+    var bk = null; try { if (Mu()) { Mu().onDay(st); bk = Mu().tonight(st); } } catch (e) { warn(e); }
+    if (!(dn && dn.plan) && !bk) D.ag = rollAgent(st);   // a promise to her comes first; your agent can call another day
     D.ex = rollExtra(st);
   }
   // what's left of today
@@ -114,6 +117,7 @@
     if (D.ag && !D.ag.done) { D.ag = null; }
     try { var L = Lv(); if (D.lday && L && L.endDay) out.love = L.endDay(st, D); } catch (e) { warn(e); }
     try { var L2 = Lv(); if (D.lday && L2 && L2.tweetDay) L2.tweetDay(st, D); } catch (e) { warn(e); }
+    try { if (Mu()) out.laz = Mu().endDay(st); } catch (e) { warn(e); }
     riskCheck(st, out);
     D.off = 0; D.day++; D.slots = null; D.ex = null; D.lday = 0;
     D.log.unshift({ d: D.day - 1, k: 'sleep', e: out.energy }); if (D.log.length > 30) D.log.length = 30;
@@ -187,7 +191,6 @@
     { id: 'film', ico: '📼', name: 'Film room', sub: 'Study tomorrow\'s opponent. XP', when: 'night', en: 4 },
     { id: 'spa', ico: '🧖', name: 'Recovery spa', sub: 'Ice bath, massage. Energy', when: 'night', en: 0, cost: 2500 },
     { id: 'stream', ico: '🕹️', name: 'Stream video games', sub: 'Fans, a little money. Risky mouth', when: 'night', en: 5 },
-    { id: 'studio', ico: '🎙️', name: 'Studio session', sub: 'Drop a track. Could be fire', when: 'night', en: 6, cost: 15000, cd: 4 },
     { id: 'volunteer', ico: '🧑‍🏫', name: 'Volunteer at the rec center', sub: 'Image, fans', when: 'night', en: 8 },
     { id: 'golf', ico: '⛳', name: 'Golf with the GM', sub: 'Your GM relationship', when: 'night', en: 6, cd: 3, fo: 1 },
     { id: 'coach', ico: '🍝', name: 'Dinner with Coach', sub: 'Your coach relationship', when: 'night', en: 4, cd: 3, fo: 1 },
@@ -245,11 +248,6 @@
         var gaffe = pick(D, ['You said the league\'s best center "can\'t guard a mailbox." With your mic on.', 'You rage-quit live and threw a controller. The clip has a remix.', 'You lost to a 12-year-old and called him a bot. He is now famous.']);
         text += gaffe; twPost(st, 'strm:' + D.day, [{ a: 'f:hater', c: 'meme', t: fill(pick(D, ['{me} streaming is the funniest thing on the internet rn 😭😭', 'bro really said that ON STREAM 💀 {me} delete your account', 'not {me} losing his mind on stream at a game for children']), { me: P.name }), k: 'meme', ab: ['me'] }]);
       } else text += pick(D, ['Chat was good to you. Somebody donated $500 for you to do a dance. You did the dance.', 'You hit a trick shot on stream. It\'s already a meme, the good kind.', 'Chill stream. You answered questions, played some ranked, plugged nothing.']);
-    } else if (id === 'studio') {
-      D.cd.studio = a.cd; var roll = perf && perf.q != null ? clamp(1 - perf.q * 0.95 + (R(D) - 0.5) * 0.3, 0, 0.99) : R(D), f2 = +P.fans || 0;
-      if (roll < 0.25) { fx.fansP = 0.025 + R(D) * 0.02; fx.cash -= -Math.round(Math.sqrt(f2) * 40 / 100) * 100; text = 'The beat was crazy and so were you. You drop it at midnight. It\'s... actually fire? It\'s trending.'; twPost(st, 'trk:' + D.day, [{ a: 'f:mestan', c: 'meme', t: fill('{me} dropped a TRACK and it goes harder than it has any right to 🔥🔥 I\'m not even playing', { me: P.name }), k: 'fan', ab: ['me'], mag: 2 }]); }
-      else if (roll < 0.7) { fx.fansP = 0.004; text = 'You record a song. Your friends say it\'s hard. Your friends are your friends. It does fine.'; }
-      else { fx.haters = Math.round(Math.max(60, f2 * 0.006)); text = 'You drop the track. The internet does not like the track. Your teammates play it in the locker room ironically.'; twPost(st, 'trk:' + D.day, [{ a: 'f:hater', c: 'meme', t: fill(pick(D, ['{me} needs to stick to basketball 😭 this song is a war crime', 'who let {me} in a recording booth. I\'m calling the police']), { me: P.name }), k: 'meme', ab: ['me'], mag: 1.6 }]); }
     } else if (id === 'volunteer') {
       text = pick(D, ['You run a clinic for forty kids at the rec center. One of them crosses you over. You let him have it. (You didn\'t let him.)', 'You serve lunch at the shelter downtown. Nobody films it. That\'s the point.', 'You read to a second-grade class. They ask how tall you are 41 times.']);
       fx.image = 1.2; fx.fansP = 0.003; fx.coach = 0.3; D.st.give++;
@@ -303,17 +301,19 @@
   // Otherwise it's the team and the game: a run at the park more often than anything else.
   var ASK = { games: '{M} wants you over for video games', bowl: '{M} got a lane at the bowling alley', food: '{M} knows a burger spot', barber: '{M} is headed to the barbershop' };
   function rollExtra(st) {
-    var D = ensure(st), L = Lv(), P = st.player, dn = null, ms = mates(st, 8), cash = +P.cash || 0;
+    var D = ensure(st), L = Lv(), P = st.player, dn = null, ms = mates(st, 8), cash = +P.cash || 0, sw = 0;
     try { dn = D.lday && L && L.nightOf ? L.nightOf(st) : null; } catch (e) { warn(e); }
     if (dn && dn.plan) return { k: 'date', id: dn.id };
+    try { if (Mu() && Mu().tonight(st)) return { k: 'studio', b: 1 }; sw = Mu() ? Mu().inviteW(st) : 0; } catch (e) { warn(e); }
     if (D.ag && !D.ag.done) return { k: 'agent' };
     if (dn) return { k: 'date', id: dn.id };
     var ok = {}, gt = gamesToday(st).filter(function (g) { return !g.done; });
     actView(st).forEach(function (a) { ok[a.id] = !a.why; });
     if (P.energy < 38 && ok.spa && chance(D, 0.6)) return { k: 'act', id: 'spa' };
     var pool = [['park', ms.length ? 6 : 0], ['hang', ms.length ? 2.2 : 0], ['watch', gt.length ? 2.2 : 0], ['film', ok.film ? 1.6 : 0], ['coach', ok.coach ? 1.2 : 0], ['golf', ok.golf ? 0.7 : 0], ['spa', ok.spa ? 0.8 : 0], ['volunteer', ok.volunteer ? 0.8 : 0],
-      ['stream', ok.stream ? 0.5 : 0], ['studio', ok.studio && cash > 60000 ? 0.35 : 0], ['club', ms.length && ok.club && cash > 40000 ? 0.4 : 0]];
-    pool.forEach(function (x) { if (x[0] === D.exL) x[1] *= x[0] === 'park' ? 0.45 : 0; });
+      ['stream', ok.stream ? 0.5 : 0], ['studio', canUse(st, 'night') ? sw : 0], ['club', ms.length && ok.club && cash > 40000 ? 0.4 : 0]];
+    // v87 the producer: your night if you booked it, and he asks now and then (songs.js says how much he wants you up there)
+    pool.forEach(function (x) { if (x[0] === D.exL && x[0] !== 'studio') x[1] *= x[0] === 'park' ? 0.45 : 0; });
     var tot = pool.reduce(function (a, x) { return a + x[1]; }, 0); if (!tot) return { k: 'act', id: 'mom' };
     var v = R(D) * tot, k = pool[0][0]; for (var i = 0; i < pool.length; i++) { v -= pool[i][1]; if (v <= 0) { k = pool[i][0]; break; } }
     D.exL = k;
@@ -322,6 +322,7 @@
       var a1 = pick(D, c), b1 = pick(D, c), m = b1.chem > a1.chem ? b1 : a1; D.exM = m.id;
       return k === 'club' ? { k: 'act', id: 'club', pid: m.id } : { k: k, pid: m.id, kind: k === 'park' ? 'park' : pick(D, Object.keys(ASK)) };
     }
+    if (k === 'studio') return { k: 'studio' };
     if (k === 'watch') {
       var s = S(), str = function (t) { return (t.roster || []).slice(0, 8).reduce(function (a, p) { return a + (p.ovr || 60); }, 0); }; void s;
       gt.sort(function (a, b) { return str(b.home) + str(b.away) - str(a.home) - str(a.away); });
@@ -334,6 +335,7 @@
   function extra(st) {
     var D = ensure(st); if (!D || !D.off) return null;
     if (!D.ex) D.ex = rollExtra(st);
+    if (D.ex.k === 'act' && D.ex.id === 'studio') D.ex = { k: 'studio' };   // a save from before v87
     var X = D.ex, s = S(), t = s.myTeam(st), out = Object.assign({}, X), a, m, L = Lv();
     var av = function (id) { return actView(st).filter(function (q) { return q.id === id; })[0] || {}; };
     if (X.pid) { m = mates(st, 8).filter(function (q) { return q.id === X.pid; })[0]; if (!m) { D.ex = rollExtra(st); if (D.ex.pid === X.pid) return null; return extra(st); } out.mate = m; out.look = m.look; out.number = m.number; }   // (he was traded)
@@ -347,11 +349,12 @@
       var v = L && L.view ? L.view(st, X.id) : null; if (!v) { D.ex = null; D.lday = 0; return extra(st); }
       out.ico = '💘'; out.c = v.c; out.title = v.plan ? 'Date night with ' + v.first : v.first + ' wants to go on a date'; out.sub = v.plan && v.plan.vn ? 'You promised her ' + v.plan.vn + '.' : v.label + '. Tonight.'; out.why = canUse(st, 'night') ? null : 'Your day is full'; if (v.dated) out.done = 1;
     }
+    else if (X.k === 'studio') { var I = Mu().invite(st, X.b); out.ico = '🎙️'; out.title = I.t; out.sub = I.s; out.laz = 1; out.why = I.why; }
     else if (X.k === 'agent') { var q = D.ag; if (!q) { D.ex = null; return extra(st); } out.ico = '📞'; out.ag = q; out.title = (q.who ? q.who.name : 'Your agent') + ' is calling'; out.sub = q.title; if (q.done) out.done = 1; }
     else {
       a = av(X.id); var gm = t && t.gm ? t.gm.name : 'The GM', co = t && t.coach ? t.coach.name : 'Coach', ng = nextG(st), op = ng && ng.opp && ng.opp.name;
       var W = { film: ['The coaches cut film on ' + (op ? 'the ' + op : 'your last game'), 'Watch it with them.'], spa: ['The trainers want you in the ice bath', 'Get your legs back.'], coach: ['Coach ' + sur(co) + ' wants to get dinner', 'Just the two of you.'], golf: [gm + ' wants to play a round of golf', 'Good for your standing upstairs.'],
-        volunteer: ['The rec center is short a coach for the kids', 'Help them out for a couple of hours.'], stream: ['Your chat is asking you to go live', 'Video games, fans, a little money.'], studio: ['A producer sent you a beat', 'An hour in the studio. Could be fire.'], club: [(m ? m.name : 'The guys') + ' wants to go out tonight', 'Fans, photos, and a late night.'], mom: ['Your family wants to hear from you', 'Give them a call.'] }[X.id] || [a.name, a.sub];
+        volunteer: ['The rec center is short a coach for the kids', 'Help them out for a couple of hours.'], stream: ['Your chat is asking you to go live', 'Video games, fans, a little money.'], club: [(m ? m.name : 'The guys') + ' wants to go out tonight', 'Fans, photos, and a late night.'], mom: ['Your family wants to hear from you', 'Give them a call.'] }[X.id] || [a.name, a.sub];
       out.ico = a.ico; out.title = W[0]; out.sub = W[1]; out.why = a.why; out.en = a.en; out.cost = a.cost;
     }
     if (out.done) out.why = null;

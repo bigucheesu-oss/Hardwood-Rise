@@ -5,7 +5,7 @@
 //
 // One engine, eleven scenes. A small pixel canvas (192x144, scaled up crisp) with its own painter per place, a text box,
 // and three ways to play: a timing meter (tap in the green: reps, shots, swings, breaths, passes), a rhythm lane (tap on
-// the beat: the studio, the dance floor) and choices (the stream chat, the film quiz, Coach, Mom, the barbershop
+// the beat: the dance floor) and choices (the stream chat, the film quiz, Coach, Mom, the barbershop
 // debate). How it went comes back as perf { q 0..1, fx, text, ... } and HR.Days.doAct scales the activity with it; the
 // workout runs HR.Sim.train with q. The result is shown in the scene itself, not in a popup.
 //
@@ -253,13 +253,6 @@
       for (y = 0; y < 100; y += 8) p.r(0, y + 7, W, 1, '#c8d4da');
       p.r(0, 100, W, 44, '#b8c8d0'); p.r(130, 24, 50, 40, '#f4f8fa'); p.r(134, 28, 42, 6, '#9ad8ff'); g.fillStyle = '#5a8aa8'; g.font = 'bold 8px monospace'; g.fillText('3°C', 145, 50);
       p.quad([[34, 92], [158, 92], [170, 134], [22, 134]], '#8a9aa4'); p.quad([[38, 96], [154, 96], [164, 130], [28, 130]], '#5ac0e8');
-    });
-  }
-  function studioBG() {
-    return bg('studio', function (g, p) {
-      p.r(0, 0, W, H, '#1e1828'); for (var y = 0; y < 110; y += 10) for (var x = (y / 10 % 2) * 10; x < W; x += 20) { p.r(x, y, 9, 9, '#2a2236'); p.r(x + 1, y + 1, 7, 7, '#322a40'); }
-      p.r(110, 14, 74, 46, '#0a0810'); p.r(112, 16, 70, 42, '#1a2a3a'); p.r(112, 48, 70, 10, '#2a2a34'); for (var i = 0; i < 12; i++) p.r(114 + i * 5, 50, 3, 3, ['#ff5a4e', '#2ec4b6', '#ffd23f'][i % 3]);
-      p.r(0, 110, W, 34, '#14101c');
     });
   }
   function recBG() {
@@ -698,25 +691,6 @@
     return { perf: { q: r.q, text: r.q >= 0.7 ? 'Ice bath, a long massage, a nap. You feel brand new.' : 'You bailed on the ice bath early, but the massage did its job.' } };
   };
 
-  // THE STUDIO: lay the verse down on the beat; the cleaner the take, the better your odds that it's actually good.
-  SC.studio = async function (E, ctx) {
-    var me = myLook(ctx.st), Z = { hit: -9 };
-    E.draw = function (g, p, t) {
-      g.drawImage(studioBG(), 0, 0);
-      put(g, spr(SP().randomLook(91, { heightIn: 70 }), WHITE_KIT, 'idle', Math.floor(t * 2) % 2), 150, 58, 0.9);   // the producer behind the glass
-      var bop = Math.abs(Math.sin(t * Math.PI * 1.7)) * 2;
-      put(g, spr(me, WHITE_KIT, t - Z.hit < 0.25 ? 'celebrate' : 'idle', 0), 74, 146 - bop, 1.8);
-      var d = dims(me), top = 146 - bop - 1.8 * (SP().heightPx ? SP().heightPx(me) : 64), hy = top + (d.headTop + 2) * 1.8;
-      p.r(60, hy - 4, 28, 3, OL); p.r(58, hy, 4, 10, '#1a1a22'); p.r(86, hy, 4, 10, '#1a1a22');
-      p.r(100, 60, 2, 86, '#5a5868'); p.disc(101, 56, 6, '#3a3844'); p.disc(101, 56, 4, '#8a8a94'); p.r(94, 64, 14, 2, '#5a5868');
-      if (Math.random() < 0.05) E.pop(120, 70, 'note', '#ffd23f');
-    };
-    await E.say('The producer plays the beat. It\'s crazy. "Whenever you\'re ready."');
-    var r = await E.rhythm({ label: 'TAP ON THE BEAT', notes: 12, bpm: 92, tap: 'SPIT', onHit: function (q) { if (q > 0) { Z.hit = E.t; E.pop(110, 60, 'note', q >= 1 ? '#7af0a8' : '#ffd23f'); } } });
-    await E.say(r.q >= 0.75 ? 'One take. The producer takes his headphones off and just stares at you.' : r.q >= 0.45 ? 'A few takes. It\'s... something.' : 'Twelve takes. The producer says "we\'ll fix it in the mix." He will not.');
-    return { perf: { q: r.q } };
-  };
-
   // THE REC CENTER: a clinic for forty kids. Hit the kid with his hand up.
   SC.volunteer = async function (E, ctx) {
     var me = myLook(ctx.st), kids = [0, 1, 2, 3, 4].map(function (k) { return SP().randomLook(200 + k * 17, { heightIn: 56 + k % 3 * 2 }); }), Z = { open: 2, pass: null };
@@ -819,7 +793,7 @@
     if (!E.pov) E.cv.style.display = '';
   }
 
-  var TITLES = { train: '🏋️ WORKOUT · TEAM GYM', stream: '🕹️ LIVE ON STREAM', mates: '🤝 HANGING OUT', film: '📼 FILM ROOM', spa: '🧖 RECOVERY SPA', studio: '🎙️ THE STUDIO', volunteer: '🧑‍🏫 THE REC CENTER', golf: '⛳ GOLF WITH THE GM', coach: '🍝 DINNER WITH COACH', club: '🪩 NIGHT OUT', mom: '📞 CALL HOME' };
+  var TITLES = { train: '🏋️ WORKOUT · TEAM GYM', stream: '🕹️ LIVE ON STREAM', mates: '🤝 HANGING OUT', film: '📼 FILM ROOM', spa: '🧖 RECOVERY SPA', volunteer: '🧑‍🏫 THE REC CENTER', golf: '⛳ GOLF WITH THE GM', coach: '🍝 DINNER WITH COACH', club: '🪩 NIGHT OUT', mom: '📞 CALL HOME' };
   function has(id) { return !!SC[id] && !!(HR.DatePOV && HR.DatePOV.P) && !!SP(); }
   async function play(ctx, id, arg) {
     var E = open(ctx, TITLES[id] || id.toUpperCase());

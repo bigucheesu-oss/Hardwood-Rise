@@ -1,6 +1,7 @@
 // Hardwood Rise — HR.LoveUI (v72): the screens of your love life. HR.OffDay opens them and lends its helpers.
-//   open()       from the phone (phone.js): CHATS (everybody you're seeing), DATES (the date book), FINDR (always open)
-//   a thread     her texts, your answers, selfies, gifts, her profile (what you know about her, her stories, break up)
+//   open()       from the phone (phone.js): FINDR (always open) and DATES (the date book)
+//   sheet()      her profile (what you know about her, her stories, break up) or the planner, over her conversation. The
+//                texting itself is the Messages app (messages.js, v87)
 //   the planner  tonight or a date night ahead; a chapter of her story or a place you pick
 //   the date     HR.DateView with the words under it, then what came of it
 //   the decision she's your girlfriend: tell the world or not, and every other one of them: cut her off or keep her 👀
@@ -50,18 +51,8 @@
 .lv-r .e{text-align:right;font:8px/1.6 var(--hd);color:#ff8ac8}
 .lv-sec{font:9px/1 var(--hd);color:var(--dim);margin:14px 0 8px}
 .lv-none{padding:36px 14px;text-align:center;font:600 17px/1.4 var(--bd);color:var(--dim)} .lv-none b{display:block;font:12px/1.5 var(--hd);color:#ffc4e0;margin-bottom:10px}
-/* a thread */
-.lv-ms{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 12px 10px;display:flex;flex-direction:column;gap:6px}
-.lv-ms>:first-child{margin-top:auto!important} .lv-ms p{margin:0;max-width:80%;padding:9px 13px;font:500 17px/1.3 var(--bd);border-radius:16px;overflow-wrap:anywhere;color:#fff}
-.lv-ms p.h{align-self:flex-start;background:#3a2850;border-bottom-left-radius:4px} .lv-ms p.m{align-self:flex-end;background:#2470c8;border-bottom-right-radius:4px}
-.lv-ms p.s{align-self:center;max-width:94%;background:none;color:var(--dim);font:600 14px/1.3 var(--bd);text-align:center;padding:6px 4px}
-.lv-ms img{align-self:flex-start;width:168px;height:210px;border-radius:14px;border:2px solid #7a3a6a;image-rendering:pixelated}
-.lv-ms p.ty{letter-spacing:3px;color:#c8a8d8;animation:odPulse2 .8s steps(3) infinite} @keyframes odPulse2{50%{opacity:.45}}
-.lv-ft{flex:none;padding:10px 12px calc(var(--sab) + 12px);background:rgba(10,8,24,.72);border-top:2px solid var(--deep);display:flex;flex-direction:column;gap:8px}
-.lv-ft .btn{min-height:48px}
-.lv-op{justify-content:flex-start!important;text-align:left;font:600 16px/1.2 var(--bd)!important;text-transform:none!important;letter-spacing:0!important;padding:9px 13px!important;height:auto!important;white-space:normal!important}
-.lv-op small{display:block;font:600 13px/1.2 var(--bd);color:var(--gold);margin-top:3px}
-.lv-ac{display:flex;gap:8px} .lv-ac .btn{flex:1;font-size:10px;padding:0 6px}
+/* her last words, in the break-up dialog */
+.lv-ms{display:flex;flex-direction:column;gap:6px} .lv-ms p{margin:0;max-width:80%;padding:9px 13px;font:500 17px/1.3 var(--bd);border-radius:16px;border-bottom-left-radius:4px;overflow-wrap:anywhere;color:#fff;align-self:flex-start;background:#3a2850}
 /* sheets: her profile, the planner, the decision */
 .lv-hero{position:relative;height:300px;background:#000;overflow:hidden;border:2px solid var(--deep);margin-bottom:10px;display:flex;justify-content:center}
 .lv-hero img{height:100%;image-rendering:pixelated}
@@ -98,8 +89,15 @@
 
   // ------------------------------------------------------------------ the phone
   let P = null;   // { el, tab, id, busy }
-  function open(tab, id) { css(); if (P) P.el.remove(); P = { el: X.overlay('lv', ''), tab: tab || 'chats', id: null, pi: {} }; if (id) thread(id); else render(); }
+  function open(tab, id) { css(); if (P) P.el.remove(); P = { el: X.overlay('lv', ''), tab: tab || 'findr', id: null, pi: {} }; if (id) toChat(id); else render(); }
   function plan(id) { open('book'); planner(id); }   // v77 the off day's invite: straight to where you're taking her
+  const Ms = () => HR.Messages;
+  // from her conversation: 'prof' | 'plan'. Going back uncovers it again
+  function sheet(k, id) { open('book'); P.sub = 1; if (k === 'prof') profile(id); else planner(id); }
+  function up() { if (!P) return; if (P.sub) { P.el.remove(); P = null; Ms().refresh(); } else { P.id = null; render(); } }
+  // her answers are read in Messages: they arrive there one at a time
+  function toChat(id, o) { if (P && P.sub) { P.el.remove(); P = null; } else if (P) { P.id = null; render(); } A.save(); Ms().open(id, o); }
+  function refresh() { if (P && !P.id && P.el.isConnected && !P.busy) render(); }
   function close() { if (P) { P.el.remove(); P = null; } A.save(); A.refreshHub(); if (HR.Phone) HR.Phone.refresh(); }
   function setHTML(html) { P.el.innerHTML = html; P.el.onclick = click; }
   function click(e) {
@@ -108,25 +106,16 @@
     A.Snd.play('tap'); const f = ON[c]; if (f) f(v, b);
   }
   const ON = {
-    close, tab: v => { P.tab = v; P.id = null; render(); }, back: () => { P.id = null; render(); }, chat: v => thread(v), prof: v => profile(v), rep: v => answer(+v), hey: v => sendHey(v), text: () => textSheet(), gift: v => giftSheet(v), date: v => planner(v || P.id),
+    close, tab: v => { P.tab = v; P.id = null; render(); }, back: () => up(), chat: v => toChat(v), prof: v => profile(v), date: v => planner(v || P.id),
     when: v => { P.plan.when = v; planner(P.plan.id); }, venue: v => pickVenue(v), story: () => go({ story: 1 }), force: () => go({ story: 1 }), ring: () => ringSheet(), cut: v => cut(v), cancel: v => cancelPlan(v), post: () => announce(), sw: v => switchTo(v),
     l: () => fling('l'), r: () => fling('r'), s: () => fling('s'), gold: () => gold()
   };
   function tabs() {
-    const st = S(), L = Lv(), u = L.unread(st), pl = L.plans(st).length;
-    return `<div class="lv-tabs">${[['chats', 'CHATS', u], ['book', 'DATES', pl], ['findr', 'FINDR', 0]].map(t => `<button class="${P.tab === t[0] ? 'on' : ''}" data-lv="tab:${t[0]}">${t[1]}${t[2] ? `<u>${t[2]}</u>` : ''}</button>`).join('')}</div>`;
+    const pl = Lv().plans(S()).length;
+    return `<div class="lv-tabs">${[['findr', 'FINDR', 0], ['book', 'DATES', pl]].map(t => `<button class="${P.tab === t[0] ? 'on' : ''}" data-lv="tab:${t[0]}">${t[1]}${t[2] ? `<u>${t[2]}</u>` : ''}</button>`).join('')}</div>`;
   }
   const X_ = '<button class="btn ibtn x" data-lv="close">✕</button>';
-  function render() { if (!P) return; P.id = null; if (P.tab === 'findr') return findr(); if (P.tab === 'book') return book(); chats(); }
-  function chats() {
-    const st = S(), L = Lv(), a = L.list(st), ex = L.exes(st);
-    const last = id => { const m = L.thread(st, id).msgs.filter(x => x.f !== 's').slice(-1)[0]; return !m ? 'Say something' : (m.f === 'm' ? 'You: ' : '') + (m.p ? '📷 Photo' : m.t); };
-    const row = v => `<button class="lv-r ${v.gf ? 'gf' : ''} ${v.unread ? 'un' : ''}" data-lv="chat:${v.id}"><img src="${face(v.c, v.mad ? 'mad' : '')}" alt="">
-      <span style="min-width:0"><span class="n">${esc(v.name)}${v.ex ? '<i>EX</i>' : `<i class="${v.gf ? 'gf' : v.side || v.dark ? 'sd' : ''}">${esc(v.label.toUpperCase())}</i>`}${v.mad ? '<i class="md">MAD</i>' : ''}</span>
-      <span class="m" style="display:block">${esc(last(v.id))}</span>${v.planText ? `<span class="d pl" style="display:block">📅 ${esc(v.planText)}</span>` : v.dueText ? `<span class="d ${v.late || v.dueText.indexOf('today') > 0 ? 'late' : ''}" style="display:block">⏳ ${esc(v.dueText)}</span>` : v.away ? '<span class="d" style="display:block">✈️ Out of town. Call her</span>' : ''}</span>
-      <span class="e">${v.unread ? `<b class="lv-dot">${v.unread}</b><br>` : ''}${v.ex ? '' : '❤ ' + v.chem}</span></button>`;
-    setHTML(`<div class="lv-h"><h2>Messages</h2></div>${X_}${tabs()}<div class="lv-b">${a.map(row).join('')}${ex.length ? `<div class="lv-sec">FROM THE PAST</div>${ex.map(row).join('')}` : ''}${!a.length && !ex.length ? `<div class="lv-none"><b>NOBODY YET</b>Open Findr and start swiping. You can talk to ${L.max} women at once. Dates come around on some off days.</div>` : ''}</div>`);
-  }
+  function render() { if (!P) return; P.id = null; if (P.tab === 'book') return book(); findr(); }
   function book() {
     const st = S(), L = Lv(), pl = L.plans(st), days = {}; pl.forEach(p => { (days[p.n] = days[p.n] || []).push(p); });
     const waits = L.list(st).filter(v => !v.plan && v.dueText);
@@ -136,56 +125,13 @@
       ${waits.length ? `<div class="lv-sec">WAITING ON YOU</div>${waits.map(v => `<button class="lv-r" data-lv="date:${v.id}"><img src="${face(v.c, v.mad ? 'mad' : '')}" alt=""><span style="min-width:0"><span class="n">${esc(v.first)}</span><span class="d ${v.late ? 'late' : ''}" style="display:block">⏳ ${esc(v.dueText)}</span></span><span class="e">ASK HER ▸</span></button>`).join('')}` : ''}</div>`);
   }
 
-  // ------------------------------------------------------------------ her thread
-  function msgHTML(v, m) { return m.p ? `<img src="${pic(v.c, { n: m.p, v: m.pj ? 'courtside' : m.pv || '' })}" alt="">` : m.t ? `<p class="${m.f}">${esc(m.t)}</p>` : ''; }
   function who(id) { const st = S(), L = Lv(); return L.view(st, id) || L.exes(st).filter(x => x.id === id)[0] || null; }
-  function thread(id, upto) {
-    const st = S(), L = Lv(), v = who(id); if (!v) { P.id = null; return render(); }
-    P.id = id; const T = L.thread(st, id), n = upto == null ? T.msgs.length : upto; if (upto == null) L.read(st, id);
-    const sub = v.ex ? 'Your ex' : [v.label, v.heart, '❤ ' + v.chem].join(' · ');
-    let foot;
-    if (upto != null) foot = '';
-    else if (T.q) foot = T.q.o.map((o, i) => `<button class="btn lv-op" data-lv="rep:${i}"><span>${esc(o.t)}${o.w ? `<small>⚠ ${esc(o.w)}</small>` : ''}${o.x && o.x.cost ? `<small>${usd(o.x.cost)}</small>` : ''}</span></button>`).join('');
-    else foot = `<div class="lv-ac"><button class="btn coral" data-lv="date:">💘 TAKE HER OUT</button></div><div class="lv-ac"><button class="btn teal ${v.textedToday ? 'off' : ''}" data-lv="text">💬 TEXT</button><button class="btn" data-lv="gift:${id}">🎁 GIFT</button><button class="btn" data-lv="prof:${id}">PROFILE</button></div>`;
-    setHTML(`<div class="lv-h"><button class="bk" data-lv="back">◂</button><img src="${face(v.c, v.mad ? 'mad' : '')}" alt=""><div class="who" ${v.ex ? '' : `data-lv="prof:${id}"`}><b>${esc(v.name)}</b><span>${esc(sub)}</span></div></div>${X_}
-      <div class="lv-ms">${T.msgs.slice(0, n).map(m => msgHTML(v, m)).join('')}${upto != null ? '<p class="h ty">•••</p>' : ''}</div>${foot ? `<div class="lv-ft">${foot}</div>` : ''}`);
-    const ms = P.el.querySelector('.lv-ms'); ms.scrollTop = ms.scrollHeight;
-  }
-  // her answers arrive one at a time, like they do
-  function play(id, from, done) {
-    const st = S(), T = Lv().thread(st, id).msgs, me = P; let n = Math.max(0, Math.min(from, T.length));
-    const step = () => { if (P !== me || !P) return; while (n < T.length && T[n].f !== 'h') n++; if (n >= T.length) { P.busy = false; if (who(id)) thread(id); done && done(); return; } thread(id, n); P.busy = true; setTimeout(() => { n++; A.Snd.play('tap'); step(); }, clamp(260 + String(T[n].t || '').length * 14, 380, 1100)); };
-    P.busy = true; step();
-  }
-  function ends(id, v, r) {   // what the text changed
-    if (r.fx && r.fx.length) A.toast(r.fx.map(x => x.t).join(' · '), '');
-    if (r.left) { A.Snd.play('bad'); A.modal({ title: '💔 ' + v.first.toUpperCase() + ' IS GONE', body: v.name + ' ended it.', buttons: [{ label: 'OK', value: 1, cls: 'gold' }] }); if (P) { P.id = null; render(); } return; }
-    if (r.back) A.toast(v.first + ' is back in your life.', 'good');
-    if (r.clash) A.toast('That\'s the same time as ' + r.clash + '. You\'re double-booked.', 'bad');
-    else if (Math.round(r.d) >= 3) A.toast('+' + Math.round(r.d) + ' ❤', 'good'); else if (Math.round(r.d) <= -3) A.toast(Math.round(r.d) + ' ❤', 'bad');
-  }
-  function answer(i) {
-    const st = S(), L = Lv(), id = P.id, v = who(id), n0 = L.thread(st, id).msgs.length, r = L.reply(st, id, i); if (!r) return;
-    if (r.err) { A.toast(r.err, 'bad'); return; }
-    A.save(); A.renderTop && A.renderTop();
-    const len = L.thread(st, id).msgs.length; play(id, Math.min(n0 + 1, len), () => ends(id, v, r)); if (r.left || !who(id)) { P.busy = false; ends(id, v, r); }
-  }
-  function textSheet() {
-    const st = S(), L = Lv(), v = L.view(st, P.id); if (!v) return; if (v.textedToday) { A.toast('You already texted today. Don\'t be weird about it.', 'bad'); return; }
-    P.el.querySelector('.lv-ft').innerHTML = Object.keys(L.HEY).map(k => `<button class="btn lv-op" data-lv="hey:${k}"><span>${L.HEY[k].em} ${esc(L.HEY[k].l)}</span></button>`).join('') + '<button class="btn" data-lv="chat:' + P.id + '">BACK</button>';
-  }
-  function sendHey(k) { const st = S(), L = Lv(), id = P.id, v = who(id), n0 = L.thread(st, id).msgs.length, r = L.hey(st, id, k); if (!r) return; if (r.err) { A.toast(r.err, 'bad'); return; } A.save(); play(id, Math.min(n0 + 1, L.thread(st, id).msgs.length), () => ends(id, v, r)); }
-  function giftSheet(id) {
-    const st = S(), L = Lv(), g = L.gifts(st, id), v = L.view(st, id); if (!v) return;
-    A.modal({ title: '🎁 FOR ' + v.first.toUpperCase(), cls: 'picker', buttons: [{ label: 'CANCEL', value: null }], html: `<div class="pick-grid" style="grid-template-columns:1fr">${g.map(x => `<button class="btn pick ${x.why ? 'off' : ''}" ${x.why ? '' : `data-pick="${x.k}"`}><span style="font-size:22px">${x.em}</span><span>${esc(x.n)}${x.why || x.hint ? `<small style="display:block;font:600 13px var(--bd);color:var(--dim)">${esc(x.why || x.hint)}</small>` : ''}</span><b>${x.p ? usd(x.p) : 'FREE'}</b></button>`).join('')}</div>` })
-      .then(k => { if (!k || !P) return; const n0 = L.thread(st, id).msgs.length, r = L.gift(st, id, k); if (!r || r.err) { A.toast(r ? r.err : 'Not now', 'bad'); return; } A.Snd.play('coin'); A.save(); A.renderTop && A.renderTop(); P.id = id; play(id, Math.min(n0 + 1, L.thread(st, id).msgs.length), () => ends(id, v, r)); });
-  }
 
   // ------------------------------------------------------------------ her profile
   function profile(id) {
     const st = S(), L = Lv(), v = L.view(st, id); if (!v) return; P.id = id; const c = v.c, main = L.ensure(st).main, m = main && main !== id ? L.view(st, main) : null;
     const KN = { flower: 'FLOWERS', food: 'FOOD', drink: 'DRINK', pet: 'PET', fear: 'AFRAID OF', dream: 'DREAM' }, TAG = { sweet: 'sweet men', deep: 'real talk', funny: 'being made to laugh', bold: 'confidence', flashy: 'big gestures', humble: 'humility' };
-    setHTML(`<div class="lv-h"><button class="bk" data-lv="chat:${id}">◂</button><h2>${esc(v.first)}</h2></div>${X_}<div class="lv-b">
+    setHTML(`<div class="lv-h"><button class="bk" data-lv="back">◂</button><h2>${esc(v.first)}</h2></div>${X_}<div class="lv-b">
       <div class="lv-hero"><img src="${pic(c, { n: 0 })}" alt=""><img src="${pic(c, { n: 1 })}" alt=""></div>
       <div class="lv-kv"><span>NAME</span><div>${esc(v.name)}, ${c.age}</div><span>WORK</span><div>${esc(c.job)}, ${esc(c.from)}</div><span>SHE IS</span><div>${esc(v.type)}</div>
         <span>YOU TWO</span><div>${esc(v.label)} · ${esc(v.heart)}<div class="lv-bar"><i style="width:${v.chem}%"></i></div>${v.dates} date${v.dates === 1 ? '' : 's'}${v.kids.length ? ' · 👶 ' + v.kids.map(k => esc(k.n)).join(', ') : ''}${v.preg ? ' · 🤰' : ''}</div>
@@ -204,13 +150,13 @@
   function cut(id) {
     const st = S(), L = Lv(), v = L.view(st, id); if (!v) return;
     A.modal({ title: v.married ? 'DIVORCE?' : v.gf ? 'BREAK UP?' : 'CUT HER OFF?', cls: 'danger', body: v.married ? `You and ${v.first} split for good. The lawyers take their share, and the internet takes the rest.` : `End it with ${v.first}? ${v.public ? 'Everyone will know by morning.' : 'You\'ll tell her straight.'}`, buttons: [{ label: 'NO', value: false, cls: 'teal' }, { label: 'END IT', value: true, cls: 'danger' }] })
-      .then(ok => { if (!ok) return; L.breakUp(st, id, 'you'); A.Snd.play('bad'); const t = L.thread(st, id).msgs.filter(m => m.f === 'h').slice(-4).map(m => m.t); A.save(); if (P) { P.id = null; render(); } A.modal({ title: '💔 ' + v.first.toUpperCase(), html: `<div class="lv-ms" style="padding:0;margin-bottom:12px">${t.map(x => `<p class="h">${esc(x)}</p>`).join('')}</div>`, buttons: [{ label: 'OK', value: 1, cls: 'gold' }] }); });
+      .then(ok => { if (!ok) return; L.breakUp(st, id, 'you'); A.Snd.play('bad'); const t = L.thread(st, id).msgs.filter(m => m.f === 'h').slice(-4).map(m => m.t); A.save(); up(); if (Ms()) Ms().refresh(); A.modal({ title: '💔 ' + v.first.toUpperCase(), html: `<div class="lv-ms" style="padding:0;margin-bottom:12px">${t.map(x => `<p class="h">${esc(x)}</p>`).join('')}</div>`, buttons: [{ label: 'OK', value: 1, cls: 'gold' }] }); });
   }
-  function cancelPlan(id) { const st = S(), v = who(id), n0 = Lv().thread(st, id).msgs.length, r = Lv().cancelPlan(st, id); if (!r) return; A.save(); P.id = id; play(id, Math.min(n0 + 1, Lv().thread(st, id).msgs.length), () => ends(id, v, r)); }
+  function cancelPlan(id) { const st = S(), v = who(id), n0 = Lv().thread(st, id).msgs.length, r = Lv().cancelPlan(st, id); if (!r) return; void v; toChat(id, { from: n0 + 1, done: () => { if (Math.round(r.d) <= -3) A.toast(Math.round(r.d) + ' ❤', 'bad'); } }); }
   function announce() { const st = S(), o = Lv().announce(st); if (!o) return; A.save(); A.Snd.play('perfect'); A.flash('#ff5aa8'); outcome(o, true); }
   function switchTo(id) {
     const st = S(), L = Lv(), v = L.view(st, id), m = L.view(st, L.ensure(st).main); if (!v || !m) return;
-    A.modal({ title: 'LEAVE ' + m.first.toUpperCase() + '?', cls: 'danger', body: `You end it with ${m.name}${m.married ? ' (the lawyers take their share)' : ''}. Then take ${v.first} out and ask her properly.`, buttons: [{ label: 'NO', value: false, cls: 'teal' }, { label: 'LEAVE HER', value: true, cls: 'danger' }] }).then(ok => { if (!ok) return; L.switchTo(st, id); A.save(); A.Snd.play('bad'); if (P) thread(id); A.toast('It\'s over with ' + m.first + '.', ''); });
+    A.modal({ title: 'LEAVE ' + m.first.toUpperCase() + '?', cls: 'danger', body: `You end it with ${m.name}${m.married ? ' (the lawyers take their share)' : ''}. Then take ${v.first} out and ask her properly.`, buttons: [{ label: 'NO', value: false, cls: 'teal' }, { label: 'LEAVE HER', value: true, cls: 'danger' }] }).then(ok => { if (!ok) return; L.switchTo(st, id); A.save(); A.Snd.play('bad'); if (P) profile(id); A.toast('It\'s over with ' + m.first + '.', ''); });
   }
 
   // ------------------------------------------------------------------ the planner
@@ -227,13 +173,13 @@
       `${now && o.propose ? '<button class="lv-st ring" data-lv="ring:"><span>💍</span><span><small>IS THIS THE NIGHT?</small><b>Propose</b><span>The ring\'s been in your sock drawer for a week</span></span></button>' : ''}
       ${now && o.story ? `<button class="lv-st" data-lv="story:">${`<img src="${thumb(o.story.v || 'cafe')}" alt="">`}<span><small>★ HER STORY${o.story.arc ? ' · ' + esc(o.story.arc.toUpperCase()) : ''}</small><b>${esc(o.story.n)}</b><span>She needs you there</span></span></button>` : ''}
       <div class="lv-sec">${now ? 'OR ' : ''}PICK A PLACE</div><div class="lv-v">${vs.map(x => `<button class="${x.fav ? 'fav' : ''} ${x.ok ? '' : 'no'}" data-lv="venue:${x.ok ? x.v : ''}"><img src="${thumb(x.v)}" alt="">${x.plan ? '<em>BOOKED</em>' : x.fav ? '<em>♥ HER KIND</em>' : ''}<b>${esc(x.n)}</b><span>${x.cost ? usd(x.cost) : 'Free'}</span></button>`).join('')}</div>`;
-    setHTML(`<div class="lv-h"><button class="bk" data-lv="chat:${id}">◂</button><img src="${face(v.c, v.mad ? 'mad' : '')}" alt=""><div class="who"><b>Take ${esc(v.first)} out</b><span>${esc(v.planText ? 'Booked: ' + v.planText : v.dueText || v.heart)}</span></div></div>${X_}
+    setHTML(`<div class="lv-h"><button class="bk" data-lv="back">◂</button><img src="${face(v.c, v.mad ? 'mad' : '')}" alt=""><div class="who"><b>Take ${esc(v.first)} out</b><span>${esc(v.planText ? 'Booked: ' + v.planText : v.dueText || v.heart)}</span></div></div>${X_}
       <div class="lv-b"><div class="lv-when">${slots.map(s => `<button class="${s[0] === wh ? 'on' : ''} ${s[3] ? 'no' : ''}" data-lv="when:${s[0]}">${esc(s[1])}<small>${esc(s[2])}</small></button>`).join('')}</div>${body}</div>`);
   }
   function pickVenue(v) {
     if (!v) { A.toast('You can\'t afford that right now.', 'bad'); return; } const wh = P.plan.when; if (wh[0] === '0') return go({ v });
-    const st = S(), L = Lv(), id = P.plan.id, w = who(id), n0 = L.thread(st, id).msgs.length, r = L.invite(st, id, Dy().ensure(st).ln + (+wh[0]), 'night', v); if (!r) return; A.save(); P.plan = null; P.id = id;
-    play(id, Math.min(n0 + 1, L.thread(st, id).msgs.length), () => { if (r.ok) { A.Snd.play('coin'); A.toast(w.first + ' said yes. Don\'t forget.', 'good'); } });
+    const st = S(), L = Lv(), id = P.plan.id, w = who(id), n0 = L.thread(st, id).msgs.length, r = L.invite(st, id, Dy().ensure(st).ln + (+wh[0]), 'night', v); if (!r) return; P.plan = null;
+    toChat(id, { from: n0 + 1, done: () => { if (r.ok) { A.Snd.play('coin'); A.toast(w.first + ' said yes. Don\'t forget.', 'good'); } } });
   }
   function ringSheet() {
     const st = S(), D = LD(), id = P.plan.id, w = 'night', o = D.opts(st, id, w); if (!o || !o.propose) return;
@@ -241,7 +187,7 @@
   }
   function go(o) {
     const st = S(), D = LD(), id = P.plan.id, w = 'night', y = D.why(st, id, w); if (y) { A.toast(y, 'bad'); return; }
-    const other = Lv().plans(st).filter(p => p.today && p.id !== id && p.w === w)[0], run = () => { const sc = D.start(st, id, Object.assign({ w }, o)); if (!sc) return; if (P) { P.el.remove(); P = null; } runDate(sc); };
+    const other = Lv().plans(st).filter(p => p.today && p.id !== id && p.w === w)[0], run = () => { const sc = D.start(st, id, Object.assign({ w }, o)); if (!sc) return; if (P) { P.el.remove(); P = null; } if (Ms()) Ms().shut(); runDate(sc); };
     if (other) A.modal({ title: 'WHAT ABOUT ' + other.c.first.toUpperCase() + '?', body: `You told ${other.c.first} you'd see her ${w === 'day' ? 'today' : 'tonight'}. If you go out with ${who(id).first} instead, ${other.c.first} gets stood up.`, buttons: [{ label: 'NEVER MIND', value: 0 }, { label: 'GO ANYWAY', value: 1, cls: 'danger' }] }).then(k => { if (k) run(); }); else run();
   }
 
@@ -309,7 +255,7 @@
   }
   function outcome(o, post) {
     const and = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0], t = [o.cut.length ? 'You ended it with ' + and(o.cut) + '.' : '', o.left.length ? and(o.left) + (o.left.length > 1 ? ' saw' : ' saw') + ' the post and walked away. Nobody wants to be a secret.' : '', o.kept.length ? and(o.kept) + (post ? (o.kept.length > 1 ? ' know, and they\'re' : ' knows, and she\'s') + ' still here. Careful.' : ' still think' + (o.kept.length > 1 ? '' : 's') + ' you\'re single. Careful.') : ''].filter(Boolean);
-    A.modal({ title: post ? '📣 IT\'S OFFICIAL' : '🤫 JUST BETWEEN YOU', html: (t.length ? t : ['The whole internet knows.']).map(x => `<p class="lv-p">${esc(x)}</p>`).join(''), buttons: [{ label: 'OK', value: 1, cls: 'gold' }] }).then(() => { if (P && !P.busy) render(); });
+    A.modal({ title: post ? '📣 IT\'S OFFICIAL' : '🤫 JUST BETWEEN YOU', html: (t.length ? t : ['The whole internet knows.']).map(x => `<p class="lv-p">${esc(x)}</p>`).join(''), buttons: [{ label: 'OK', value: 1, cls: 'gold' }] }).then(() => { if (P && !P.busy) { if (P.sub && P.id) profile(P.id); else render(); } });
   }
 
   // ------------------------------------------------------------------ FINDR (always open)
@@ -350,9 +296,9 @@
     const st = S(), pl = st.player; A.Snd.play('perfect'); A.flash('#ff5aa8'); const m = document.createElement('div'); m.className = 'fd-match';
     m.innerHTML = `<h2>IT'S A<br>MATCH!</h2><div class="two"><img src="${A.portraitURL(pl.look, A.myKitN(pl.number))}" alt=""><img src="${pic(r.c, { n: 0 })}" alt=""></div><p><b style="font:8px var(--hd);color:#ff8ac8;display:block;margin-bottom:6px">${esc(r.c.first.toUpperCase())} TEXTED FIRST</b>${esc(r.line)}</p>
       <button class="btn big coral" style="max-width:280px" data-go="1">💬 TEXT HER BACK</button><button class="btn" style="max-width:280px;width:100%" data-go="0">KEEP SWIPING</button>`;
-    P.el.appendChild(m); m.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; e.stopPropagation(); A.Snd.play('tap'); if (b.dataset.go === '1') thread(r.c.id); else findr(); });
+    P.el.appendChild(m); m.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; e.stopPropagation(); A.Snd.play('tap'); if (b.dataset.go === '1') toChat(r.c.id); else findr(); });
   }
   function gold() { const st = S(), r = Lv().buyGold(st); if (r.err) { A.toast(r.err, 'bad'); return; } A.Snd.play('coin'); A.toast('Findr Gold: 40 swipes a day, and you see who already likes you.', 'good'); A.save(); A.renderTop && A.renderTop(); findr(); }
 
-  HR.LoveUI = { init: (a, x) => { A = a; X = x; }, open, close, face, pic, runDate, decision, plan, _p: () => P };
+  HR.LoveUI = { init: (a, x) => { A = a; X = x; }, open, close, sheet, refresh, face, pic, runDate, decision, plan, _p: () => P };
 })();

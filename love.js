@@ -259,7 +259,7 @@
     if (extra) for (var k in extra) m[k] = extra[k];
     a.push(m); if (a.length > 36) a.splice(0, a.length - 36);
     if (from === 'h') L.un[id] = (L.un[id] || 0) + 1;
-    L.tn = (L.tn || 0) + 1; if (L.rels[id]) L.rels[id].tn = L.tn;
+    L.tn = (L.tn || 0) + 1; st.msq = (st.msq || 0) + 1; if (L.rels[id]) { L.rels[id].tn = L.tn; L.rels[id].at = st.msq; }   // st.msq: the order everybody's texts came in (messages.js)
     return m;
   }
   function herText(st, id, lines, more, plain, cap) { var c = byId(st, id), m = names(st, id, more); (Array.isArray(lines) ? lines : [lines]).forEach(function (t) { t = fill(t, m); if (cap && !LOWER[c.pk]) t = sentence(t); push(st, id, 'h', plain ? t : voice(c.pk, t)); }); }

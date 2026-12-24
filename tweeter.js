@@ -187,7 +187,10 @@
     monarch: { name: 'KING MONARCH 👑', handle: 'KingMonarch', tier: 'celeb', ver: 'blue', fol: 30000000, av: { k: 'face', seed: 5307, kit: '#c8a040' }, bio: 'Rapper. Courtside every night I\'m in town. The throne is mine.', color: '#ffd23f', title: 'RAPPER' },
     mateo: { name: 'Mateo Sol', handle: 'MateoSol', tier: 'celeb', ver: 'blue', fol: 26000000, av: { k: 'face', seed: 5409, kit: '#e85a2a' }, bio: 'Música, playa, familia. World tour 🌴', color: '#e85a2a', title: 'SINGER' },
     luca: { name: 'Luca Ferraro', handle: 'LucaFerraro', tier: 'celeb', ver: 'blue', fol: 8200000, av: { k: 'face', seed: 5511, kit: '#d83a2a' }, bio: 'Racing driver. Fast car, slow mornings. 🏎️', color: '#d83a2a', title: 'RACING DRIVER' },
-    theo: { name: 'Theo Ashgrove', handle: 'TheoAshgrove', tier: 'celeb', ver: 'blue', fol: 6400000, av: { k: 'face', seed: 5613, kit: '#3a6ab0' }, bio: 'Founder. Rockets, batteries, a podcast nobody asked for.', color: '#3a6ab0', title: 'TECH BILLIONAIRE' }
+    theo: { name: 'Theo Ashgrove', handle: 'TheoAshgrove', tier: 'celeb', ver: 'blue', fol: 6400000, av: { k: 'face', seed: 5613, kit: '#3a6ab0' }, bio: 'Founder. Rockets, batteries, a podcast nobody asked for.', color: '#3a6ab0', title: 'TECH BILLIONAIRE' },
+    // v87 the room over the laundromat (songs.js)
+    laz: { name: 'Laz Boone', handle: 'LazOverTheLaundry', tier: 'media', ver: null, fol: 4100, av: { k: 'face', seed: 5717, kit: '#5a4632' }, bio: 'producer. I also fix the dryers.', color: '#e8902a' },
+    wren: { name: 'Wren 🧺', handle: 'WrenFoldsStuff', tier: 'fan', ver: null, fol: 2300, av: { k: 'face', seed: 5819, kit: '#2ec4b6', fem: 1 }, bio: 'i fold. i sing. sometimes both. spin cycle, open 24 hrs', color: '#2ec4b6' }
   };
   // recurring fans: one per personality, each given a team the first time Tweeter opens in a career (kept forever)
   var FANS = {
@@ -1106,6 +1109,12 @@
       'resellers are already circling'],
     shoedrop: ['need', 'what time does it drop?', 'sold out in two minutes, watch', 'the bots are going to get them all', 'W colorway', 'adding to cart', 'my wife cannot know about this', 'size 13 gang, pray for us',
       'restock when?', 'those are clean 🔥'],
+    // ---- v87 the music: a good song, a fine one, a bad one, a huge night, two rappers at each other
+    song_hi: ['ok this is actually GOOD', 'why can he do everything', 'on repeat since midnight', 'the hook is stuck in my head and I live there now', 'I came to laugh and I stayed', 'who produced this??', 'that second line though', 'my mom likes it. my MOM', 'adding this to the gym playlist 🔥', 'not a basketball player song. a SONG song', 'I sent this to four people', 'the drums sound like a dryer and it WORKS'],
+    song_mid: ["it's fine! it's good! it's fine", 'solid 6.5', 'the beat is carrying but ok', 'better than I expected, I expected nothing', 'I nodded twice', "I'd play it at a barbecue. quietly", 'ok but who made this beat', "it's growing on me like moss", 'not bad for a guy with a day job'],
+    song_lo: ['the ball. go get the ball', 'my dog left the room', 'I want my three minutes back', 'he rhymed it with itself 😭', 'who approved this', 'the autotune quit halfway through', 'respectfully, no', 'my speakers apologized to me', "we don't talk about this one", 'the beat deserved better', "it's giving school talent show 😭"],
+    song_big: ['NO WAY', "I'm screaming", 'history. actual history', 'I was here for this', 'somebody frame this', 'the whole timeline just stopped', 'I need to sit down', 'I called this. nobody believed me', '😳😳😳', 'goosebumps', 'recorded over a LAUNDROMAT by the way'],
+    song_beef: ['oh it is ON 🍿', "he's not going to like that", 'somebody check on him', 'say it to his face', 'bars or it didn\'t happen', 'this is the best thing to happen all week 🍿', 'two rich men arguing. I love it here', 'the reply is going to be crazy', "don't answer him. or do. DO", 'ding ding ding 🥊', 'I picked a side and I will be insufferable'],
     film: ['this commercial goes hard', 'best ad of the year', "I've watched it five times", 'who directed this?', 'chills', 'ok, I want the shoes now', 'the music 🔥', 'the marketing team earned their check',
       'this is how you do an ad', 'play it during the games, please', 'the ending got me', 'cinema',
       "ran it back three times", "the voiceover alone", "better than most movies this year", "whoever wrote this deserves a raise", "the best one they've done",
@@ -1264,11 +1273,11 @@
     ['#Top10', 'overrated'], ['#LockOfTheNight', 'lock']];
   var GOSSIP_ACCT = { tea: 1, starwatch: 1 }, BRAND_ACCT = { swish: 1, vest: 1, boxis: 1 };
   var RX_KEEP = { '@player': 1, '@team': 1, '@her': 1, '@herme': 1, '@brand': 1, '@celeb': 1 };   // kinds of account the crowd talks to directly
-  var RX_HOT = { teamwin: 1, fanwin: 1, bignight: 1, champs: 1, clinch: 1, p_big: 1, p_win: 1, gameday: 1, p_gameday: 1, praise: 1, me_up: 1, award: 1, t_welcome: 1, p_streakW: 1, streakW: 1, sigshoe: 1, shoedrop: 1 };   // where a 🔥 fits
+  var RX_HOT = { teamwin: 1, fanwin: 1, bignight: 1, champs: 1, clinch: 1, p_big: 1, p_win: 1, gameday: 1, p_gameday: 1, praise: 1, me_up: 1, award: 1, t_welcome: 1, p_streakW: 1, streakW: 1, sigshoe: 1, shoedrop: 1, song_hi: 1, song_big: 1 };   // where a 🔥 fits
   var RX_UP = { praise: 1, me_up: 1, bignight: 1, award: 1, p_big: 1 };   // posts about you where the crowd may talk about your season
   // {act} lines assume the subject still plays; {up} lines are cheerful and stay out of a thread where somebody is hurting
   var RX_DONE = { retire: 1, hof: 1, p_retire: 1, p_hof: 1 };
-  var RX_DOWN = { retire: 1, p_retire: 1, lastride: 1, p_loss: 1, p_bad: 1, p_streakL: 1, p_bye: 1, t_thanks: 1, teamloss: 1, fanloss: 1, seasonover: 1, gripe: 1, waive: 1, gmfire: 1, tradereq: 1, lockmiss: 1, pickmiss: 1, me_down: 1, roast: 1 };
+  var RX_DOWN = { retire: 1, p_retire: 1, lastride: 1, p_loss: 1, p_bad: 1, p_streakL: 1, p_bye: 1, t_thanks: 1, teamloss: 1, fanloss: 1, seasonover: 1, gripe: 1, waive: 1, gmfire: 1, tradereq: 1, lockmiss: 1, pickmiss: 1, me_down: 1, roast: 1, song_lo: 1 };
   var rxParsed = {}, rxWatch = null;
   function rxPool(key, own) {   // -> [{ t, s }] with '+other' pools folded in
     var id = (own ? 'W:' : 'R:') + key; if (rxParsed[id]) return rxParsed[id];

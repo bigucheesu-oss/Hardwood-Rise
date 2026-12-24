@@ -214,7 +214,7 @@
       add({ who: who, sel: '.fd-card:not(.under) .fd-m2', inside: '.lv', text: 'Her fame, her followers, what she\'s worth. Some of them are a much bigger deal than you are. For now.' });
       add({ who: who, sel: '.fd-btns', inside: '.lv', text: 'Or use the buttons: pass, like, and the star is a *super like*. You only get one of those a day.' });
       add({ who: who, sel: '.fd-sw', inside: '.lv', text: 'Swipes run out and come back on your next off day. You can keep up to ' + capW + ' conversations going at once.' });
-      add({ who: who, sel: '.lv-tabs', inside: '.lv', text: 'When you match, she texts you in *CHATS*, and the dates you plan go in *DATES*. If you book one, show up.' });
+      add({ who: who, sel: '.lv-tabs', inside: '.lv', text: 'When you match, she texts you in *Messages*, on your phone. The dates you plan go in *DATES*. If you book one, show up.' });
       add({ who: who, inside: '.lv', text: (who ? 'That\'s it. ' : 'That\'s Findr. ') + (isBrowser && HR.Phone ? 'It\'s on your phone any day you want it. ' : '') + 'Just don\'t let it get in the way of your game' + (who ? ', rook.' : '.') });
     }
     return s;
