@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = 'b0f36b85acd6';
+const VERSION = 'bc7235adbde2';
 const FILES = {
 "./": "ca7e6c186e93cde4",
 "index.html": "ca7e6c186e93cde4",
@@ -24,7 +24,7 @@ const FILES = {
 "endorse.js": "3475de919022ed2b",
 "dribble.js": "c1c1eab32003c20c",
 "dribbleai.js": "7cec8a349433fab8",
-"match.js": "bc77bc1bb298bbb8",
+"match.js": "e39d7ddd459f6f9e",
 "contest.js": "89b29551224017e5",
 "moments.js": "9af4d1014ff37770",
 "scene.js": "42606b86015ca8f4",
@@ -69,7 +69,7 @@ const FILES = {
 "offday.js": "e62c83d072626eb0",
 "awards.js": "562a411854ecc4b2",
 "tour.js": "27641a7e61d36c58",
-"ui.js": "8d3ab59fb4ae65e5",
+"ui.js": "e0903060ee3d2078",
 "style.css": "655bb92c31873542",
 "hall.css": "d16e955dcfd96f83",
 "music/chosen.mp3": "f2426b747af2d21d",

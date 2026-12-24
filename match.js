@@ -3605,6 +3605,14 @@
         if (m.R() < clamp(pc, 0.05, 0.9) * tm(H, 'post', 0.25, 1.5) && m._postStart(H)) return;
       }
     }
+    // v90.1 the park: nobody to run a play for him, so a man much stronger than the one on him walks him in from further out
+    if (!forced && m.street && !m.street.prac && !H.act && !H.drive && !H.postUp && !H.post && m.phase === 'live' && m.shot > 6 && (!H.pTry || m.time - H.pTry > 5)) {
+      var ds = m._defOf(H), es = ds ? m._muscle(H, ds) : 0;
+      if (es > 0.5 && g(H.a, 'inside') >= 60 && dHoop(H, T.s * HX) < 8.2 && dist(ds, H) < 2) {
+        H.pTry = m.time;
+        if (m.R() < clamp(0.2 + 0.25 * es + (g(H.a, 'inside') - 65) / 100, 0.1, 0.6) * tm(H, 'post', 0.4, 1.4) && m._postStart(H)) { H.postUp.next = 2.4 + m.R(); return; }
+      }
+    }
     return c55H.call(this, T, D, H, dt, forced);
   };
   // yours: the circle drives the post
