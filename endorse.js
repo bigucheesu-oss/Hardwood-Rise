@@ -310,7 +310,11 @@
   // companies(st, teamId) -> the market's shoe brand first, then the city's own (big 7, mid 5, small 3)
   function companies(st, tid) {
     var t = teamOf(st, tid || (st.player && st.player.teamId)); if (!t) return [];
-    var mk = marketOf(st, t), n = TIER_N[mk] || 5, out = [shoeCo(homeBrand(mk))], c = CITY[t.id];
+    return companiesFor(t, marketOf(st, t));
+  }
+  // the same list from a team and its market alone (no save yet: the draft-night city preload in arrival.js)
+  function companiesFor(t, mk) {
+    var n = TIER_N[mk] || 5, out = [shoeCo(homeBrand(mk))], c = CITY[t.id];
     var list = c ? c.co : [];
     for (var i = 0; i < list.length && out.length < n; i++) out.push(localCo(t, i));
     return out;
@@ -1197,7 +1201,7 @@
   var Endorse = {
     CONFIG: CONFIG, SHOES: SHOES, SHOE_IDS: SHOE_IDS, CITY: CITY, IND: IND, TIER_N: TIER_N, LINES: LINES,
     ensure: ensure, afterGame: afterGame, tick: tick, view: view, status: status, pending: pendingView, offer: offer, act: act, promoAct: promoAct,
-    companies: companies, coById: coById, profile: profile, shoeValue: shoeValue, homeBrand: homeBrand, buzzWord: buzzWord, money: money, moneyK: moneyK,
+    companies: companies, companiesFor: companiesFor, coById: coById, profile: profile, shoeValue: shoeValue, homeBrand: homeBrand, buzzWord: buzzWord, money: money, moneyK: moneyK,
     brandRoster: brandRoster, fansOf: fansOf, lgDeal: lgDeal, lgLocals: lgLocals, lgFaces: lgFaces, lgMem: lgMem, npcProfile: npcProfile, sigName: sigName, clearNote: clearNote, force: force, payBonuses: payBonuses, activeShoe: activeShoe, annual: annual
   };
   if (isBrowser) window.HR.Endorse = Endorse;

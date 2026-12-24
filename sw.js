@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '5b112bbd8f72';
+const VERSION = '2d8e8aaf667a';
 const FILES = {
 "./": "d1e3161c00677bc3",
 "index.html": "d1e3161c00677bc3",
@@ -13,7 +13,7 @@ const FILES = {
 "tendencies.js": "1b7d865116f60e07",
 "coach.js": "c5af49c6b2b332b8",
 "money.js": "655cc80a184c4167",
-"frontoffice.js": "145465784e5ac935",
+"frontoffice.js": "9a09a817fc0a9a9b",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "a04416618bfe7d05",
 "hall.js": "16965850fa65178e",
@@ -21,7 +21,7 @@ const FILES = {
 "sim.js": "14a3fce463d1c51f",
 "dynamite.js": "9c2daf6f4eff496b",
 "tweeter.js": "8eb313e1cbd99346",
-"endorse.js": "a9dce2f4924dfb67",
+"endorse.js": "b0110e17dd9fcbf7",
 "dribble.js": "c1c1eab32003c20c",
 "dribbleai.js": "7cec8a349433fab8",
 "match.js": "8006ba7975eb4fa3",
@@ -38,7 +38,7 @@ const FILES = {
 "music.js": "10ac6bea09d0e5f2",
 "tweeterui.js": "c4e9c809fdafb332",
 "endorseui.js": "59b040e993b02d17",
-"arrival.js": "d5c9686ae3499a03",
+"arrival.js": "174301e50b512406",
 "city.js": "37613aafbfba8dfc",
 "stores.js": "3dc2f60fda0312f4",
 "kicks.js": "4ec9eb35889614fa",
@@ -63,7 +63,7 @@ const FILES = {
 "offday.js": "9fa3fc4d9b3f05ac",
 "awards.js": "562a411854ecc4b2",
 "tour.js": "9e0f4eefc3944bb9",
-"ui.js": "b646e6212629d48b",
+"ui.js": "e8ebecad1d66e1ff",
 "style.css": "83688a65df648bb2",
 "hall.css": "d16e955dcfd96f83",
 "music/chosen.mp3": "f2426b747af2d21d",
@@ -222,7 +222,7 @@ const FILES = {
 "voice/city/cv_sh8.mp3": "cc0562ac20ea5781",
 "voice/city/cv_sh9.mp3": "e66325e3e360b8bc",
 "video/swish-we-do-it-different.mp4": "ae1898dcf692cbc0",
-"video/swish-poster.jpg": "6b8f81ccf059db3c",
+"video/swish-poster.jpg": "0f27bc7d0558d61e",
 "vendor/fonts/03b2b5287817.woff2": "0c1655655b5a1fa1",
 "vendor/fonts/04f6a677b990.woff2": "0f2216c1b7bf13b7",
 "vendor/fonts/28c6fc478d5a.woff2": "5bc49d41f32810a1",

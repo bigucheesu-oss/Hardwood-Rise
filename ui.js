@@ -1110,7 +1110,7 @@ window.HR = window.HR || {};
   const draftKit = () => kitOf(PREVIEW_TEAM, draft.number);
 
   function goTitle() {
-    G = null; setMode('title'); draft = draft || newDraft();
+    G = null; setMode('title'); draft = draft || newDraft(); arrivalWarmDrop();
     scene('setScene', 'title', { look: draft.look, kit: draftKit() });
     scene('setPose', 'dribble');
     show(`<div class="title-logo"><div class="tl-1">HARDWOOD</div><div class="tl-2">RIVALS</div><div class="tl-sub">A BASKETBALL CAREER</div></div>
@@ -1696,6 +1696,9 @@ window.HR = window.HR || {};
     // ---- 9. v28 THE ROOKIE CONTRACT (signing.js): the white lifts onto black, the deal is slid across the table (the
     // real rookie scale for this pick), you sign the X line with your finger, the club stamps it and the white comes
     // back, so dnFinish lifts it off the career exactly as before.
+    // v80 (Shine: no loading screen after the contract). The team has been known since the pick, so its city is built
+    // now, off screen and a step at a time, while the white lifts onto the contract. The welcome then opens on it.
+    arrivalWarm(dn.team);
     const SIGN = window.HR && window.HR.Signing;
     if (SIGN && typeof SIGN.run === 'function' && white && white.isConnected) {
       music(null);
@@ -2611,6 +2614,14 @@ window.HR = window.HR || {};
   // team you were last welcomed to; when your team is a different one (a signing, a trade, a new career), it plays once.
   // Saves from before v33 count as already welcomed to the team they are on, so loading a save never plays it.
   let arrBusy = false;
+  // v80: make a team's city ahead of its welcome (HR.Arrival.prepare). Only the team is needed, not a career. A city
+  // prepared for a team you do not end up on is dropped by the next welcome, and by going back to the title screen.
+  function arrivalWarm(team) {
+    const A = window.HR && window.HR.Arrival;
+    if (!A || !A.prepare || !A.cityView || !team || !team.id) return;
+    try { const v = A.cityView(team); if (v) A.prepare(v, { app }); } catch (e) { console.warn('arrival prepare', e); }
+  }
+  function arrivalWarmDrop() { const A = window.HR && window.HR.Arrival; try { if (A && A.prepareDrop) A.prepareDrop(); } catch (e) {} }
   function arrivalDue() {
     if (!state || !state.player || !state.player.teamId) return false;
     if (!state.arrival) { state.arrival = { tid: state.player.teamId }; save(); return false; }

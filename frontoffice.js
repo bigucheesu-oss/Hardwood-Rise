@@ -135,8 +135,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return g;
   }
   var MARKETS = { small: 184000, mid: 199000, big: 214000 };
+  // the market a club starts in comes from its id alone, so it is known before a league exists (the draft-night city preload)
+  function marketFor(id) { var u = u01('mkt' + id); return u < 0.3 ? 'small' : u < 0.75 ? 'mid' : 'big'; }
   function makeFinance(st, t) {
-    var u = u01('mkt' + t.id), m = u < 0.3 ? 'small' : u < 0.75 ? 'mid' : 'big';
+    var m = marketFor(t.id);
     return { market: m, budget: round50(MARKETS[m] + (u01('bud' + t.id) - 0.5) * 12000), dead: [] };
   }
   function budgetOf(st, t) {
@@ -1504,7 +1506,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     MIN_SAL: MIN_SAL, OVERCAP_FA: OVERCAP_FA, ROSTER_MIN: ROSTER_MIN, ROSTER_MAX: ROSTER_MAX, FA_DAYS: FA_DAYS, TIERS: TIERS, GM_TYPES: GM_TYPES,
     bind: function (h) { H = h; },
     ensure: ensure, curS: curS, payroll: payroll, tierOf: tierOf, maxFor: maxFor, rookieScale: rookieScale, _draftValue: draftValue, _posNeeds: posNeeds, _ctx: ctx, yearsLeft: yearsLeft,
-    canSignFA: canSignFA, tradeLegal: tradeLegal, marketValue: marketValue, worth: worth, ovrValue: ovrValue, gmType: gmType,
+    marketFor: marketFor, canSignFA: canSignFA, tradeLegal: tradeLegal, marketValue: marketValue, worth: worth, ovrValue: ovrValue, gmType: gmType,
     myRole: myRole, minutesBonus: minutesBonus, clutchCall: clutchCall, coachTrust: coachTrust, coinsPerGame: coinsPerGame,
     afterMyGame: afterMyGame, onTrain: onTrain, leagueGame: leagueGame, trustEdge: trustEdge, onRest: onRest, afterWeek: afterWeek, deadlineWeek: deadlineWeek,
     openOffseason: openOffseason, nextDay: nextDay, finishOffseason: finishOffseason, myAct: myAct,

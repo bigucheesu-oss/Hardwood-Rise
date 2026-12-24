@@ -99,6 +99,19 @@
   // ------------------------------------------------------------------ the view: everything the cinematic shows, from the save
   var MKT_WORD = { big: 'BIG', mid: 'MID-SIZE', small: 'SMALL' };
   var STRAT_WORD = { contend: 'CONTENDING', middle: 'DEVELOPING', rebuild: 'REBUILDING' };
+  // v80 the part of a view the city is built from: the team, its place, its market and the names on its signs. A draft
+  // night knows the team long before the career exists, so the city can be made ahead (10-show.js, prepare).
+  function brandNamesOf(cos) { return (cos || []).map(function (x) { return { name: x.name, c1: x.c1 || x.color || null, c2: x.c2 || null, shoe: !!x.shoe }; }); }
+  function teamOfView(t) { return { id: t.id, city: t.city, name: t.name, abbr: t.abbr, primary: t.primary, secondary: t.secondary, emblem: t.emblem }; }
+  function cityView(t) {
+    if (!t || !t.id) return null;
+    var FO = isBrowser ? window.HR.FO : null, E = isBrowser ? window.HR.Endorse : null, market = 'mid', cos = [];
+    try { market = (t.fo && t.fo.market) || (FO && FO.marketFor ? FO.marketFor(t.id) : 'mid'); } catch (e) { market = 'mid'; }
+    try { cos = E && E.companiesFor ? E.companiesFor(t, market) : []; } catch (e) { cos = []; }
+    return { team: teamOfView(t), place: place(t.id), market: market, brandNames: brandNamesOf(cos), cityOnly: true };
+  }
+  // two views build the same city when this matches
+  function cityKey(v) { try { return JSON.stringify([v.team, v.place, v.market, v.brandNames]); } catch (e) { return ''; } }
   function view(st, o) {
     o = o || {};
     var S = isBrowser ? window.HR.Sim : null, E = isBrowser ? window.HR.Endorse : null;
@@ -122,9 +135,9 @@
     var P = st.player, from = o.from ? (call('team', st, o.from) || null) : null;
     var pl = place(t.id);
     return {
-      team: { id: t.id, city: t.city, name: t.name, abbr: t.abbr, primary: t.primary, secondary: t.secondary, emblem: t.emblem },
+      team: teamOfView(t),
       place: pl, vibe: vibe,
-      market: market, marketWord: MKT_WORD[market] || 'MID-SIZE', brands: cos.length, brandNames: cos.map(function (x) { return { name: x.name, c1: x.c1 || x.color || null, c2: x.c2 || null, shoe: !!x.shoe }; }),
+      market: market, marketWord: MKT_WORD[market] || 'MID-SIZE', brands: cos.length, brandNames: brandNamesOf(cos),
       strat: fin.strat || 'middle', stratWord: STRAT_WORD[fin.strat] || 'DEVELOPING', champ: fin.champ || 0,
       top: top,
       mates: mates.slice(0, 13).map(function (p) { return { name: p.name, last: p.last || String(p.name || '').split(' ').pop(), number: p.number, look: p.look || {}, pos: p.pos || p.position || '' }; }),
@@ -958,7 +971,10 @@
   }
 
   // ------------------------------------------------------------------ the whole place
-  function buildWorld(v) {
+  // The world is built in steps (W.steps, run in order): preparing a city ahead of time (10-show.js, prepare) runs one
+  // step at a time between frames of whatever is on screen, so no single pause is long. buildWorld runs them all at once.
+  function buildWorld(v) { var W = buildWorldSteps(v); while (W.steps.length) W.steps.shift()(); return W; }
+  function buildWorldSteps(v) {
     var T = TH(), pl = v.place, L = LIGHT[pl.tod] || LIGHT.afternoon, air = AIR[pl.wx] || AIR.haze;
     var R = { big: 380, mid: 270, small: 190 }[v.market] || 270;
     var W = { v: v, pl: pl, L: L, air: air, R: R, anim: [], tick: [], lmCams: [] };
@@ -987,60 +1003,77 @@
     var sb = R * 1.5; sun.shadow.camera.left = -sb; sun.shadow.camera.right = sb; sun.shadow.camera.top = sb; sun.shadow.camera.bottom = -sb; sun.shadow.camera.near = 100; sun.shadow.camera.far = 3600; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6;
     // the world (everything the water mirrors)
     var world = new T.Group(); W.world = world; sc.add(world);
-    var terr = terrainMesh(W.land, pl, 4200, 280, R, W.F, 0); world.add(terr); W.terrain = terr;
-    var outer = terrainMesh(W.land, pl, 14000, 100, R, W.F, 2100); outer.position.y = -0.5; world.add(outer);
-    var lay = layoutCity(W, v); W.lay = lay;
-    var fm = facadeMat({ lights: L.lights, sky: L.hor, neon: pl.arch === 'neon' }); W.facade = fm;
-    var bm = boxes(lay.out, fm); if (bm) world.add(bm);
-    var roofMat = lam({}), rm = inst(prismG(), roofMat, lay.roofs.filter(function (x) { return x.sy > 0.05; })); if (rm) world.add(rm);
-    var sm = inst(sawG(), lam({}), lay.saws); if (sm) world.add(sm);
-    var cm = inst(new T.ConeGeometry(0.71, 1, 4).translate(0, 0.5, 0), std({ roughness: 0.5, metalness: 0.2 }), lay.crowns); if (cm) world.add(cm);
-    var stm = inst(new T.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lam({}), lay.stilts); if (stm) world.add(stm);
-    if (lay.spires.length) {
-      var spm = inst(new T.CylinderGeometry(0.05, 0.6, 1, 6).translate(0, 0.5, 0), std({ color: '#c8ccd4', roughness: 0.4, metalness: 0.5 }), lay.spires.map(function (s) { return { x: s.x, y: s.y, z: s.z, sx: 1, sy: s.h, sz: 1 }; }));
-      if (spm) world.add(spm);
-      if (L.lights > 0.2) lay.spires.forEach(function (s) { var gl = glowSprite('#ff4a3a', 9, 0.9, world, s.x, s.y + s.h, s.z); W.anim.push({ o: gl, blink: 1 }); });
-    }
-    var trees = plantTrees(W, v); if (trees) world.add(trees);
-    var lights = cityLights(W, v, lay); if (lights) world.add(lights);
-    var streets = streetMesh(W, lay.roads || []); if (streets) world.add(streets); W.streets = streets;
-    W.traffic = traffic(W, v, lay.roads || []); if (W.traffic) { world.add(W.traffic.mesh); if (W.traffic.lights) world.add(W.traffic.lights); }
+    var terr, outer, lay, fm, steps = W.steps = [];
+    steps.push(function () {
+      terr = terrainMesh(W.land, pl, 4200, 280, R, W.F, 0); world.add(terr); W.terrain = terr;
+    });
+    steps.push(function () {
+      outer = terrainMesh(W.land, pl, 14000, 100, R, W.F, 2100); outer.position.y = -0.5; world.add(outer);
+    });
+    steps.push(function () {
+      lay = layoutCity(W, v); W.lay = lay;
+      fm = facadeMat({ lights: L.lights, sky: L.hor, neon: pl.arch === 'neon' }); W.facade = fm;
+      var bm = boxes(lay.out, fm); if (bm) world.add(bm);
+      var roofMat = lam({}), rm = inst(prismG(), roofMat, lay.roofs.filter(function (x) { return x.sy > 0.05; })); if (rm) world.add(rm);
+      var sm = inst(sawG(), lam({}), lay.saws); if (sm) world.add(sm);
+      var cm = inst(new T.ConeGeometry(0.71, 1, 4).translate(0, 0.5, 0), std({ roughness: 0.5, metalness: 0.2 }), lay.crowns); if (cm) world.add(cm);
+      var stm = inst(new T.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lam({}), lay.stilts); if (stm) world.add(stm);
+      if (lay.spires.length) {
+        var spm = inst(new T.CylinderGeometry(0.05, 0.6, 1, 6).translate(0, 0.5, 0), std({ color: '#c8ccd4', roughness: 0.4, metalness: 0.5 }), lay.spires.map(function (s) { return { x: s.x, y: s.y, z: s.z, sx: 1, sy: s.h, sz: 1 }; }));
+        if (spm) world.add(spm);
+        if (L.lights > 0.2) lay.spires.forEach(function (s) { var gl = glowSprite('#ff4a3a', 9, 0.9, world, s.x, s.y + s.h, s.z); W.anim.push({ o: gl, blink: 1 }); });
+      }
+    });
+    steps.push(function () {
+      var trees = plantTrees(W, v); if (trees) world.add(trees);
+      var lights = cityLights(W, v, lay); if (lights) world.add(lights);
+    });
+    steps.push(function () {
+      var streets = streetMesh(W, lay.roads || []); if (streets) world.add(streets); W.streets = streets;
+      W.traffic = traffic(W, v, lay.roads || []); if (W.traffic) { world.add(W.traffic.mesh); if (W.traffic.lights) world.add(W.traffic.lights); }
+    });
     // landmarks
     W.lmGroup = new T.Group(); world.add(W.lmGroup);
-    pl.lm.forEach(function (k) { var f = LM[k]; if (f) { try { f(W, W.lmGroup, rng(hash(v.team.id + ':' + k))); } catch (e) { if (window.console) console.warn('arrival landmark ' + k, e); } } });
-    try { buildFacility(W); } catch (e) { if (window.console) console.warn('arrival facility', e); }
-    // shadows: the sun's shadow box follows what the camera is looking at
-    W.shadowAt = function (x, z, size) {
-      var cam = sun.shadow.camera, dir = W.sunDir.clone(); if (dir.y < 0.1) { dir.y = 0.1; dir.normalize(); }
-      sun.target.position.set(x, 0, z); sun.position.set(x, 0, z).add(dir.multiplyScalar(1600));
-      cam.left = -size; cam.right = size; cam.top = size; cam.bottom = -size; cam.updateProjectionMatrix(); sun.target.updateMatrixWorld();
-    };
-    // the water, and the world upside down under it
-    if (pl.water !== 'none') {
-      var deep = DEEP[pl.water] || DEEP.sea; if (pl.ground === 'tropic') deep = '#14607a'; if (pl.ground === 'snow') deep = '#22384a';
-      var wt = makeWater(L, W.sunDir, 12000, deep, { glitter: L === LIGHT.overcast ? 0.15 : L === LIGHT.night ? 0.35 : 1, alpha: pl.water === 'marsh' ? 0.7 : 0.58, chop: pl.water === 'sea' ? 1.2 : pl.water === 'bay' ? 0.9 : 0.6 });
-      sc.add(wt); W.water = wt;
-      var clipUp = [new T.Plane(new T.Vector3(0, 1, 0), 0.4)], clipDn = [new T.Plane(new T.Vector3(0, -1, 0), 0.4)];
-      terr.material.clippingPlanes = clipUp; outer.material.clippingPlanes = clipUp;
-      W.mirror = mirrorOf(world, clipDn); sc.add(W.mirror);
-    }
-    // the air
-    if (air.snow) W.snow = snowfall(sc, 4000, 900);
-    if (air.flies) W.flies = fireflies(sc, W, 900);
-    if (air.mist) W.mist = mistLayer(sc, L, R);
-    W.update = function (dt, t) {
-      W.sky.material.uniforms.time.value = t;
-      if (W.water) W.water.material.uniforms.time.value = t;
-      fm.userData.U.uTime.value = t;
-      W.anim.forEach(function (a) {
-        if (a.spin) { a.o.rotation[a.axis || 'z'] += a.spin * dt; var tw = a.o.userData.twin; if (tw) tw.rotation[a.axis || 'z'] = a.o.rotation[a.axis || 'z']; }
-        if (a.blink) a.o.material.opacity = (Math.sin(t * 3 + (a.ph || 0)) > 0.3) ? 0.95 : 0.1;
-        if (a.fn) a.fn(dt, t);
-      });
-      if (W.snow) W.snow.tick(dt);
-      if (W.traffic) W.traffic.tick(Math.min(dt, 0.1));
-      if (W.flies) W.flies.tick(dt, t);
-    };
+    pl.lm.forEach(function (k) { var f = LM[k]; if (f) steps.push(function () { try { f(W, W.lmGroup, rng(hash(v.team.id + ':' + k))); } catch (e) { if (window.console) console.warn('arrival landmark ' + k, e); } }); });
+    steps.push(function () {
+      try { buildFacility(W); } catch (e) { if (window.console) console.warn('arrival facility', e); }
+    });
+    steps.push(function () {
+      // shadows: the sun's shadow box follows what the camera is looking at
+      W.shadowAt = function (x, z, size) {
+        var cam = sun.shadow.camera, dir = W.sunDir.clone(); if (dir.y < 0.1) { dir.y = 0.1; dir.normalize(); }
+        sun.target.position.set(x, 0, z); sun.position.set(x, 0, z).add(dir.multiplyScalar(1600));
+        cam.left = -size; cam.right = size; cam.top = size; cam.bottom = -size; cam.updateProjectionMatrix(); sun.target.updateMatrixWorld();
+      };
+      // the water, and the world upside down under it
+      if (pl.water !== 'none') {
+        var deep = DEEP[pl.water] || DEEP.sea; if (pl.ground === 'tropic') deep = '#14607a'; if (pl.ground === 'snow') deep = '#22384a';
+        var wt = makeWater(L, W.sunDir, 12000, deep, { glitter: L === LIGHT.overcast ? 0.15 : L === LIGHT.night ? 0.35 : 1, alpha: pl.water === 'marsh' ? 0.7 : 0.58, chop: pl.water === 'sea' ? 1.2 : pl.water === 'bay' ? 0.9 : 0.6 });
+        sc.add(wt); W.water = wt;
+        var clipUp = [new T.Plane(new T.Vector3(0, 1, 0), 0.4)], clipDn = [new T.Plane(new T.Vector3(0, -1, 0), 0.4)];
+        terr.material.clippingPlanes = clipUp; outer.material.clippingPlanes = clipUp;
+        W.mirror = mirrorOf(world, clipDn); sc.add(W.mirror);
+      }
+    });
+    steps.push(function () {
+      // the air
+      if (air.snow) W.snow = snowfall(sc, 4000, 900);
+      if (air.flies) W.flies = fireflies(sc, W, 900);
+      if (air.mist) W.mist = mistLayer(sc, L, R);
+      W.update = function (dt, t) {
+        W.sky.material.uniforms.time.value = t;
+        if (W.water) W.water.material.uniforms.time.value = t;
+        fm.userData.U.uTime.value = t;
+        W.anim.forEach(function (a) {
+          if (a.spin) { a.o.rotation[a.axis || 'z'] += a.spin * dt; var tw = a.o.userData.twin; if (tw) tw.rotation[a.axis || 'z'] = a.o.rotation[a.axis || 'z']; }
+          if (a.blink) a.o.material.opacity = (Math.sin(t * 3 + (a.ph || 0)) > 0.3) ? 0.95 : 0.1;
+          if (a.fn) a.fn(dt, t);
+        });
+        if (W.snow) W.snow.tick(dt);
+        if (W.traffic) W.traffic.tick(Math.min(dt, 0.1));
+        if (W.flies) W.flies.tick(dt, t);
+      };
+    });
     return W;
   }
   // the world turned upside down for the water to show (same geometry, clipped above the waterline)
@@ -2623,20 +2656,80 @@
   // IS": the camera goes into his office and the clock stops there (the room keeps moving) until the promise resolves.
   // h = { root, view, flat, gm(pose), snd(name) }. SKIP during the hold ends the whole cinematic as it always does.
   var LIVE = null;
+  // v80 (Shine: no loading screen between the contract and the city). HR.Arrival.prepare(v, ctx) makes the city ahead of
+  // time, off screen: its own renderer on a canvas that is not in the page yet, the world built one step at a time
+  // (buildWorldSteps) with a gap between steps so whatever is on screen keeps moving, the shaders compiled and one frame
+  // drawn so the textures are already on the card. v is a view or a cityView(team) (a draft night has the team but no
+  // career yet). run() takes the prepared city when its own view builds the same one (cityKey): no title card, no bar,
+  // the first picture is on the canvas before the page paints again. Anything else (another team, a lost context,
+  // a build that threw) drops it and run() loads the old way. ctx: { app, gap (ms between steps), delay (ms before the first) }.
+  var PREP = null;
+  function prepDrop(P) {
+    P = P || PREP; if (!P) return;
+    if (PREP === P) PREP = null;
+    P.dead = true; clearTimeout(P.timer); P.todo.length = 0;
+    try { if (P.W && P.W.scene) disposeTree(P.W.scene); } catch (e) {}
+    try { if (P.R) withR(P.R, function () { gfxDispose(); }); } catch (e) {}
+    P.R = null; P.W = null;
+  }
+  function prepare(v, ctx) {
+    ctx = ctx || {};
+    if (!isBrowser || !v || !v.team || !TH()) return null;
+    var key = cityKey(v);
+    if (PREP && !PREP.dead && PREP.key === key) return PREP;
+    prepDrop();
+    var host = ctx.app || document.getElementById('app') || document.body;
+    var cv = document.createElement('canvas'); cv.className = 'ar-cv';
+    var todo = [], P = PREP = { key: key, v: v, cv: cv, R: null, W: null, ok: false, dead: false, taken: false, tb: [], timer: 0, todo: todo };
+    cv.addEventListener('webglcontextlost', function () { if (!P.taken) prepDrop(P); });   // the phone took the context back: load the old way
+    function sized() { var w = Math.max(64, host.clientWidth || 400), h = Math.max(64, host.clientHeight || 800); gfxSize(w, h, Math.min(window.devicePixelRatio || 1, 1.6)); return w / h; }
+    function shotOf(W, c, a, sx, sz, sr) {
+      var cam = new (TH().PerspectiveCamera)(50, a, 1.5, 9000);
+      cam.position.copy(c.p); cam.lookAt(c.t); cam.fov = c.fov; cam.aspect = a; cam.updateProjectionMatrix();
+      return { scene: W.scene, cam: cam, grade: gradeFor(W.L), pre: function () { W.shadowAt(sx, sz, sr); if (W.snow) W.snow.follow(cam); } };
+    }
+    var Wb = null;
+    todo.push(function () { P.R = gfxInit(cv); if (!P.R) throw new Error('no webgl'); sized(); });
+    todo.push(function () { Wb = buildWorldSteps(v); todo.unshift.apply(todo, Wb.steps.splice(0)); });   // the world's own steps come next
+    todo.push(function () { var a = sized(), A = shotOf(Wb, camCity(Wb, 0, a), a, 0, 0, Wb.R * 1.5); R.rd.compile(Wb.scene, A.cam); });
+    // one real frame of each city shot, never shown: the textures, the shadow map and the post pass are ready
+    todo.push(function () { var a = sized(); Wb.update(0.0001, 0); gfxFrame(shotOf(Wb, camCity(Wb, 0, a), a, 0, 0, Wb.R * 1.5), null, 0, { t: 0, fade: 0 }); });
+    todo.push(function () { var a = sized(); gfxFrame(shotOf(Wb, camFacility(Wb, 0, a), a, Wb.F.x, Wb.F.z, 160), null, 0, { t: 0, fade: 0 }); P.W = Wb; });
+    function step() {
+      var f = todo.shift(), tk = performance.now();
+      try { withR(P.R, f); } catch (e) { if (window.console) console.warn('arrival prepare', e); prepDrop(P); return false; }
+      P.tb.push(Math.round(performance.now() - tk));
+      if (!todo.length) P.ok = true;
+      return true;
+    }
+    function pump() { if (P.dead || P.taken || !todo.length) return; if (step() && todo.length) P.timer = setTimeout(pump, ctx.gap == null ? 50 : ctx.gap); }
+    // whatever is left, right now (run() was called before the last step)
+    P.finish = function () { clearTimeout(P.timer); while (!P.dead && todo.length) step(); return !P.dead && P.ok; };
+    P.timer = setTimeout(pump, ctx.delay || 0);
+    return P;
+  }
+  function prepTake(v) {
+    var P = PREP; if (!P) return null;
+    if (P.dead || P.key !== cityKey(v) || !P.finish()) { prepDrop(P); return null; }
+    PREP = null; P.taken = true; clearTimeout(P.timer);
+    return P;
+  }
   function run(v, ctx) {
     ctx = ctx || {};
     if (LIVE) { try { LIVE.stop(true); } catch (e) {} }
     injectCSS();
+    var pre = null; try { pre = prepTake(v); } catch (e) { pre = null; }
     var host = ctx.app || document.getElementById('app') || document.body;
     var root = document.createElement('div'); root.className = 'ar-root'; host.appendChild(root);
-    var cv = document.createElement('canvas'); cv.className = 'ar-cv'; root.appendChild(cv);
+    var cv = pre ? pre.cv : document.createElement('canvas'); cv.className = 'ar-cv'; root.appendChild(cv);
     ['t', 'b'].forEach(function (k) { var b = document.createElement('div'); b.className = 'ar-bar ' + k; root.appendChild(b); });
-    var fade = document.createElement('div'); fade.className = 'ar-fade'; root.appendChild(fade);
+    var fade = document.createElement('div'); fade.className = pre ? 'ar-fade off' : 'ar-fade'; root.appendChild(fade);   // a prepared city is simply there
     var intro = document.createElement('div'); intro.className = 'ar-intro';
     var how = HOW[v.how] || 'NEW TEAM', fromTxt = v.from && v.how === 'traded' ? 'FROM ' + v.from.city + ' ' + v.from.name : '';
     var crest = ''; try { var SPc = window.HR && window.HR.Sprites; crest = SPc && SPc.logo ? imgOf(SPc.logo(v.team)) : ''; } catch (e) { crest = ''; }
     intro.innerHTML = (crest ? '<img class="cr" src="' + crest + '" alt="">' : '') + '<small>' + esc(how) + '</small><b>' + esc(v.team.city + ' ' + v.team.name) + '</b>' + (fromTxt ? '<i>' + esc(fromTxt) + '</i>' : '') + '<div class="ld"><span></span></div>';
-    root.appendChild(intro); var $ld = intro.querySelector('.ld span');
+    if (!pre) root.appendChild(intro);   // the title card and its bar are only for a city that still has to be built
+    var $ld = intro.querySelector('.ld span');
     var skip = document.createElement('button'); skip.className = 'ar-skip'; skip.type = 'button'; skip.textContent = 'SKIP \u203a'; root.appendChild(skip);
     var ui = makeUI(root, v, ctx), words = wordsFor(v, ui);
     var S = { t: 0, last: 0, raf: 0, done: false, shots: null, sets: {}, ok: {}, flat: false, q: 1, ft: 0, fn: 0 };
@@ -2737,8 +2830,8 @@
     // build (a breath between the sets so the black card stays smooth), then roll
     var L0 = LIGHT[v.place.tod] || LIGHT.afternoon;
     var steps = [
-      function () { if (!gfxInit(cv)) { S.flat = true; root.classList.add('flat'); return; } size(); },
-      function () { if (!S.flat) S.sets.city = buildWorld(v); },
+      function () { if (pre) { R = pre.R; size(); return; } if (!gfxInit(cv)) { S.flat = true; root.classList.add('flat'); return; } size(); },
+      function () { if (pre) { pre.W.v = v; S.sets.city = pre.W; return; } if (!S.flat) S.sets.city = buildWorld(v); },
       function () { if (S.flat) { S.shots = flatPlan(); return; } S.shots = plan(); warm('city'); }
     ];
     // after the first picture, one of these per frame (the picture holds still while one runs, so nothing jumps)
@@ -2771,7 +2864,7 @@
         var tk = performance.now(); try { steps[k](); } catch (e) { if (window.console) console.warn('arrival build', e); S.flat = true; root.classList.add('flat'); if (!S.shots) { S.shots = flatPlan(); k = steps.length - 1; } }
         S.tb = S.tb || []; S.tb.push(Math.round(performance.now() - tk));
         k++; try { $ld.style.width = Math.round(k / steps.length * 100) + '%'; } catch (e) {}
-        if (k < steps.length) return setTimeout(next, ctx.manual ? 0 : 16);
+        if (k < steps.length) return pre ? next() : setTimeout(next, ctx.manual ? 0 : 16);
         res(true);
       })();
     }).then(function (ok) {
@@ -2779,7 +2872,7 @@
       if (ctx.manual && !S.flat) while (buildNext()) {}
       if (!ctx.manual && !S.flat) { try { frame(0, 0.0001, true); } catch (e) {} }   // the first picture's textures go up behind the card
       if (ctx.music) { try { ctx.music('title'); } catch (e) {} }
-      var wait = ctx.manual ? 0 : Math.max(0, 900 - (performance.now() - t0));
+      var wait = ctx.manual || pre ? 0 : Math.max(0, 900 - (performance.now() - t0));
       return new Promise(function (res) { setTimeout(function () { intro.classList.add('off'); fade.classList.add('off'); res(true); }, wait); });
     }).then(function (ok) {
       if (!ok || ctx.manual) return ok;
@@ -5238,6 +5331,6 @@
   }
 
   // ------------------------------------------------------------------ API
-  HR.Arrival = { view: view, place: place, PLACES: PLACES, run: run, homeView: homeView, runHome: runHome, playing: function () { return !!LIVE; }, homeIdle: homeIdle, homeIdleStop: homeIdleStop, homeIdleHide: homeIdleHide, gym: gym, gymStop: gymStop, stream: stream, streamStop: streamStop };   // v48 gym (16-gym.js)   // v46 homeIdle (15-homeidle.js)   // v40: homeView / runHome (11-home.js)
+  HR.Arrival = { view: view, place: place, PLACES: PLACES, run: run, cityView: cityView, prepare: prepare, prepareDrop: function () { prepDrop(); }, _prep: function () { return PREP; }, homeView: homeView, runHome: runHome, playing: function () { return !!LIVE; }, homeIdle: homeIdle, homeIdleStop: homeIdleStop, homeIdleHide: homeIdleHide, gym: gym, gymStop: gymStop, stream: stream, streamStop: streamStop };   // v48 gym (16-gym.js)   // v46 homeIdle (15-homeidle.js)   // v40: homeView / runHome (11-home.js)
   if (!isBrowser && typeof module !== 'undefined' && module.exports) module.exports = HR.Arrival;
 })();
