@@ -982,6 +982,7 @@
         dr.hit = true;
         var sp = hyp(wall.d.vx, wall.d.vz);
         var WG = m._guard(wall.d);
+        if (m._through(H, wall.d, hyp(H.vx, H.vz) > 0.5 ? unit2(H.vx, H.vz) : [ux, uz], hyp(H.vx, H.vz))) { dr.brush = wall.d; return; }   // v90 through him: the drive goes on
         var sEdge = clamp(((H.str || 60) - (wall.d.str || 60)) / 100 - (dh < 5.5 ? WG.id * 0.12 : 0), -0.25, 0.3);   // v11.11 a strong driver bumps through; v14 an interior defender holds his ground in the paint
         H.vx *= 0.35 + sEdge; H.vz *= 0.35 + sEdge;
         if (sp < 1.0 && m.R() < 0.03) { m._offFoul(H, wall.d); return; }          // he was set: charge
@@ -1110,7 +1111,7 @@
       if (d > 0.9 && side < -0.15 && cdd > 0.5) { trail = true; c *= d < 3.2 ? 0.62 : 0.8; }
       // and a man still arriving at a run is not set: he bothers a close shot less than one who was waiting there
       var csp = hyp(cd.vx, cd.vz); if (!trail && d < 4.2 && csp > 2.5) c *= clamp(1.2 - csp * 0.09, 0.62, 1);
-      if (rimShot) c *= clamp(1 - ((p.str || 60) - (cd.str || 60)) / 160, 0.75, 1.25);   // v11.11 strong finishers play through contact
+      if (rimShot) { var ms = m._muscle(p, cd); c *= 1 - ms * (cdd < 1.1 ? 0.26 : 0.175); }   // v11.11 strong finishers play through contact (v90: a body on him counts for more than a hand near him)
     }
     var cs = c; c *= jk;   // cs: the same contest with his feet on the floor
     var pr = clamp(base * (1 - (d < 2.2 ? 0.32 : CON_K) * c) + (catchBonus || 0) * 0.08, 0.04, 0.93);
@@ -2654,6 +2655,8 @@
       H.wallT = m.time;
       var inw = H.vx * dir[0] + H.vz * dir[1], ww = Math.max(0, wall.vx * dir[0] + wall.vz * dir[1]) + Math.max(0, wd - 0.62) * 6;
       if (inw > ww) { H.vx -= dir[0] * (inw - ww); H.vz -= dir[1] * (inw - ww); }
+    } else if (wall && wd < 0.62 && !dr.hit && dr.t > 0.12 && m._through(H, wall, dir, sp)) {
+      // v90 through him: the drive goes on
     } else if (wall && wd < 0.62 && !dr.hit && dr.t > 0.12) {
       dr.hit = true; dr.hitT = dr.t; H.wallT = m.time;
       var dsp = hyp(wall.vx, wall.vz), sEdge = clamp(((H.str || 60) - (wall.str || 60)) / 100, -0.2, 0.3);
@@ -3305,7 +3308,8 @@
   MP._spinTick = function (H, A, dt) {
     var m = this, u = clamp(A.t / A.T, 0, 1);
     A.frame = Math.floor(A.t * 16) % (NF.dribrun || 8);
-    if (A.into && !A.hit && A.t > A.T * 0.45 && dist(A.into, H) < 0.85) {     // spun right into him
+    if (A.into && !A.hit && A.t > A.T * 0.45 && dist(A.into, H) < 0.85 && m._moveThru(H, A)) { /* v90 the turn carries on through him */ }
+    else if (A.into && !A.hit && A.t > A.T * 0.45 && dist(A.into, H) < 0.85) {     // spun right into him
       A.hit = true; H.vx *= 0.3; H.vz *= 0.3; A.dir = [A.dir[0] * 0.3, A.dir[1] * 0.3];
       m._ev('bump', { who: H.name, by: A.into.name, me: H.isMe && !m.autoMe, byMe: A.into.isMe && !m.autoMe, front: true });
       if (m.R() < 0.05) { H.act = null; m._offFoul(H, A.into); return; }
@@ -3334,6 +3338,44 @@
     }
     return m._hdlMove(H, m._defOf(H), e, B) !== false;
   };
+  // ---- v90 (Shine: "i want strength to have meaning"): who wins a body against a body. One number for every kind of
+  // contact: Strength against Strength, 1 = a whole mismatch (STR_GAP points), 0 = even, and even is what it always was.
+  var STR_GAP = 28;
+  MP._muscle = function (a, b) { return clamp(((a.str || 60) - (b.str || 60)) / STR_GAP, -1.3, 1.3); };
+  function handleK(H) { return clamp((g(H.a, 'dribble') - 50) / 45, 0, 1); }
+  // he gets moved: shoved along dir, off balance for a beat, then he has to recover (hard: 0..1)
+  MP._shove = function (d, dir, hard) {
+    d.vx += dir[0] * (2 + 1.6 * hard); d.vz += dir[1] * (2 + 1.6 * hard);
+    d.stun = Math.max(d.stun, 0.04 + 0.2 * hard); d.hung = Math.max(d.hung || 0, 0.02 + 0.2 * hard);
+    if (d.bite) d.bite.on = false;
+    if (!(d.biteRec > 0)) d.react += 0.1; d.biteRec = Math.max(d.biteRec || 0, 0.25 + 0.3 * hard);
+  };
+  // does a driver go through the contact? The stronger man with the ball under control does; a weaker or an even one
+  // doesn't. A handle makes the strength usable, P DEF (his feet) helps the defender keep his spot, I DEF in the paint.
+  // One try per contact: leaning on him again right away doesn't roll again.
+  MP._bully = function (H, d, k) {
+    var m = this, e = m._muscle(H, d); if (e <= 0 || (H.bullyT != null && m.time - H.bullyT < WALL_T)) return 0;
+    H.bullyT = m.time;
+    var G = m._guard(d), feet = Math.max(0, dHoop(H, m.teams[H.team].s * HX) < 5 ? G.id : G.pd);
+    return m.R() < clamp(Math.pow(e, 1.25) * (0.35 + 0.6 * handleK(H)) * (1 - 0.3 * feet) * k, 0, 0.85) ? clamp(e, 0.2, 1) : 0;
+  };
+  // square or shoulder contact in front of a drive (dir: the way he is going): through him, and he is knocked aside
+  MP._through = function (H, d, dir, sp) {
+    var m = this, lat = (d.x - H.x) * dir[1] - (d.z - H.z) * dir[0], off = clamp(Math.abs(lat) / 0.5, 0, 1);
+    var w = m._bully(H, d, (0.55 + 0.35 * off) * clamp(0.35 + sp / 6, 0.4, 1.1)); if (!w) return false;   // a shoulder is easier to go through than a chest, and it takes some speed
+    var s = Math.abs(lat) > 0.08 ? (lat > 0 ? 1 : -1) : (m.R() < 0.5 ? 1 : -1);
+    m._shove(d, unit2(dir[0] * 0.45 + dir[1] * s, dir[1] * 0.45 - dir[0] * s), w);
+    H.vx *= 0.7 + 0.2 * w; H.vz *= 0.7 + 0.2 * w; H.burst = Math.max(H.burst || 0, 0.2);
+    m._ev('bump', { who: H.name, by: d.name, me: H.isMe && !m.autoMe, byMe: d.isMe && !m.autoMe, front: true, won: true });
+    return true;
+  };
+  // a drop step or a spin into a man who was already there: the stronger man finishes the move through him
+  MP._moveThru = function (H, A) {
+    var m = this, d = A.into, w = m._bully(H, d, 1.2); if (!w) return false;
+    A.into = null; m._shove(d, unit2(d.x - H.x + A.dir[0] * 0.3, d.z - H.z + A.dir[1] * 0.3), w * 0.7);
+    m._ev('bump', { who: H.name, by: d.name, me: H.isMe && !m.autoMe, byMe: d.isMe && !m.autoMe, front: true, won: true });
+    return true;
+  };
   // ---- contact on a drive: a man on your hip
   MP._hipCheck = function (H, dir, dt) {
     var m = this, d = m._defOf(H); if (!d || d.stun > 0 || d.act || !dir) return null;
@@ -3341,6 +3383,16 @@
     var dsp = d.vx * dir[0] + d.vz * dir[1];
     if (!(fw > -0.7 && fw < 0.8 && dl > 0.2 && dl < 1.0 && dsp > 1.6)) return null;
     var s = lat > 0 ? 1 : -1, n = [dir[1] * s, -dir[0] * s];   // the way to him
+    // v90 (Shine: "high strength and a good dribble raises the chances of you bumping them out the way when they're on
+    // your hip"): he puts his shoulder in and the man comes off him. The drive goes on and that side is open again.
+    if (dl < 0.78) {
+      var w = m._bully(H, d, 1);
+      if (w) {
+        H.bumpT = m.time; m._shove(d, unit2(n[0] - dir[0] * 0.35, n[1] - dir[1] * 0.35), w);
+        m._ev('bump', { who: H.name, by: d.name, me: H.isMe && !m.autoMe, byMe: d.isMe && !m.autoMe, hip: true, won: true });
+        return null;
+      }
+    }
     var into = H.vx * n[0] + H.vz * n[1];
     if (into > 0) { H.vx -= n[0] * into * 0.9; H.vz -= n[1] * into * 0.9; }   // that side is shut
     if (dl < 0.78 && (!H.bumpT || m.time - H.bumpT > (H.isMe && !m.autoMe ? WALL_T : 0.75))) {
@@ -3438,14 +3490,22 @@
       if (!front) { tx += f[0] * 1.2; tz += f[1] * 1.2; }
       else if (P.bt <= 0) {       // a bump: shoulder into him, one dribble's worth of ground
         P.bt = 0.62;
-        var G = m._guard(d), gain = clamp(0.3 + ((H.str || 60) - (d.str || 60)) / 160 - G.id * 0.12 + (m.R() - 0.5) * 0.12, 0.04, 0.55);
-        P.gain = gain; P.gT = 0.25;
+        // v90 (Shine: "posting up with much more strength than your defender will make you back them down way easier"):
+        // the ground a bump takes is the strength between them. Even is a hard half step, a mismatch is a stride and now and
+        // then knocks him off balance, and a much weaker man is leaning on a wall.
+        var G = m._guard(d), e = m._muscle(H, d), gain = clamp(0.3 + e * (e > 0 ? 0.46 : 0.24) - G.id * 0.12 + (m.R() - 0.5) * 0.12, 0.02, 0.85);
+        P.gain = gain; P.gT = 0.25 + Math.max(0, gain - 0.3) * 0.45; P.n = (P.n || 0) + 1;
+        var won = e > 0.35 && m.R() < (e - 0.35) * 0.45;
         d.vx += f[0] * gain * 2.6; d.vz += f[1] * gain * 2.6;
-        m._ev('bump', { who: H.name, by: d.name, me: H.isMe && !m.autoMe, byMe: d.isMe && !m.autoMe, post: true, gain: gain });
+        if (won) m._shove(d, f, clamp(e, 0, 1) * 0.6);
+        m._ev('bump', { who: H.name, by: d.name, me: H.isMe && !m.autoMe, byMe: d.isMe && !m.autoMe, post: true, gain: gain, won: won });
       }
     }
+    var deep = P.gT > 0 && P.gain > 0.4;
     if (P.gT > 0) { P.gT -= dt; tx += f[0] * P.gain * 1.4; tz += f[1] * P.gain * 1.4; }
-    setT(H, clamp(tx, -BASE + 0.4, BASE - 0.4), clamp(tz, -SIDE + 0.4, SIDE - 0.4), 'walk');
+    // however far he moves him, he stops with room to go up: not underneath the basket
+    var over = 1.45 - ((hx - tx) * f[0] - tz * f[1]); if (push > 0.3 && over > 0) { over = Math.min(over, Math.max(0, (tx - H.x) * f[0] + (tz - H.z) * f[1])); tx -= f[0] * over; tz -= f[1] * over; }
+    setT(H, clamp(tx, -BASE + 0.4, BASE - 0.4), clamp(tz, -SIDE + 0.4, SIDE - 0.4), deep ? 'jog' : 'walk');
   };
   // the drop step: one big step past his hip to the rim
   MP._dropStep = function (H, side) {
@@ -3465,7 +3525,8 @@
   MP._dropTick = function (H, A, dt) {
     var m = this;
     A.frame = Math.min((NF.drive || 6) - 1, Math.floor(A.t / A.T * (NF.drive || 6)));
-    if (A.into && !A.hit && dist(A.into, H) < 0.8) {
+    if (A.into && !A.hit && dist(A.into, H) < 0.8 && m._moveThru(H, A)) { /* v90 his hip moves the man sealing that side */ }
+    else if (A.into && !A.hit && dist(A.into, H) < 0.8) {
       A.hit = true; H.vx *= 0.25; H.vz *= 0.25;
       m._ev('bump', { who: H.name, by: A.into.name, me: H.isMe && !m.autoMe, byMe: A.into.isMe && !m.autoMe, front: true });
       if (m.R() < 0.06) { H.act = null; m._offFoul(H, A.into); return; }
@@ -3487,12 +3548,20 @@
   MP._postAI = function (T, D, H, dt) {
     var m = this, P = H.postUp, hx = T.s * HX, dh = dHoop(H, hx);
     m._postTick(T, D, H, dt, P.t < P.next ? 1 : 0, 0);
+    // v90 he feels how the bumps are going: moving his man, he keeps going until he is under the rim; leaning on a wall, he
+    // stops wasting the clock and gets to his move
+    if (P.n && P.n !== P.nSeen) {
+      P.nSeen = P.n;
+      if (P.gain > 0.42 && dh > 2.2 && (P.more || 0) < 3 && m.shot > 5) { P.more = (P.more || 0) + 1; P.next = Math.max(P.next, P.t + 0.66); }
+      else if (P.gain < 0.12 && P.n >= 2) P.next = Math.min(P.next, P.t + 0.2);
+    }
     if (P.t < P.next && m.shot > 3 && dh > 1.8) return;
     var d = m._defOf(H), e = m._shotEV(H, 0), fr = m._toRim(H), r = rightOf(fr);
     var side = d ? (((d.x - H.x) * r[0] + (d.z - H.z) * r[1]) > 0 ? -1 : 1) : (m.R() < 0.5 ? 1 : -1);
     var ins = (g(H.a, 'inside') - 60) / 40, dr = (g(H.a, 'dribble') - 55) / 50, md = (g(H.a, 'mid') - 60) / 40, sg = ((H.str || 60) - 60) / 60;
     var w = { hook: 0.45 + 0.9 * ins, drop: 0.3 + 0.5 * ins + 0.7 * sg, spin: 0.15 + 0.4 * ins + 0.6 * dr, fade: 0.1 + 0.55 * ins + 0.35 * md,
       face: 0.12 + 0.6 * dr + 0.4 * md, kick: 0.25 };
+    if (d) { var em = m._muscle(H, d); w.drop += 0.45 * em; w.hook += 0.2 * em; if (em < 0) { w.face -= 0.35 * em; w.fade -= 0.25 * em; w.kick -= 0.3 * em; } }   // v90 over a weaker man he goes through him, against a stronger one he goes away from him or gives it up
     w.hook *= tm(H, 'hook', 0.2, 1.9); w.drop *= tm(H, 'dropstep', 0.2, 1.9); w.spin *= tm(H, 'postSpin', 0.2, 2);
     w.fade *= tm(H, 'postFade', 0.2, 2.2); w.face *= tm(H, 'faceUp', 0.2, 2.2); w.kick *= tm(H, 'share', 0.6, 1.5);
     Object.keys(w).forEach(function (k) { w[k] = Math.max(0.02, w[k]); });
@@ -3529,10 +3598,10 @@
     // too (not just the one the play was for), the more so the better his Inside scoring and post tendency
     if (!forced && !H.act && !H.drive && !H.postUp && !H.post && !m.street && m.off && (m.off.stage === 'set' || m.off.stage === 'action') && m.shot > 5 &&
         (!H.pTry || m.time - H.pTry > 5) && !(H.faced && m.time - H.faced < 6)) {
-      var dh0 = dHoop(H, T.s * HX), md0 = m._defOf(H), small = md0 && (H.hIn || 78) - (md0.hIn || 78) >= 3;
+      var dh0 = dHoop(H, T.s * HX), md0 = m._defOf(H), em0 = md0 ? m._muscle(H, md0) : 0, small = md0 && ((H.hIn || 78) - (md0.hIn || 78) >= 3 || (em0 > 0.6 && g(H.a, 'inside') >= 60));   // v90 a much weaker man is a mismatch too
       if (dh0 < (small ? 6.5 : 5.2) && (H.big || small)) {
         H.pTry = m.time;
-        var pc = (H.big ? 0.3 : 0.1) + (small ? 0.25 : 0) + clamp((g(H.a, 'inside') - 65) / 60, -0.2, 0.3);
+        var pc = (H.big ? 0.3 : 0.1) + (small ? 0.25 : 0) + clamp((g(H.a, 'inside') - 65) / 60, -0.2, 0.3) + 0.12 * em0;
         if (m.R() < clamp(pc, 0.05, 0.9) * tm(H, 'post', 0.25, 1.5) && m._postStart(H)) return;
       }
     }

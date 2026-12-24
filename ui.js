@@ -3518,10 +3518,12 @@ window.HR = window.HR || {};
     // v55 the moves and the contact
     if (t === 'move' && o.me && (o.move === 'spin' || o.move === 'dropstep' || o.move === 'bhb')) { mcCue(g, o.label || 'MOVE', false); return false; }
     if (t === 'bump') {
-      const now = performance.now(); if (now - (g.bumpAt || 0) < 900 || !(o.me || o.byMe)) return true;
+      const now = performance.now(); if ((now - (g.bumpAt || 0) < 900 && !o.won) || !(o.me || o.byMe)) return true;
       g.bumpAt = now;
-      if (o.me) mcCue(g, o.post ? 'BACKING HIM DOWN' : o.hip ? 'HE\'S ON YOUR HIP' : 'CUT OFF', !o.post);
-      else mcCue(g, o.post ? 'HOLD YOUR GROUND' : o.hip ? 'RIDING HIS HIP' : 'CUT HIM OFF', !!o.post);
+      // v90 strength: what the contact did (won: he was knocked off it), and in the post how much ground it took
+      const stuck = o.post && o.gain < 0.12;
+      if (o.me) mcCue(g, o.post ? (o.won ? 'KNOCKED HIM BACK' : stuck ? 'HE WON\'T BUDGE' : 'BACKING HIM DOWN') : o.won ? (o.hip ? 'BUMPED HIM OFF' : 'POWERED THROUGH') : o.hip ? 'HE\'S ON YOUR HIP' : 'CUT OFF', o.post ? stuck : !o.won);
+      else mcCue(g, o.won ? (o.post ? 'KNOCKED BACK' : 'BUMPED OFF') : o.post ? (stuck ? 'HOLDING HIM UP' : 'HOLD YOUR GROUND') : o.hip ? 'RIDING HIS HIP' : 'CUT HIM OFF', o.won || (o.post && !stuck));
       if (!o.post) Snd.play('tap');
       return true;
     }

@@ -1,0 +1,34 @@
+# v90: strength in contact
+
+Shine: "i want strength to have meaning, posting up with much more strength than your defender will make you back them down
+way easier and if you have high strength and a good dribble it raises the chances of you bumping them out the way when
+they're on your hip and better at getting them off you on straight line drives and whatever more".
+
+Before: a 40 point strength edge backed a man down 9% faster than an even matchup, and handle did nothing in contact.
+
+## The rule (match.js, all in the v55 contact section)
+- `_muscle(a, b)`: Strength against Strength, `STR_GAP` 28 points = 1 (a whole mismatch), 0 = even. Even matchups never win
+  a contact roll, so the v89 drive defence is unchanged there. Same rule for you and the computer, every player, every season.
+- `_bully`: does the ball handler win this contact? muscle^1.25 x (0.35 + 0.6 handle) x the defender's feet (P DEF outside,
+  I DEF in the paint, up to -30%). One roll per contact (`WALL_T` 1.6 s). A weaker or even man always gets 0.
+- `_shove`: the man who lost it stumbles 0.04-0.24 s, is slow for a beat, then recovers.
+
+## Where it counts
+- Post: ground per bump = 0.3 + muscle x 0.46 (x 0.24 when weaker) - I DEF. A big edge now and then knocks him back.
+  You stop with room to go up (1.45 m), never under the basket.
+- Man on your hip (`_hipCheck`): win it and he comes off you and that side opens again.
+- Man in front (`_through`): win it and the drive goes on. Harder than the hip, and it takes some speed.
+- Drop step or spin into a man sealing that side (`_moveThru`).
+- Finishing at the rim with a body on you: strength moves the contest up to 1.5x as much as before.
+- Computer: posts a much weaker man even at the same height, keeps backing down while it works, stops when he won't budge,
+  goes to the drop step over weaker men and to face-ups, fades and passes against stronger ones.
+- Not touched: rebounds (Rebound rating and minutes only), and the v89 rule that contact never sends you against your thumb.
+- Calls (ui.js): BUMPED HIM OFF, POWERED THROUGH, KNOCKED HIM BACK, HE WON'T BUDGE; on defence BUMPED OFF, KNOCKED BACK, HOLDING HIM UP.
+
+## Results
+- Backing down, m/s at gaps -28 / -14 / 0 / 14 / 28 (generated bigs 4 summers ahead): 0.07 / 0.13 / 0.39 / 0.66 / 1.08.
+- Bumped off the hip, 90 handle: even 0%, +14 43%, +28 80%; 55 handle at +28: 48%. In front: 0 / 30 / 53 / 25.
+- 192 full computer games a side per roster set, old -> new: points a team 43.6 -> 44.7 today, 45.4 -> 46.0 six summers ahead.
+- tests/strength.js [summers ahead]. tests/controls.js: its finish check counts 40 games, not 10 (about 1 in 11 starts a
+  stride late in the old build too, so 10 games was a coin flip).
+- Node tests that want the real Strength must set `global.window` and `global.HR` before requiring the game files.
