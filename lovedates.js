@@ -145,20 +145,21 @@
     steps[0].lines = ln.concat(steps[0].lines);
     return { k: cx.k || (sec ? 'runin' : 'normal'), v: v, title: title || (mine ? 'Date night' : r.n === 1 ? 'Second date' : 'Date ' + (r.n + 1)), cost: COST[v] || 0, steps: steps, second: sec ? { id: sec } : null };
   }
-  // v88 (Shine): the love is high and neither of you wants to go home. A kiss, the lights go out, the picture cuts to the
-  // street outside, and then it's morning. Nothing else is ever shown or described.
+  // v88 (Shine): the love is high and neither of you wants to go home. A kiss, she's at your window, the light goes
+  // out, and then it's morning. Nothing else is ever shown or described.
   var LATE = {
     couch: ['The movie ended twenty minutes ago. Neither of you has moved.', 'You couldn\'t say what the movie was about. Neither could she.', 'The credits are rolling. She turns the volume all the way down.', 'It\'s "are you still watching?" on the screen. Nobody\'s watching.'],
     drive: ['You park at the lookout and turn the engine off. The whole city is down there. She\'s looking at you.', 'The radio\'s playing something slow. Neither of you has said a word in a while.', 'The windows are up and the city\'s a long way down. She takes her seatbelt off.', 'You were going to drive her home an hour ago.'],
     bold: ['So are you going to keep looking at me like that, or are you going to do something about it?', 'I\'m not tired. Are you tired?', 'Come here. I\'m not going to ask twice.', 'You have a game coming up. I know. I don\'t care.'],
     soft: ['I don\'t want to go home yet.', 'Can I stay? With you, I mean.', 'I keep trying to say goodnight. I keep not doing it.', 'Stay a little longer. Please.'],
-    am: ['Sunlight. Coffee. She\'s up before you and she\'s humming.', 'You slept like a rock. She\'s already made coffee, and most of it\'s gone.', 'Morning. She\'s in the kitchen, dancing to something with no music on.', 'You wake up smiling. You can hear her laughing at something on her phone.'],
+    wake: ['You wake up first. She\'s still asleep, and she has all of the blanket.', 'Morning. She\'s out cold. You try very hard not to move.', 'The sun\'s up. She isn\'t. You lie there a while and don\'t think about basketball once.', 'You\'re awake before the alarm. She stole the blanket at some point. You let her have it.'],
+    am: ['By the time you\'re out of the shower she\'s made coffee, and she\'s humming.', 'An hour later she\'s up. There was coffee. Most of it\'s gone.', 'Later she\'s in the kitchen, dancing to something with no music on.', 'Breakfast. She\'s laughing at something on her phone and won\'t say what.'],
     say: ['Go win. Then call me.', 'You look calm. I did that.', 'Whoever\'s guarding you next, I feel bad for him.', 'Eat something. You\'ve got a game to win.', 'I\'ll be watching. Make it look easy.']
   };
   function lateStep(cx, v) {
     var L = cx.L, big = ['diva', 'boss', 'tease', 'wild', 'hoop'].indexOf(cx.c.pk) >= 0 || cx.c.sure, a = LATE[v], hers = big ? LATE.bold : LATE.soft, n = cx.r.lateN || 0, h = U.hash(cx.r.id), at = function (x) { return x[(h + n) % x.length]; };
     return step(cx, [['nar', at(a)], ['her', at(hers), big ? 'm:flirt:leanin' : 'm:shy:tuck']], [
-      ['Kiss her. Tonight can go late', 'none', [['do', 'You kiss her. She pulls you closer.', 'kiss'], ['nar', v === 'drive' ? 'You make it back to yours in eight minutes. The light goes out.' : 'The light goes out.', 'dark'], ['nar', at(LATE.am), 'morning'], ['her', LATE.say[(h + n * 2) % LATE.say.length], 'm:fond']], { d: 6, late: 1 }],
+      ['Kiss her. Tonight can go late', 'none', [['do', 'You kiss her. She pulls you closer.', 'kiss'], ['nar', (v === 'drive' ? 'You make it back to yours in eight minutes. ' : '') + 'She stops at the window and looks back at you. The light goes out.', 'dark'], ['nar', at(LATE.wake), 'asleep'], ['nar', at(LATE.am), 'morning'], ['her', LATE.say[(h + n * 2) % LATE.say.length], 'm:fond']], { d: 6, late: 1 }],
       ['Hold her hand and stay right here', 'sweet', [['do', 'She puts her head on your shoulder.', 'lean']]],
       ['Call it a night. Rest up for the game', 'none', [['her', 'Look at you, being responsible.', 'm:smile:nod']], { d: -1, rest: 1 }]]);
   }

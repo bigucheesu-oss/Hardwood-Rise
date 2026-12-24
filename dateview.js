@@ -63,30 +63,54 @@
     [/\$1,000|tip the waiter/i, 'tip'], [/the check\b|the bill\b/i, 'check'], [/waiter (brings|comes)|first course|plates (land|arrive)/i, 'food'], [/photographers|flashes|paparazzi/i, 'paps'], [/your phone (buzzes|lights)/i, 'myphone'], [/her phone (buzzes|lights)|on her phone/i, 'herphone'], [/selfie|takes? a (photo|picture)/i, 'selfie'], [/slow song|slow dance/i, 'slow'], [/\bdanc(e|es|ing)\b/i, 'dance'], [/pouring|\brain(s|ing)?\b/i, 'rain'], [/hold your kid/i, 'holdbaby'], [/spin her/i, 'spin'], [/tears|crying|\bcries\b/i, 'cry'], [/laugh/i, 'laugh'],
     [/head on your shoulder|leans (in|on|against)|moves closer|falls asleep/i, 'lean'], [/\bhugs?\b/i, 'hug'], [/steals? (a|your) fr/i, 'fry'], [/flowers|bouquet|tulips|peonies|roses/i, 'flowers'], [/small box/i, 'gift'], [/race you|races you/i, 'race'], [/hits play|plays you/i, 'music'], [/raise your glass|toast|clink/i, 'cheers']];
 
-  // v88: when a night goes late the picture leaves the room: your building from
-  // across the street, the two of you in the lit window, and the light goes out. After that it's morning.
-  // two dressed shapes holding each other in the window. B: her build, so it is really her
-  function two(P, x, y, B, t) {
-    var c = 0x1a0e18, sw = Math.round(Math.sin(t * 1.4) * 1.2), hw = B.hi * 0.29, ww = B.wa * 0.3, sh = B.sh * 0.24, hx = x - 11 + sw, mx = x + 11 + sw;
-    // you: a head taller, one arm around her
-    P.ell(mx - 2, y - 27, 4.6, 5.6, c); P.rect(mx - 3, y - 23, 5, 5, c); P.ell(mx, y - 14, 8.5, 5.5, c); P.poly([[mx - 8, y - 14], [mx + 8, y - 14], [mx + 6.5, y + 6], [mx - 6, y + 6]], c); P.poly([[mx - 6, y + 5], [mx + 6.5, y + 5], [mx + 6, y + 40], [mx + 1, y + 40], [mx + 0.5, y + 14], [mx - 1, y + 40], [mx - 6, y + 40]], c);
-    P.poly([[mx - 6, y - 13], [mx - 6, y - 8], [hx - 1, y + 1], [hx - 2, y - 3]], c);
-    // her: her own shoulders, waist and hips in a dress, and a hand on your shoulder
-    P.ell(hx + 1, y - 19, 4.3, 5.2, c); P.ell(hx - 2, y - 16, 4.2, 7.5, c); P.rect(hx - 1, y - 15, 4, 5, c); P.ell(hx, y - 8, sh, 3.6, c);
-    P.poly([[hx - sh, y - 8], [hx + sh, y - 8], [hx + ww, y + 2], [hx - ww, y + 2]], c); P.poly([[hx - ww, y + 1], [hx + ww, y + 1], [hx + hw * 0.92, y + 8], [hx + hw, y + 12], [hx + hw * 0.8, y + 24], [hx - hw * 0.8, y + 24], [hx - hw, y + 12], [hx - hw * 0.92, y + 8]], c);
-    P.poly([[hx - hw * 0.62, y + 23], [hx + hw * 0.62, y + 23], [hx + hw * 0.4, y + 40], [hx + 1, y + 40], [hx, y + 27], [hx - 1, y + 40], [hx - hw * 0.4, y + 40]], c);
-    P.poly([[hx + 3, y - 9], [hx + 4, y - 5], [mx + 1, y - 14], [mx, y - 18]], c);
+  // v88: when a night goes late. Still through your eyes (Shine): your place with the lamp going out, and her at the window
+  // in what she wore tonight, all of her, dark against the city. Then black, and after that it's morning.
+  var ROOM = null;
+  function room() {   // your place at night: a window from floor to ceiling
+    if (ROOM) return ROOM; ROOM = document.createElement('canvas'); ROOM.width = W; ROOM.height = H; var g = ROOM.getContext('2d'), r = F.rng(91), P = HR.Places.P(g, r), i;
+    P.rect(0, 0, W, H, 0x100c1c); P.grad(30, 10, 180, 214, [0x1a1c52, 0x3c3486, 0x8a5a9a, 0xd8887a]); for (i = 0; i < 46; i++) P.rect(30 + r() * 180, 10 + r() * 80, 1, 1, 0xd8d8ff); P.ell(178, 42, 11, 11, 0xf4f0ff); P.glow(178, 42, 44, 0xe8e4ff, 0.3);
+    [[0x3a2e70, 92], [0x241c4c, 62]].forEach(function (L) { var x = 26; while (x < 212) { var w = 12 + r() * 16, h = 20 + r() * L[1]; P.rect(x, 224 - h, w, h, L[0]); for (var y = 224 - h + 4; y < 220; y += 6) for (var q = x + 2; q < x + w - 2; q += 4) if (r() < 0.36) P.rect(q, y, 2, 2, r() < 0.3 ? 0xfff0c0 : 0xf0b860); x += w + 1; } });
+    P.rect(0, 0, 30, H, 0x100c1c); P.rect(210, 0, 30, H, 0x100c1c); P.rect(0, 0, W, 10, 0x100c1c); [30, 89, 148, 207].forEach(function (x) { P.rect(x, 10, 3, 214, 0x0c0916); }); P.rect(30, 10, 180, 3, 0x0c0916);
+    P.rect(0, 224, W, 40, 0x1c1428); P.poly([[30, 224], [210, 224], [236, 264], [4, 264]], 0x3a2a4a); [89, 148].forEach(function (x) { P.poly([[x, 224], [x + 3, 224], [120 + (x + 3 - 120) * 1.3, 264], [120 + (x - 120) * 1.3, 264]], 0x1c1428); });
+    for (i = 0; i < 5; i++) { P.rect(12 + i * 6, 6, 4, 218, i % 2 ? 0x3a2c4e : 0x2a2040); P.rect(202 + i * 6, 6, 4, 218, i % 2 ? 0x2a2040 : 0x3a2c4e); } P.rect(6, 4, 228, 3, 0x5a4a6a);
+    return ROOM;
   }
-  function outside(P, g, t, lit, B) {
-    var r = F.rng(77), i; P.grad(0, 0, W, 200, [0x070818, 0x12143a, 0x2a2456]); for (i = 0; i < 70; i++) P.rect(r() * W, r() * 130, 1, 1, Math.sin(t * 1.5 + i) > 0.6 ? 0xffffff : 0x8a8ac0);
-    P.glow(188, 44, 46, 0xe8e4ff, 0.28); P.ell(188, 44, 13, 13, 0xf0ecff); P.ell(184, 41, 3, 3, 0xd8d2ee); P.ell(192, 48, 2, 2, 0xd8d2ee);
-      for (i = 0; i < 8; i++) { var h2 = 50 + r() * 70; P.rect(i * 34 - 6, 214 - h2, 30, h2, 0x18163a); } P.rect(52, 62, 136, 160, 0x2c2238); P.rect(52, 62, 136, 4, 0x46384e); P.rect(48, 58, 144, 5, 0x3a2e46);
-      for (var y = 0; y < 4; y++) for (var x = 0; x < 4; x++) { var wx = 64 + x * 31, wy = 76 + y * 34, mine = x === 2 && y === 1, on = r() < 0.3 && !mine ? 0.5 : 0; if (mine) continue; P.rect(wx - 2, wy - 2, 23, 24, 0x1c1626); P.rect(wx, wy, 19, 20, 0x14162c); if (on > 0) { g.globalAlpha = on; P.rect(wx, wy, 19, 20, 0xffd080); g.globalAlpha = 1; if (mine) P.glow(wx + 9, wy + 10, 34, 0xffc060, 0.5 * on); } P.rect(wx + 9, wy, 1, 20, 0x1c1626); P.rect(wx - 2, wy + 21, 23, 2, 0x46384e); }
-      // your window: big enough to see the two of you in it
-      P.rect(92, 98, 60, 76, 0x1c1626); P.rect(95, 101, 54, 70, 0x14162c);
-      if (lit > 0) { g.globalAlpha = lit; P.rect(95, 101, 54, 70, 0xffd080); P.rect(95, 101, 54, 22, 0xffdc98); P.glow(122, 136, 70, 0xffc060, 0.4); g.save(); g.beginPath(); g.rect(95, 101, 54, 70); g.clip(); two(P, 122, 138, B, t); g.restore(); g.globalAlpha = 1; }
-      P.rect(92, 172, 60, 3, 0x46384e); P.rect(95, 101, 5, 70, 0x5a3a4a); P.rect(144, 101, 5, 70, 0x5a3a4a);
-      P.rect(0, 222, W, 42, 0x100e1a); P.rect(0, 222, W, 2, 0x2c283c); P.rect(20, 160, 2, 62, 0x0a0a12); P.ell(21, 158, 4, 4, 0xffe0a0); P.glow(21, 160, 36, 0xffd080, 0.35); for (i = 0; i < 5; i++) P.rect(10 + i * 50, 244, 24, 2, 0x3a3648);
+  // the first thing you see in the morning: she's asleep on her side with her back to you, in a T-shirt, most of the blanket
+  // hers. The line of her shoulder, waist and hip comes from her build.
+  function asleep(P, g, f, t, tee) {
+    var B = f.B, br = Math.sin(t * 1.3) * 0.9, r = F.rng(f.seed % 997), T = F.ramp(tee), S = f.skin, HR_ = f.hair, W0, x, y, i, base;
+    P.grad(0, 0, W, 130, [0xf0d8c8, 0xe6c8c0, 0xc8a8b4]); P.rect(128, 8, 92, 88, 0xfaf4ec); P.grad(132, 12, 84, 80, [0x9cc8ee, 0xf8dcb8, 0xffc890]); P.rect(172, 12, 3, 80, 0xfaf4ec); P.rect(132, 50, 84, 3, 0xfaf4ec); P.glow(174, 60, 100, 0xffe0a0, 0.45);
+    for (i = 0; i < 4; i++) { P.rect(112 + i * 5, 4, 4, 104, i % 2 ? 0xe8dce4 : 0xd8c8d4); P.rect(218 + i * 5, 4, 4, 104, i % 2 ? 0xd8c8d4 : 0xe8dce4); } P.rect(16, 30, 44, 34, 0x6a4a5a); P.rect(19, 33, 38, 28, 0xd88a6a); P.ell(38, 50, 8, 8, 0xf8e0a0);
+    P.rect(0, 96, W, 60, 0x7a5464); P.rect(0, 96, W, 3, 0x9a7080); P.rect(0, 118, 18, 146, 0x5a3a48);
+    P.rect(0, 146, W, 118, 0xd6d0e2); P.rect(0, 146, W, 2, 0xf0ecf6); P.rect(0, 242, W, 22, 0xc4bcd6); for (i = 0; i < 6; i++) P.rect(r() * 120, 246 + r() * 14, 20 + r() * 40, 1, 0xaea4c4);
+    P.ell(48, 214, 66, 33, 0xb4aac8); P.ell(47, 209, 66, 33, 0xeeeaf6); P.ell(40, 199, 50, 19, 0xffffff); P.ell(66, 226, 38, 11, 0xdad4e8);
+    // her outline, from the neck to her feet: [x, height above the bed]
+    base = 240; W0 = F.ramp(0x7684c4); var WH = F.ramp(0xe8e4f2), dh = B.hi - 28, dw = B.wa - 17;
+    var K = [[76, 44], [92, 62], [110, 57 + B.sh * 0.8 + br], [126, 56 + B.sh * 0.68 + br], [150, 46 + dw * 2 + br * 0.6], [172, 60 + dh * 1.5], [188, 66 + dh * 2], [206, 62 + dh * 1.7], [228, 50 + dh * 1.2], [262, 42 + dh * 0.8]];
+    function top(q) { for (var k = 1; k < K.length - 1; k++) if (q <= K[k][0]) break; var a = K[k - 1], b = K[k], u = clamp((q - a[0]) / (b[0] - a[0]), 0, 1), p = K[Math.max(0, k - 2)], n = K[Math.min(K.length - 1, k + 1)], m0 = (b[1] - p[1]) / (b[0] - p[0]) * (b[0] - a[0]), m1 = (n[1] - a[1]) / (n[0] - a[0]) * (b[0] - a[0]), u2 = u * u, u3 = u2 * u; return base - ((2 * u3 - 3 * u2 + 1) * a[1] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * b[1] + (u3 - u2) * m1); }
+    function edge(v) { return 148 + v * 18 - Math.sin(v * 3.1) * 9 + Math.sin(v * 11) * 2; }   // where the blanket starts, v: 0 at her side, 1 at the bed
+    var BY = [0, 0.5, 0.12, 0.62, 0.75, 0.25, 0.88, 0.38];
+    function px(x, y, R, l) { g.fillStyle = F.css(R[clamp(Math.floor(l * 5 + BY[(x & 1) + (y & 3) * 2] * 0.5), 0, 5)]); g.fillRect(x, y, 1, 1); }
+    function body(cover) {
+      for (var x = 76; x < W; x++) { var y0 = Math.round(top(x)), h = base - y0; for (var y = y0; y < base; y++) {
+        var v = (y - y0) / h, e = edge(v); if (cover ? x < e : x > e + 6 || x < 80 + Math.pow(Math.max(0, v - 0.45) / 0.55, 2) * 16) continue;
+        var sl = (top(x + 3) - top(x - 3)) / 6, l = 0.86 - Math.pow(v, 1.3) * 0.62 + clamp(sl, -0.6, 0.6) * 0.16; if (y === y0) l = 0.05;
+        if (cover) { var fo = Math.sin((x - 150) * 0.10 + v * 4.2) * 0.07 + Math.sin((x - 150) * 0.23 - v * 6) * 0.04, rim = x < e + 9 + Math.sin(v * 8) * 2; px(x, y, rim ? WH : W0, rim ? (x < e + 1 ? 0.2 : 0.86 - v * 0.3 - (x > e + 7 ? 0.25 : 0)) : l + fo); }
+        else { if (Math.abs(v - 0.5 - Math.sin((x - 84) * 0.026) * 0.05) < 0.03) l -= 0.09; if (x > 128) l += Math.sin((x - 128) * 0.5 + v * 9) * 0.045; if (x > e - 3) l -= 0.2; if (x < 84) l -= 0.1; px(x, y, T, l); }
+      } }
+    }
+    body(0);
+    // the arm on top: a short sleeve, then her elbow under the blanket
+    var ax = 108, ay = top(108) + 13, bx = 160, by = top(150) + 15, aw = 10 * B.ar; for (i = 0; i <= 104; i++) { var u = i / 104, cx = Math.round(lerp(ax, bx, u)), cy = lerp(ay, by, u) - Math.sin(u * 3.1) * 3, slv = u < 0.46, C = slv ? T : S, w = lerp(aw + 1, aw * 0.78, u) + (slv ? 1.6 : 0), cap = u < 0.09 ? Math.sqrt(1 - Math.pow(1 - u / 0.09, 2)) : 1; w *= cap; for (y = -Math.floor(w); y <= w; y++) px(cx, Math.round(cy + y), C, y > w - 1.2 || (u > 0.43 && slv) ? 0.15 : 0.84 - (y / w + 1) * 0.24); }
+    body(1);
+    // neck and the back of her head
+    for (x = 62; x < 86; x++) for (y = Math.round(lerp(192, top(86) + 8, (x - 62) / 24)); y < 222 - (x - 62) * 0.2; y++) px(x, y, S, 0.72 - (y - 190) * 0.014); for (i = 0; i < 38; i++) P.rect(84 - Math.sin(i / 38 * 3.14) * 4, Math.round(top(86)) + 6 + i, 3, 1, T[1]);
+    var st = f.style, big = st === 'afro' || st === 'curly', long = st === 'long' || st === 'wavy' || st === 'braids' || st === 'pony' || st === 'bangs';
+    function blob(cx, cy, rx, ry, a) { for (var j = -Math.ceil(ry); j <= ry; j++) for (var q = -Math.ceil(rx); q <= rx; q++) { var wob = big ? Math.sin(Math.atan2(j, q) * 11) * 0.07 : 0, d = q * q / (rx * rx) + j * j / (ry * ry) + wob; if (d > 1) continue; var n = big ? (Math.sin(q * 1.1) * Math.sin(j * 1.1) + 1) / 2 : (Math.sin(q * 0.18 * (a || 1) + j * 0.95 + q * q * 0.006) + 1) / 2; if (a) { px(Math.round(cx + q), Math.round(cy + j), HR_, 0.52 - j / ry * 0.3 + Math.sin(j / ry * 9) * 0.12); continue; } px(Math.round(cx + q), Math.round(cy + j), HR_, d > 0.9 ? 0.05 : 0.6 - j / ry * 0.24 - d * 0.18 + (n - 0.5) * 0.26); } }
+    if (big) blob(50, 196, 35, 32); else { blob(52, 197, 27, 25); if (st === 'bun' || st === 'buns2') blob(32, 176, 12, 11); }
+    if (long) for (i = 0; i <= 26; i++) { var hu = i / 26; blob(lerp(60, 116, hu), lerp(206, 232, hu) - Math.sin(hu * 3) * 3, lerp(17, 6, hu), lerp(17, 5, hu), 0.5); } else if (!big && st !== 'bun' && st !== 'buns2') blob(64, 208, 17, 14);
+    // light coming across the bed
+    g.fillStyle = 'rgba(255,214,150,0.10)'; for (i = 0; i < 60; i++) g.fillRect(150 - i, 148 + i * 2, 70, 2);
   }
   function mount(host, o) {
     o = o || {}; if (!o.her || !o.her.f) return null;
@@ -106,7 +130,7 @@
     function mood(m, t) { Z.mood = MOOD[m] ? m : 'smile'; Z.moodT = t || 0; }
     function burst(x, y, n, kind, c) { for (var i = 0; i < n; i++) Z.pops.push({ x: x + (rnd() - 0.5) * 26, y: y + (rnd() - 0.5) * 12, vx: (rnd() - 0.5) * 34, vy: -12 - rnd() * 26, t: 0, life: 1 + rnd() * 0.9, kind: kind || 'heart', c: c }); }
     function beat(k) {
-      if (k === 'dark' || k === 'morning') { Z.cut = k; Z.cutT = 0; Z.beats = []; Z.pops = []; Z.holdT = 0; Z.pink = Z.eyes = 0; act(null); Z.act = null; mood('fond'); return; }
+      if (k === 'dark' || k === 'asleep' || k === 'morning') { Z.cut = k; Z.cutT = 0; Z.beats = []; Z.pops = []; Z.holdT = 0; Z.pink = Z.eyes = 0; act(null); Z.act = null; mood('fond'); return; }
       if (DUR[k] == null) { if (ACT[k]) act(k); return; }
       var last = Z.beats[Z.beats.length - 1]; if (last && last.k === k && Z.t - last.t < 1) return;
       Z.beats.push({ k: k, t: Z.t, d: DUR[k] });
@@ -196,9 +220,17 @@
       F.render(f, Z.D || C, { buf: buf, into: fcv, w: FW, h: FH, cx: FW / 2, cy: FC, outfit: O, style: style, legs: lay === 's', prop: prop, ring: Z.ringOn, veil: o.v === 'chapel' });
       var X = at.x - FW / 2 * z + sh, Y = at.y - (FC - 20) * z - 20 + Z.zoom * 22 + (on('spin') >= 0 ? -bell(on('spin')) * 26 : 0); g.drawImage(fcv, Math.round(X), Math.round(Y), Math.round(FW * z), Math.round(FH * z));
     }
-    function cutaway(t) {   // o.cut: 'dark' then 'morning'
+    function cutaway(t) {   // 'dark', 'asleep', then 'morning'
       var a = clamp(Z.cutT / 0.7, 0, 1);
-      if (Z.cut === 'dark') { outside(P, g, t, clamp(1 - (Z.cutT - 2.6) / 0.6, 0, 1), f.B); }
+      if (Z.cut === 'dark') {
+        var lamp = clamp(1 - (Z.cutT - 1.5) / 0.25, 0, 1), out = clamp((Z.cutT - 5) / 1.2, 0, 1), sw = Math.sin(t * 1.1);
+        g.drawImage(room(), 0, 0); if (!Z.nt) { Z.nt = document.createElement('canvas'); Z.ntB = new F.Buf(220, 366); Z.ntO = O.big ? F.dress('turtle', f.lk.tc || '#8a1a2c', 0x1d1c2b) : O; }
+        F.render(f, Object.assign({}, F.REST, STAND, { hip: 5 + sw * 1.5, lean: sw * 0.8, tilt: 3 + sw, smile: 0.6, open: 0.8, breath: C.breath, hairX: sw * 0.5 }), { buf: Z.ntB, into: Z.nt, w: 220, h: 366, cx: 110, cy: 62, outfit: Z.ntO, style: style, ring: Z.ringOn });
+        var ng = Z.nt.getContext('2d'); ng.save(); ng.globalCompositeOperation = 'source-atop'; ng.fillStyle = 'rgba(14,8,26,' + (0.985 - lamp * 0.585) + ')'; ng.fillRect(0, 0, 220, 366); ng.restore();
+        P.ell(120, 250, 40, 5, 0x120c1e); g.imageSmoothingEnabled = true; g.drawImage(Z.nt, 120 - 110 * 0.69, 250 - 338 * 0.69, 220 * 0.69, 366 * 0.69); g.imageSmoothingEnabled = false;
+        if (lamp > 0) { g.globalAlpha = lamp; P.glow(6, 150, 150, 0xffb860, 0.5); g.globalAlpha = 1; } if (out > 0) { g.fillStyle = 'rgba(6,4,12,' + out + ')'; g.fillRect(-4, 0, W + 8, H); }
+      }
+      else if (Z.cut === 'asleep') asleep(P, g, f, t, [0xf0ece4, 0x5a6a9a, 0xd88a9a, 0x4a4a5c][f.seed % 4]);
       else {
         HR.Places.draw(g, 'kitchen', t, 0, 0); P.glow(120, 40, 150, 0xffe0a0, 0.28); if (!Z.amO) Z.amO = F.dress(['sweater', 'hoodie'][f.seed % 2], ['#e8d8c0', '#c8b0d8', '#b8d0c0'][f.seed % 3], 0x3a4a68);
         var D = Object.assign({}, F.REST, STAND2, { smile: C.smile, mouth: (Z.D || C).mouth, open: (Z.D || C).open, blush: 0.25, nod: C.nod, tilt: C.tilt, breath: C.breath, hairX: C.hairX, hip: Math.sin(t * 1.2) * 3 - 2 });
