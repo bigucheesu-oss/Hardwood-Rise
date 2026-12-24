@@ -66,6 +66,7 @@
 .lv-v button b{display:block;font:700 15px/1.15 var(--bd);padding:7px 8px 0} .lv-v button span{display:block;font:600 14px/1.2 var(--bd);color:var(--gold);padding:2px 8px 8px}
 .lv-v button.fav{box-shadow:0 0 0 2px #ff5aa8} .lv-v button em.lt{top:26px;background:#3a2a6a;color:#ffe0a0} .lv-v button em{position:absolute;right:6px;top:6px;font:7px/1 var(--hd);font-style:normal;background:#ff5aa8;color:#1a0818;padding:5px 5px 4px} .lv-v button.no{opacity:.42}
 .lv-st{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center;width:100%;text-align:left;padding:8px;background:linear-gradient(90deg,#4a2a10,#2a1a40);border:2px solid var(--gold);color:var(--ink);cursor:pointer;margin-bottom:10px} .lv-st img{width:120px;height:72px;object-fit:cover;image-rendering:pixelated} .lv-st small{display:block;font:8px/1.5 var(--hd);color:var(--gold)} .lv-st b{display:block;font:700 19px/1.15 var(--bd);color:#fff;margin:3px 0} .lv-st span{font:600 14px/1.25 var(--bd);color:var(--dim)}
+.lv-tdy{font:600 16px/1.3 var(--bd);color:var(--dim);margin-bottom:6px} .lv-tdy b{color:var(--gold)}
 .lv-st.yrs{border-color:var(--teal);background:linear-gradient(90deg,#0f4a48,#2a1a40)} .lv-st.yrs small{color:var(--teal)}
 .lv-st.ring{border-color:#8ad8ff;background:linear-gradient(90deg,#103a5a,#2a1a40);grid-template-columns:48px 1fr;font-size:30px}
 .lv-dc{display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;background:var(--panel);border:2px solid var(--deep);padding:10px;margin-bottom:8px} .lv-dc img{width:64px;height:64px;border-radius:50%;image-rendering:pixelated;border:2px solid var(--line)} .lv-dc .n{font:700 18px/1.1 var(--bd);color:#fff} .lv-dc .n small{display:block;font:600 14px/1.25 var(--bd);color:var(--dim)}
@@ -120,8 +121,8 @@
   function book() {
     const st = S(), L = Lv(), pl = L.plans(st), days = {}; pl.forEach(p => { (days[p.n] = days[p.n] || []).push(p); });
     const waits = L.list(st).filter(v => !v.plan && v.dueText);
-    setHTML(`<div class="lv-h"><h2>Date book</h2></div>${X_}${tabs()}<div class="lv-b">
-      ${Object.keys(days).map(n => `<div class="lv-sec">${esc(days[n][0].day.toUpperCase())}</div>${days[n].map(p => `<button class="lv-r" data-lv="${p.today ? 'date' : 'chat'}:${p.id}"><img src="${face(p.c)}" alt=""><span style="min-width:0"><span class="n">${esc(p.c.first)}${p.clash ? '<i class="md">DOUBLE-BOOKED</i>' : ''}</span><span class="d pl" style="display:block">${'☾ Night'} · ${esc(p.vn || 'your pick')}</span></span><span class="e">${p.today ? 'GO ▸' : ''}</span></button>`).join('')}`).join('')}
+    setHTML(`<div class="lv-h"><h2>Date book</h2></div>${X_}${tabs()}<div class="lv-b"><div class="lv-tdy">Today is <b>${Dy().weekday(st)}</b></div>
+      ${Object.keys(days).map(n => `<div class="lv-sec">${esc((days[n][0].day + (/^in/.test(days[n][0].inn) ? ' · ' + days[n][0].inn : '')).toUpperCase())}</div>${days[n].map(p => `<button class="lv-r" data-lv="${p.today ? 'date' : 'chat'}:${p.id}"><img src="${face(p.c)}" alt=""><span style="min-width:0"><span class="n">${esc(p.c.first)}${p.clash ? '<i class="md">DOUBLE-BOOKED</i>' : ''}</span><span class="d pl" style="display:block">${'☾ Night'} · ${esc(p.vn || 'your pick')}</span></span><span class="e">${p.today ? 'GO ▸' : ''}</span></button>`).join('')}`).join('')}
       ${pl.length ? '' : '<div class="lv-none"><b>NOTHING BOOKED</b>Ask her out and she\'ll save the night. If you book it, show up.</div>'}
       ${waits.length ? `<div class="lv-sec">WAITING ON YOU</div>${waits.map(v => `<button class="lv-r" data-lv="date:${v.id}"><img src="${face(v.c, v.mad ? 'mad' : '')}" alt=""><span style="min-width:0"><span class="n">${esc(v.first)}</span><span class="d ${v.late ? 'late' : ''}" style="display:block">⏳ ${esc(v.dueText)}</span></span><span class="e">ASK HER ▸</span></button>`).join('')}` : ''}</div>`);
   }
@@ -167,11 +168,11 @@
     const st = S(), L = Lv(), D = LD(), v = L.view(st, id); if (!v) return render(); const same = P.plan && P.plan.id === id; if (!same) P.plan = { id, when: null };
     // v77 a date is a night out: tonight when it's a date night, or one of the next two of them
     P.id = id; const N = Dy().ensure(st).ln, nn = D.why(st, id, 'night'), is = L.isNight(st), cap = t => t.charAt(0).toUpperCase() + t.slice(1);
-    const slots = [['0n', 'Tonight', is ? '🌙 NOW' : 'GAME WEEK', nn]]; for (let k = 1; k <= 2; k++) { const at = L.plans(st).filter(p => p.n === N + k && p.id !== id)[0]; slots.push([k + 'n', cap(L.dayName(st, N + k)), at ? 'WITH ' + at.c.first.toUpperCase() : '🌙 NIGHT', null]); }
+    const slots = [['0n', 'Tonight', is ? '🌙 NOW' : 'GAME WEEK', nn]]; for (let k = 1; k <= 2; k++) { const at = L.plans(st).filter(p => p.n === N + k && p.id !== id)[0]; slots.push([k + 'n', cap(L.dayName(st, N + k)), at ? 'WITH ' + at.c.first.toUpperCase() : '🌙 ' + L.dayIn(st, N + k).toUpperCase(), null]); }
     if (!P.plan.when) P.plan.when = !nn ? '0n' : '1n';
     const wh = P.plan.when, now = wh[0] === '0', w = 'night', o = D.opts(st, id, w), blocked = now && o.why, away = v.away && !now;
     const vs = o.venues.filter(x => !(x.v === 'couch' && w === 'day')); const yours = now ? vs.filter(x => x.plan)[0] : null;   // v88 what you booked comes first, whatever else is going on
-    const body = blocked ? `<div class="lv-none"><b>NOT NOW</b>${esc(o.why)}. Book her for another night.</div>` : away ? '<div class="lv-none"><b>SHE\'S AWAY</b>You can call her today.</div>' :
+    const body = blocked ? `<div class="lv-none"><b>NOT NOW</b>${esc(o.why)}. Today is ${Dy().weekday(st)}. Book her for another night.</div>` : away ? '<div class="lv-none"><b>SHE\'S AWAY</b>You can call her today.</div>' :
       now && o.force ? `<button class="lv-st" data-lv="force:"><img src="${thumb(o.force.v)}" alt=""><span><small>★ THIS CAN\'T WAIT</small><b>${esc(o.force.n)}</b><span>Go to her</span></span></button>` :
       `${now && o.propose ? '<button class="lv-st ring" data-lv="ring:"><span>💍</span><span><small>IS THIS THE NIGHT?</small><b>Propose</b><span>The ring\'s been in your sock drawer for a week</span></span></button>' : ''}
       ${yours ? `<button class="lv-st yrs" data-lv="venue:${yours.ok ? yours.v : ''}"><img src="${thumb(yours.v)}" alt=""><span><small>📅 WHAT YOU BOOKED${v.dates ? '' : ' · FIRST DATE'}${yours.late ? ' · 🌙 COULD GO LATE' : ''}</small><b>${esc(yours.n)}</b><span>${yours.cost ? usd(yours.cost) : 'Free'}. ${yours.ok ? 'She\'s looking forward to it' : 'You can\'t afford it tonight'}</span></span></button>` : ''}

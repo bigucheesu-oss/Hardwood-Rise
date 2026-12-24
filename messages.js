@@ -112,7 +112,7 @@
   // ------------------------------------------------------------------ one conversation
   function when(id, m) {   // the day it was sent. Hers count date nights, the studio's count off days
     const st = S(), D = Dy().ensure(st), k = (isCrew(id) ? D.n || 0 : Lv()._.offN(st)) - (m.n || 0);
-    if (isCrew(id)) { if (k <= 0) return D.off ? 'Today' : 'Yesterday'; const d = k * 2 + (D.off ? 0 : 1), WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']; return d < 7 ? WD[(((D.day - d) % 7) + 7) % 7] : d < 14 ? 'Last week' : Math.round(d / 7) + ' weeks ago'; }
+    if (isCrew(id)) { if (k <= 0) return D.off ? 'Today' : 'Yesterday'; const d = k * 2 + (D.off ? 0 : 1); return d < 7 ? Dy().weekday(st, -d) : d < 14 ? 'Last week' : Math.round(d / 7) + ' weeks ago'; }
     return k <= 0 ? 'This week' : k === 1 ? 'Last week' : k + ' weeks ago';
   }
   function wave(seed, n) { let h = (seed >>> 0) || 7, o = ''; for (let i = 0; i < n; i++) { h = Math.imul(h ^ (h >>> 13), 16777619) >>> 0; o += `<u style="height:${5 + h % 15}px;animation-delay:-${(h % 9) / 10}s"></u>`; } return o; }
@@ -201,7 +201,7 @@
     if (P.day == null || !sl.some(s => s.k === P.day && !s.why)) { const f = sl.filter(s => !s.why && !s.mine)[0]; P.day = f ? f.k : null; }
     const w = G().guests(st), pick = sl.filter(s => s.k === P.day)[0], pl = G().planText(st); if (!w.some(x => x.k === P.wi)) P.wi = '';
     P.el.innerHTML = head('Plan a studio night', C ? '★ ' + C.n : pl ? 'Booked: ' + pl : G().status(st) || 'The room over the Spin Cycle') + `<div class="ms-s">
-      ${HR.Session ? `<img class="ms-hero" src="${HR.Session.still('room')}" alt="">` : ''}<h3>When</h3><div class="ms-d">${sl.map(s => `<button class="${s.k === P.day ? 'on' : ''} ${s.why ? 'no' : ''}" data-ms="day:${s.k}" ${s.why ? `data-why="${esc(s.why)}"` : ''}>${esc(s.label)}<small class="${s.who || s.night ? 'hot' : ''}">${esc(s.why || (s.mine ? 'You\'re booked' : s.who ? '⚠ Date with ' + s.who : s.night ? '🌙 Date night' : 'The room\'s free'))}</small></button>`).join('')}</div>
+      ${HR.Session ? `<img class="ms-hero" src="${HR.Session.still('room')}" alt="">` : ''}<h3>When<span style="float:right;font:500 14px/1.6 var(--bd);opacity:.65">Today is ${Dy().weekday(st)}</span></h3><div class="ms-d">${sl.map(s => `<button class="${s.k === P.day ? 'on' : ''} ${s.why ? 'no' : ''}" data-ms="day:${s.k}" ${s.why ? `data-why="${esc(s.why)}"` : ''}>${esc(s.label)}<small class="${s.who || s.night ? 'hot' : ''}">${esc(s.why || (s.mine ? 'You\'re booked' : s.who ? '⚠ Date with ' + s.who : (/^in/.test(s.inn) ? cap(s.inn) + ' · ' : '') + (s.night ? '🌙 Date night' : 'The room\'s free')))}</small></button>`).join('')}</div>
       <h3>Who's coming</h3><div class="ms-d">${w.map(x => `<button class="${x.k === P.wi ? 'on' : ''}" data-ms="with:${x.k}">${esc(x.n)}<small>${esc(x.d)}</small></button>`).join('')}</div>
       <div style="display:flex;flex-direction:column;gap:9px;margin-top:20px"><button class="ms-go ${pick ? '' : 'off'}" data-ms="book" ${pick ? '' : 'data-why="Pick a night first"'}>${pick && pick.k === 0 ? 'Go up now' : pick ? 'Text him' : 'No nights open'}${pick && pick.k === 0 ? '<small>−8 energy · the rest of your night</small>' : ''}</button>${pl ? `<button class="ms-go gy" data-ms="cancel">Cancel ${esc(pl.toLowerCase())}</button>` : ''}</div></div>`;
   }

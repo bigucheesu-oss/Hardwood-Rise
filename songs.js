@@ -113,8 +113,7 @@
   }
 
   // ------------------------------------------------------------------ booking the room
-  var WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  function dayName(st, n) { var D = Dy().ensure(st), k = n - N(st); if (k <= 0) return D.off ? 'tonight' : 'today'; var w = WD[(D.day + (D.off ? k * 2 : k * 2 - 1) + 7000) % 7]; return (k * 2 >= 7 ? 'next ' : '') + w; }
+  function dayName(st, n) { var k = n - N(st), D = Dy(); if (k <= 0) return D.ensure(st).off ? 'tonight' : 'today'; return D.dayWord(st, D.offIn(st, k)); }
   function rest(st) { return Math.max(0, ensure(st).last + 2 - N(st)); }   // he needs an off day to mix the last one
   function whyNot(st) {
     var M = ensure(st); if (!M.num) return 'You don\'t have his number'; if (M.cold) return 'Laz isn\'t answering'; if (!Dy().isOff(st)) return 'The room is for off days';
@@ -128,7 +127,7 @@
       var dn = k === 0 ? (D.lday ? D.ln : null) : (D.lx != null && k === D.lx ? D.ln + 1 : null), at = null;
       if (dn != null && L) { try { at = L.plans(st).filter(function (p) { return p.n === dn; })[0] || null; } catch (e) { at = null; } }
       var w = k === 0 ? whyNot(st) : M.cold ? 'Laz isn\'t answering' : M.last + 2 - (n + k) > 0 ? 'Still mixing' : null, nm = dayName(st, n + k);
-      out.push({ k: k, label: nm.charAt(0).toUpperCase() + nm.slice(1), why: w, who: at ? at.c.first : null, night: dn != null, mine: !!(M.book && M.book.n === n + k) });
+      out.push({ k: k, label: nm.charAt(0).toUpperCase() + nm.slice(1), why: w, inn: k ? Dy().inDays(Dy().offIn(st, k)) : '', who: at ? at.c.first : null, night: dn != null, mine: !!(M.book && M.book.n === n + k) });
     } return out;
   }
   // who comes with you: { k, n, d }. Your girl sits on the couch, a teammate gets a verse
@@ -144,7 +143,7 @@
     return { ok: 1, day: d, clash: s.who };
   }
   function cancel(st) { var M = ensure(st); if (!M.book) return null; M.book = null; push(st, 'laz', 'm', 'I can\'t make it. I\'m sorry. Another night?'); text(st, 'laz', X().txt.cancel); M.res = clamp(M.res - 2, 0, 100); delete M.un.laz; return { ok: 1 }; }
-  function planText(st) { var M = ensure(st); if (!M || !M.book || M.book.n < N(st)) return null; var d = dayName(st, M.book.n); return d.charAt(0).toUpperCase() + d.slice(1); }
+  function planText(st) { var M = ensure(st); if (!M || !M.book || M.book.n < N(st)) return null; var d = dayName(st, M.book.n), i = Dy().inDays(Dy().offIn(st, M.book.n - N(st))); return d.charAt(0).toUpperCase() + d.slice(1) + (/^in/.test(i) ? ' (' + i + ')' : ''); }
   // the off day's invite (HR.Days asks). booked: you said you'd be there
   function tonight(st) { var M = ensure(st); return M && M.num && M.book && M.book.n === N(st) ? { booked: 1 } : null; }
   function inviteW(st) {   // how much he wants you up there on a night you haven't booked

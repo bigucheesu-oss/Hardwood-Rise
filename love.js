@@ -251,13 +251,11 @@
   function isNight(st) { var D = Dy() && Dy().ensure(st); return !!(D && D.off && D.lday); }
   function ids(L) { return Object.keys(L.rels); }
   function persona(c) { return TX().P[c.pk]; }
-  // off days are every other day of the calendar, so a plan `k` off days from now has a weekday
-  var WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  function dayName(st, n) {
-    var DD = Dy().ensure(st), k = n - offN(st), e = Dy().LOVE_EVERY || 4, d = k <= 0 ? (isNight(st) ? 0 : (DD.lx || e)) : (DD.lx || e) + (k - 1) * e, w = WD[(dayN(st) + d * 2 + 7000) % 7];
-    return d === 0 ? 'today' : d * 2 >= 14 ? w + ' after next' : d * 2 >= 7 ? 'next ' + w : w;
-  }
+  // the name of date night `n`, on the one calendar everybody uses (HR.Days)
+  function dayName(st, n) { return Dy().dayWord(st, Dy().nightIn(st, n)); }
   function nightName(st, n) { var t = dayName(st, n); return t === 'today' ? 'tonight' : / after next$/.test(t) ? t.replace(' after next', ' night, two weeks out') : t + ' night'; }
+  function dayIn(st, n) { return Dy().inDays(Dy().nightIn(st, n)); }
+  function planDay(st, n) { var i = dayIn(st, n); return /^in/.test(i) ? cap1(dayName(st, n)) + ' (' + i + ')' : cap1(i === 'tomorrow' ? 'tomorrow night' : i); }   // "Tuesday (in 5 days)"
   function cap1(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
   function dayLabel(st, n) { return cap1(nightName(st, n)); }
 
@@ -373,7 +371,7 @@
       public: !!r.f.pub, gf: mine, engaged: !!r.f.engaged, married: !!r.f.married, moved: !!r.f.moved, side: !!r.f.side, dark: !!r.f.dark, kids: L.kids.filter(function (k) { return !k.m || k.m === id; }), preg: !!r.f.preg, away: r.away || 0,
       serious: mine, heart: r.mad ? 'Mad at you' : r.chem >= 85 ? 'In love' : r.chem >= 65 ? 'Falling for you' : r.chem >= 45 ? 'Into you' : r.chem >= 25 ? 'Interested' : 'Cooling off', mad: !!r.mad,
       sus: mine ? Math.round(r.sus) : 0, susWord: !mine ? null : r.sus >= 60 ? 'She knows something' : r.sus >= 35 ? 'Suspicious' : r.sus >= 15 ? 'A little curious' : 'Trusts you',
-      unread: L.un[id] || 0, waiting: !!r.q, textedToday: r.tx === realN(st), dated: r.lastN === N && r.n > 0 && !!r.dt, plan: pl, planText: pl ? cap1(nightName(st, pl.n)) + (pl.vn ? ' · ' + pl.vn : '') : null,
+      unread: L.un[id] || 0, waiting: !!r.q, textedToday: r.tx === realN(st), dated: r.lastN === N && r.n > 0 && !!r.dt, plan: pl, planText: pl ? planDay(st, pl.n) + (pl.vn ? ' · ' + pl.vn : '') : null,
       due: r.next, dueText: pl ? null : (r.next <= N || L.tn === id) && isNight(st) ? 'Wants to see you tonight' : r.next <= N + 1 ? 'Wants to see you ' + dayName(st, Math.max(r.next, isNight(st) ? N : N + 1)) : null, late: !pl && r.next < N,
       know: Object.keys(c.facts).filter(function (k) { return r.know[k]; }).map(function (k) { return { k: k, v: c.facts[k] }; }), likes: r.n >= 2 ? c.likes : null, birthday: r.bd === N && isNight(st) ? 'today' : r.bd === N + 1 ? dayName(st, r.bd) : null,
       arcs: ['j', 'p'].map(function (w) { var a = r.arc[w], X = arcOf(c, w, r); return a && a.i > 0 ? { n: X.n, i: Math.min(3, a.i), end: a.end || null } : null; }).filter(Boolean) };
@@ -490,7 +488,7 @@
   var SAY = { rooftop: 'the rooftop', sushi: 'the sushi counter', paris: 'Paris', gala: 'the gala', bowling: 'the bowling alley', arcade: 'the arcade', beach: 'the beach', gallery: 'the gallery', museum: 'the museum', cafe: 'the corner café', couch: 'movie night', court: 'the empty gym', track: 'the track', yacht: 'the yacht', club: 'the club', drive: 'the lookout', fair: 'the fair', family: 'my parents\' house', courtside: 'the game' };
   function placeSay(v, hers) { return v === 'home' ? (hers ? 'your place' : 'my place') : v === 'kitchen' ? (hers ? 'my kitchen' : 'your kitchen') : SAY[v] || placeName(v); }
   function sentence(t) { return t.replace(/(^|[.!?]\s+)([a-z])/g, function (a, p, c) { return p + c.toUpperCase(); }); }
-  function plans(st) { var L = ensure(st), N = offN(st), c = {}; L.book.forEach(function (b) { var k = b.n + b.w; c[k] = (c[k] || 0) + 1; }); return L.book.filter(function (b) { return b.n >= N && L.rels[b.id]; }).sort(function (a, b) { return a.n - b.n || (a.w === 'day' ? -1 : 1); }).map(function (b) { return { id: b.id, c: byId(st, b.id), n: b.n, w: b.w, v: b.v, vn: b.vn, today: b.n === N && isNight(st), day: dayLabel(st, b.n), clash: c[b.n + b.w] > 1 }; }); }
+  function plans(st) { var L = ensure(st), N = offN(st), c = {}; L.book.forEach(function (b) { var k = b.n + b.w; c[k] = (c[k] || 0) + 1; }); return L.book.filter(function (b) { return b.n >= N && L.rels[b.id]; }).sort(function (a, b) { return a.n - b.n || (a.w === 'day' ? -1 : 1); }).map(function (b) { return { id: b.id, c: byId(st, b.id), n: b.n, w: b.w, v: b.v, vn: b.vn, today: b.n === N && isNight(st), day: dayLabel(st, b.n), inn: dayIn(st, b.n), clash: c[b.n + b.w] > 1 }; }); }
   // ask her out for a later off day. She might be busy; she might be mad
   function invite(st, id, n, w, v) {
     var L = ensure(st), r = L.rels[id]; if (!r) return null;
@@ -925,7 +923,7 @@
 
   HR.Love = { ensure: ensure, cast: cast, byId: byId, onApp: onApp, power: power, odds: oddsOf, oddsWord: oddsWord, deck: deck, swipe: swipe, buyGold: buyGold,
     list: list, view: view, exes: exes, thread: thread, read: read, unread: unread, reply: reply, HEY: HEY, hey: hey, gifts: gifts, gift: gift,
-    plans: plans, invite: invite, cancelPlan: cancelPlan, placeName: placeName, dayName: dayName, dayLabel: dayLabel, official: official, decide: decide, announce: announce, switchTo: switchTo,
+    plans: plans, invite: invite, cancelPlan: cancelPlan, placeName: placeName, dayName: dayName, dayLabel: dayLabel, dayIn: dayIn, official: official, decide: decide, announce: announce, switchTo: switchTo,
     rel: rel, status: status, top: top, courtsideDate: courtsideDate, breakUp: breakUp, onDay: onDay, endDay: endDay, event: event, spark: spark, pickSinger: pickSinger, boost: boost, tweetDay: tweetDay, afterGame: afterGame, nightOf: nightOf, isNight: isNight, max: MAXR, sparkOf: sparkOf, statusOf: statusOf, lateOk: lateOk, glow: glow,
     acct: acct, dirIds: dirIds, avatar: avatar, photo: photo, pic: pic, fig: fig, look: look, body: body, house: house, MEN: MEN,
     // for lovedates.js

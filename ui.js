@@ -2703,6 +2703,9 @@ window.HR = window.HR || {};
   }
   // v88: a late night carries into the next game (sim.js, GameSession)
   const glowNow = () => { const g = state && state.glow, ng = g && sim('nextGame', state); return ng && g.k === state.season + ':' + state.phase + ':' + ng.week ? g : null; };
+  function weekCard() {   // v88 which day it is, and what's coming
+    try { const w = ODm().weekHTML(); return w ? `<div class="card od-gd"><div class="od-top"><b class="od-wd">${window.HR.Days.weekday(state)}</b><span class="tag gold">GAME DAY</span></div>${w}</div>` : ''; } catch (e) { console.warn('week', e); return ''; }
+  }
   function tabToday() {
     const p = state.player, ng = sim('nextGame', state), my = myTeam(), R = records();
     if (Sim().seasonReady(state)) return '<button class="btn big gold wide" data-act="endSeason">END SEASON?</button>';
@@ -2723,7 +2726,7 @@ window.HR = window.HR || {};
           <div class="gc-teams">${side(my, true)}<div class="gc-vs">${ng.home ? 'VS' : 'AT'}</div>${side(opp)}</div>
           <div class="gc-names"><span>${esc(teamName(my))}</span><span>${esc(teamName(opp))}</span></div>
         </div>
-        <button class="btn big coral play ${tired ? 'off' : ''}" data-act="play">${ico('play')}<span>PLAY GAME</span><small>${tired ? 'TOO TIRED' : '-25'}${tired ? '' : ico('energy', 'sm')}</small></button>${glowNow() ? `<div class="card gl-c">🌙 <b>${esc(glowNow().n.toUpperCase())}</b> +${glowNow().e} energy, +${glowNow().c} composure this game</div>` : ''}`;
+        <button class="btn big coral play ${tired ? 'off' : ''}" data-act="play">${ico('play')}<span>PLAY GAME</span><small>${tired ? 'TOO TIRED' : '-25'}${tired ? '' : ico('energy', 'sm')}</small></button>${glowNow() ? `<div class="card gl-c">🌙 <b>${esc(glowNow().n.toUpperCase())}</b> +${glowNow().e} energy, +${glowNow().c} composure this game</div>` : ''}${ng && !offOn() ? weekCard() : ''}`;
       const oid = identityOf(opp), mid = identityOf(my), meR = mid && (mid.roles || []).find(r => r.isMe);
       let top = rosterOf(opp.id)[0];
       if (oid && oid.builtAround.length) top = rosterOf(opp.id).find(x => x.id === oid.builtAround[0].id) || top;

@@ -42,7 +42,7 @@
     const app = (k, cls, ico, name, n, o) => `<button class="ph-a ${o ? 'off' : ''}" data-ph="${k}" ${o ? `data-why="${esc(o)}"` : ''}><i class="${cls}">${ico}</i>${n ? `<u>${n > 99 ? '99+' : n}</u>` : ''}${name}</button>`;
     return `<button class="btn ibtn x" data-ph="close" aria-label="Close phone">✕</button>
       <div class="ph-s"><span>${esc((T && T.abbr) || '')} 5G</span><span>▮▮▮</span></div>
-      <div class="ph-c"><b>${off ? '10:42' : '4:15'}</b><span>${off ? 'Off day' : ng ? 'Game day' : 'Offseason'}${off && op ? ' · ' + esc(op.abbr) + ' tomorrow' : op ? ' · ' + (ng.home ? 'vs ' : 'at ') + esc(op.abbr) : ''}${D && st.phase === 'regular' ? ' · Day ' + D.day : ''}</span></div>
+      <div class="ph-c"><b>${off ? '10:42' : '4:15'}</b><span>${D && ng ? Dy().weekday(st) + ' · ' : ''}${off ? 'Off day' : ng ? 'Game day' : 'Offseason'}${off && op ? ' · ' + esc(op.abbr) + ' tomorrow' : op ? ' · ' + (ng.home ? 'vs ' : 'at ') + esc(op.abbr) : ''}</span></div>
       <div class="ph-n">${notes.join('')}</div>
       <div class="ph-g">${TU() ? app('tweeter', 'ph-tw', '', 'Tweeter', w) : ''}${Lv() ? app('chats', 'ph-ms', '💬', 'Messages', t) + app('findr', 'ph-fd', '🔥', 'Findr', 0) + app('book', 'ph-bk', '📅', 'Dates', plans) : ''}${G() && HR.Session && safe(() => G().ensure(st).num, 0) ? app('songs', 'ph-so', '💿', 'Songs', 0) : ''}
         ${app('scores', 'ph-sc', '🏀', 'Scores', 0)}${app('home', 'ph-hm', '📞', 'Call home', 0, off ? (mom && mom.why) || '' : 'Call on your off day')}</div>`;

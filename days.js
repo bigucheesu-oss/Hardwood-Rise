@@ -593,23 +593,39 @@
     return { r: r, fx: chips };
   }
 
-  // ------------------------------------------------------------------ calendar strip (your games)
-  function calendar(st, n) {
-    var D = ensure(st), sc = st.schedule || [], s = S(), out = [], played = sc.filter(function (g) { return g.played; }).length;
-    if (st.phase !== 'regular') return out;
-    var start = Math.max(0, played - 2), day0 = D ? D.day : 1, myIdx = played;   // the next game is index `played`
-    for (var i = start; i < Math.min(sc.length, start + (n || 7)); i++) {
-      var g = sc[i], t = s.team(st, g.opp), dayOf = i * 2 + 1;
-      out.push({ i: i, day: dayOf, opp: t, home: g.home, played: g.played, res: g.result || null, next: i === myIdx });
+  // ------------------------------------------------------------------ what day it is
+  // v88 (Shine: "it says date set wednesday or next tuesday and i have no idea what day it is"): one calendar for the whole
+  // game. A season starts on a Monday; a day is a day (game, off, game, off). Everything that names a day asks here
+  var WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function weekday(st, ahead) { var D = ensure(st); return WD[((((D ? D.day : 1) + (ahead || 0)) % 7) + 7) % 7]; }
+  function offIn(st, k) { var D = ensure(st); return k <= 0 ? 0 : k * 2 - (D.off ? 0 : 1); }   // days until the kth off day from now
+  function nightIn(st, n) { var D = ensure(st), k = n - (D.ln || 0), lx = D.lx || LOVE_EVERY; return k <= 0 ? (D.off && D.lday ? 0 : offIn(st, lx)) : offIn(st, lx + (k - 1) * LOVE_EVERY); }   // days until date night n
+  function dayWord(st, d) { var w = weekday(st, d); return d <= 0 ? 'today' : d === 1 ? 'tomorrow' : d >= 14 ? w + ' after next' : d >= 7 ? 'next ' + w : w; }
+  function inDays(d) { return d <= 0 ? 'tonight' : d === 1 ? 'tomorrow' : 'in ' + d + ' days'; }
+  // today and the days after it: { d, wd, today, off, opp, home, dn (a date night), date (who you promised), studio }
+  function week(st, n) {
+    var D = ensure(st), out = []; if (!D || !phaseOK(st)) return out;
+    var reg = st.phase === 'regular', left = reg ? (st.schedule || []).filter(function (g) { return !g.played; }) : [], ng = nextG(st), s = S(), L = Lv(), pl = [], bk = null, gi = 0;
+    try { pl = L ? L.plans(st) : []; } catch (e) { warn(e); } try { bk = Mu() ? Mu().ensure(st).book : null; } catch (e) { warn(e); }
+    for (var d = 0; d < (n || 9); d++) {
+      var off = (d % 2 === 0) === !!D.off, x = { d: d, wd: weekday(st, d), today: d === 0, off: off };
+      if (!off) { var g = reg ? left[gi] : gi === 0 ? ng : null; gi++; if (reg && !g) break; if (g) { x.opp = g.opp && g.opp.id ? g.opp : s.team(st, g.opp); x.home = g.home; } }
+      else {
+        var k = Math.ceil(d / 2), ln = d === 0 ? (D.lday ? D.ln : null) : k >= (D.lx || LOVE_EVERY) && (k - (D.lx || LOVE_EVERY)) % LOVE_EVERY === 0 ? D.ln + 1 + (k - (D.lx || LOVE_EVERY)) / LOVE_EVERY : null;
+        if (ln != null) { x.dn = ln; x.date = pl.filter(function (p) { return p.n === ln; })[0] || null; }
+        if (bk && bk.n === (D.n || 0) + k) x.studio = 1;
+      }
+      out.push(x);
     }
-    return { days: out, today: day0, off: !!(D && D.off) };
+    return out;
   }
+
   function handle(n) { return String(n || '').replace(/[^A-Za-z0-9]/g, '') || 'me'; }
   function twPost(st, key, posts) { var T = TW(); if (T && T.extPosts) { try { T.extPosts(st, 'od:' + st.season + ':' + key, posts); } catch (e) { warn(e); } } }
 
-  var Days = { LOVE_EVERY: LOVE_EVERY, extra: extra, exDone: exDone, ensure: ensure, isOff: isOff, afterGame: afterGame, startOff: startOff, sleep: sleep, slotsLeft: slotsLeft, canUse: canUse, useSlot: useSlot,
+  var Days = { LOVE_EVERY: LOVE_EVERY, weekday: weekday, offIn: offIn, nightIn: nightIn, dayWord: dayWord, inDays: inDays, week: week, extra: extra, exDone: exDone, ensure: ensure, isOff: isOff, afterGame: afterGame, startOff: startOff, sleep: sleep, slotsLeft: slotsLeft, canUse: canUse, useSlot: useSlot,
     ACTS: ACTS, HANGS: HANGS, actView: actView, doAct: doAct, mates: mates, chemWord: chemWord, teamChem: teamChem, apply: apply,
-    agentView: agentView, agentAnswer: agentAnswer, forceAgent: forceAgent, agentOf: agentOf, gamesToday: gamesToday, attendDone: attendDone, calendar: calendar, bh: bh, usd: usd, bigN: bigN, twPost: twPost };
+    agentView: agentView, agentAnswer: agentAnswer, forceAgent: forceAgent, agentOf: agentOf, gamesToday: gamesToday, attendDone: attendDone, bh: bh, usd: usd, bigN: bigN, twPost: twPost };
   HR.Days = Days;
   if (typeof module !== 'undefined' && module.exports) module.exports = Days;
 })();

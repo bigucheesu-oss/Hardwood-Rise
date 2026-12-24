@@ -18,15 +18,17 @@
   const CSS = `
 .od-head{padding:10px 12px 12px}
 .od-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.od-top .od-day{font:8px/1 var(--hd);color:var(--dim)}
+.od-wd{font:700 24px/1 var(--bd);color:var(--ink)} .od-top .tag{margin-left:auto}
 .od-last,.od-next{font:600 15px/1.25 var(--bd);color:var(--ink);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .od-last small,.od-next small{font:8px/1 var(--hd);color:var(--dim)}
 .od-last b.w{color:var(--teal)} .od-last b.l{color:var(--coral)}
 .od-next .logo{width:20px;height:20px}
-.od-cal{display:flex;gap:3px;margin-top:10px;overflow:hidden}
-.od-cal i{flex:1;min-width:0;font:7px/1 var(--hd);font-style:normal;text-align:center;padding:5px 0 4px;background:var(--deep);color:var(--dim);border:2px solid transparent}
-.od-cal i.g{background:var(--panel2);color:var(--ink)} .od-cal i.w{color:var(--teal)} .od-cal i.l{color:var(--coral)}
-.od-cal i.now{border-color:var(--gold);color:var(--gold)}
+.od-week{display:grid;grid-template-columns:repeat(9,1fr);gap:3px;margin-top:10px}
+.od-week div{min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px 0;background:var(--deep);border:2px solid transparent;overflow:hidden}
+.od-week .g{background:var(--panel2)} .od-week .now{border-color:var(--gold)} .od-week .pl{background:#4a1f45}
+.od-week small{font:6px/1 var(--hd);color:var(--dim)} .od-week .now small{color:var(--gold)} .od-week b{font-size:16px;line-height:20px;height:20px;white-space:nowrap;color:var(--dim)} .od-week b .logo{width:20px;height:20px;display:block} .od-week u{text-decoration:none;font:6px/1 var(--hd);color:var(--dim)} .od-week .g u{color:var(--ink)}
+.od-pl{margin-top:8px} .od-pl p{margin:3px 0 0;font:600 15px/1.3 var(--bd);color:var(--dim)} .od-pl b{color:var(--ink)}
+.od-gd{padding:10px 12px 12px}
 .btn.big.od-sched{flex-direction:column;gap:4px;font-size:18px;letter-spacing:2px}
 .od-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 .btn.od-w{flex-direction:column;gap:5px;min-height:118px;padding:12px 6px;font-size:14px;letter-spacing:1px}
@@ -183,19 +185,22 @@
     const last = DD.last, opp = ng ? A.teamById(ng.opp && ng.opp.id ? ng.opp.id : ng.opp) || ng.opp : null;
     const lastHTML = last ? `<div class="od-last"><small>LAST NIGHT</small><b class="${last.us > last.them ? 'w' : 'l'}">${last.us > last.them ? 'W' : 'L'} ${last.us}-${last.them}</b> vs ${esc((A.teamById(last.opp) || {}).abbr || '')}${last.sat ? ' · you rested' : last.pts != null ? ` · you had ${last.pts} pts` : ''}</div>` : '';
     const nextHTML = ng && opp ? `<div class="od-next"><small>TOMORROW</small>${A.logo(opp)}<b>${ng.home ? 'vs' : '@'} ${esc(opp.abbr)}</b> · ${esc(ng.label || '')}</div>` : '';
-    const cal = D.calendar(st, 7), calHTML = cal && cal.days && cal.days.length ? `<div class="od-cal">${cal.days.map((d, i) => {
-      const a = d.opp ? d.opp.abbr : '?', r = d.res;
-      const g = `<i class="g ${r ? (r.win ? 'w' : 'l') : ''} ${d.next && !cal.off ? 'now' : ''}">${d.home ? '' : '@'}${esc(a)}</i>`;
-      const off = i < cal.days.length - 1 ? `<i class="${d.played && cal.days[i + 1] && cal.days[i + 1].next && cal.off ? 'now' : ''}">OFF</i>` : '';
-      return g + off;
-    }).join('')}</div>` : '';
     return `<div class="card od-head">
-        <div class="od-top"><span class="tag gold">OFF DAY</span><span class="od-day">DAY ${DD.day}</span></div>
-        ${lastHTML}${nextHTML}${calHTML}
+        <div class="od-top"><b class="od-wd">${D.weekday(st)}</b><span class="tag gold">OFF DAY</span></div>
+        ${lastHTML}${nextHTML}${weekHTML()}
       </div>
       ${workHTML(st, DD)}
       ${extraHTML(st)}${studioHTML(st)}
       <button class="btn big od-sleep" data-act="od" data-arg="sleep"><span>🌙 GO TO SLEEP</span><small>+ENERGY · TOMORROW IS GAME DAY</small></button>`;
+  }
+  // v88 today and the next eight days: your games, your date nights, and what you promised
+  function weekHTML() {
+    css(); const st = S(), D = Dy(), w = D.week(st, 9), L = Lv(); if (!w.length) return ''; const girls = L ? L.list(st).length : 0;
+    const cell = x => `<div class="${x.today ? 'now' : ''} ${x.off ? '' : 'g'} ${x.date || x.studio ? 'pl' : ''}"><small>${x.today ? 'TODAY' : x.wd.slice(0, 3).toUpperCase()}</small><b>${x.off ? (x.date ? '💘' : '') + (x.studio ? '🎙️' : '') || (x.dn != null && girls ? '🌙' : '·') : x.opp ? A.logo(x.opp) : '🏀'}</b><u>${x.off ? 'OFF' : x.opp ? (x.home ? '' : '@') + esc(x.opp.abbr) : 'GAME'}</u></div>`;
+    const when = i => /^in/.test(i.inn) ? `${i.day}, ${i.inn}` : i.inn === 'tomorrow' ? 'Tomorrow night' : 'Tonight', pl = L ? L.plans(st) : [], sp = HR.Songs && HR.Songs.planText(st), nx = w.filter(x => x.dn != null && !x.today)[0];
+    const rows = pl.map(p => `<p>💘 <b>${esc(p.c.first)}</b> ${esc(when(p))}${p.vn ? ' · ' + esc(p.vn) : ''}</p>`).concat(sp ? [`<p>🎙️ <b>Studio with Laz</b> ${esc(sp)}</p>`] : []);
+    if (!pl.length && girls && nx) rows.push(`<p>🌙 Next date night: <b>${nx.wd}</b>, ${D.inDays(nx.d)}</p>`);
+    return `<div class="od-week">${w.map(cell).join('')}</div>${rows.length ? `<div class="od-pl">${rows.join('')}</div>` : ''}`;
   }
   function plan(st) { const D = Dy().ensure(st); if (!D.prac) D.prac = HR.Practice.today(st); return D.prac; }   // the three stay put all day
   function workHTML(st, DD) {
@@ -426,5 +431,5 @@
     else go();
   }
 
-  HR.OffDay = { init: api => { A = api; css(); if (HR.LoveUI) HR.LoveUI.init(api, { overlay, chipsHTML }); if (HR.Phone) HR.Phone.init(api, { overlay, openSchedule, doAct }); if (HR.Messages) HR.Messages.init(api, { overlay }); if (HR.Session) HR.Session.init(api, { overlay, chipsHTML }); }, todayHTML, act, agentAuto, chipsHTML };
+  HR.OffDay = { init: api => { A = api; css(); if (HR.LoveUI) HR.LoveUI.init(api, { overlay, chipsHTML }); if (HR.Phone) HR.Phone.init(api, { overlay, openSchedule, doAct }); if (HR.Messages) HR.Messages.init(api, { overlay }); if (HR.Session) HR.Session.init(api, { overlay, chipsHTML }); }, todayHTML, act, agentAuto, chipsHTML, weekHTML };
 })();
