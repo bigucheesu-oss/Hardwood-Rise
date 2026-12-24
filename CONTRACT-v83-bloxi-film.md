@@ -8,5 +8,5 @@ Shine: "Alright post it on the Bloxi's tweeter."
   season so the three brands don't post at once, and only while Orion Castellanos is on a roster. Saves already past
   that get it on their next sync (career) or next sim night (Commissioner).
 - **tweeterui.js** `FILMS.boxis`.
-- The ad says BLOXI; the brand is still called Boxi's in the game.
+- The ad first said BLOXI; Shine had it changed to BOXIS (logo and voice) later the same night.
 - **Test**: `node tests/tweeter-films.js`.

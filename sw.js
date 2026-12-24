@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '3cce4181f7f7';
+const VERSION = 'f6df2d30ec81';
 const FILES = {
 "./": "d1e3161c00677bc3",
 "index.html": "d1e3161c00677bc3",
@@ -221,7 +221,7 @@ const FILES = {
 "voice/city/cv_sh7.mp3": "885c3674d640d899",
 "voice/city/cv_sh8.mp3": "cc0562ac20ea5781",
 "voice/city/cv_sh9.mp3": "e66325e3e360b8bc",
-"video/bloxi-do-your-thing.mp4": "f15cedd54f6e08e5",
+"video/bloxi-do-your-thing.mp4": "336b18bf84e8081d",
 "video/swish-we-do-it-different.mp4": "ae1898dcf692cbc0",
 "video/vest-eyes-up-here.mp4": "09bfe6f142e4beb9",
 "video/bloxi-poster.jpg": "7ed8d90f2dad9e8b",
