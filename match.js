@@ -3487,7 +3487,7 @@
     var front = d && !d.act && d.stun <= 0 && dist(d, H) < 1.4 && ((d.x - H.x) * f[0] + (d.z - H.z) * f[1]) > 0.1;
     var tx = H.x + r[0] * lat * 0.8, tz = H.z + r[1] * lat * 0.8;
     if (push > 0.3 && dh > 1.6) {
-      if (!front) { tx += f[0] * 1.2; tz += f[1] * 1.2; }
+      if (!front) { if (!(d && dist(d, H) < 0.8 && ((d.x - H.x) * f[0] + (d.z - H.z) * f[1]) > 0.1)) { tx += f[0] * 1.2; tz += f[1] * 1.2; } }   // v90.2 a man reaching or off balance is still a body in the way
       else if (P.bt <= 0) {       // a bump: shoulder into him, one dribble's worth of ground
         P.bt = 0.62;
         // v90 (Shine: "posting up with much more strength than your defender will make you back them down way easier"):
@@ -3651,6 +3651,35 @@
     var m = this, H = m.ball.holder; if (!H || !H.postUp || H.team !== O.t) return;
     var d = m._defOf(H); if (!d || d.act || d.stun > 0 || (d.isMe && !m.autoMe && m.mc && m.mc.man)) return;
     var f = m._toRim(H); setT(d, H.x + f[0] * 0.62, H.z + f[1] * 0.62, 'run'); d.lookAt = H; d.guardBall = true;
+  };
+  // v90.2 (Shine: "when he's posting up he's like posting through me and clipping past me"): in the post the two bodies are
+  // solid. The ordinary nudge apart is too soft for a man leaning in on purpose, so here nobody ever gets inside the other:
+  // whoever is pushing moves the other only as far as strength lets him, and takes the rest of it himself. You can't walk
+  // through a man posting you up either: lean on him and you hold him (or get moved), go round him and you are round him.
+  var POST_BODY = 0.56;
+  var c90Sep = MP._separate;
+  MP._separate = function () {
+    c90Sep.call(this);
+    var m = this, H = m.ball.holder; if (!H || !H.postUp || m.phase !== 'live') return;
+    m._opp(H).p.forEach(function (d) {
+      if (d.act && d.act.type === 'ankle' && d.act.kind === 'fall') return;
+      var dx = d.x - H.x, dz = d.z - H.z, dd = hyp(dx, dz); if (dd >= POST_BODY) return;
+      var f = m._toRim(H), nx = dd > 1e-3 ? dx / dd : f[0], nz = dd > 1e-3 ? dz / dd : f[1], over = POST_BODY - dd;
+      var vh = H.vx * nx + H.vz * nz, vd = -(d.vx * nx + d.vz * nz), kd = clamp(0.5 + 0.35 * m._muscle(H, d), 0.15, 0.85);   // kd: how much of it the defender gives
+      if (H.postUp.gT > 0 && vh > 0) kd = Math.max(kd, 0.9);       // a bump that has landed: the ground it takes was already settled by strength
+      else if (vd > 0.2 && vh <= 0.2) kd = clamp(kd + 0.4, 0.6, 1);   // only the defender is leaning in: the man with the ball is planted
+      // a defender walking into him is stopped where he is, back along the way he came (he doesn't slide round the body)
+      var dv = hyp(d.vx, d.vz), cs = dv > 0.2 ? vd / dv : 0;
+      if (cs > 0.5) { d.x -= d.vx / dv * over * kd / cs; d.z -= d.vz / dv * over * kd / cs; }
+      else { d.x += nx * over * kd; d.z += nz * over * kd; }
+      H.x -= nx * over * (1 - kd); H.z -= nz * over * (1 - kd);
+      // and neither keeps walking into the other
+      if (vh > 0) { H.vx -= nx * vh * (1 - kd); H.vz -= nz * vh * (1 - kd); }
+      if (vd > 0) { d.vx += nx * vd * kd; d.vz += nz * vd * kd; }
+      if (vd > 0.2 && cs > 0.3) { var tx = -nz, tz = nx, vt = d.vx * tx + d.vz * tz; d.vx -= tx * vt * 0.6; d.vz -= tz * vt * 0.6; d.x -= tx * vt * 0.6 / 60; d.z -= tz * vt * 0.6 / 60; }   // chest to back, his feet grip: leaning on him is not a way round him
+      d.x = clamp(d.x, -BASE + 0.25, BASE - 0.25); d.z = clamp(d.z, -SIDE + 0.25, SIDE - 0.25);
+      var d2 = hyp(d.x - H.x, d.z - H.z); if (d2 < POST_BODY - 0.01) { H.x = d.x - nx * POST_BODY; H.z = d.z - nz * POST_BODY; }   // his back is to the wall: the post player is the one who stops
+    });
   };
   // the post pose, and the turn of a spin
   var c55Anim = MP._anim;

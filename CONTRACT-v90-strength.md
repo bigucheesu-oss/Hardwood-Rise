@@ -39,3 +39,11 @@ Before: a 40 point strength edge backed a man down 9% faster than an even matchu
   counts for the career. `debug.go('lab')` opens the picker.
 - Computer players in any park 1v1 (not practice) now post up: Inside 60+, more than 14 Strength over the man on them, from
   up to 8.2 m. Before, nobody posted in the park. Against an even man nothing changes.
+
+## v90.2 solid bodies in the post (match.js `_separate` wrapper, `POST_BODY` 0.56 m)
+- Shine: "when he's posting up he's like posting through me and clipping past me". The ordinary nudge apart (0.7 m/s) could
+  not keep up with a man backing down: against a 45 Strength defender he was inside the body 20% of the time and came out
+  the far side in 8 of 30 post ups. Now the pair never overlaps: the overlap is given back every tick, split by strength
+  (a landed bump moves the defender 90%), a defender walking into him is stopped where he is, and a man reaching or off
+  balance still counts as a body in the way. Inside the body: 0% of frames, passed through: 0 of 30, at every strength.
+- Backing down is slower for it, m/s at gaps -28 / -14 / 0 / 14 / 28: 0.00 / 0.05 / 0.20 / 0.35 / 0.73 (was 0.07 .. 1.08).
