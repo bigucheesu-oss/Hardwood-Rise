@@ -75,7 +75,7 @@
     for (i = 0; i < 5; i++) { P.rect(12 + i * 6, 6, 4, 218, i % 2 ? 0x3a2c4e : 0x2a2040); P.rect(202 + i * 6, 6, 4, 218, i % 2 ? 0x2a2040 : 0x3a2c4e); } P.rect(6, 4, 228, 3, 0x5a4a6a);
     return ROOM;
   }
-  // the first thing you see in the morning: she's asleep on her side with her back to you, in a T-shirt, most of the blanket
+  // the first thing you see in the morning: she's asleep on her side with her back to you, in a sports bra, most of the blanket
   // hers. The line of her shoulder, waist and hip comes from her build.
   function asleep(P, g, f, t, tee) {
     var B = f.B, br = Math.sin(t * 1.3) * 0.9, r = F.rng(f.seed % 997), T = F.ramp(tee), S = f.skin, HR_ = f.hair, W0, x, y, i, base;
@@ -91,20 +91,24 @@
     function edge(v) { return 148 + v * 18 - Math.sin(v * 3.1) * 9 + Math.sin(v * 11) * 2; }   // where the blanket starts, v: 0 at her side, 1 at the bed
     var BY = [0, 0.5, 0.12, 0.62, 0.75, 0.25, 0.88, 0.38];
     function px(x, y, R, l) { g.fillStyle = F.css(R[clamp(Math.floor(l * 5 + BY[(x & 1) + (y & 3) * 2] * 0.5), 0, 5)]); g.fillRect(x, y, 1, 1); }
+    function bra(x, v) {   // a racerback: the band, the piece up the middle, a strap over each shoulder
+      var c = 0.46; if (x >= 122 && x <= 137) return 1; if (x >= 108 && x < 122) return Math.abs(v - c) < 0.09 + Math.pow((x - 108) / 14, 2) * 0.3 ? 1 : 0;
+      if (x >= 84 && x < 108) { var u = (108 - x) / 24; return Math.abs(v - (c - u * 0.3)) < 0.075 || Math.abs(v - (c + u * 0.3)) < 0.075 ? 1 : 0; } return 0;
+    }
     function body(cover) {
       for (var x = 76; x < W; x++) { var y0 = Math.round(top(x)), h = base - y0; for (var y = y0; y < base; y++) {
         var v = (y - y0) / h, e = edge(v); if (cover ? x < e : x > e + 6 || x < 80 + Math.pow(Math.max(0, v - 0.45) / 0.55, 2) * 16) continue;
         var sl = (top(x + 3) - top(x - 3)) / 6, l = 0.86 - Math.pow(v, 1.3) * 0.62 + clamp(sl, -0.6, 0.6) * 0.16; if (y === y0) l = 0.05;
         if (cover) { var fo = Math.sin((x - 150) * 0.10 + v * 4.2) * 0.07 + Math.sin((x - 150) * 0.23 - v * 6) * 0.04, rim = x < e + 9 + Math.sin(v * 8) * 2; px(x, y, rim ? WH : W0, rim ? (x < e + 1 ? 0.2 : 0.86 - v * 0.3 - (x > e + 7 ? 0.25 : 0)) : l + fo); }
-        else { if (Math.abs(v - 0.5 - Math.sin((x - 84) * 0.026) * 0.05) < 0.03) l -= 0.09; if (x > 128) l += Math.sin((x - 128) * 0.5 + v * 9) * 0.045; if (x > e - 3) l -= 0.2; if (x < 84) l -= 0.1; px(x, y, T, l); }
+        else { if (Math.abs(v - 0.5 - Math.sin((x - 84) * 0.026) * 0.05) < 0.03) l -= 0.09;  if (x > e - 3) l -= 0.2; if (x < 84) l -= 0.1; var on = bra(x, v), ed = on && (!bra(x - 2, v) || !bra(x + 2, v) || !bra(x, v - 2 / h) || !bra(x, v + 2 / h)); px(x, y, on ? T : S, ed ? l - 0.22 : l + (on ? 0 : 0.04)); }
       } }
     }
     body(0);
-    // the arm on top: a short sleeve, then her elbow under the blanket
-    var ax = 108, ay = top(108) + 13, bx = 160, by = top(150) + 15, aw = 10 * B.ar; for (i = 0; i <= 104; i++) { var u = i / 104, cx = Math.round(lerp(ax, bx, u)), cy = lerp(ay, by, u) - Math.sin(u * 3.1) * 3, slv = u < 0.46, C = slv ? T : S, w = lerp(aw + 1, aw * 0.78, u) + (slv ? 1.6 : 0), cap = u < 0.09 ? Math.sqrt(1 - Math.pow(1 - u / 0.09, 2)) : 1; w *= cap; for (y = -Math.floor(w); y <= w; y++) px(cx, Math.round(cy + y), C, y > w - 1.2 || (u > 0.43 && slv) ? 0.15 : 0.84 - (y / w + 1) * 0.24); }
+    // the arm on top, her elbow under the blanket
+    var ax = 108, ay = top(108) + 13, bx = 160, by = top(150) + 15, aw = 10 * B.ar; for (i = 0; i <= 104; i++) { var u = i / 104, cx = Math.round(lerp(ax, bx, u)), cy = lerp(ay, by, u) - Math.sin(u * 3.1) * 3, w = lerp(aw + 1, aw * 0.78, u), cap = u < 0.09 ? Math.sqrt(1 - Math.pow(1 - u / 0.09, 2)) : 1; w *= cap; for (y = -Math.floor(w); y <= w; y++) px(cx, Math.round(cy + y), S, y > w - 1.2 ? 0.15 : 0.84 - (y / w + 1) * 0.24); }
     body(1);
     // neck and the back of her head
-    for (x = 62; x < 86; x++) for (y = Math.round(lerp(192, top(86) + 8, (x - 62) / 24)); y < 222 - (x - 62) * 0.2; y++) px(x, y, S, 0.72 - (y - 190) * 0.014); for (i = 0; i < 38; i++) P.rect(84 - Math.sin(i / 38 * 3.14) * 4, Math.round(top(86)) + 6 + i, 3, 1, T[1]);
+    for (x = 62; x < 86; x++) for (y = Math.round(lerp(192, top(86) + 8, (x - 62) / 24)); y < 222 - (x - 62) * 0.2; y++) px(x, y, S, 0.72 - (y - 190) * 0.014);
     var st = f.style, big = st === 'afro' || st === 'curly', long = st === 'long' || st === 'wavy' || st === 'braids' || st === 'pony' || st === 'bangs';
     function blob(cx, cy, rx, ry, a) { for (var j = -Math.ceil(ry); j <= ry; j++) for (var q = -Math.ceil(rx); q <= rx; q++) { var wob = big ? Math.sin(Math.atan2(j, q) * 11) * 0.07 : 0, d = q * q / (rx * rx) + j * j / (ry * ry) + wob; if (d > 1) continue; var n = big ? (Math.sin(q * 1.1) * Math.sin(j * 1.1) + 1) / 2 : (Math.sin(q * 0.18 * (a || 1) + j * 0.95 + q * q * 0.006) + 1) / 2; if (a) { px(Math.round(cx + q), Math.round(cy + j), HR_, 0.52 - j / ry * 0.3 + Math.sin(j / ry * 9) * 0.12); continue; } px(Math.round(cx + q), Math.round(cy + j), HR_, d > 0.9 ? 0.05 : 0.6 - j / ry * 0.24 - d * 0.18 + (n - 0.5) * 0.26); } }
     if (big) blob(50, 196, 35, 32); else { blob(52, 197, 27, 25); if (st === 'bun' || st === 'buns2') blob(32, 176, 12, 11); }
@@ -230,7 +234,7 @@
         P.ell(120, 250, 40, 5, 0x120c1e); g.imageSmoothingEnabled = true; g.drawImage(Z.nt, 120 - 110 * 0.69, 250 - 338 * 0.69, 220 * 0.69, 366 * 0.69); g.imageSmoothingEnabled = false;
         if (lamp > 0) { g.globalAlpha = lamp; P.glow(6, 150, 150, 0xffb860, 0.5); g.globalAlpha = 1; } if (out > 0) { g.fillStyle = 'rgba(6,4,12,' + out + ')'; g.fillRect(-4, 0, W + 8, H); }
       }
-      else if (Z.cut === 'asleep') asleep(P, g, f, t, [0xf0ece4, 0x5a6a9a, 0xd88a9a, 0x4a4a5c][f.seed % 4]);
+      else if (Z.cut === 'asleep') asleep(P, g, f, t, [0x3a3a4c, 0x4a5c9a, 0xc05070, 0x2f7a6a][f.seed % 4]);
       else {
         HR.Places.draw(g, 'kitchen', t, 0, 0); P.glow(120, 40, 150, 0xffe0a0, 0.28); if (!Z.amO) Z.amO = F.dress(['sweater', 'hoodie'][f.seed % 2], ['#e8d8c0', '#c8b0d8', '#b8d0c0'][f.seed % 3], 0x3a4a68);
         var D = Object.assign({}, F.REST, STAND2, { smile: C.smile, mouth: (Z.D || C).mouth, open: (Z.D || C).open, blush: 0.25, nod: C.nod, tilt: C.tilt, breath: C.breath, hairX: C.hairX, hip: Math.sin(t * 1.2) * 3 - 2 });
