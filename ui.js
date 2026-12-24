@@ -2442,7 +2442,7 @@ window.HR = window.HR || {};
       '.pc-d{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:150px}.pc-d i{width:13px;height:13px;background:#0a0818;border:2px solid #4a4578}.pc-d i.now{border-color:#ffd23f}.pc-d i.a{background:#3ddc5a;border-color:#3ddc5a}.pc-d i.b{background:#ffd23f;border-color:#ffd23f}.pc-d i.c{background:#ff5a4e;border-color:#ff5a4e}',
       '.pc-say{position:absolute;left:12px;right:12px;top:calc(var(--sat,0px) + 88px);z-index:40;display:grid;grid-template-columns:44px 1fr;gap:9px;align-items:center;background:rgba(12,10,28,.88);border:2px solid #0a0818;box-shadow:inset 0 0 0 2px #4a4578;padding:7px 10px 7px 7px;opacity:0;transform:translateY(-8px);transition:opacity .15s,transform .15s;pointer-events:none}.pc-say.on{opacity:1;transform:none}',
       '.pc-say img{width:44px;height:44px;image-rendering:pixelated;background:#1a1630}.pc-say b{display:block;font:9px/1.3 var(--hd);color:#ffd23f}.pc-say.a b{color:#3ddc5a}.pc-say.c b{color:#ff7a6a}.pc-say span{display:block;font:600 16px/1.2 var(--bd);color:#fff;margin-top:2px}',
-      '.pc-in p.k{font:600 15px/1.3 var(--bd);color:#7af0a8}.pc-in .co{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:center;text-align:left}.pc-in .co img{width:72px;height:72px;image-rendering:pixelated;background:#1a1630;border:2px solid #3a3460}.pc-in .co b{display:block;font:14px/1.25 var(--hd);color:#fff;margin:5px 0}.pc-in .co i{font:600 14px/1.25 var(--bd);color:#c8c4e8;font-style:normal}',
+      '.pc-in p.k{font:600 15px/1.3 var(--bd);color:#7af0a8}.pc-in p.pc-note{font:600 14px/1.35 var(--bd);color:#cfc8ee}.pc-in .co{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:center;text-align:left}.pc-in .co img{width:72px;height:72px;image-rendering:pixelated;background:#1a1630;border:2px solid #3a3460}.pc-in .co b{display:block;font:14px/1.25 var(--hd);color:#fff;margin:5px 0}.pc-in .co i{font:600 14px/1.25 var(--bd);color:#c8c4e8;font-style:normal}',
       '.st-final.pc b.g{font:54px/1 var(--hd);color:#ffd23f}.st-final.pc .pc-d{margin:0 auto;justify-content:center;max-width:none}.st-final.pc p{margin:0;font:600 16px/1.35 var(--bd);color:#e8e4ff}.st-final.pc .up{font:11px/1.4 var(--hd);color:#3ddc5a}',
       'body.st-intro .pc-say{display:none}'
     ].join('\n');
@@ -2477,7 +2477,7 @@ window.HR = window.HR || {};
     const orbit = setInterval(() => { if (G !== g || g.started) { clearInterval(orbit); return; } yaw -= 0.018; scene('cine', { yaw, d: 10.5, h: 2.6, k: 1.2 }); }, 100);
     const ov = document.createElement('div'); ov.className = 'st-in pc-in';
     ov.innerHTML = `<div class="co"><img src="${g.prac.face}" alt=""><div><small>${o.fixed ? 'FROM LAST GAME' : 'TODAY\'S WORK'}</small><b>${esc(d.name.toUpperCase())}</b><i>${esc(d.sub)}, ${d.n} ${d.mode === 'spot' ? 'shots' : 'reps'}</i></div></div>
-      <p>${esc(d.how)}</p><p class="k">${esc(d.key)}</p>
+      <p>${esc(d.how)}</p><p class="k">${esc(d.key)}</p>${d.note ? `<p class="pc-note">${esc(d.note)}</p>` : ''}
       <button class="btn big gold" data-st="go">LET'S WORK</button><button class="btn" data-st="no">NOT TODAY</button>`;
     app.appendChild(ov);
     const go = () => {
@@ -3918,7 +3918,8 @@ window.HR = window.HR || {};
     // fire). Let go in the green for a green: the top of the jump is the middle of it.
     const A = me.act, rel = A && A.relT ? A.relT : A && A.kind === 'dunk' ? 0.36 : A && A.kind === 'layup' ? 0.4 : 0.52, TOP = 0.96;   // v70 a finish from further out takes longer to get up
     const w = M.greenWindow ? M.greenWindow(ft ? 'ft' : null) : (ft ? clamp(0.06 + (ftR - 50) / 500, 0.04, 0.17) : 0.08);
-    const m = { zoneStart: TOP - w, zoneWidth: w, speed: 0.95 }, span = rel / (TOP - w / 2);
+    // v86: a free throw fills at this shooter's pace for this one (steady for a good FT rating, a little quicker or slower each time for a poor one)
+    const m = { zoneStart: TOP - w, zoneWidth: w, speed: 0.95 / (ft && M.ftPace ? M.ftPace() : 1) }, span = rel / (TOP - w / 2);
     el.className = 'smeter on' + (ft ? ' ft' : '');
     // v57.1 (Shine's picture: "curved and green at the end"): a thin hooked meter, a point at the bottom, bowing up and
     // over to the right, getting wider toward the tip; the green is the tip
@@ -3944,6 +3945,7 @@ window.HR = window.HR || {};
     const stop = () => {
       if (G_.done) return;
       G_.done = true; cancelAnimationFrame(G_.raf); if (G_.catcher) G_.catcher.remove();
+      if (!ft) m.step = (TOP - w / 2) / (60 * ((me.act && me.act.relT) || rel));   // v86 how far the meter moves in one step of the game
       const t = greenTiming(posNow(), m);
       fill.style.height = (posNow() * 100).toFixed(1) + '%'; el.classList.add('hit', t.cls);
       if (judge) judge.textContent = g.tut ? '' : t.label;
@@ -4703,7 +4705,8 @@ window.HR = window.HR || {};
   // v57 the live meter: in the green is a green (1); just either side is slightly early / late (about as good as an
   // average release); further out is early / late
   function greenTiming(pos, m) {
-    const lo = m.zoneStart, hi = lo + m.zoneWidth, band = Math.max(0.06, m.zoneWidth);
+    // v86: the game moves in steps, so a green thinner than one step is read as one step wide (there is always a moment that hits it)
+    const slack = Math.max(0, (m.step || 0) - m.zoneWidth) / 2, lo = m.zoneStart - slack, hi = m.zoneStart + m.zoneWidth + slack, band = Math.max(0.06, m.zoneWidth);
     if (pos >= lo && pos <= hi) return { v: 1, label: 'GREEN!', cls: 'green' };
     const early = pos < lo, d = early ? lo - pos : pos - hi;
     if (d <= band) return { v: 0.92 - 0.3 * d / band, label: early ? 'SLIGHTLY EARLY' : 'SLIGHTLY LATE', cls: 'teal' };

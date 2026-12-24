@@ -4990,6 +4990,56 @@
     return e;
   };
 
+  // ------------------------------------------------------------------ v86 (Shine: "I have a 57 three and I easily hit all my
+  // threes in the corner three practice. Why would I work on it if an 80 is as easy as a 50")
+  // It was: any open green went in 95 times in 100 whoever shot it, and the rating only made the green a little wider, so a
+  // steady thumb made a 57 shoot like a 93. Now the rating for the shot you are taking (Three, Mid, Inside on post shots,
+  // FT at the line) decides two things about your meter, for every jumper and every free throw, whoever you are:
+  //  1. how big the green is (`Match.greenSize`): a curve, small for a poor shooter, about what it was for a great one
+  //  2. how repeatable the release is (`Match.formWobble`): a great shooter's shot comes up in the same time every time, so
+  //     its rhythm can be learned; a poor shooter's comes up a little quicker or slower each time (`act.gT`, `act.relT`: the
+  //     motion and the meter both), so the same thumb is early on one and late on the next. The meter shows it honestly.
+  // A green is still a green. Finishes at the rim keep the v57 sizes and their own timing (v70).
+  function greenSize(r) { return clamp(0.04 + 0.15 * Math.pow(clamp((r - 45) / 54, 0, 1), 1.45), 0.04, 0.19); }
+  function formWobble(r) { return clamp((90 - r) / 33 * 0.079, 0, 0.12); }   // one standard deviation, as a share of the release time
+  Match.greenSize = greenSize; Match.formWobble = formWobble;
+  MP._jumperRating = function (p, A, e) {
+    var a = p.a;
+    if (e && e.three) return g(a, 'three');
+    if (A && A.postShot) return A.fade ? 0.7 * g(a, 'inside') + 0.3 * g(a, 'mid') : g(a, 'inside');   // v60 post shots: Inside scoring
+    if (e && e.d < 4.2) return A && A.hook ? g(a, 'inside') : 0.6 * g(a, 'mid') + 0.4 * g(a, 'inside');
+    return g(a, 'mid');
+  };
+  MP._formPace = function (r) {   // this shot's time against his usual: 1 for a pure shooter, either side of it for the rest
+    var s = formWobble(r); if (!s) return 1;
+    return 1 + clamp((this.R() + this.R() + this.R() - 1.5) * 2, -2.2, 2.2) * s;
+  };
+  var c86GW = MP.greenWindow;
+  MP.greenWindow = function (kind) {
+    var m = this, p = m.me; if (!p) return 0.08;
+    var A = p.act;
+    if (kind === 'ft' || (A && A.type === 'ft')) return greenSize(g(p.a, 'ft'));
+    if (!A || A.type !== 'shot' || A.kind !== 'jumper') return c86GW.call(m, kind);
+    var e = m._shotEV(p, 0, A.kind), w = greenSize(m._jumperRating(p, A, e));
+    w *= 1 - 0.45 * clamp(e.c || 0, 0, 1.2);
+    if (A.fade) w *= A.postShot ? 0.88 : 0.82;
+    if (A.mom) w *= clamp(1.12 - A.mom * 0.05, 0.75, 1);
+    if (e.three) w *= clamp(1 - Math.max(0, (e.d || 0) - 7.8) * 0.3, 0.35, 1);
+    if (m.mc && m.mc.fire && m.mc.fire.on) w *= 1.3;
+    return clamp(w, 0.025, 0.22);
+  };
+  var c86Shoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this, r0 = c86Shoot.call(m, p, e, kind), A = p.act;
+    if (A && A.type === 'shot' && A.user && A.kind === 'jumper' && !A.relT) {
+      var k = m._formPace(m._jumperRating(p, A, e || m._shotEV(p, 0, 'jumper')));
+      A.gT = 0.24 * k; A.relT = 0.52 * k; A.pace = k;
+    }
+    return r0;
+  };
+  // the free throw meter is the page's own clock: it asks how quick this one comes up (1 is his usual)
+  MP.ftPace = function () { var p = this.me; return p && !this.autoMe ? this._formPace(g(p.a, 'ft')) : 1; };
+
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
   HR.Match = Match;
   if (typeof module !== 'undefined' && module.exports) module.exports = Match;

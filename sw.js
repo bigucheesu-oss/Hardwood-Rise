@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '003b3ecadc16';
+const VERSION = '1b997b504fa6';
 const FILES = {
 "./": "b3e7bbacb4ed4019",
 "index.html": "b3e7bbacb4ed4019",
@@ -24,7 +24,7 @@ const FILES = {
 "endorse.js": "3475de919022ed2b",
 "dribble.js": "c1c1eab32003c20c",
 "dribbleai.js": "7cec8a349433fab8",
-"match.js": "894bb72a08e12132",
+"match.js": "7bf773ca1175f252",
 "contest.js": "89b29551224017e5",
 "moments.js": "9af4d1014ff37770",
 "scene.js": "42606b86015ca8f4",
@@ -59,12 +59,12 @@ const FILES = {
 "datepov.js": "2207462ffb2e5c11",
 "actscene.js": "c91b3c24a9bdefa4",
 "loveui.js": "c8d0db64af16a630",
-"practice.js": "705cba48ffbffe24",
+"practice.js": "67f778899b41d6df",
 "phone.js": "592a17ad785b95ec",
 "offday.js": "9fa3fc4d9b3f05ac",
 "awards.js": "562a411854ecc4b2",
 "tour.js": "65b1a3aae84a6029",
-"ui.js": "1e5f09b3884393a0",
+"ui.js": "766a9f3a534d179a",
 "style.css": "c38fd523fd487fdd",
 "hall.css": "d16e955dcfd96f83",
 "music/chosen.mp3": "f2426b747af2d21d",
