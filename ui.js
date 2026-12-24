@@ -3919,7 +3919,7 @@ window.HR = window.HR || {};
     const A = me.act, rel = A && A.relT ? A.relT : A && A.kind === 'dunk' ? 0.36 : A && A.kind === 'layup' ? 0.4 : 0.52, TOP = 0.96;   // v70 a finish from further out takes longer to get up
     const w = M.greenWindow ? M.greenWindow(ft ? 'ft' : null) : (ft ? clamp(0.06 + (ftR - 50) / 500, 0.04, 0.17) : 0.08);
     // v86: a free throw fills at this shooter's pace for this one (steady for a good FT rating, a little quicker or slower each time for a poor one)
-    const m = { zoneStart: TOP - w, zoneWidth: w, speed: 0.95 / (ft && M.ftPace ? M.ftPace() : 1) }, span = rel / (TOP - w / 2);
+    const m = { zoneStart: TOP - w, zoneWidth: w, speed: 0.95, pace: ft && M.ftPace ? M.ftPace() : 1 }, span = rel / (TOP - w / 2), FT_TOP = 0.42;   // v86.1 a free throw's wobble is in the top of the fill
     el.className = 'smeter on' + (ft ? ' ft' : '');
     // v57.1 (Shine's picture: "curved and green at the end"): a thin hooked meter, a point at the bottom, bowing up and
     // over to the right, getting wider toward the tip; the green is the tip
@@ -3927,7 +3927,8 @@ window.HR = window.HR || {};
     const fillP = $('.sm-f', el), judge = $('.sm-j', el);
     const fill = { style: {} }; Object.defineProperty(fill.style, 'height', { set(v) { const k = parseFloat(v) / 100; fillP.setAttribute('d', k > 0.002 ? meterSeg(0, Math.min(1, k)) : ''); } });
     const G_ = g.meter = { done: false, kind, catcher: null, pos: 0, holding: false, pid: null, last: performance.now(), t0: performance.now() };
-    const posNow = () => ft ? G_.pos : clamp(((me.act && me.act.t) || 0) / (me.act && me.act.relT ? me.act.relT / (TOP - w / 2) : span), 0, 1);
+    const posNow = () => ft ? G_.pos : me.act && me.act.pace && M.meterAt ? clamp(M.meterAt() * (TOP - w / 2), 0, 1)   // v86.1 a jumper's meter is the engine's: it changes pace as he leaves the floor
+      : clamp(((me.act && me.act.t) || 0) / (me.act && me.act.relT ? me.act.relT / (TOP - w / 2) : span), 0, 1);
     const place = () => {      // beside your player, on whichever side has room
       const q = scene('project', me.x, 1.15, me.z), cv = $('#scene'), ar = app.getBoundingClientRect(), cr = cv && cv.getBoundingClientRect();
       if (!q || !cr || !cr.width) return;
@@ -3937,7 +3938,7 @@ window.HR = window.HR || {};
     const loop = now => {
       if (G_.done) return;
       const dt = Math.min(0.05, (now - G_.last) / 1000); G_.last = now;
-      if (ft && G_.holding) { G_.pos += m.speed * dt; if (G_.pos >= 1) { G_.pos = 1; stop(); return; } }   // held too long: it goes anyway, late
+      if (ft && G_.holding) { G_.pos += m.speed * dt / (G_.pos >= FT_TOP ? m.pace : 1); if (G_.pos >= 1) { G_.pos = 1; stop(); return; } }   // held too long: it goes anyway, late
       fill.style.height = (posNow() * 100).toFixed(1) + '%';
       place();
       G_.raf = requestAnimationFrame(loop);
@@ -3945,7 +3946,7 @@ window.HR = window.HR || {};
     const stop = () => {
       if (G_.done) return;
       G_.done = true; cancelAnimationFrame(G_.raf); if (G_.catcher) G_.catcher.remove();
-      if (!ft) m.step = (TOP - w / 2) / (60 * ((me.act && me.act.relT) || rel));   // v86 how far the meter moves in one step of the game
+      if (!ft) m.step = me.act && me.act.pace && M.meterRate ? (TOP - w / 2) * M.meterRate() / 60 : (TOP - w / 2) / (60 * ((me.act && me.act.relT) || rel));   // v86 how far the meter moves in one step of the game
       const t = greenTiming(posNow(), m);
       fill.style.height = (posNow() * 100).toFixed(1) + '%'; el.classList.add('hit', t.cls);
       if (judge) judge.textContent = g.tut ? '' : t.label;

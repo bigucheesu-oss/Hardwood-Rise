@@ -19,8 +19,8 @@ assert(later.reduce((a, T) => a + T.roster.filter(p => now.some(N => N.roster.so
 // ---- the curves themselves
 const RS = [40, 45, 50, 57, 65, 70, 75, 80, 85, 90, 95, 99];
 RS.forEach((r, i) => { if (i) { assert(Match.greenSize(r) >= Match.greenSize(RS[i - 1])); assert(Match.formWobble(r) <= Match.formWobble(RS[i - 1])); } });
-assert(Match.greenSize(80) > Match.greenSize(57) * 1.8 && Match.greenSize(57) >= 0.04 && Match.greenSize(99) <= 0.2);
-assert.equal(Match.formWobble(92), 0); assert(Match.formWobble(57) > 0.06 && Match.formWobble(40) <= 0.12);
+assert(Match.greenSize(80) > Match.greenSize(57) * 2.2 && Match.greenSize(40) >= 0.03 && Match.greenSize(99) <= 0.2 && Match.greenSize(92) >= 0.15);
+assert.equal(Match.formWobble(94), 0); assert(Match.formWobble(57) > 0.09 && Match.formWobble(40) <= 0.13);
 
 // ---- the thumb: the page's meter (ui.js openLiveMeter / greenTiming), and a hand that means the top every time
 let gs = 4242; const gr = () => (gs = (gs * 16807) % 2147483647) / 2147483647, gauss = () => { let u = 0; for (let i = 0; i < 6; i++) u += gr(); return (u - 3) / Math.sqrt(0.5); };
@@ -31,30 +31,38 @@ function greenTiming(pos, m) {
   return d <= band ? 0.92 - 0.3 * d / band : Math.max(0, 0.55 * (1 - (d - band) / 0.3));
 }
 const SIG = 0.02;
-function Thumb(m) {   // call after every tick: it shoots jumpers and free throws the way a person holding SHOOT does
+// call after every tick: it shoots jumpers and free throws the way a person holding SHOOT does. A plain thumb has learned
+// the usual rhythm and lets go on it; one that `watch`es the meter picks up part of a slow rise (there is no time on a quick one)
+function Thumb(m, watch) {
   let meter = null, plan = 0, ft = null;
   return function () {
     const me = m.me, A = me && me.act;
     if (A && A.type === 'shot' && A.user && !A.rel) {
-      if (!meter) { const w = m.greenWindow(null), rel = A.relT || (A.kind === 'dunk' ? 0.36 : A.kind === 'layup' ? 0.4 : 0.52); meter = { zoneStart: TOP - w, zoneWidth: w }; plan = (A.kind === 'jumper' ? 0.52 : rel) + gauss() * SIG; }
-      const rel = A.relT || 0.52;
-      if (A.t + DT / 2 >= plan) { meter.step = (TOP - meter.zoneWidth / 2) / (60 * rel); const v = greenTiming(clamp(A.t / (rel / (TOP - meter.zoneWidth / 2)), 0, 1), meter); m.shotHold(false); m.release(v); return { kind: A.kind, green: v >= 1, pace: A.pace || 1 }; }
+      if (!meter) {
+        const w = m.greenWindow(null), rel = A.relT || (A.kind === 'dunk' ? 0.36 : A.kind === 'layup' ? 0.4 : 0.52); meter = { zoneStart: TOP - w, zoneWidth: w };
+        const usual = A.kind === 'jumper' ? 0.52 : rel, read = watch && A.pace ? 0.8 * clamp((A.relT - A.gT - 0.18) / 0.2, 0, 1) : 0;
+        plan = usual + read * (rel - usual) + gauss() * SIG;
+      }
+      if (A.t + DT / 2 >= plan) {
+        const k = TOP - meter.zoneWidth / 2, rel = A.relT || 0.52; meter.step = A.pace ? k * m.meterRate() / 60 : k / (60 * rel);
+        const v = greenTiming(clamp(A.pace ? m.meterAt() * k : A.t / (rel / k), 0, 1), meter); m.shotHold(false); m.release(v); return { kind: A.kind, green: v >= 1, pace: A.pace || 1 };
+      }
     } else meter = null;
     if (A && A.type === 'ft' && A.user && !A.rel) {
-      // hold anywhere: the bar fills at this one's pace, the hand lets go where the middle of the green usually is
-      if (!ft) { const w = m.greenWindow('ft'); m.ftHold(true); ft = { zoneStart: TOP - w, zoneWidth: w, pos: 0, speed: 0.95 / m.ftPace(), plan: (TOP - w / 2) / 0.95 + gauss() * SIG, t: 0 }; }
-      ft.t += DT; ft.pos = Math.min(1, ft.pos + ft.speed * DT);
+      // hold anywhere: the bar fills, the top of it at this one's pace, and the hand lets go where the middle of the green usually is
+      if (!ft) { const w = m.greenWindow('ft'), pace = m.ftPace(), mid = TOP - w / 2; m.ftHold(true); ft = { zoneStart: TOP - w, zoneWidth: w, pos: 0, pace, plan: mid / 0.95 + (watch ? 0.5 : 0) * (mid - 0.42) / 0.95 * (pace - 1) + gauss() * SIG, t: 0 }; }
+      ft.t += DT; ft.pos = Math.min(1, ft.pos + 0.95 * DT / (ft.pos >= 0.42 ? ft.pace : 1));
       if (ft.t >= ft.plan || ft.pos >= 1) { const v = greenTiming(ft.pos, ft); m.ftHold(false); m.releaseFT(v); ft = null; return { kind: 'ft', green: v >= 1 }; }
     } else ft = null;
     return null;
   };
 }
 // ---- the practice gym
-function gym(pl, teams, T, drill, seed) {
+function gym(pl, teams, T, drill, seed, watch) {
   const st = { player: Object.assign(clone(pl), { position: pl.pos, teamId: T.id }), rng: seed, season: 1, phase: 'regular', schedule: [], league: { teams }, teamId: T.id };
   const s = PR.setup(st, drill); let sd = seed * 31 + 7, end = null, made = 0, n = 0, greens = 0; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   const m = new Match({ us: [Object.assign(clone(pl), { isMe: true })], them: [s.coach], coach: Coach, mc: true, rnd, street: { to: 9999, prac: s.prac }, onEvent(t, o) { if (t === 'pcend') end = o; if (t === 'score' && o.me) made++; } });
-  const thumb = Thumb(m); let wait = 0;
+  const thumb = Thumb(m, watch); let wait = 0;
   for (let i = 0; i < 60 * 400 && !end; i++) {
     m.tick(DT);
     if (m.userState() === 'ball' && !m.me.act) { wait += DT; if (wait > 0.2) { m.shotHold(true); m.command('shoot'); } } else wait = 0;
@@ -65,18 +73,24 @@ function gym(pl, teams, T, drill, seed) {
 }
 const ATTR = { corner: 'three', arc: 'three', mid: 'mid', ft: 'ft' }, add = (a, b) => { a[0] += b[0]; a[1] += b[1]; a[2] += b[2]; return a; };
 // one man walked up the scale, in every drill, on men from both leagues
-const curve = {};
+const curve = {}, watched = {};
 for (const drill of Object.keys(ATTR)) {
-  curve[drill] = {};
+  curve[drill] = {}; watched[drill] = {};
   for (const r of [45, 57, 70, 80, 92]) {
-    const tot = [0, 0, 0];
-    for (let k = 0; k < 40; k++) { const teams = k % 2 ? later : now, T = teams[(k * 5) % teams.length], pl = clone(T.roster[k % Math.min(9, T.roster.length)]); pl.attrs[ATTR[drill]] = r; add(tot, gym(pl, teams, T, drill, k * 13 + r)); }
-    curve[drill][r] = tot[0] / tot[1];
+    const tot = [0, 0, 0], wt = [0, 0, 0];
+    for (let k = 0; k < 40; k++) {
+      const teams = k % 2 ? later : now, T = teams[(k * 5) % teams.length], pl = clone(T.roster[k % Math.min(9, T.roster.length)]); pl.attrs[ATTR[drill]] = r;
+      add(tot, gym(pl, teams, T, drill, k * 13 + r)); if (k < 20) add(wt, gym(pl, teams, T, drill, k * 13 + r + 5, true));
+    }
+    curve[drill][r] = tot[0] / tot[1]; watched[drill][r] = wt[0] / wt[1];
   }
-  const c = curve[drill]; console.log(drill.padEnd(7), Object.keys(c).map(r => r + ': ' + pc(c[r])).join('  '));
+  const c = curve[drill], w = watched[drill]; console.log(drill.padEnd(7), Object.keys(c).map(r => r + ': ' + pc(c[r])).join('  '), ' | watching the meter', Object.keys(w).map(r => r + ': ' + pc(w[r])).join('  '));
   [[45, 57], [57, 70], [70, 80], [80, 92]].forEach(([a, b]) => assert(c[b] > c[a], drill + ': ' + b + ' shoots no better than ' + a));
-  if (drill === 'ft') { assert(c[57] < 0.86, 'a 57 at the line makes ' + pc(c[57])); assert(c[80] - c[57] > 0.1); assert(c[92] > 0.9); }
-  else { assert(c[57] < 0.6, drill + ': a 57 makes ' + pc(c[57])); assert(c[80] - c[57] > 0.25, drill + ': 80 against 57'); assert(c[70] - c[57] > 0.1 && c[80] - c[70] > 0.06); assert(c[92] > 0.85, drill + ': a 92 makes ' + pc(c[92])); assert(c[45] > 0.15); }
+  if (drill === 'ft') { assert(c[57] < 0.8 && w[57] < 0.85, 'a 57 at the line makes ' + pc(c[57]) + ', ' + pc(w[57]) + ' watching'); assert(c[80] - c[57] > 0.1); assert(c[92] > 0.9); }
+  else {
+    assert(c[57] < 0.5, drill + ': a 57 makes ' + pc(c[57])); assert(w[57] < 0.58, drill + ': a 57 watching the meter makes ' + pc(w[57]));
+    assert(c[80] - c[57] > 0.3, drill + ': 80 against 57'); assert(c[70] - c[57] > 0.1 && c[80] - c[70] > 0.1); assert(c[92] > 0.88, drill + ': a 92 makes ' + pc(c[92])); assert(c[45] > 0.15);
+  }
 }
 // the league's own men, at their own ratings, seasons from now
 const bands = { three: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], ft: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }, band = v => v < 64 ? 0 : v < 78 ? 1 : 2;
@@ -126,5 +140,5 @@ for (const r of [55, 70, 85]) {
 }
 const lj = r => live[r].j[0] / live[r].j[1];
 assert(lj(70) - lj(55) > 0.08 && lj(85) - lj(70) > 0.08, 'in games: ' + [55, 70, 85].map(r => pc(lj(r))));
-assert(lj(55) < 0.5, 'a 55 shoots ' + pc(lj(55)) + ' on jumpers in games');
+assert(lj(55) < 0.42, 'a 55 shoots ' + pc(lj(55)) + ' on jumpers in games');
 console.log('OK');

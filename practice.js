@@ -91,7 +91,7 @@
   // v86 what the rating does to your jumper and your free throw (Match.greenSize, Match.formWobble), said plainly before you shoot
   var SHOT = { three: 1, mid: 1, ft: 1 };
   function shotNote(lab, v) {
-    var say = v >= 90 ? 'the same release every time and a big green.' : v >= 78 ? 'a steady release and a good-sized green.' : v >= 64 ? 'your release comes up a little quicker or slower each time and the green is small. Both get better as it goes up.'
+    var say = v >= 93 ? 'the same release every time and a big green.' : v >= 82 ? 'a steady release and a good-sized green.' : v >= 68 ? 'your shot rises a little quicker or slower each time and the green is small. Both get better as it goes up.'
       : 'your release is never the same twice and the green is thin. It steadies and grows as the rating goes up.';
     return 'Your ' + lab + ' is ' + Math.round(v) + ': ' + say;
   }

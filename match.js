@@ -1149,6 +1149,10 @@
     }
     var pr = e.p;
     if (A.green) pr = Math.max(clamp(pr * 1.45, 0.03, 0.97), clamp(0.95 - 0.5 * e.c, 0.45, 0.95));   // v57 a green: it's going in unless he's all over it
+    // v86.1 (Shine: "still a bit too easy"): a jumper you let go outside the green is a worse shot than his plain one, the
+    // further out the worse (it used to be about his plain shot or a touch better, so missing the green cost nothing).
+    // A shot nobody was holding (A.plain) is still his plain shot; finishes keep the old scale.
+    else if (A.timing != null && A.kind === 'jumper' && A.user && !A.plain) pr = clamp(pr * (A.timing >= 0.6 ? Math.min(1, 0.7 + (A.timing - 0.6) * 0.8) : 0.4 + A.timing * 0.5), 0.03, 0.96);
     else if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.28 : A.timing >= 0.6 ? 1 + (A.timing - 0.6) * 0.25 : 0.55 + A.timing * 0.5), 0.03, 0.96);
     // blocks: a contesting defender in the air, at the rim mostly
     var blk = null;
@@ -1374,7 +1378,7 @@
     var m = this, F = m.ftS, A = p.act, T = m.teams[p.team], hx = T.s * HX;
     var pr = clamp(0.56 + (g(p.a, 'ft') - 50) * 0.007, 0.42, 0.95);
     if (A.green) pr = Math.max(pr, 0.97);   // v57 a green free throw
-    else if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.12 : A.timing >= 0.6 ? 1 : 0.7 + A.timing * 0.4), 0.2, 0.98);
+    else if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.12 : A.timing >= 0.6 ? Math.min(1, 0.82 + (A.timing - 0.6) * 0.5) : 0.6 + A.timing * 0.4), 0.2, 0.98);   // v86.1 outside the green costs something
     var make = m.R() < pr, b = m.ball;
     F.k++; F.wait = false; p.line.fta++;
     b.holder = null; b.st = 'shot'; b.last = p; b.x = p.x; b.z = 0; b.y = p.h + 0.3;
@@ -1614,7 +1618,7 @@
       var hold = A.user && A.held, autoRel = A.t >= rel + (hold ? 0.32 : 0);
       // let go before he has even left the floor and it still has to come up through the gather: it just goes early
       if (!A.rel && ((A.relNow && A.t >= gT) || (A.t >= rel && !hold) || autoRel)) {
-        if (A.user && A.timing == null) A.timing = hold ? 0.35 : 0.6;
+        if (A.user && A.timing == null) { A.timing = hold ? 0.35 : 0.6; A.plain = !hold; }
         m._releaseShot(p);
       }
       if (A.rel) A.frame = Math.min(3, 2 + Math.floor((A.t - rel) / 0.15));
@@ -4997,11 +5001,13 @@
   // FT at the line) decides two things about your meter, for every jumper and every free throw, whoever you are:
   //  1. how big the green is (`Match.greenSize`): a curve, small for a poor shooter, about what it was for a great one
   //  2. how repeatable the release is (`Match.formWobble`): a great shooter's shot comes up in the same time every time, so
-  //     its rhythm can be learned; a poor shooter's comes up a little quicker or slower each time (`act.gT`, `act.relT`: the
-  //     motion and the meter both), so the same thumb is early on one and late on the next. The meter shows it honestly.
+  //     its rhythm can be learned; a poor shooter's rise is a little quicker or slower each time (`act.relT`: the motion
+  //     and the meter both), so the same thumb is early on one and late on the next. The meter shows it honestly.
   // A green is still a green. Finishes at the rim keep the v57 sizes and their own timing (v70).
-  function greenSize(r) { return clamp(0.04 + 0.15 * Math.pow(clamp((r - 45) / 54, 0, 1), 1.45), 0.04, 0.19); }
-  function formWobble(r) { return clamp((90 - r) / 33 * 0.079, 0, 0.12); }   // one standard deviation, as a share of the release time
+  // v86.1 (Shine: "it's still a bit too easy"): a thinner green and more wobble below the 90s, and the wobble is all in the
+  // rise (see `_shoot` below), where it can't be read off the first half of the meter
+  function greenSize(r) { return clamp(0.03 + 0.16 * Math.pow(clamp((r - 45) / 54, 0, 1), 1.9), 0.03, 0.19); }
+  function formWobble(r) { return clamp((93 - r) * 0.003, 0, 0.13); }   // one standard deviation, as a share of the usual release time
   Match.greenSize = greenSize; Match.formWobble = formWobble;
   MP._jumperRating = function (p, A, e) {
     var a = p.a;
@@ -5010,9 +5016,22 @@
     if (e && e.d < 4.2) return A && A.hook ? g(a, 'inside') : 0.6 * g(a, 'mid') + 0.4 * g(a, 'inside');
     return g(a, 'mid');
   };
+  var J_GT = 0.24, J_REL = 0.52;   // a jumper's usual gather and release (see _act)
   MP._formPace = function (r) {   // this shot's time against his usual: 1 for a pure shooter, either side of it for the rest
     var s = formWobble(r); if (!s) return 1;
-    return 1 + clamp((this.R() + this.R() + this.R() - 1.5) * 2, -2.2, 2.2) * s;
+    return 1 + clamp((this.R() + this.R() + this.R() - 1.5) * 2, -2, 2) * s;
+  };
+  // how far up the meter this shot is (1 = the release, the middle of the green) and how fast it is filling (per second).
+  // A jumper gathers in his usual time and the wobble is in the rise, so the meter changes pace as he leaves the floor.
+  MP.meterAt = function () {
+    var p = this.me, A = p && p.act; if (!A || A.type !== 'shot') return 0;
+    if (!A.pace) return A.t / (A.relT || (A.kind === 'dunk' ? 0.36 : A.kind === 'layup' ? 0.4 : J_REL));
+    var f0 = J_GT / J_REL; return A.t < A.gT ? A.t / A.gT * f0 : f0 + (1 - f0) * (A.t - A.gT) / (A.relT - A.gT);
+  };
+  MP.meterRate = function () {
+    var p = this.me, A = p && p.act; if (!A || A.type !== 'shot') return 0;
+    if (!A.pace) return 1 / (A.relT || (A.kind === 'dunk' ? 0.36 : A.kind === 'layup' ? 0.4 : J_REL));
+    var f0 = J_GT / J_REL; return A.t < A.gT ? f0 / A.gT : (1 - f0) / (A.relT - A.gT);
   };
   var c86GW = MP.greenWindow;
   MP.greenWindow = function (kind) {
@@ -5033,11 +5052,11 @@
     var m = this, r0 = c86Shoot.call(m, p, e, kind), A = p.act;
     if (A && A.type === 'shot' && A.user && A.kind === 'jumper' && !A.relT) {
       var k = m._formPace(m._jumperRating(p, A, e || m._shotEV(p, 0, 'jumper')));
-      A.gT = 0.24 * k; A.relT = 0.52 * k; A.pace = k;
+      A.gT = J_GT; A.relT = J_GT + Math.max(0.14, J_REL * k - J_GT); A.pace = A.relT / J_REL;
     }
     return r0;
   };
-  // the free throw meter is the page's own clock: it asks how quick this one comes up (1 is his usual)
+  // the free throw meter is the page's own clock: it asks how quick the top of this one comes up (1 is his usual)
   MP.ftPace = function () { var p = this.me; return p && !this.autoMe ? this._formPace(g(p.a, 'ft')) : 1; };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;

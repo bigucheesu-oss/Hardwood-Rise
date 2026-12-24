@@ -33,3 +33,27 @@ blend in close, FT at the line (`Match#_jumperRating`, the same choice v57 made)
 - Whole five-on-five games, open and contested jumpers together: rated 55: 34% (was 57%), 70: 52% (was 63%), 85: 61% (was 69%).
 - The test fails if a 57 can be timed past 60% in the gym, if any step up the scale stops paying, or if a computer
   shooter ever gets a wobble.
+
+## v86.1 (Shine, after playing it: "It's still a bit too easy")
+Same approach, tighter below the 90s. The numbers above are v86; these replace them.
+- **Green size** `0.03 + 0.16 * ((r - 45) / 54) ^ 1.9`, clamped 0.03 .. 0.19.
+  45: 0.030, 57: 0.039, 70: 0.067, 80: 0.100, 90: 0.143, 95: 0.168, 99: 0.190.
+- **Wobble** `(93 - r) * 0.003`, clamped 0 .. 0.13 of the usual 0.52 s. 93 and up: none. 90: 5 ms, 80: 20 ms, 70: 36 ms,
+  57: 56 ms, 50 and under: 67 ms. Bounded at 2 deviations.
+- **The wobble is in the rise.** The gather is always 0.24 s (`act.gT`); the rise is 0.28 s give or take the wobble, never
+  under 0.14 s (`act.relT`, `act.pace = relT / 0.52`). The meter is the engine's now for jumpers: `Match#meterAt()` is how
+  far to the release (1 = the middle of the green), `Match#meterRate()` how fast it is filling. It fills at the usual pace
+  through the gather and changes pace as he leaves the floor, so the first half of the meter doesn't give the release away.
+  Free throws: the fill is the usual pace up to 0.42 of the meter and `ftPace()` above that.
+- **Outside the green costs something** (`_releaseShot`, jumpers under your thumb only). It was his plain shot or a touch
+  better (x1.0 to x1.08 just outside, x0.55 to x0.83 further out), so missing the green cost nothing and a 57 could not
+  fall under his plain 35%. Now x0.72 to x0.96 just outside and x0.4 to x0.68 further out. A shot nobody was holding
+  (`act.plain`, the queued catch and shoot let go before the catch) is still his plain shot. Free throws outside the
+  green: x0.83 to x0.98 just outside (was x1), x0.6 to x0.82 further out. Finishes keep the old scale.
+
+Measured (same thumb; "watching" is a thumb that reads a slow rise off the meter):
+- Corner threes: 45: 26%, 57: 38%, 70: 53%, 80: 81%, 92: 94%. Watching: 57: 42%, 70: 58%. Arc and mid-range the same line.
+- Free throws: 45: 59%, 57: 69%, 70: 85%, 80: 96%, 92: 98%.
+- Generated men six seasons on, at their own Three: under 64: 33%, 64 to 77: 54%, 78 and up: 84%.
+- Whole games, open and contested jumpers together: rated 55: 28%, 70: 37%, 85: 63%.
+- The test now also fails if a 57 can be timed past 50% in the gym (58% watching the meter).
