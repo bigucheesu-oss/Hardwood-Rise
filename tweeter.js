@@ -3478,6 +3478,11 @@
       var dash = castOf(st, ['Dashiell Quintero']);
       if (dash.length) n += film(st, 'vest', 'vest', 'We sat Dashiell Quintero down to talk about the shoe. The camera never looked up. 👟\n\nEYES UP HERE.', dash);
     }
+    // Boxi's follows a few game days later, so the brands don't all post at once. Orion has the lines, so it needs him.
+    var settled = st.season > 1 || st.phase !== 'regular' || sched.filter(function (g) { return g.played; }).length >= 4;
+    if (!w.done.boxisFilm && settled) {
+      if (castOf(st, ['Orion Castellanos']).length) n += film(st, 'boxis', 'boxis', 'Some kids at the skatepark got hold of our basketball shoes. Orion Castellanos had a question. 🛹\n\nDO YOUR THING.', castOf(st, ['Orion Castellanos', 'Bogdan Tangitau', 'Hakim Ozuna']));
+    }
     return n;
   }
 

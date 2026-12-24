@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '5bb360aa90f3';
+const VERSION = '3cce4181f7f7';
 const FILES = {
 "./": "d1e3161c00677bc3",
 "index.html": "d1e3161c00677bc3",
@@ -20,7 +20,7 @@ const FILES = {
 "saves.js": "77901d2e7e0ba578",
 "sim.js": "14a3fce463d1c51f",
 "dynamite.js": "9c2daf6f4eff496b",
-"tweeter.js": "66eb735268260b3d",
+"tweeter.js": "41c117a720a341de",
 "endorse.js": "3475de919022ed2b",
 "dribble.js": "c1c1eab32003c20c",
 "dribbleai.js": "7cec8a349433fab8",
@@ -36,7 +36,7 @@ const FILES = {
 "studio.js": "6b4f085dfc3395ed",
 "dynshow.js": "4853ba16fd91bb6d",
 "music.js": "10ac6bea09d0e5f2",
-"tweeterui.js": "7cde542dbc839218",
+"tweeterui.js": "75675c69394e56fb",
 "endorseui.js": "59b040e993b02d17",
 "arrival.js": "174301e50b512406",
 "city.js": "37613aafbfba8dfc",
@@ -221,8 +221,10 @@ const FILES = {
 "voice/city/cv_sh7.mp3": "885c3674d640d899",
 "voice/city/cv_sh8.mp3": "cc0562ac20ea5781",
 "voice/city/cv_sh9.mp3": "e66325e3e360b8bc",
+"video/bloxi-do-your-thing.mp4": "f15cedd54f6e08e5",
 "video/swish-we-do-it-different.mp4": "ae1898dcf692cbc0",
 "video/vest-eyes-up-here.mp4": "09bfe6f142e4beb9",
+"video/bloxi-poster.jpg": "7ed8d90f2dad9e8b",
 "video/swish-poster.jpg": "6b8f81ccf059db3c",
 "video/vest-poster.jpg": "5099a26f2f8483f3",
 "vendor/fonts/03b2b5287817.woff2": "0c1655655b5a1fa1",

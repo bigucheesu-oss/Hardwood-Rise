@@ -511,7 +511,8 @@
   // film without losing feed position. `crop` frames the tall still inside the feed tile.
   const FILMS = {
     swish: { brand: 'Swish', title: 'We Do It Different', len: '0:39', secs: 39, src: 'video/swish-we-do-it-different.mp4', poster: 'video/swish-poster.jpg', cast: 'Kingston Blaze and Atlas Brandvold' },
-    vest: { brand: 'The Vest', title: 'Eyes Up Here', len: '0:23', secs: 23, src: 'video/vest-eyes-up-here.mp4', poster: 'video/vest-poster.jpg', cast: 'Dashiell Quintero', crop: 'aspect-ratio:1/1;--fp:50% 18%' }
+    vest: { brand: 'The Vest', title: 'Eyes Up Here', len: '0:23', secs: 23, src: 'video/vest-eyes-up-here.mp4', poster: 'video/vest-poster.jpg', cast: 'Dashiell Quintero', crop: 'aspect-ratio:1/1;--fp:50% 18%' },
+    boxis: { brand: 'Boxi\'s', title: 'Do Your Thing', len: '0:45', secs: 45, src: 'video/bloxi-do-your-thing.mp4', poster: 'video/bloxi-poster.jpg', cast: 'Orion Castellanos, Bogdan Tangitau and Hakim Ozuna', crop: 'aspect-ratio:1/1;--fp:50% 74%' }
   };
   function filmHTML(key) {
     const f = FILMS[key]; if (!f) return '';
