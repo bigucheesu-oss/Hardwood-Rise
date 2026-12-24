@@ -5009,16 +5009,22 @@
   function greenSize(r) { return clamp(0.03 + 0.16 * Math.pow(clamp((r - 45) / 54, 0, 1), 1.9), 0.03, 0.19); }
   function formWobble(r) { return clamp((93 - r) * 0.003, 0, 0.13); }   // one standard deviation, as a share of the usual release time
   Match.greenSize = greenSize; Match.formWobble = formWobble;
-  MP._jumperRating = function (p, A, e) {
+  // v86.2 (Shine: "middies are way harder to make than threes even though they're both 57, swap them"): range counts. At
+  // the same rating a jumper inside the arc has a bigger green and a steadier rise than one behind it, and the three is
+  // the hardest jumper there is to green. Post shots and hooks (Inside scoring) sit between, as they were.
+  // -> [the rating that shoots it, x green size, x wobble]
+  var RANGE3 = [0.8, 1.15], RANGE2 = [1.5, 0.75];
+  MP._jumperForm = function (p, A, e) {
     var a = p.a;
-    if (e && e.three) return g(a, 'three');
-    if (A && A.postShot) return A.fade ? 0.7 * g(a, 'inside') + 0.3 * g(a, 'mid') : g(a, 'inside');   // v60 post shots: Inside scoring
-    if (e && e.d < 4.2) return A && A.hook ? g(a, 'inside') : 0.6 * g(a, 'mid') + 0.4 * g(a, 'inside');
-    return g(a, 'mid');
+    if (e && e.three) return [g(a, 'three'), RANGE3[0], RANGE3[1]];
+    if (A && A.postShot) return [A.fade ? 0.7 * g(a, 'inside') + 0.3 * g(a, 'mid') : g(a, 'inside'), 1, 1];   // v60 post shots: Inside scoring
+    if (e && e.d < 4.2) return A && A.hook ? [g(a, 'inside'), 1, 1] : [0.6 * g(a, 'mid') + 0.4 * g(a, 'inside'), RANGE2[0], RANGE2[1]];
+    return [g(a, 'mid'), RANGE2[0], RANGE2[1]];
   };
+  MP._jumperRating = function (p, A, e) { return this._jumperForm(p, A, e)[0]; };
   var J_GT = 0.24, J_REL = 0.52;   // a jumper's usual gather and release (see _act)
-  MP._formPace = function (r) {   // this shot's time against his usual: 1 for a pure shooter, either side of it for the rest
-    var s = formWobble(r); if (!s) return 1;
+  MP._formPace = function (r, k) {   // this shot's time against his usual: 1 for a pure shooter, either side of it for the rest
+    var s = Math.min(0.15, formWobble(r) * (k || 1)); if (!s) return 1;
     return 1 + clamp((this.R() + this.R() + this.R() - 1.5) * 2, -2, 2) * s;
   };
   // how far up the meter this shot is (1 = the release, the middle of the green) and how fast it is filling (per second).
@@ -5039,7 +5045,7 @@
     var A = p.act;
     if (kind === 'ft' || (A && A.type === 'ft')) return greenSize(g(p.a, 'ft'));
     if (!A || A.type !== 'shot' || A.kind !== 'jumper') return c86GW.call(m, kind);
-    var e = m._shotEV(p, 0, A.kind), w = greenSize(m._jumperRating(p, A, e));
+    var e = m._shotEV(p, 0, A.kind), F = m._jumperForm(p, A, e), w = greenSize(F[0]) * F[1];
     w *= 1 - 0.45 * clamp(e.c || 0, 0, 1.2);
     if (A.fade) w *= A.postShot ? 0.88 : 0.82;
     if (A.mom) w *= clamp(1.12 - A.mom * 0.05, 0.75, 1);
@@ -5051,7 +5057,7 @@
   MP._shoot = function (p, e, kind) {
     var m = this, r0 = c86Shoot.call(m, p, e, kind), A = p.act;
     if (A && A.type === 'shot' && A.user && A.kind === 'jumper' && !A.relT) {
-      var k = m._formPace(m._jumperRating(p, A, e || m._shotEV(p, 0, 'jumper')));
+      var F = m._jumperForm(p, A, e || m._shotEV(p, 0, 'jumper')), k = m._formPace(F[0], F[2]);
       A.gT = J_GT; A.relT = J_GT + Math.max(0.14, J_REL * k - J_GT); A.pace = A.relT / J_REL;
     }
     return r0;

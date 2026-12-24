@@ -45,7 +45,7 @@ function Thumb(m, watch) {
       }
       if (A.t + DT / 2 >= plan) {
         const k = TOP - meter.zoneWidth / 2, rel = A.relT || 0.52; meter.step = A.pace ? k * m.meterRate() / 60 : k / (60 * rel);
-        const v = greenTiming(clamp(A.pace ? m.meterAt() * k : A.t / (rel / k), 0, 1), meter); m.shotHold(false); m.release(v); return { kind: A.kind, green: v >= 1, pace: A.pace || 1 };
+        const v = greenTiming(clamp(A.pace ? m.meterAt() * k : A.t / (rel / k), 0, 1), meter); m.shotHold(false); m.release(v); return { kind: A.kind, three: !!A.three, green: v >= 1, pace: A.pace || 1 };
       }
     } else meter = null;
     if (A && A.type === 'ft' && A.user && !A.rel) {
@@ -88,10 +88,13 @@ for (const drill of Object.keys(ATTR)) {
   [[45, 57], [57, 70], [70, 80], [80, 92]].forEach(([a, b]) => assert(c[b] > c[a], drill + ': ' + b + ' shoots no better than ' + a));
   if (drill === 'ft') { assert(c[57] < 0.8 && w[57] < 0.85, 'a 57 at the line makes ' + pc(c[57]) + ', ' + pc(w[57]) + ' watching'); assert(c[80] - c[57] > 0.1); assert(c[92] > 0.9); }
   else {
-    assert(c[57] < 0.5, drill + ': a 57 makes ' + pc(c[57])); assert(w[57] < 0.58, drill + ': a 57 watching the meter makes ' + pc(w[57]));
-    assert(c[80] - c[57] > 0.3, drill + ': 80 against 57'); assert(c[70] - c[57] > 0.1 && c[80] - c[70] > 0.1); assert(c[92] > 0.88, drill + ': a 92 makes ' + pc(c[92])); assert(c[45] > 0.15);
+    const lim = drill === 'mid' ? 0.6 : 0.42;   // inside the arc is the easier jumper (v86.2)
+    assert(c[57] < lim, drill + ': a 57 makes ' + pc(c[57])); assert(w[57] < lim + 0.08, drill + ': a 57 watching the meter makes ' + pc(w[57]));
+    assert(c[80] - c[57] > 0.25, drill + ': 80 against 57'); assert(c[70] - c[57] > 0.06 && c[80] - c[70] > 0.1); assert(c[92] > 0.85, drill + ': a 92 makes ' + pc(c[92])); assert(c[45] > 0.15);
   }
 }
+// range: at the same rating the mid-range jumper is the easier one to make, the three the hardest
+[45, 57, 70, 80].forEach(r => { const three = (curve.corner[r] + curve.arc[r]) / 2; assert(curve.mid[r] - three > (r < 50 ? 0.04 : 0.1), 'rated ' + r + ': mid-range ' + pc(curve.mid[r]) + ', threes ' + pc(three)); });
 // the league's own men, at their own ratings, seasons from now
 const bands = { three: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], ft: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }, band = v => v < 64 ? 0 : v < 78 ? 1 : 2;
 later.forEach((T, ti) => T.roster.forEach((pl, pi) => {
@@ -107,11 +110,11 @@ for (const k of ['three', 'ft']) {
 const five = t => ['PG', 'SG', 'SF', 'PF', 'C'].map((pos, i) => clone(t.roster.find(p => p.pos === pos) || t.roster[i]));
 function game(n, teams, rating) {
   const us = five(teams[(n * 7) % teams.length]), them = five(teams[(n * 7 + 3) % teams.length]), me = us[1 + n % 2]; me.isMe = true; me.attrs.three = rating; me.attrs.mid = rating; me.attrs.ft = rating;
-  let seed = n * 977 + 5 + rating, end = null; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, out = { j: [0, 0, 0], ft: [0, 0, 0], ai: 0 };
+  let seed = n * 977 + 5 + rating, end = null; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, out = { j3: [0, 0, 0], j2: [0, 0, 0], ft: [0, 0, 0], ai: 0 };
   let last = null;
   const M = new Match({ us, them, coach: Coach, qlen: 300, mc: true, rnd, onEvent(t, o) {
     if (t === 'end') end = o;
-    if (t === 'score' && o.team === 0 && last && o.who === M.me.name) { if (o.kind === 'ft' || o.pts === 1) { if (last.kind === 'ft') out.ft[0]++; } else if (last.kind === 'jumper') out.j[0]++; last = null; }
+    if (t === 'score' && o.team === 0 && last && o.who === M.me.name) { if (o.kind === 'ft' || o.pts === 1) { if (last.kind === 'ft') out.ft[0]++; } else if (last.kind === 'jumper') out[last.three ? 'j3' : 'j2'][0]++; last = null; }
   } });
   const thumb = Thumb(M);
   for (let i = 0; i < 60 * 60 * 40 && !M.done; i++) {
@@ -123,7 +126,7 @@ function game(n, teams, rating) {
       if (e.d > 4.4 && e.d < 8.2 && e.c < 0.5) { M.shotHold(true); M.command('shoot'); }
       else if (p.hold > 1.5) M.command('pass', M.bestPass());
     }
-    const r = thumb(); if (r) { last = r; if (r.kind === 'jumper') { out.j[1]++; if (r.green) out.j[2]++; } else if (r.kind === 'ft') { out.ft[1]++; if (r.green) out.ft[2]++; } }
+    const r = thumb(); if (r) { last = r; if (r.kind === 'jumper') { const k = r.three ? 'j3' : 'j2'; out[k][1]++; if (r.green) out[k][2]++; } else if (r.kind === 'ft') { out.ft[1]++; if (r.green) out.ft[2]++; } }
     // the computer's men shoot the way they always have: no wobble for anybody the thumb isn't on
     M.all.forEach(q => { if (q !== p && q.act && q.act.type === 'shot') { out.ai++; assert(!q.act.user && !q.act.pace && (q.act.kind !== 'jumper' || !q.act.relT)); } });
   }
@@ -131,14 +134,14 @@ function game(n, teams, rating) {
   [0, 1].forEach(t => assert.equal(M.teams[t].p.reduce((a, q) => a + q.line.pts, 0), M.score[t], 'the box score does not add up'));
   return out;
 }
-const live = {};
+const live = {}, show = x => x[0] + '-' + x[1] + ' ' + pc(x[0] / Math.max(1, x[1])) + ' (' + pc(x[2] / Math.max(1, x[1])) + ' green)';
 for (const r of [55, 70, 85]) {
-  const t = { j: [0, 0, 0], ft: [0, 0, 0], ai: 0 };
-  for (let n = 0; n < 14; n++) { const o = game(n, n % 2 ? later : now, r); add(t.j, o.j); add(t.ft, o.ft); t.ai += o.ai; }
-  live[r] = t; assert(t.j[1] >= 60, 'only ' + t.j[1] + ' jumpers'); assert(t.ai > 500);
-  console.log('games, rated ' + r + ': jumpers ' + t.j[0] + '-' + t.j[1] + ' ' + pc(t.j[0] / t.j[1]) + ' (' + pc(t.j[2] / t.j[1]) + ' green), free throws ' + t.ft[0] + '-' + t.ft[1]);
+  const t = { j3: [0, 0, 0], j2: [0, 0, 0], ft: [0, 0, 0], ai: 0 };
+  for (let n = 0; n < 14; n++) { const o = game(n, n % 2 ? later : now, r); add(t.j3, o.j3); add(t.j2, o.j2); add(t.ft, o.ft); t.ai += o.ai; }
+  live[r] = t; assert(t.j3[1] >= 60 && t.j2[1] >= 25, 'only ' + t.j3[1] + ' threes and ' + t.j2[1] + ' mid-range jumpers'); assert(t.ai > 500);
+  console.log('games, rated ' + r + ': threes ' + show(t.j3) + ', mid-range ' + show(t.j2) + ', free throws ' + t.ft[0] + '-' + t.ft[1]);
 }
-const lj = r => live[r].j[0] / live[r].j[1];
-assert(lj(70) - lj(55) > 0.08 && lj(85) - lj(70) > 0.08, 'in games: ' + [55, 70, 85].map(r => pc(lj(r))));
-assert(lj(55) < 0.42, 'a 55 shoots ' + pc(lj(55)) + ' on jumpers in games');
+const l3 = r => live[r].j3[0] / live[r].j3[1], lj = r => (live[r].j3[0] + live[r].j2[0]) / (live[r].j3[1] + live[r].j2[1]);
+assert(lj(70) - lj(55) > 0.06 && lj(85) - lj(70) > 0.08, 'in games: ' + [55, 70, 85].map(r => pc(lj(r))));
+assert(l3(55) < 0.36, 'a 55 shoots ' + pc(l3(55)) + ' on threes in games');
 console.log('OK');

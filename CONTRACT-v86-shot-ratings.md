@@ -57,3 +57,18 @@ Measured (same thumb; "watching" is a thumb that reads a slow rise off the meter
 - Generated men six seasons on, at their own Three: under 64: 33%, 64 to 77: 54%, 78 and up: 84%.
 - Whole games, open and contested jumpers together: rated 55: 28%, 70: 37%, 85: 63%.
 - The test now also fails if a 57 can be timed past 50% in the gym (58% watching the meter).
+
+## v86.2 (Shine: "middies are way harder to make than threes even though they're both 57, swap them ... it's a perfect difficulty for a 57 three")
+The engine treated a mid-range jumper and a three alike at the same rating, so nothing made the closer shot the easier
+one. Range counts now (`Match#_jumperForm` -> [rating, x green size, x wobble]):
+- Behind the arc: green x0.8, wobble x1.15. The three is the hardest jumper to green.
+- Inside the arc on the Mid rating (and the Mid and Inside blend in close): green x1.5, wobble x0.75.
+- Post shots and hooks (Inside scoring) and free throws: unchanged.
+- The practice card words Mid and Three to match.
+
+Measured, same thumb (these replace the v86.1 jumper numbers):
+- Gym threes (corner and arc): 45: 26%, 57: 32%, 70: 46%, 80: 72%, 92: 90%.
+- Gym mid-range: 45: 34%, 57: 51%, 70: 73%, 80: 92%, 92: 93%.
+- Generated men six seasons on, at their own Three: under 64: 30%, 64 to 77: 48%, 78 and up: 78%.
+- Whole games: rated 55 threes 27%, mid-range 41%; rated 70 threes 34%, mid-range 63%; rated 85 threes 56%, mid-range 72%.
+- The test fails if mid-range isn't the easier jumper at every rating it checks.

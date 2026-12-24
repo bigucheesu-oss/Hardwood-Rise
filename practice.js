@@ -86,12 +86,13 @@
   function view(st, d, tag, why) {
     var k = attrOf(d, st.player.attrs), s = S();
     var lab = s.ATTR_LABELS ? s.ATTR_LABELS[k] : k, v = st.player.attrs[k];
-    return { id: d.id, name: d.name, ico: d.ico, sub: d.sub, how: d.how, key: d.key, mode: d.mode, n: d.n, attr: k, label: lab, v: v, note: SHOT[k] ? shotNote(lab, v) : null, tag: tag || null, why: why || null };
+    return { id: d.id, name: d.name, ico: d.ico, sub: d.sub, how: d.how, key: d.key, mode: d.mode, n: d.n, attr: k, label: lab, v: v, note: SHOT[k] ? shotNote(lab, v, k) : null, tag: tag || null, why: why || null };
   }
   // v86 what the rating does to your jumper and your free throw (Match.greenSize, Match.formWobble), said plainly before you shoot
   var SHOT = { three: 1, mid: 1, ft: 1 };
-  function shotNote(lab, v) {
-    var say = v >= 93 ? 'the same release every time and a big green.' : v >= 82 ? 'a steady release and a good-sized green.' : v >= 68 ? 'your shot rises a little quicker or slower each time and the green is small. Both get better as it goes up.'
+  function shotNote(lab, v, k) {
+    var e = v + (k === 'mid' ? 8 : k === 'three' ? -3 : 0);   // v86.2 inside the arc is the easier jumper at the same rating
+    var say = e >= 93 ? 'the same release every time and a big green.' : e >= 82 ? 'a steady release and a good-sized green.' : e >= 68 ? 'your shot rises a little quicker or slower each time and the green is small. Both get better as it goes up.'
       : 'your release is never the same twice and the green is thin. It steadies and grows as the rating goes up.';
     return 'Your ' + lab + ' is ' + Math.round(v) + ': ' + say;
   }
