@@ -254,7 +254,7 @@
   // ------------------------------------------------------------------ the places you take her (160x100)
   var VENUES = {
     rooftop: { name: 'Rooftop dinner', sky: ['#0a0a24', '#3a1a4a', '#d86a4a'], floor: 0x3a3038 },
-    sushi: { name: 'Omakase counter', wall: 0x3a2a1e, floor: 0x2a1e14 },
+    sushi: { name: 'Sushi counter', wall: 0x3a2a1e, floor: 0x2a1e14 },
     bowling: { name: 'Bowling alley', wall: 0x1a1430, floor: 0xc89a5a },
     gallery: { name: 'Art gallery', wall: 0xf2eee6, floor: 0xb8a890 },
     beach: { name: 'Beach at sunset', sky: ['#3a3a8a', '#d86a7a', '#f8c070'], floor: 0xe8d0a0 },

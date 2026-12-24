@@ -80,7 +80,7 @@
     if (r.away) return { k: 'phone', v: 'phone', n: 'A date over the phone', force: 1 };
     if (r.f.caught) return { k: 'caught', v: 'home', n: 'She wants the truth', force: 1 };
     if (r.born) return { k: 'born', v: 'hospital', n: 'It\'s time', force: 1 };
-    if (r.n === 0) return { k: 'first', v: r.fv && FIRST_V[c.pk] !== 'arcade' && c.fav.indexOf(r.fv) >= 0 && ['cafe', 'sushi', 'rooftop', 'museum'].indexOf(r.fv) >= 0 && c.pk !== 'wild' && c.pk !== 'diva' ? r.fv : FIRST_V[c.pk], n: 'First date', force: 1 };
+    if (r.n === 0) return { k: 'first', v: r.fv && FIRST_V[c.pk] !== 'arcade' && c.fav.indexOf(r.fv) >= 0 && ['cafe', 'sushi', 'rooftop', 'museum'].indexOf(r.fv) >= 0 && c.pk !== 'wild' && c.pk !== 'diva' ? r.fv : FIRST_V[c.pk], n: 'First date' };   // her idea. Yours counts too: see start()
     if (r.f.engaged && !r.f.married && r.n - (r.engN || 0) >= 2) return { k: 'wedding', v: 'chapel', n: 'The wedding', force: 1 };
     U.arcTick(st, r);
     if (!r.mad) for (k = 0; k < 2; k++) { var w = 'jp'[k]; a = r.arc[w]; if (!a || a.end || a.nx > N) continue; X = U.arcOf(c, w, r); b = X.b[a.i]; if (b && b.x === 'd') return { k: 'arc', w: w, v: b.v, n: b.n, arc: X.n }; }
@@ -107,9 +107,10 @@
     var L = LV.ensure(st), r = L.rels[id], c = LV.byId(st, id); if (!r || !c) return null;
     var ch = chapter(st, id), cash = st.player.cash || 0, plan = L.book.filter(function (b) { return b.id === id && b.n === offN(st); })[0], known = r.n >= 1;
     var a = (w === 'day' ? DAY : NIGHT).filter(function (v) { return HR.Places.V[v]; });
+    if (plan && plan.v && a.indexOf(plan.v) < 0 && HR.Places.V[plan.v]) a.unshift(plan.v);   // the place you two agreed on is always there on the night
     var vs = a.map(function (v) { var cost = COST[v] || 0; return { v: v, n: LV.placeName(v), cost: cost, ok: !cost || cash >= cost, fav: known && c.fav.indexOf(v) >= 0, plan: !!(plan && plan.v === v), late: LV.lateOk(st, id, v), last: r.lv === v }; });
     vs.sort(function (x, y) { return (y.plan ? 1 : 0) - (x.plan ? 1 : 0) || (y.fav ? 1 : 0) - (x.fav ? 1 : 0) || x.cost - y.cost; });
-    return { why: why(st, id, w), force: ch && ch.force ? { n: ch.n, v: ch.v } : null, story: ch && !ch.force ? { n: ch.n, arc: ch.arc || null, v: ch.v } : null, venues: vs, plan: plan || null,
+    return { why: why(st, id, w), force: ch && ch.force ? { n: ch.n, v: ch.v } : null, story: ch && !ch.force ? { n: ch.n, arc: ch.arc || null, v: ch.v, first: ch.k === 'first' ? 1 : 0 } : null, venues: vs, plan: plan || null,
       propose: canPropose(st, id) ? RINGS.map(function (x, i) { return { i: i, n: x.n, p: x.p, ok: cash >= x.p }; }) : null };
   }
 
@@ -118,7 +119,10 @@
     var L = LV.ensure(st), r = L.rels[id], c = LV.byId(st, id); if (!r || !c) return null; o = o || {};
     var P = U.persona(c), w = o.w || 'night', kid = L.kids.filter(function (k) { return !k.m || k.m === id; }).slice(-1)[0];
     var cx = { st: st, L: L, r: r, c: c, nm: U.names(st, id, { kid: kid ? kid.n : 'The baby' }) }, ch = chapter(st, id), mine = L.main === id, sc = null, cash = st.player.cash || 0;
+    var bk = L.book.filter(function (b) { return b.id === id && b.n === offN(st); })[0], can = function (v) { return v && HR.Places.V[v] && (!COST[v] || COST[v] <= cash); };
+    if (!o.story && !can(o.v) && bk && can(bk.v)) o = Object.assign({}, o, { v: bk.v });   // no place picked: it's the one you booked
     if (o.ring != null && o.ring >= 0) sc = proposal(cx, RINGS[o.ring]);
+    else if (ch && ch.k === 'first') sc = CH.first(cx, !o.story && can(o.v) && o.v !== ch.v ? { v: o.v, yours: 1 } : ch);   // a first date is a first date wherever you take her
     else if (ch && (ch.force || o.story)) sc = CH[ch.k](cx, ch);
     if (!sc) sc = normal(cx, o.v && (!COST[o.v] || COST[o.v] <= cash) ? o.v : pick(L, c.fav.filter(function (v) { return !COST[v] || COST[v] <= cash; }).concat(['home']).slice(0, 2)));
     if (mine && r.f.pub && !sc.arrive0 && sc.k === 'normal' && chance(L, 0.12)) sc.steps[0].lines.unshift(['nar', 'Three photographers are already outside. You\'ve both stopped noticing.', 'paps']);
@@ -183,7 +187,8 @@
   // ------------------------------------------------------------------ the chapters
   var CH = {
     first: function (cx, ch) {
-      var P = U.persona(cx.c), v = ch.v, a = [step(cx, P.d1.l, P.d1.c)], b = placeStep(cx, v) || moment(cx); a.push(b);
+      var P = U.persona(cx.c), v = ch.v, a = ch.yours ? [topic(cx) || moment(cx)] : [step(cx, P.d1.l, P.d1.c)], b = placeStep(cx, v) || moment(cx); a.push(b);
+      if (ch.yours) { var hi = P.arrive[0]; a[0].lines.unshift(['nar', U.fill('First date, and the place was your idea. {her} looks around, then at you.', cx.nm)], [hi[0], U.fill(hi[1], cx.nm), hi[2]]); }   // her own opening is written for the place she'd pick
       return { k: 'first', v: v, title: 'First date', cost: Math.min(COST[v] || 0, Math.max(0, cx.st.player.cash || 0)), steps: a };
     },
     phone: function (cx) { var i = unused(cx, 'ph', AR.PHONE); if (i < 0) { AR.PHONE.forEach(function (x, k) { delete cx.r.used['ph' + k]; }); i = unused(cx, 'ph', AR.PHONE); } var x = AR.PHONE[i]; return { k: 'phone', v: 'phone', title: x.n, steps: [step(cx, x.l, x.c)], bye: [['nar', 'You both say "you hang up" for a while. It\'s embarrassing. It\'s nice.']], bad: [['nar', 'The call ends.']] }; },
