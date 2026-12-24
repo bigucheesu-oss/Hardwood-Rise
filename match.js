@@ -4950,6 +4950,46 @@
     }
   };
 
+  // ------------------------------------------------------------------ v85 (Shine): PLAY BY MOMENTS
+  // The game sims with the computer running your player (autoMe) and you hop in for the big plays (moments.js picks them).
+  // takeOver() gives you your player in the middle of whatever is happening; handBack() gives him back to the computer.
+  // Nothing on the floor moves: only what one of you had started with the ball (a size-up, a planned move) is dropped.
+  MP.takeOver = function () {
+    var m = this, me = m.me; if (!me) return false; if (!m.autoMe) return true;
+    m.autoMe = false;
+    me.ai = null; me.seqB = null; me.aiN = 0; me.hd = null; m.hd = null; me.padI = null; me.drive = null; me.postUp = null;
+    if (me.act && (me.act.type === 'sizeup' || me.act.type === 'signal')) me.act = null;
+    if (m.padI && m.padI.up) m.padI.up();
+    m.user.cmd = null; m.user.call = 0; m.user.tight = false; m.user.holdShot = false; m.user.holdFT = false;
+    if (m.mc) { m.mc.st.on = false; m.mc.st.r = 0; m.mc.man = false; m.mc.callT = 0; m.mc.callBy = null; m.mc.play = null; }
+    m.fo.on = false; m.fo.why = ''; m.fo.cool = 0;
+    return true;
+  };
+  MP.handBack = function () {
+    var m = this, me = m.me, A; if (!me) return false; if (m.autoMe) return true;
+    A = me.act;
+    if (A && A.user && !A.rel) { if (A.type === 'ft') m.releaseFT(0.8); else if (A.type === 'shot') m.release(0.8); }   // it was waiting on your thumb: it goes up
+    if (m.padI && m.padI.up) m.padI.up();
+    m.user.cmd = null; m.user.call = 0; m.user.tight = false; m.user.holdShot = false; m.user.holdFT = false;
+    if (m.mc) { m.mc.st.on = false; m.mc.st.r = 0; m.mc.man = false; m.mc.callT = 0; m.mc.play = null; }
+    m.autoMe = true;
+    me.hd = null; m.hd = null; me.ai = null; me.drive = null; me.think = 0.2;
+    if (me.postUp) me.postUp.ai = true;
+    return true;
+  };
+
+  // While a game sims, a big lead eases off the way a real one does (there is no bench on this floor to send in): the team
+  // that is well ahead makes a little less, the team that is well behind a little more, more so the bigger the lead (against
+  // the length of the game). Only the simmed part of a game played by moments (cfg.moments): never while you're on the ball.
+  var evEV = MP._shotEV;
+  MP._shotEV = function (p, cb, kind) {
+    var m = this, e = evEV.call(m, p, cb, kind);
+    if (!m.cfg.moments || !m.autoMe || !e) return e;
+    var lead = (m.score[p.team] - m.score[1 - p.team]) * Math.sqrt(720 / m.qlen), over = Math.abs(lead) - 9;
+    if (over > 0) e.p = clamp(e.p - (lead > 0 ? 1 : -1) * Math.min(0.13, over * 0.0075), 0.04, 0.95);
+    return e;
+  };
+
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
   HR.Match = Match;
   if (typeof module !== 'undefined' && module.exports) module.exports = Match;

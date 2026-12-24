@@ -183,7 +183,8 @@
       add({ who: 'coach', text: (F.debut ? 'First one, ' + F.first + '. ' : '') + 'Nobody expects much from a rookie. Play hard, play smart, and let me worry about the rest.' });
       add({ who: 'coach', sel: '#dcirc', text: 'This circle is your *feet*. Drag inside it to move. Push it to the edge and you sprint.' });
       add({ who: 'coach', sel: '#dz-r', text: 'The buttons on this side change with the play: with the ball, without it, and on defense. I\'ll call them out as they come.' });
-      add({ who: 'coach', sel: '#mc-tg', text: 'That\'s your *teammate grade*. Good shots, good passes, screens and stops push it up. Forcing it and getting beat pull it down. It is how I judge your night.' });
+      if (st.rules && st.rules.play === 'moments') add({ who: 'coach', sel: '.mo-obj', text: 'That gold tag is the *moment* I put you in for. Win it, and the game goes back to simming until I need you again.' });
+      else add({ who: 'coach', sel: '#mc-tg', text: 'That\'s your *teammate grade*. Good shots, good passes, screens and stops push it up. Forcing it and getting beat pull it down. It is how I judge your night.' });
       add({ who: 'coach', sel: '.mc-pz', text: 'Pause is up here if you need a second. Now go.' });
     }
     if (name === 'g_ball') {

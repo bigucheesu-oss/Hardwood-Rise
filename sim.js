@@ -1949,7 +1949,31 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     return best;
   }
-  function makeSchedule(st) { delete st.sched0; return buildSchedule(st, REG_GAMES); }
+  function makeSchedule(st) { delete st.sched0; return buildSchedule(st, seasonGames(st)); }
+  // v85 (Shine): the season settings, picked after the city introduces itself: st.rules = { games, qlen, play }.
+  // games: how long a season is, qlen: minutes in a quarter of a live game, play: 'full' (every possession is yours) or
+  // 'moments' (the game sims and calls you in, moments.js). A save without rules plays 82 games, as before.
+  var RULE_GAMES = [24, 32, 82], RULE_QLEN = [6, 12], RULE_PLAY = ['moments', 'full'];
+  function rules(st) { return (st && !st.commish && st.rules) || null; }
+  function seasonGames(st) { var r = rules(st); return r && RULE_GAMES.indexOf(r.games) >= 0 ? r.games : REG_GAMES; }
+  // Quarter length and play style count from the next game. A new season length counts now if no game of this season has
+  // been played (the opener stays the opener), else from next season. Returns { ok, games: 'now' | 'next' | 'same' }.
+  function setRules(st, o) {
+    if (!st || st.commish || !st.player || !o) return { ok: false };
+    var r = st.rules || { v: 1, games: REG_GAMES, qlen: 12, play: 'full' }, when = 'same';
+    if (RULE_GAMES.indexOf(+o.games) >= 0) r.games = +o.games;
+    if (RULE_QLEN.indexOf(+o.qlen) >= 0) r.qlen = +o.qlen;
+    if (RULE_PLAY.indexOf(o.play) >= 0) r.play = o.play;
+    st.rules = r;
+    if (r.games !== regGames(st)) {
+      when = 'next';
+      if (st.phase === 'regular' && asPlayed(st) === 0 && !(st.broadcast && !st.broadcast.done)) {
+        delete st.sched0;
+        st.schedule = buildSchedule(st, r.games, st.schedule.slice(0, 1)); when = 'now';
+      }
+    }
+    return { ok: true, games: when };
+  }
   // the season in this save: its own length (a season that began before v74 may still be a 24-game one)
   function regGames(st) { return (st && st.schedule && st.schedule.length) || REG_GAMES; }
   // v74: everything that builds up game by game (XP, fans, fame, trust, bonuses, sponsors) was balanced on a 24-game season.
@@ -1964,7 +1988,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // a save from before v74: a season that hasn't reached its All-Star break is stretched to the full length, keeping every
   // game played and the next one on the calendar. Past the break it finishes as it is and the next season is a full one.
   function stretchSeason(st) {
-    if (st.phase !== 'regular' || st.schedule.length >= REG_GAMES || (st.broadcast && !st.broadcast.done)) return false;
+    if (st.rules || st.phase !== 'regular' || st.schedule.length >= REG_GAMES || (st.broadcast && !st.broadcast.done)) return false;
     var k = asPlayed(st), n = st.schedule.length, A = asCur(st);
     if (k >= asBreakAt(st) || (A && A.done)) return false;
     st.schedule = buildSchedule(st, REG_GAMES, st.schedule.slice(0, k + 1));
@@ -5543,7 +5567,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }),
     ARCH_MODIFIERS: ARCH_MODIFIERS, ARCH_TIERS: { full: TIER2, elite: TIER3 }, ARCH_RULES: { comboSlack: COMBO_SLACK, swissN: SWISS_N },
     COACH_STYLES: COACH_STYLES.map(function (c) { return { id: c.id, name: c.name, desc: c.desc }; }),
-    SHOP: SHOP, SAVE_KEY: SAVE_KEY, REG_GAMES: REG_GAMES, regGames: regGames, seasonPace: seasonPace, payShare: payShare, xpAmt: xpAmt,
+    SHOP: SHOP, SAVE_KEY: SAVE_KEY, REG_GAMES: REG_GAMES, RULES: { games: RULE_GAMES, qlen: RULE_QLEN, play: RULE_PLAY }, rules: rules, setRules: setRules, seasonGames: seasonGames, regGames: regGames, seasonPace: seasonPace, payShare: payShare, xpAmt: xpAmt,
     HEIGHT_MIN: HEIGHT_MIN, HEIGHT_MAX: HEIGHT_MAX, WEIGHT_MIN: WEIGHT_MIN, WEIGHT_MAX: WEIGHT_MAX,
     newCareer: newCareer, load: load, save: save, reset: reset, ovr: ovr, level: level, upgradeCost: upgradeCost,
     upgrade: upgrade, myTeam: myTeam, team: team, nextGame: nextGame, standings: standings, train: train,

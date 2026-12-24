@@ -9,7 +9,7 @@ window.HR = window.HR || {};
   function soon() { return new Promise(function (r) { setTimeout(r, 40); }); }
   function noop() {}
   if (!T || !T.WebGLRenderer) {
-    Scene.init = Scene.setScene = Scene.update = Scene.setPose = Scene.setFocus = Scene.setCamMode = Scene.onCue = Scene.stopMatch = Scene.pauseMatch = Scene.matchEvent = Scene.setMatchSpeed = Scene.setSimView = Scene.sleep = Scene.cine = Scene.courtside = Scene.crowd = Scene.fx = Scene.marker = noop; Scene.camBasis = Scene.project = Scene.car = Scene.grab = function () { return null; };
+    Scene.init = Scene.setScene = Scene.update = Scene.setPose = Scene.setFocus = Scene.setCamMode = Scene.onCue = Scene.stopMatch = Scene.pauseMatch = Scene.matchEvent = Scene.setMatchSpeed = Scene.setSimView = Scene.sleep = Scene.cine = Scene.simView = Scene.simMark = Scene.courtside = Scene.crowd = Scene.fx = Scene.marker = noop; Scene.simQuad = Scene.camBasis = Scene.project = Scene.car = Scene.grab = function () { return null; };
     Scene.startMatch = function () { return false; };
     Scene.getCamMode = function () { return 'behind'; };
     Scene.playAction = soon;
@@ -2622,7 +2622,7 @@ window.HR = window.HR || {};
       // v10: a player right in front of the lens (the ref, a defender behind the ball) steps out of the shot
       if (room.name === 'arena') room.actors.forEach(function (a) {
         var dx = a.x - cam.position.x, dz = a.z - cam.position.z, near = dx * dx + dz * dz < (room.cine && room.cine.near != null ? room.cine.near : 4.4);   // v20: a directed close-up may let him stay
-        if (a.hidden || (room.gym && room.us.indexOf(a) < 0 && room.them.indexOf(a) < 0)) near = true;   // v19
+        if (a.hidden || a.simOff || (room.gym && room.us.indexOf(a) < 0 && room.them.indexOf(a) < 0)) near = true;   // v19
         a.mesh.visible = !near; if (a.refl) a.refl.visible = !near; a.shadow.visible = !near;
       });
       // screen-aligned billboards: pixel rows stay horizontal, columns vertical (no shear)
@@ -2945,6 +2945,74 @@ window.HR = window.HR || {};
     if (!room) return; if (!o) { room.cine = null; return; }
     var c = room.cine || (room.cine = { x: room.cam.x, y: room.cam.y, z: room.cam.z, d: room.cam.d, h: room.cam.h, yaw: room.cam.yaw, k: 3 });
     for (var k in o) c[k] = o[k];
+  };
+  // ------------------------------------------------------------------ v85 (Shine): PLAY BY MOMENTS, the arena while the game sims
+  // The empty floor from high on the sideline, a giant board standing behind the far one (the page draws it: simQuad says
+  // where its corners are on the screen) and a coloured mark on the floor for every play, its white edge toward the rim.
+  //   simView({ side: 1 | -1 }) turns it on / leans it to that end; simView(null) gives the arena back to the match
+  //   simMark({ x, z, s, color, from }): the play just made. from = true draws it from the spot to the rim (a shot); null clears
+  var SIM_N = 9;
+  function simCam(rm, snap) {
+    var V = rm.simV, tall = clamp((1.15 - aspect) / 0.65, 0, 1), s = V.side;
+    V.w = lerp(21, 24.5, tall); V.h = lerp(6.6, 13.2, tall); V.y0 = 1.75; V.z = -9.7; V.cx = s * lerp(1.6, 0.7, tall);
+    Scene.cine({ x: s * lerp(2.2, 2.5, tall), y: lerp(2.2, 3.4, tall), z: lerp(-2.5, -1.2, tall), d: lerp(21, 19.5, tall), h: lerp(8.6, 10.5, tall), yaw: s * lerp(0.2, 0.2, tall), k: 2.2, snap: !!snap, near: 0 });
+  }
+  Scene.simView = function (o) {
+    var rm = room; if (!rm || !rm.hoops) return false;
+    if (!o) {
+      if (!rm.simV) return false;
+      rm.simV.g.visible = false; rm.simV = null; rm.cine = null; rm.hideMark = false;
+      rm.actors.forEach(function (a) { a.simOff = false; });
+      if (rm.match) { fade = Math.max(fade, 0.9); followGoal(rm, true); updateCamera(1); }
+      return true;
+    }
+    var first = !rm.simV, V = rm.simV;
+    if (first) {
+      var g = rm.simG;
+      if (!g) {
+        g = rm.simG = new T.Group(); g.userData.m = []; add(rm, g);
+        var sq = function (mat, ro) { var q = new T.PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2); q.translate(0.5, 0, 0); var m = new T.Mesh(q, mat); m.renderOrder = ro; return m; };
+        for (var i = 0; i < SIM_N; i++) {
+          var k = { on: false, g: new T.Group(), c: basic({ transparent: true, depthWrite: false, fog: false }), e: basic({ color: 0xffffff, transparent: true, depthWrite: false, fog: false }), o: basic({ color: 0x0a0918, transparent: true, depthWrite: false, fog: false }) };
+          k.back = sq(k.o, 2); k.fill = sq(k.c, 2); k.edge = sq(k.e, 2); k.g.add(k.back); k.g.add(k.fill); k.g.add(k.edge); k.g.visible = false; g.add(k.g); g.userData.m.push(k);
+        }
+        rm.tickers.push(function (dt) { if (rm.simV) simMarks(rm, dt); });
+      }
+      g.visible = true; V = rm.simV = { side: 1, g: g };
+      rm.hideMark = true;
+      (rm.us || []).concat(rm.them || []).forEach(function (a) { a.simOff = true; }); (rm.refMap || []).forEach(function (pr) { pr[1].simOff = true; }); if (rm.ref) rm.ref.simOff = true;
+      fade = Math.max(fade, 0.9);
+    }
+    if (o.side) V.side = o.side < 0 ? -1 : 1;
+    simCam(rm, first); if (first) updateCamera(1);
+    return true;
+  };
+  Scene.simMark = function (o) {
+    var rm = room, V = rm && rm.simV; if (!V) return; var L = V.g.userData.m;
+    if (!o) { L.forEach(function (k) { k.on = false; k.g.visible = false; }); return; }
+    var k = L.pop(); L.unshift(k);
+    var hx = (o.s < 0 ? -1 : 1) * HX, dx = hx - o.x, dz = -o.z, d = Math.sqrt(dx * dx + dz * dz) || 1;
+    k.on = true; k.t = 0; k.x = o.x; k.z = o.z; k.rot = Math.atan2(-dz, dx); k.len = o.from ? Math.max(2.1, d) : 2.1; k.cur = 0.2; k.c.color.set(o.color || '#ff5a4e'); k.g.visible = true;
+  };
+  function simMarks(rm, dt) {
+    rm.ball.mesh.visible = rm.ball.refl.visible = rm.ball.shadow.visible = false;
+    rm.simG.userData.m.forEach(function (k, i) {
+      if (!k.on) return; k.t += dt;
+      var want = i === 0 ? k.len : 2.1; k.cur += (want - k.cur) * (1 - Math.exp(-dt * (i ? 9 : 13)));
+      var w = 1.6, a = i === 0 ? 0.97 : clamp(0.9 - i * 0.085, 0.2, 1), y = 0.03 + (SIM_N - i) * 0.002, e = Math.min(0.26, k.cur * 0.3);
+      k.g.position.set(k.x, y, k.z); k.g.rotation.y = k.rot;
+      k.back.position.set(-0.1, 0, 0); k.back.scale.set(k.cur + 0.2, 1, w + 0.2); k.fill.scale.set(k.cur - e, 1, w); k.edge.position.set(k.cur - e, 0.001, 0); k.edge.scale.set(e, 1, w);
+      k.c.opacity = a; k.e.opacity = a; k.o.opacity = a * 0.55;
+      var ro = 2 + (SIM_N - i) * 0.01; k.back.renderOrder = ro; k.fill.renderOrder = ro + 0.002; k.edge.renderOrder = ro + 0.004;
+    });
+  }
+  // the board's corners on the screen (0..1 across and down the canvas), top left, top right, bottom right, bottom left
+  Scene.simQuad = function () {
+    var rm = room, V = rm && rm.simV; if (!V) return null;
+    if (V.asp !== aspect) { V.asp = aspect; simCam(rm); }
+    var x0 = V.cx - V.w / 2, x1 = V.cx + V.w / 2, y1 = V.y0 + V.h;
+    var q = [[x0, y1], [x1, y1], [x1, V.y0], [x0, V.y0]].map(function (c) { return Scene.project(c[0], c[1], V.z); });
+    return q[0] && q[1] && q[2] && q[3] ? { q: q, w: V.w, h: V.h } : null;
   };
   // v46 (Shine): "it will show you courtside with your outside fit before letting you spectate the game". Two courtside
   // chairs at the far sideline between the benches, you in your street clothes (and her, when you brought her), seated.

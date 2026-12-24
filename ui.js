@@ -987,7 +987,7 @@ window.HR = window.HR || {};
   function setMode(m) {
     document.body.classList.remove('mode-title', 'mode-hub', 'mode-game', 'mode-office', 'creating', 'building');
     document.body.classList.add('mode-' + m);
-    if (m !== 'game') document.body.classList.remove('mc-on');   // v50: the full-court MyCareer view is only for a live game
+    if (m !== 'game') document.body.classList.remove('mc-on', 'mom-on');   // v50: the full-court MyCareer view is only for a live game
     if (m !== 'hub') { const Ar = window.HR && window.HR.Arrival; if (Ar && Ar.homeIdleHide) Ar.homeIdleHide(); }
     // v23: the music follows the screen. Draft night (and the flashback inside it) picks its own songs.
     if (!tutMus && !document.body.classList.contains('draftnight')) music(m === 'title' ? 'title' : m === 'game' ? null : 'menu');
@@ -2316,7 +2316,7 @@ window.HR = window.HR || {};
       <nav class="tabbar">${TABS.map(([id, ic, lab]) => `<button class="tab" data-act="tab" data-arg="${id}" id="tab-${id}">${ico(ic)}<span>${lab}</span><i class="dot"></i></button>`).join('')}</nav>`, 'hub');
     try { const mt = myTeam(); if (mt && mt.primary) scr.style.setProperty('--tc', mt.primary); } catch (e) {}   // the menus glow in your team's colour
     renderTop(); renderTab();
-    if (!arrivalCheck() && offOn()) { try { HR.OffDay.agentAuto(); } catch (e) { console.warn('offday', e); } }
+    if (!arrivalCheck() && !rulesAsk() && offOn()) { try { HR.OffDay.agentAuto(); } catch (e) { console.warn('offday', e); } }
   }
   // v46 (Shine): off days. HR.Days runs the calendar (a game every other day), HR.OffDay draws the day, HR.Love is Findr.
   // On an off day the hub's stage is your house (HR.Arrival.homeIdle) instead of the locker room.
@@ -2650,7 +2650,7 @@ window.HR = window.HR || {};
     let hold = null;   // v78 a rookie's first welcome goes into the GM's office and he talks (tour.js)
     try { hold = Tr() && !prev ? Tr().gmHold(state) : null; } catch (e) { hold = null; }
     try { r = A.run(v, { app, Snd, music, hold }); } catch (e) { console.warn('arrival', e); arrBusy = false; return false; }
-    r.promise.then(() => { arrBusy = false; if (!document.body.classList.contains('mode-game')) music('menu'); });
+    r.promise.then(() => { arrBusy = false; rulesAsk(); if (!document.body.classList.contains('mode-game')) music('menu'); });
     return true;
   }
   function energyBar(e) {
@@ -3035,6 +3035,7 @@ window.HR = window.HR || {};
         : `<div class="card dim center">No awards yet. Go earn some.</div>`}
       <div class="sec">MORE</div>
       <div class="more-acts"><button class="btn sm" data-act="cmGo">${glyph('crown', '#ffd23f')} COMMISSIONER MODE</button>
+      <button class="btn sm" data-act="rules">SEASON SETTINGS</button>
       <button class="btn sm" data-act="moveOut">MOVE CAREER TO ANOTHER APP</button>
       <button class="btn sm danger" data-act="reset">RESET CAREER</button></div>`;
   }
@@ -3193,6 +3194,11 @@ window.HR = window.HR || {};
   // the coaching AI runs everybody else. The finished game is written back into the session (same save format).
   const QLENS = [2, 3, 5, 8, 12];
   const qlenMin = () => { const v = +store.get('hr_qlen'); return QLENS.indexOf(v) >= 0 ? v : 3; };
+  // v85 (Shine): the season settings. A career game goes by st.rules (quarter length, moments or full game) once they're set
+  const careerG = g => !!(g && !g.exh && !g.tut && !g.street && !g.allstar && !g.attend && !g.prac && state && !isCm());
+  const rulesOf = () => (state && simQ('rules', state)) || null;
+  const gameQ = g => { const r = careerG(g) && rulesOf(); return r ? r.qlen : qlenMin(); };
+  const momentsOn = g => { const r = careerG(g) && rulesOf(); return !!(r && r.play === 'moments' && window.HR.Moments && window.HR.Scene && HR.Scene.simView); };
   function canLive(s) {
     const S = window.HR.Scene, M = window.HR.Match;
     return !!(S && S.startMatch && M && s && !s.sat && s.lu && Array.isArray(s.lu.us) && s.lu.us.length >= 5 && Array.isArray(s.lu.them) && s.lu.them.length >= 5 && s.lu.us.some(p => p && p.isMe));
@@ -3201,9 +3207,10 @@ window.HR = window.HR || {};
     const s = g.s;
     let M = null;
     try {
-      g.mc = g.allstar ? !!g.mine : !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too; v65: you in the All-Star Game)
+      g.mom = momentsOn(g);   // v85 play by moments: the game sims and calls you in
+      g.mc = g.mom ? true : g.allstar ? !!g.mine : !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too; v65: you in the All-Star Game)
       if (g.prac) g.mc = true;   // v77 practice is always the MyCareer controls
-      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: qlenMin() * 60, street: g.street ? { to: g.street.to, prac: g.street.prac } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o),
+      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: gameQ(g) * 60, moments: !!g.mom, street: g.street ? { to: g.street.to, prac: g.street.prac } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o),
         allstar: !!g.allstar, bench: g.allstar ? s.bench : undefined });
     } catch (e) { console.warn('HR.Match', e); return false; }
     if (g.tut && g.tut.prep) g.tut.prep(M);   // v18: the tutorial flashback puts the game where the memory starts
@@ -3214,8 +3221,8 @@ window.HR = window.HR || {};
     document.body.classList.toggle('mc-on', !!g.mc);
     document.body.classList.toggle('exh-on', !!(g.exh && !g.attend && !g.mc));   // v58.2 (Shine): the exhibition court fills the screen too
     scene('setMatchSpeed', g.exh ? g.speed : 1); scene('setSimView', 0);
-    renderLive(g);
-    const loop = () => { if (G !== g || g.ended) return; liveTick(g); g.raf = requestAnimationFrame(loop); };
+    if (g.mom) momStart(g); else renderLive(g);
+    const loop = () => { if (G !== g || g.ended) return; if (g.mom) momTick(g); else liveTick(g); g.raf = requestAnimationFrame(loop); };
     g.raf = requestAnimationFrame(loop);
     return true;
   }
@@ -3248,7 +3255,7 @@ window.HR = window.HR || {};
           ${g.exh ? '<button class="btn sm" data-act="exhDone">EXIT</button>' : ''}
           <button class="btn sm ${g.exh ? (g.speed === 2 ? 'gold' : '') : ''}" data-act="speed" id="b-speed">${g.exh ? g.speed + 'X' : 'SIM ' + simX() + 'X'}</button>
           <button class="btn sm ${camMode() === 'behind' ? 'teal' : ''}" data-act="cam" id="b-cam" aria-label="Camera">CAM</button>
-          <button class="btn sm" data-act="qlen" id="b-qlen" aria-label="Quarter length">${qlenMin()}M Q</button>
+          <button class="btn sm" data-act="qlen" id="b-qlen" aria-label="Quarter length">${gameQ(g)}M Q</button>
           <button class="btn sm ibtn" data-act="mute" aria-label="Sound">${glyph(Snd.muted ? 'mute' : 'sound')}</button>
           <button class="btn sm grow" data-act="pause" id="b-pause">PAUSE</button>
           <button class="btn sm ibtn coral" data-act="skip" id="b-simend" aria-label="Sim to end" title="Sim to end">${glyph('skip')}</button>
@@ -3274,10 +3281,11 @@ window.HR = window.HR || {};
         <div class="sb-side r"><i class="poss" id="po-them"></i><b class="sb-score" id="sc-them">0</b>${ab(op)}</div>
         <div class="shotclk" id="shotclk">24</div></div>
       <button class="mc-pz" data-act="pause" aria-label="Pause"><i></i><i></i></button>
-      <div class="mc-tg" id="mc-tg" style="--gc:${gradeColor('C+')}"><small>TEAMMATE GRADE</small><b id="tg-l">C+</b><span class="mc-fb" id="mc-fb"><i id="mc-ff"></i><em>ON FIRE</em></span></div>
+      ${g.mom && g.mo ? `<div class="mo-obj"><b>${esc(g.mo.tag)}</b><button data-act="momBack">BACK TO SIM</button></div>` : ''}
+      <div class="mc-tg${g.mom ? ' nog' : ''}" id="mc-tg" style="--gc:${gradeColor('C+')}"><small>TEAMMATE GRADE</small><b id="tg-l">C+</b><span class="mc-fb" id="mc-fb"><i id="mc-ff"></i><em>ON FIRE</em></span></div>
       <div class="mc-pops" id="mc-pops"></div>
       <div class="mc-line" id="ml"></div>
-      ${lu.us && lu.them ? `<div class="lineups" id="lineups"><div class="lu-h">STARTING FIVES</div>${starters(lu.us, my)}${starters(lu.them, op)}</div>` : ''}
+      ${lu.us && lu.them && !g.mom ? `<div class="lineups" id="lineups"><div class="lu-h">STARTING FIVES</div>${starters(lu.us, my)}${starters(lu.them, op)}</div>` : ''}
       <div class="bhc" id="bhc"></div>
       <div class="pflash" id="pflash"></div>
       <div class="cue" id="cue"></div>
@@ -3512,24 +3520,143 @@ window.HR = window.HR || {};
     }
     return false;
   }
+  // ------------------------------------------------------------------ v85 (Shine): SEASON SETTINGS + PLAY BY MOMENTS
+  // "after players are introduced to the city a pop up menu comes up where it asks do they want a 24, 32 or 82 game season,
+  // quarter lengths 6m or 12m, and play by moments or full game". Once a career (a save from before is asked on its next
+  // visit to the hub, with what it plays now already picked); after that it's under PLAYER, MORE.
+  const rulesUp = () => !!$('.rs-bg:not(.out)', app);
+  function rulesAsk() {
+    if (rulesUp()) return true;
+    if (!state || isCm() || !state.player || !Sim().setRules || rulesOf() || arrBusy || document.body.classList.contains('mode-game')) return false;
+    rulesModal(true); return true;
+  }
+  function rulesModal(first) {
+    if (rulesUp()) return;
+    const cur = rulesOf(), n = Sim().regGames(state), pl = (state.schedule || []).some(x => x.played);
+    const v = cur ? { games: cur.games, qlen: cur.qlen, play: cur.play } : { games: Sim().RULES.games.indexOf(n) >= 0 ? n : 82, qlen: 6, play: pl ? 'full' : 'moments' };
+    const opt = (k, val, big, small) => `<button class="rs-o ${v[k] === val ? 'on' : ''}" data-rk="${k}" data-rv="${val}" aria-pressed="${v[k] === val}"><b>${big}</b><small>${small}</small></button>`;
+    const bg = document.createElement('div'); bg.className = 'modal-bg rs-bg';
+    const t = myTeam();
+    bg.innerHTML = `<div class="modal rs"><div class="m-title">${first ? 'YOUR SEASON' : 'SEASON SETTINGS'}</div>
+      <div class="m-scroll"><p class="rs-p">${first && t && !pl ? `Welcome to ${esc(t.city)}. How do you want to play it?` : 'How do you want to play it?'}</p>
+        <h4>SEASON LENGTH</h4><div class="rs-g">${opt('games', 24, '24', 'GAMES')}${opt('games', 32, '32', 'GAMES')}${opt('games', 82, '82', 'GAMES')}</div>
+        <h4>QUARTER LENGTH</h4><div class="rs-g two">${opt('qlen', 6, '6', 'MINUTES')}${opt('qlen', 12, '12', 'MINUTES')}</div>
+        <h4>HOW YOU PLAY</h4><div class="rs-g two tx">${opt('play', 'moments', 'MOMENTS', 'The game sims and calls you in for the big plays')}${opt('play', 'full', 'FULL GAME', 'Play every possession yourself')}</div>
+        <p class="rs-n" id="rs-n"></p></div>
+      <div class="m-btns">${first ? '' : '<button class="btn" data-rs="no">CANCEL</button>'}<button class="btn gold" data-rs="ok">${first ? "LET'S GO" : 'SAVE'}</button></div></div>`;
+    const note = () => { const m = pl && v.games !== n; $('#rs-n', bg).textContent = m ? `This season stays at ${n} games. ${v.games} starts next season.` : first ? 'You can change this later under PLAYER.' : ''; };
+    bg.addEventListener('click', e => {
+      const o = e.target.closest('[data-rk]'), b = e.target.closest('[data-rs]');
+      if (o) { Snd.play('tap'); const k = o.dataset.rk; v[k] = k === 'play' ? o.dataset.rv : +o.dataset.rv; $$('[data-rk="' + k + '"]', bg).forEach(x => { x.classList.toggle('on', x === o); x.setAttribute('aria-pressed', x === o); }); note(); return; }
+      if (!b) return;
+      Snd.play('tap'); bg.classList.add('out'); setTimeout(() => bg.remove(), 150);
+      if (b.dataset.rs !== 'ok') return;
+      const r = simQ('setRules', state, v); save(); twSync();
+      if ($('#hub-body', ui)) { renderTop(); renderTab(); }
+      toast(r && r.games === 'next' ? `Saved. ${v.games} games from next season` : `${r && r.games === 'now' || !pl ? v.games + '-game season' : 'Saved'}, ${v.qlen}-minute quarters`, 'good');
+    });
+    note(); app.appendChild(bg);
+  }
+  // ---- the game sims on the arena screen (moments.js View, scene.js simView) and stops to ask
+  function momStart(g) {
+    const M = g.M, s = g.s, nx = sim('nextGame', state) || {}, Mo = window.HR.Moments, rec = t => (t.w || 0) + '-' + (t.l || 0);
+    M.autoMe = true; g.momLive = false; scene('pauseMatch', true);
+    g.D = new Mo.Director(M);
+    g.V = new Mo.View({ M, D: g.D, my: s.my, opp: s.opp, home: !!s.home, tag: s.playoff ? String(s.label || 'PLAYOFFS').toUpperCase() : 'GAME ' + (nx.week || 1), rec: [rec(s.my), rec(s.opp)], speed: store.get('hr_mospd') || 'NORMAL', esc,
+      logo: t => logoURL(t), head: (pl, team, me) => me ? portraitURL(state.player.look, myKit()) : portraitURL(pl.look, kitOf(team ? s.opp : s.my, pl.number)),
+      scene: (fn, ...a) => scene(fn, ...a), canvas: () => $('#scene'), ticker: () => momTicker(g),
+      play: P => { if (P.type === 'end') Snd.play('buzzer'); else if (P.team === 0 && /three|mid|paint/.test(P.type)) { Snd.play(P.me ? 'cheer' : 'swish'); } else if (P.type !== 'miss') Snd.play('tap'); if (P.type !== 'miss' && P.type !== 'ft' && (P.team === 0) === !!s.home) scene('crowd', { burst: P.big ? 1 : 0.5 }); },
+      act: a => { if (a === 'options') { if (!g.paused) mcPause(g); } else { Snd.play('tap'); if (a === 'speed') store.set('hr_mospd', g.V.sp); } } });
+    momShow(g);
+  }
+  function momShow(g) {
+    document.body.classList.add('mom-on');
+    g.V.mount(show('', 'game momg'));
+  }
+  // the ticker under the score: your line, who's scoring, the other games tonight
+  function momTicker(g) {
+    const M = g.M, s = g.s, L = M.me ? M.me.line : {}, out = [], nm = p => esc((p.pl && p.pl.name) || p.name);
+    out.push(`<small>YOU</small><span>${L.pts || 0} PTS · ${L.reb || 0} REB · ${L.ast || 0} AST · ${L.fgm || 0}/${L.fga || 0} FG</span>`);
+    let W = []; try { const sl = simQ('weekSlate', state) || state.slate; W = (sl && sl.games) || []; } catch (e) { W = []; }
+    const T = [0, 1].map(i => M.teams[i].p.filter(p => !p.isMe).sort((a, b) => b.line.pts - a.line.pts)[0]);
+    T.forEach((p, i) => { const l = p.line; out.push(`<small>${esc((i ? s.opp : s.my).abbr)}</small><span>${nm(p)} ${l.pts} PTS · ${l.reb} REB · ${l.ast} AST</span>`); });
+    W.slice(0, 7).forEach(x => {
+      const a = teamById(x[0]), b = teamById(x[1]), c = x[3] && x[4]; if (!a || !b) return;
+      const side = (t, v) => `<img src="${logoURL(t)}" alt=""><i>(${t.w || 0}-${t.l || 0})</i><b>${esc(t.abbr)}${v != null ? ' ' + v : ''}</b>`;
+      out.push(`<small>${c ? 'FINAL' : 'TONIGHT'}</small><span>${side(a, c ? (c.a === a.id ? c.sa : c.sb) : null)} <em>${c ? '' : 'vs'}</em> ${side(b, c ? (c.a === a.id ? c.sb : c.sa) : null)}</span>`);
+    });
+    return out;
+  }
+  function momTick(g) {
+    const now = performance.now(), dt = Math.min(0.1, (now - (g.lastT || now)) / 1000);
+    if (g.momLive) {
+      liveTick(g);
+      if (!g.paused && !g.momEnd && g.D.cur) { const why = g.D.over(); if (why && why !== 'final') momOut(g); }
+      if (g.momEnd && !g.paused && now > g.momEnd.at) momBack(g);
+      return;
+    }
+    g.lastT = now;
+    if (g.paused) { g.V.draw(0.001); return; }
+    let r = null;
+    try { r = g.V.run(dt, dbgFast ? 40 : 10); } catch (e) { console.warn('moments', e); g.mom = false; scene('simView', null); document.body.classList.remove('mom-on'); simLiveEnd(g); return; }
+    if (r === 'end') { finishLive(g); return; }
+    if (r && r.ask) {
+      const mo = r.ask; Snd.play('perfect');
+      if (mo.kind === 'self') { momIn(g, mo); return; }   // you already said yes
+      g.V.ask(mo).then(yes => { if (G !== g || g.ended || g.simEnd) return; Snd.play('tap'); if (yes) momIn(g, mo); else { g.D.skip(mo); g.V.hold = 0; } });
+    }
+  }
+  // HOP IN: the same second of the same game, with you on the controls after a count of three
+  function momIn(g, mo) {
+    const M = g.M; g.mo = mo; g.momEnd = null;
+    g.D.begin(mo); M.takeOver(); g.momLive = true; g.paused = true;
+    document.body.classList.remove('mom-on');
+    scene('simView', null); scene('setCamMode', camMode()); scene('pauseMatch', true);
+    renderMC(g); liveTick(g);
+    const c = document.createElement('div'); c.className = 'mo-321'; app.appendChild(c);
+    let n = 3;
+    const step = () => {
+      if (G !== g || g.ended) { c.remove(); return; }
+      if (!n) { c.remove(); g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false); Snd.play('whistle'); return; }
+      c.innerHTML = `<small>${esc(M.off && M.off.team === 0 ? (M.ball.holder === M.me ? 'YOUR BALL' : 'GET OPEN') : M.phase === 'ft' ? 'AT THE LINE' : 'ON DEFENSE')}</small><b>${n--}</b>`; Snd.play('tap');
+      setTimeout(step, dbgFast ? 30 : 620);
+    };
+    step();
+  }
+  // it's over: what came of it, a beat to see it land, and the sim picks up from there
+  function momOut(g, quit) {
+    if (!g.momLive || g.momEnd) return;
+    try { shUp(null); } catch (e) { /* no thumb down */ } closeLiveMeter(g); if (g.dp && g.dp.down) dzUp(null);
+    g.M.handBack(); const r = g.D.finish();
+    g.momEnd = { r: quit ? null : r, at: performance.now() + (quit ? 0 : dbgFast ? 60 : 1300) };
+    if (!quit && r) { bigText(r.text, (r.good ? 'gold' : 'coral') + ' result', 1200); Snd.play(r.good ? 'cheer' : 'bad'); }
+  }
+  function momBack(g) {
+    const r = g.momEnd.r; g.momEnd = null; g.momLive = false; g.mo = null; g.lastT = performance.now();
+    closeLiveMeter(g); $$('.catch, .qbanner, .bigtxt', app).forEach(e => e.remove());
+    scene('pauseMatch', true); g.V.R.reset(); g.V.last = null; momShow(g); g.V.hold = 0; if (r) g.V.result(r);
+  }
+
   // PAUSE: everything the old bottom bar had, out of the way of the court
   function mcPause(g) {
     if (g.paused) return;
     g.paused = true; scene('pauseMatch', true); shUp(null); closeLiveMeter(g); if (g.dp && g.dp.down) dzUp(null);
     const M = g.M, V = M.mcView ? M.mcView() : null, l = (M.me && M.me.line) || {};
-    const resume = () => { g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false); };
+    const resume = () => { g.paused = false; g.lastT = performance.now(); scene('pauseMatch', !!g.mom && !g.momLive); }, R = rulesOf();
     const open = () => modal({ title: 'PAUSED', cls: 'mc-pause', cancel: false,
-      html: `<div class="m-body mc-pm"><div class="mc-pm-g" style="--gc:${gradeColor(V ? V.letter : '')}"><b>${esc(V ? V.letter : '-')}</b><small>TEAMMATE GRADE</small></div>
+      html: `<div class="m-body mc-pm">${g.mom ? '' : `<div class="mc-pm-g" style="--gc:${gradeColor(V ? V.letter : '')}"><b>${esc(V ? V.letter : '-')}</b><small>TEAMMATE GRADE</small></div>`}
         <div class="mc-pm-l">${l.pts || 0} PTS · ${l.reb || 0} REB · ${l.ast || 0} AST · ${l.stl || 0} STL · ${l.blk || 0} BLK · ${l.fgm || 0}/${l.fga || 0} FG</div></div>`,
-      buttons: [{ label: 'RESUME', value: 'r', cls: 'teal' }, { label: 'CAMERA: ' + (camMode() === 'behind' ? 'BEHIND' : 'SIDELINE'), value: 'cam' },
-        { label: qlenMin() + '-MIN QUARTERS', value: 'q' }, { label: 'SOUND: ' + (Snd.muted ? 'OFF' : 'ON'), value: 'snd' },
-        { label: store.get('hr_mc') === '0' ? 'NEXT GAME: CLASSIC SIM' : 'NEXT GAME: MYCAREER', value: 'style' },
+      buttons: [{ label: 'RESUME', value: 'r', cls: 'teal' }, ...(g.momLive ? [{ label: 'BACK TO SIM', value: 'back' }] : []), { label: 'CAMERA: ' + (camMode() === 'behind' ? 'BEHIND' : 'SIDELINE'), value: 'cam' },
+        { label: (R ? 'NEXT GAME: ' : '') + gameQ(g) + '-MIN QUARTERS', value: 'q' }, { label: 'SOUND: ' + (Snd.muted ? 'OFF' : 'ON'), value: 'snd' },
+        R && careerG(g) ? { label: 'NEXT GAME: ' + (R.play === 'moments' ? 'PLAY BY MOMENTS' : 'FULL GAME'), value: 'play' } : { label: store.get('hr_mc') === '0' ? 'NEXT GAME: CLASSIC SIM' : 'NEXT GAME: MYCAREER', value: 'style' },
         { label: 'SIM TO END', value: 'sim', cls: 'coral' }, { label: 'QUIT GAME', value: 'quit', cls: 'danger' }] })
       .then(v => {
         if (G !== g || g.ended) return;
         if (v === 'cam') { ACT.cam(); open(); return; }
         if (v === 'q') { ACT.qlen(); open(); return; }
         if (v === 'snd') { ACT.mute(); open(); return; }
+        if (v === 'play') { simQ('setRules', state, { play: R.play === 'moments' ? 'full' : 'moments' }); save(); open(); return; }
+        if (v === 'back') { resume(); momOut(g, true); return; }
         if (v === 'style') { const c = store.get('hr_mc') === '0'; store.set('hr_mc', c ? '1' : '0'); toast(c ? 'MyCareer play from your next game' : 'The classic sim view from your next game', 'good'); open(); return; }
         if (v === 'sim') { resume(); simLiveEnd(g); return; }
         if (v === 'quit') {
@@ -3905,6 +4032,7 @@ window.HR = window.HR || {};
   function liveEvent(g, t, o) {
     if (G !== g || g.ended) return;
     if (g.simEnd) { if (t === 'end') finishLive(g); return; }   // v22: the rest is being simulated, nothing is called out
+    if (g.mom && g.D) { g.D.event(t, o || {}); g.V.event(t, o || {}); if (!g.momLive) return; }   // v85 while it sims the board does the talking (g.V)
     scene('matchEvent', t, o);
     if (g.tut) {   // v18: the tutorial flashback directs its own moment; only the things you did are called out
       if (t === 'ankles') onCourtCue(g, 'ankles', { side: 'us' });
@@ -3963,6 +4091,7 @@ window.HR = window.HR || {};
     if (!g || !g.live || g.ended || g.simEnd || g.tut) return;
     const M = g.M;
     g.simEnd = true; g.paused = false; g.passing = false;
+    if (g.mom) { if (g.D.cur) g.D.finish(); M.handBack(); scene('simView', null); show('', 'game'); }
     try { shUp(null); } catch (e) { /* no thumb down */ }
     closeLiveMeter(g); closeSheet();
     cancelAnimationFrame(g.raf);
@@ -4066,6 +4195,7 @@ window.HR = window.HR || {};
   function finishLive(g) {
     if (g.ended) return;
     cancelAnimationFrame(g.raf); closeLiveMeter(g);
+    if (g.mom) { if (g.D.cur) g.D.finish(); g.M.handBack(); scene('simView', null); }   // the grade reads the whole box line: the computer played most of it
     if (g.allstar) { asGameFinal(g); return; }   // v65
     if (g.exh) { g.ended = true; Snd.play('buzzer'); banner('FINAL', `${g.M.score[0]} - ${g.M.score[1]}`); setTimeout(() => { if (G === g) exhFinal(g); }, dbgFast ? 0 : 1500); return; }
     let done = null;
@@ -4646,6 +4776,7 @@ window.HR = window.HR || {};
   function endGame(g, ev) {
     if (g.ended) return;
     g.ended = true; g.skipR && g.skipR();
+    if (g.mom && g.D) { g.momSum = g.D.summary(); scene('simView', null); document.body.classList.remove('mom-on'); }
     closeSheet(); $$('.catch', app).forEach(c => c.remove());
     const r = ev.result || {};
     setBoard({ score: { us: r.us, them: r.them } });
@@ -4675,7 +4806,7 @@ window.HR = window.HR || {};
           <div class="pg-box">${cell('PTS', l.pts || 0)}${cell('REB', l.reb || 0)}${cell('AST', l.ast || 0)}${cell('STL', l.stl || 0)}${cell('BLK', l.blk || 0)}${cell('FG', `${l.fgm || 0}/${l.fga || 0}`)}${cell('3PT', `${l.tpm || 0}/${l.tpa || 0}`)}${l.fta != null ? cell('FT', `${l.ftm || 0}/${l.fta || 0}`) : cell('FG%', l.fga ? Math.round(100 * l.fgm / l.fga) : 0)}</div>
         </div>
         ${r.mvp ? `<div class="mvp">${ico('star')} PLAYER OF THE GAME ${ico('star')}</div>` : ''}
-        ${defLine(l)}${tgCard(s.tg)}
+        ${g.momSum ? HR.Moments.card(g.momSum, esc) : ''}${defLine(l)}${g.momSum ? '' : tgCard(s.tg)}
         ${r.text ? `<p class="pg-text">${esc(r.text)}</p>` : ''}
         <div class="card rewards">
           <div>${ico('xp')}<b data-count="${r.xp || 0}" data-fmt="plus">+${r.xp || 0}</b><small>XP</small></div>
@@ -5168,6 +5299,8 @@ window.HR = window.HR || {};
     exhGo: () => startExh(),
     exhBack: () => { if (state && state.player) goHub('today'); else goTitle(); },
     exhAgain: () => { if (G && G.live) { cancelAnimationFrame(G.raf); scene('stopMatch'); } G = null; goExh(); },
+    rules: () => rulesModal(false),
+    momBack: () => { const g = G; if (g && g.mom && g.momLive && !g.paused) momOut(g, true); },
     exhDone: () => leaveExh(),
     // v65 All-Star weekend
     asC: () => { if (asDue()) startContest(); }, asG: () => { const V = asView(); if (V && V.contest && !V.game) startASGame(); },
@@ -5178,6 +5311,8 @@ window.HR = window.HR || {};
     csFast: () => { if (!CT) return; CT.fast = !CT.fast; scene('setMatchSpeed', CT.fast ? 2 : 1); CT.key = null; csPanel(); },
     od: (a, el) => { const O = ODm(); if (O) O.act(String(a || ''), el); },
     qlen: () => {
+      const R = careerG(G) && rulesOf();
+      if (R) { const q = R.qlen === 6 ? 12 : 6; simQ('setRules', state, { qlen: q }); save(); const e = $('#b-qlen', ui); if (e) e.textContent = q + 'M Q'; toast(`${q}-minute quarters from your next game`, 'good'); return; }
       const i = QLENS.indexOf(qlenMin()), v = QLENS[(i + 1) % QLENS.length]; store.set('hr_qlen', String(v));
       const b = $('#b-qlen', ui); if (b) b.textContent = v + 'M Q';
       toast(`${v}-minute quarters from your next game`, 'good');
