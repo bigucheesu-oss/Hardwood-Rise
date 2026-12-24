@@ -429,11 +429,27 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     for (var k = 0; k <= DECL_TO - age; k++) sum += Math.pow(r, k);
     return 1 / sum;
   }
+  // v88 (Shine: "I can't see players' regression age or change it in commissioner"): in a commissioner league the roll for
+  // each birthday is settled by the league and the player instead of the dice that night, so the age he will start to decline
+  // can be read ahead of time (declineAge). The odds are the same ones, and p.declSet is an age the commissioner chose.
+  function declineRoll(st, p, age) {
+    if (!cmOn(st)) return chance(st, declineOdds(p, age));
+    var x = strHash((st.commish.fate || 1) + ':' + p.id + ':' + age), t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296 < declineOdds(p, age);
+  }
+  // commissioner only: { at: the age his decline starts, on: it already has, set: the commissioner chose it, auto: what it is without him }
+  function declineAge(st, p) {
+    if (!cmOn(st) || !p || !p.age) return null;
+    var a = p.declAt;
+    if (!a) for (a = Math.max(DECL_FROM, (p.primeAt || 0) + 1); a < DECL_TO && !declineRoll(st, p, a);) a++;
+    var at = p.declSet || a; return { at: at, on: p.age >= at, set: !!p.declSet, auto: a };
+  }
   // true once the decline has begun. Birthdays nobody rolled (an older save, a veteran generated mid-career) are caught up.
   function declining(st, p, age) {
+    if (p.declSet) return age >= p.declSet;
     if (p.declAt) return true;
     for (var a = Math.max(DECL_FROM, (p.primeAt || 0) + 1); a <= age; a++) {
-      if (chance(st, declineOdds(p, a))) { p.declAt = a; delete p.primeAt; return true; }
+      if (declineRoll(st, p, a)) { p.declAt = a; delete p.primeAt; return true; }
     }
     if (age >= DECL_FROM) p.primeAt = age;
     return false;
@@ -442,7 +458,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // decline starts, and then it goes quickly
   function vetStep(st, p) {
     if (!declining(st, p, p.age)) return ri(st, -1, 0);
-    return p.age === p.declAt ? ri(st, -4, -1) : ri(st, -5, -2);
+    return p.age === (p.declSet || p.declAt) ? ri(st, -4, -1) : ri(st, -5, -2);
   }
   // scouting grade for a 25-99 intangible
   function traitGrade(v) { return v >= 85 ? 'A+' : v >= 77 ? 'A' : v >= 70 ? 'B+' : v >= 62 ? 'B' : v >= 55 ? 'C+' : v >= 46 ? 'C' : v >= 38 ? 'D' : 'F'; }
@@ -4748,8 +4764,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         p.age++;
         var ride = legendChase(p) && p.age <= 41;   // contract v7: one last ride toward a 20th season with the team
         // v75: nobody retires out of his prime. The first summer he may go is 35, or two years into the decline if that is later.
-        var down = declining(st, p, p.age), ref = Math.max(35, (p.declAt || 99) + 2);
-        var retire = !ride && (p.age >= 41 || (down && p.age >= ref && (p.age >= ref + 3 || (chance(st, 0.35 + (p.age - ref) * 0.2) && !(p.superstar && p.age < ref + 1)))));
+        var down = declining(st, p, p.age), from = p.declSet || p.declAt || 99, ref = Math.max(35, from + 2);
+        var retire = !ride && (p.age >= Math.max(41, p.declSet ? p.declSet + 2 : 0) || (down && p.age >= ref && (p.age >= ref + 3 || (chance(st, 0.35 + (p.age - ref) * 0.2) && !(p.superstar && p.age < ref + 1)))));
         if (ride && p.age >= 35 && p.yrs === LEGEND_RULE.years - 1) addNews(st, 'LAST RIDE: ' + p.name + ' (' + p.age + ') returns for a 20th season with the ' + t.name);
         if (retire) {
           if (p.legendOf && t.legend && t.legend.pid === p.id) t.legend.retired = st.season;
@@ -4759,7 +4775,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
           return false;
         }
         var d, tgt, ob = ovrBase(p.attrs, p.pos);   // v76: steps, ceilings and targets are on the base scale
-        if (p.pot) {   // v63: drafted players grow toward their potential (see potGrowth); the prime and the decline follow the same rules for everybody
+        if (p.declSet && down && p.age < 30) {   // the commissioner ended his prime early: no more growing, whatever his age
+          tgt = clamp(ob + vetStep(st, p), 38, 99);
+        } else if (p.pot) {   // v63: drafted players grow toward their potential (see potGrowth); the prime and the decline follow the same rules for everybody
           d = potGrowth(st, p, ob);
           tgt = clamp(ob + d, 38, Math.max(ob, Math.min(99, potBase(p) + (p.potX || 0) + 1)));
         } else {
@@ -5210,7 +5228,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     opts = opts || {};
     var st = newCareer({ name: 'Commissioner', noSave: true, seed: opts.seed });
     var p = st.player, F = FOMod();
-    st.commish = { v: 1, last: null, started: st.season };
+    st.commish = { v: 1, last: null, started: st.season, fate: strHash('fate:' + st.rng) };
     p.ghost = 1; p.number = -1; p.age = 25; p.energy = 100;
     if (F && st.fo) p.contract = { amt: F.MIN_SAL, start: 1, end: 99999, signed: 1, team: p.teamId, role: 'Starter' };
     st.fo && (st.fo.adds = []);
@@ -5219,7 +5237,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (!opts.noSave) save(st);
     return st;
   }
-  function cmLoad() { var st = load(CM_KEY); return st && st.commish ? st : null; }
+  function cmLoad() {
+    var st = load(CM_KEY); if (!st || !st.commish) return null;
+    if (!st.commish.fate) st.commish.fate = strHash('fate:' + st.rng);   // a league from before v88
+    return st;
+  }
   function cmReset() { try { var ls = getLS(); if (ls) ls.removeItem(CM_KEY); } catch (e) { /* ignore */ } }
   function cmSeasonDone(st) {
     var b = st.playoff && st.playoff.bracket, c = b && b.champion ? team(st, b.champion) : null;
@@ -5340,7 +5362,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (!cmOn(st) || st.phase !== 'offseason') return st;
     if (st.fo) st.fo.pool = (st.fo.pool || []).filter(function (p) {   // free agents get older too; nobody waits past 38
       p.age = (p.age || 25) + 1;
-      if (p.age < 38) return true;
+      if (p.age < Math.max(38, p.declSet ? p.declSet + 1 : 0)) return true;
       leaveLeague(st, p, null, 'retired'); return false;
     });
     startNextSeason(st);
@@ -5397,6 +5419,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (left) { p.ct.amt = salary; p.ct.end = F.curS(st) + years - 1; }
     else F._setContract(st, p, t.id, salary, years);
   }
+  var CM_DECL = [20, 45];   // the regression ages a commissioner can choose
   // Creation and editing use the same rules. Explicit ratings win over generated values.
   function cmConfigure(st, p, t, ch, creating) {
     if (ch.name != null && String(ch.name).trim()) {
@@ -5404,7 +5427,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       p.name = nm; p.first = parts[0]; p.last = parts.length > 1 ? parts.slice(1).join(' ') : nm;
       try { claimName(st, nm); } catch (e) { /* ignore */ }
     }
-    if (ch.age != null) p.age = clamp(Math.round(+ch.age) || p.age, 17, 45);
+    if (ch.age != null) {
+      p.age = clamp(Math.round(+ch.age) || p.age, 17, 45);
+      if (p.declAt > p.age) delete p.declAt;   // younger again: his decline is ahead of him, not behind him
+      if (p.primeAt > p.age) delete p.primeAt;
+    }
+    if (ch.declAge === null) delete p.declSet;
+    else if (ch.declAge != null && isFinite(+ch.declAge)) p.declSet = clamp(Math.round(+ch.declAge), CM_DECL[0], CM_DECL[1]);
     if (ch.pos && POSITIONS.indexOf(ch.pos) >= 0) p.pos = ch.pos;
     if (!ch.dest) cmAssignment(st, p, t, ch);
     if (ch.height != null) {
@@ -5619,7 +5648,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     foMoves: foCall('movesView'), leagueFinance: foCall('leagueFinance'), playerContract: foCall('playerContract'), myRole: myRole,
     // v66 commissioner mode
     ovrBase: ovrBase, ovrUp: ovrUp, ovrDown: ovrDown, OVR_MODEL: OVR_MODEL,
-    declineOdds: declineOdds, declining: declining, driveOf: driveOf, heart: heart, HEART: HEART, finalsMVP: finalsMVP,
+    declineOdds: declineOdds, declining: declining, declineAge: declineAge, CM_DECL: CM_DECL, driveOf: driveOf, heart: heart, HEART: HEART, finalsMVP: finalsMVP,
     CM_KEY: CM_KEY, cmNew: cmNew, cmTonight: cmTonight, cmWatched: cmWatched, cmLoad: cmLoad, cmReset: cmReset, cmNight: cmNight, cmOffseason: cmOffseason, cmFind: cmFind, cmList: cmList,
     cmEdit: cmEdit, cmPlace: cmPlace, cmCreate: cmCreate, cmRetire: cmRetire, cmStatus: cmStatus, cmSetOvr: cmSetOvr, refreshSuperstars: refreshSuperstars
   };

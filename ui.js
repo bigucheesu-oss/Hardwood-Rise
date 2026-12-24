@@ -357,7 +357,8 @@ window.HR = window.HR || {};
   // one tappable row for a roster/leaders list
   function personRow(p, team, lead, role) {
     const x = person(p, team), key = reg({ p, team }), kit = kitOf(team, x.number);
-    const sub = [x.pos, ht(x.look.heightIn), x.look.weightLb ? x.look.weightLb + ' lb' : '', x.look.heightIn && lead == null ? 'ws ' + ht(wsOf(x.look)) : ''].filter(Boolean).join(' · ');
+    const dc = isCm() && !x.isMe && !x.raw.hof ? simQ('declineAge', state, x.raw) : null;   // v88 the commissioner sees when everybody's prime ends
+    const sub = dc ? [x.pos, 'Age ' + x.age, dc.on ? 'Regressing' : 'Regr. ' + dc.at].join(' · ') : [x.pos, ht(x.look.heightIn), x.look.weightLb ? x.look.weightLb + ' lb' : '', x.look.heightIn && lead == null ? 'ws ' + ht(wsOf(x.look)) : ''].filter(Boolean).join(' · ');
     return `<button class="prow ${x.superstar ? 'sup' : ''} ${x.star ? 'st' : ''} ${x.isMe ? 'me' : ''}" data-act="pcard" data-arg="${key}">
       ${lead != null ? `<span class="pr-rank">${lead}</span>` : `<span class="pr-num" style="background:${kit.primary};color:${onColor(kit.primary)}">${esc(x.number)}</span>`}
       ${pfImg(x.look, kit, 'sm')}
@@ -463,6 +464,7 @@ window.HR = window.HR || {};
             <div class="am-id t${x.arch.tier || 0}"><div class="am-top"><small>ARCHETYPE</small>${tierTag(x.arch)}</div><b class="am-name">${esc(x.arch.name)}</b></div>
           </div>
         </div>
+        ${cmEd ? cmDecline(x.raw) : ''}
         ${retired ? '' : honorsHTML(x, t) + pcFront(x)}
         <div class="pc-orig">${originChip(x.raw.origin)}${traitsHTML(x.raw, x.isMe)}</div>
         ${amHTML ? `<div class="arch-mini t${x.arch.tier || 0}">${amHTML}</div>` : ''}
@@ -5808,6 +5810,12 @@ window.HR = window.HR || {};
       });
     }
   }
+  // v88 the age his ratings start to drop, on his card
+  function cmDecline(p) {
+    const d = simQ('declineAge', state, p); if (!d) return '';
+    const n = d.at - p.age, when = d.on ? (n === 0 ? 'He\'s regressing now' : `Regressing since he was ${d.at}`) : `In ${n} year${n === 1 ? '' : 's'}`;
+    return `<div class="pc-decl ${d.on ? 'on' : ''}"><b>${d.at}</b><span><small>REGRESSION AGE${d.set ? ' · SET BY YOU' : ''}</small>${esc(when)}</span></div>`;
+  }
   function cmDetails(p) {
     const l = p ? p.look : {}, phys = p ? physOf({ ...l, cmSpeed: null, cmStrength: null }, p.attrs, p.pos) : {};
     const tends = p ? TND().natural(p) : {}, years = p && FOc() && FOc().yearsLeft(state, p.ct);
@@ -5821,7 +5829,10 @@ window.HR = window.HR || {};
     const skillName = k => ({ inside: 'Inside', perD: 'Perim D', intD: 'Interior D', pass: 'Passing', three: '3PT Shot' })[k] || CM_LAB(k);
     const colors = ['Black', 'Brown', 'Chestnut', 'Caramel', 'Blond', 'Red', 'Silver', 'Blue'];
     const gear = [['#f4f1ff','White'], ['#14122b','Black'], ['#ff5a4e','Red'], ['#2ec4b6','Teal'], ['#ffd23f','Gold'], ['#3a6df0','Blue'], ['#8e44ad','Purple'], ['#e8702a','Orange'], ['#1f9e6e','Green']];
-    return label('Nickname', `<input data-cm="nickname" maxlength="24" value="${esc(p && p.nickname)}" placeholder="Optional">`) +
+    const dc = p ? simQ('declineAge', state, p) : null, dr = Sim().CM_DECL;
+    return `<label class="cm-f full"><small>REGRESSION AGE</small><input type="number" inputmode="numeric" data-cm="declAge" data-group="" min="${dr[0]}" max="${dr[1]}" value="${dc && dc.set ? dc.at : ''}" placeholder="Auto${dc ? ' · ' + dc.auto : ' · 32 to 36'}"></label>
+      <p class="dim sm full">The age his ratings start to drop, ${dr[0]}–${dr[1]}. Clear it for Auto: 32 to 36, later with high compassion.</p>` +
+      label('Nickname', `<input data-cm="nickname" maxlength="24" value="${esc(p && p.nickname)}" placeholder="Optional">`) +
       select('origin', 'Origin', p && p.origin, ORI().LIST.map(o => [o.id, o.name])) +
       section('BUILD & PHYSICALS',
         num('number', 'Jersey #', p && p.number, 0) +
@@ -5859,7 +5870,7 @@ window.HR = window.HR || {};
       const { cm, group } = el.dataset;
       const initial = el.tagName === 'SELECT' ? Array.from(el.options).find(o => o.defaultSelected)?.value || '' : el.defaultValue;
       if (el.value === initial) return;
-      if (el.value === '' && !['nickname', 'speed', 'strength'].includes(cm) && group !== 'tendOv' && group !== 'cmCaps') return;
+      if (el.value === '' && !['nickname', 'speed', 'strength', 'declAge'].includes(cm) && group !== 'tendOv' && group !== 'cmCaps') return;
       const target = group ? (changes[group] || (changes[group] = {})) : changes;
       target[cm] = el.type === 'number' ? (el.value === '' ? null : +el.value) : el.value;
     });

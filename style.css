@@ -652,6 +652,10 @@ body.mode-office { --stage-h: 40%; }
 }
 .pc-fig .body { position: relative; z-index: 1; }
 .pc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pc-decl { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 9px 12px; background: var(--deep); border: 2px solid var(--line); font: 600 15px/1.3 var(--bd); color: var(--ink); text-align: left; }
+.pc-decl b { font: 20px var(--hd); color: var(--teal); }
+.pc-decl.on b { color: var(--coral); }
+.pc-decl small { display: block; margin-bottom: 4px; font: 7px var(--hd); color: var(--dim); }
 .pc-meas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
 .pc-meas div { display: flex; flex-direction: column; gap: 5px; padding: 8px 6px; background: var(--deep); border: 2px solid var(--line); align-items: center; }
 .pc-meas b { font: 13px var(--hd); color: var(--ink); }
