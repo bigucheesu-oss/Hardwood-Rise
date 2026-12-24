@@ -3594,6 +3594,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var HIST_TOP = 25, GAME_LOG_N = 5, YEAR0 = 2026;
   var BENCH_MIN = [22, 19, 16, 13, 10, 6, 3];
   var POS_DR = { PG: 0.72, SG: 0.8, SF: 1, PF: 1.25, C: 1.45 }, POS_OR = { PG: 0.45, SG: 0.6, SF: 0.9, PF: 1.35, C: 1.7 };
+  // long and loose defensive boards (longShare of them, more the more threes go up): guards run these down, and the best players go get them to start the break
+  var POS_LR = { PG: 1.25, SG: 1.15, SF: 1, PF: 0.8, C: 0.65 };
+  function longShare(sum) { return clamp(0.26 + 0.5 * (sum.tpa || 0) / Math.max(1, sum.fga || 1), 0.3, 0.55); }
   var POS_AS = { PG: 1.75, SG: 1.1, SF: 0.9, PF: 0.7, C: 0.6 }, POS_BK = { PG: 0.35, SG: 0.5, SF: 1, PF: 1.45, C: 2 };
   function zline() { var a = []; for (var i = 0; i < NSK; i++) a.push(0); return a; }
   // unknown fields (old saves) stay null: they never mix with known numbers
@@ -3708,8 +3711,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var M = side.myLine;
       ['pts', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta'].forEach(function (k) { my[k] = M[k] || 0; });
     }
-    var sum = { fga: 0, fgm: 0, tpa: 0, tov: 0, oreb: 0 };
-    lines.forEach(function (L) { sum.fga += L.fga; sum.fgm += L.fgm; sum.tpa += L.tpa; });
+    var sum = { fga: 0, fgm: 0, tpa: 0, ftx: 0, tov: 0, oreb: 0 };
+    lines.forEach(function (L) { sum.fga += L.fga; sum.fgm += L.fgm; sum.tpa += L.tpa; sum.ftx += L.fta - L.ftm; });
     return { side: side, lines: lines, my: my, sum: sum };
   }
   // phase 2: rebounds, assists, steals, blocks, turnovers (needs the other team's shooting)
@@ -3718,7 +3721,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var others = lines.filter(function (L) { return !L.pl.isMe; });
     var mm = function (L) { return L.min / 36; };
     var oppMiss = O.sum.fga - O.sum.fgm;
-    var drebN = Math.max(0, Math.round((oppMiss - O.orebN) * 0.95 + gauss(st) * 1.5));
+    var drebN = Math.max(0, Math.round((oppMiss - O.orebN) * 0.95 + (O.sum.ftx == null ? 4 : O.sum.ftx) * 0.45 + gauss(st) * 1.5));   // ftx: missed free throws, about half of them live
     var orebN = B.orebN, tovN = B.tovN;
     var stlN = Math.max(0, Math.round(O.tovN * 0.56 + gauss(st) * 1.2));
     var blkN = Math.max(0, Math.round((O.sum.fga - O.sum.tpa) * 0.088 + gauss(st) * 1.2));
@@ -3731,7 +3734,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     var pw = function (v, k) { return Math.pow(Math.max(25, v || 50) / 60, k); };
     scatter(st, others, orebN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.reb, 1.8) * POS_OR[apos(x)] * Math.pow(hust(x) / 50, 1.5) * tMul(x, 'crash', 0.55, 1.5); }, 'oreb');
-    scatter(st, others, drebN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.reb, 1.6) * POS_DR[apos(x)] * (0.8 + hust(x) / 250); }, 'dreb');
+    var longN = Math.round(Math.max(0, drebN) * longShare(O.sum));
+    scatter(st, others, drebN - longN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.reb, 1.6) * POS_DR[apos(x)] * (0.8 + hust(x) / 250); }, 'dreb');
+    scatter(st, others, longN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.reb, 0.8) * POS_LR[apos(x)] * (0.5 + hust(x) / 100) * Math.pow(clamp(x.ovr || 60, 40, 99) / 70, 1.2); }, 'dreb');
     scatter(st, others, astN, function (L) {
       var x = L.pl, r = plan && plan.roles ? plan.roles[x.id] : null, ty = plan && plan.info && plan.info[x.id] ? plan.info[x.id].ty.type : '';
       var rm = r === 'creator' ? 1.4 : (r === 'star' || r === 'costar') && /playmaker|playshooter|hub/.test(ty) ? 1.35 : r === 'star' ? 1.1 : 1;
