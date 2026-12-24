@@ -2701,6 +2701,8 @@ window.HR = window.HR || {};
     const s = X.us === X.them ? (X.us ? `Series tied ${X.us}-${X.them}` : `Best of 7 · (${X.seed}) vs (${X.oppSeed})`) : `${X.us > X.them ? my.name : opp.name} lead ${Math.max(X.us, X.them)}-${Math.min(X.us, X.them)}`;
     return s + (X.them === 3 && X.us === 3 ? ' · Game 7' : X.them === 3 ? ' · Win or go home' : X.us === 3 ? ' · One win from moving on' : '');
   }
+  // v88: a late night carries into the next game (sim.js, GameSession)
+  const glowNow = () => { const g = state && state.glow, ng = g && sim('nextGame', state); return ng && g.k === state.season + ':' + state.phase + ':' + ng.week ? g : null; };
   function tabToday() {
     const p = state.player, ng = sim('nextGame', state), my = myTeam(), R = records();
     if (Sim().seasonReady(state)) return '<button class="btn big gold wide" data-act="endSeason">END SEASON?</button>';
@@ -2721,7 +2723,7 @@ window.HR = window.HR || {};
           <div class="gc-teams">${side(my, true)}<div class="gc-vs">${ng.home ? 'VS' : 'AT'}</div>${side(opp)}</div>
           <div class="gc-names"><span>${esc(teamName(my))}</span><span>${esc(teamName(opp))}</span></div>
         </div>
-        <button class="btn big coral play ${tired ? 'off' : ''}" data-act="play">${ico('play')}<span>PLAY GAME</span><small>${tired ? 'TOO TIRED' : '-25'}${tired ? '' : ico('energy', 'sm')}</small></button>`;
+        <button class="btn big coral play ${tired ? 'off' : ''}" data-act="play">${ico('play')}<span>PLAY GAME</span><small>${tired ? 'TOO TIRED' : '-25'}${tired ? '' : ico('energy', 'sm')}</small></button>${glowNow() ? `<div class="card gl-c">🌙 <b>${esc(glowNow().n.toUpperCase())}</b> +${glowNow().e} energy, +${glowNow().c} composure this game</div>` : ''}`;
       const oid = identityOf(opp), mid = identityOf(my), meR = mid && (mid.roles || []).find(r => r.isMe);
       let top = rosterOf(opp.id)[0];
       if (oid && oid.builtAround.length) top = rosterOf(opp.id).find(x => x.id === oid.builtAround[0].id) || top;
@@ -5396,7 +5398,7 @@ window.HR = window.HR || {};
     if (ODm()) {   // v46 the off-day screens borrow the hub's helpers
       try {
         ODm().init({ st: () => state, save, refreshHub: () => { if ($('#hub-body', ui)) refreshHub(); }, renderTop: () => renderTop(), toast, modal, Snd, logo, teamById, myTeam, sim: (f, ...a) => simQ(f, ...a), records,
-          agentFace, portraitURL, myKitN: n => kitOf(myTeam(), n), train: after => doTrain(after), trainRun, groups: () => AGROUPS(), goTab: t => { tab = t; renderTab(); }, attend: (i, h) => startAttend(i, h), street: o => startStreet(o), practice: o => startPractice(o), tweeter: (p, f) => openTweeter(p, f), phoneBadge: () => twBadges(), app: () => app, flash, goHub, twSync, music });
+          agentFace, portraitURL, myKitN: n => kitOf(myTeam(), n), train: after => doTrain(after), trainRun, groups: () => AGROUPS(), goTab: t => { tab = t; renderTab(); }, attend: (i, h) => startAttend(i, h), street: o => startStreet(o), practice: o => startPractice(o), tweeter: (p, f) => openTweeter(p, f), phoneBadge: () => twBadges(), app: () => app, flash, goHub, twSync, music, glow: () => glowNow() });
       } catch (e) { console.warn('offday init', e); }
     }
     if (Tr()) {   // v78 the new player's tutorial (tour.js) watches the screens and needs the save, the stage and the live game

@@ -57,14 +57,14 @@
 .lv-hero{position:relative;height:300px;background:#000;overflow:hidden;border:2px solid var(--deep);margin-bottom:10px;display:flex;justify-content:center}
 .lv-hero img{height:100%;image-rendering:pixelated}
 .lv-kv{display:grid;grid-template-columns:96px 1fr;gap:7px 10px;font:600 16px/1.25 var(--bd);color:var(--ink);background:var(--panel);border:2px solid var(--deep);padding:12px} .lv-kv span{font:8px/1.6 var(--hd);color:var(--dim);padding-top:3px}
-.lv-bar{height:12px;background:var(--deep);border:2px solid var(--line);position:relative;margin:2px 0} .lv-bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff5aa8,#ff8ac8)} .lv-bar.sus i{background:linear-gradient(90deg,#ffd23f,#ff5a4a)}
+.lv-kv small{display:block;font:500 14px/1.25 var(--bd);color:var(--dim)} .lv-bar.sta i{background:linear-gradient(90deg,#8a6aff,#5ad8ff)}  .fd-m2 .sprk{letter-spacing:-2px} .lv-bar{height:12px;background:var(--deep);border:2px solid var(--line);position:relative;margin:2px 0} .lv-bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff5aa8,#ff8ac8)} .lv-bar.sus i{background:linear-gradient(90deg,#ffd23f,#ff5a4a)}
 .lv-when{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
 .lv-when button{min-height:48px;font:600 15px/1.15 var(--bd);background:var(--panel);color:var(--ink);border:2px solid var(--deep);cursor:pointer;padding:4px} .lv-when button.on{background:#ff5aa8;color:#1a0818} .lv-when button small{display:block;font:7px/1.4 var(--hd);opacity:.8} .lv-when button.no{opacity:.42}
 .lv-v{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .lv-v button{position:relative;padding:0;background:var(--panel);border:2px solid var(--deep);cursor:pointer;text-align:left;color:var(--ink);overflow:hidden}
 .lv-v button img{display:block;width:100%;aspect-ratio:5/3;object-fit:cover;image-rendering:pixelated}
 .lv-v button b{display:block;font:700 15px/1.15 var(--bd);padding:7px 8px 0} .lv-v button span{display:block;font:600 14px/1.2 var(--bd);color:var(--gold);padding:2px 8px 8px}
-.lv-v button.fav{box-shadow:0 0 0 2px #ff5aa8} .lv-v button em{position:absolute;right:6px;top:6px;font:7px/1 var(--hd);font-style:normal;background:#ff5aa8;color:#1a0818;padding:5px 5px 4px} .lv-v button.no{opacity:.42}
+.lv-v button.fav{box-shadow:0 0 0 2px #ff5aa8} .lv-v button em.lt{top:26px;background:#3a2a6a;color:#ffe0a0} .lv-v button em{position:absolute;right:6px;top:6px;font:7px/1 var(--hd);font-style:normal;background:#ff5aa8;color:#1a0818;padding:5px 5px 4px} .lv-v button.no{opacity:.42}
 .lv-st{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center;width:100%;text-align:left;padding:8px;background:linear-gradient(90deg,#4a2a10,#2a1a40);border:2px solid var(--gold);color:var(--ink);cursor:pointer;margin-bottom:10px} .lv-st img{width:120px;height:72px;object-fit:cover;image-rendering:pixelated} .lv-st small{display:block;font:8px/1.5 var(--hd);color:var(--gold)} .lv-st b{display:block;font:700 19px/1.15 var(--bd);color:#fff;margin:3px 0} .lv-st span{font:600 14px/1.25 var(--bd);color:var(--dim)}
 .lv-st.ring{border-color:#8ad8ff;background:linear-gradient(90deg,#103a5a,#2a1a40);grid-template-columns:48px 1fr;font-size:30px}
 .lv-dc{display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;background:var(--panel);border:2px solid var(--deep);padding:10px;margin-bottom:8px} .lv-dc img{width:64px;height:64px;border-radius:50%;image-rendering:pixelated;border:2px solid var(--line)} .lv-dc .n{font:700 18px/1.1 var(--bd);color:#fff} .lv-dc .n small{display:block;font:600 14px/1.25 var(--bd);color:var(--dim)}
@@ -83,7 +83,7 @@
 .fd-tags.lo{top:20px}
 .fd-ty{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 7px} .fd-ty i{font:7px/1 var(--hd);font-style:normal;padding:5px 6px 4px;background:#3a2850;color:#ffc4e0}
 .fd-warn{flex:none;margin:0 12px 8px;padding:8px 10px;font:600 14px/1.25 var(--bd);color:#ffe0a0;background:#3a2a10;border:2px solid #7a5a20}
-.lv .fd-body{margin:0 12px} .fd-m2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:6px} .fd-m2 div{font:7px/1.3 var(--hd);color:var(--dim)} .fd-m2 b{display:block;font:700 16px/1.1 var(--bd);color:#fff;margin-top:3px}
+.lv .fd-body{margin:0 12px} .fd-m2{display:grid;grid-template-columns:auto auto auto auto;gap:10px;margin-top:6px} .fd-m2 div{font:7px/1.3 var(--hd);color:var(--dim)} .fd-m2 b{display:block;font:700 16px/1.1 var(--bd);color:#fff;margin-top:3px}
 `;
   function css() { if (document.getElementById('lv-css')) return; const s = document.createElement('style'); s.id = 'lv-css'; s.textContent = CSS; document.head.appendChild(s); }
 
@@ -129,13 +129,15 @@
 
   // ------------------------------------------------------------------ her profile
   function profile(id) {
-    const st = S(), L = Lv(), v = L.view(st, id); if (!v) return; P.id = id; const c = v.c, main = L.ensure(st).main, m = main && main !== id ? L.view(st, main) : null;
+    const st = S(), L = Lv(), v = L.view(st, id); if (!v) return; P.id = id; const c = v.c, main = L.ensure(st).main, m = main && main !== id ? L.view(st, main) : null, sp = L.sparkOf(c, Math.max(68, v.chem));
     const KN = { flower: 'FLOWERS', food: 'FOOD', drink: 'DRINK', pet: 'PET', fear: 'AFRAID OF', dream: 'DREAM' }, TAG = { sweet: 'sweet men', deep: 'real talk', funny: 'being made to laugh', bold: 'confidence', flashy: 'big gestures', humble: 'humility' };
     setHTML(`<div class="lv-h"><button class="bk" data-lv="back">◂</button><h2>${esc(v.first)}</h2></div>${X_}<div class="lv-b">
       <div class="lv-hero"><img src="${pic(c, { n: 0 })}" alt=""><img src="${pic(c, { n: 1 })}" alt=""></div>
       <div class="lv-kv"><span>NAME</span><div>${esc(v.name)}, ${c.age}</div><span>WORK</span><div>${esc(c.job)}, ${esc(c.from)}</div><span>SHE IS</span><div>${esc(v.type)}</div>
         <span>YOU TWO</span><div>${esc(v.label)} · ${esc(v.heart)}<div class="lv-bar"><i style="width:${v.chem}%"></i></div>${v.dates} date${v.dates === 1 ? '' : 's'}${v.kids.length ? ' · 👶 ' + v.kids.map(k => esc(k.n)).join(', ') : ''}${v.preg ? ' · 🤰' : ''}</div>
         ${v.gf ? `<span>TRUST</span><div>${esc(v.susWord)}<div class="lv-bar sus"><i style="width:${v.sus}%"></i></div></div>` : ''}
+        <span>STATUS</span><div>${esc(L.statusOf(c).n)} · ${usd(c.worth)}<div class="lv-bar sta"><i style="width:${c.fame}%"></i></div><small>${c.fame >= 50 ? 'Fans and brands, once people know' : c.fame >= 28 ? 'A few more fans, once people know' : 'Nobody\'s watching you two'}${L.statusOf(c).pays ? '. She gets the check' : ''}</small></div>
+        <span>SPARK</span><div>${sp.lv >= 4 ? 'Off the charts' : sp.lv === 3 ? 'Strong' : sp.lv === 2 ? 'Warm' : 'A slow burn'}<div class="lv-bar"><i style="width:${sp.lv * 20}%;background:linear-gradient(90deg,#ff8a3a,#ffd23f)"></i></div><small>A late night: +${sp.e} energy, +${sp.c} composure next game${v.chem < 68 || v.dates < 3 ? '. She has to be falling for you first' : '. A night drive or a movie at yours'}</small></div>
         ${v.likes ? `<span>LIKES</span><div>${v.likes.map(t => TAG[t]).join(', ')}</div>` : '<span>LIKES</span><div class="dim">Take her out and find out</div>'}
         ${v.know.map(k => `<span>${KN[k.k]}</span><div>${esc(k.k === 'pet' ? k.v + ' the ' + c.facts.petKind : k.v)}</div>`).join('')}
         ${v.arcs.map(a => `<span>HER STORY</span><div>${esc(a.n)} <span style="color:var(--gold);padding:0">${a.end === 'w' ? '★ YOU WERE THERE' : a.end ? 'IT DIDN\'T WORK OUT' : '●'.repeat(a.i) + '○'.repeat(3 - a.i)}</span></div>`).join('')}
@@ -172,7 +174,7 @@
       now && o.force ? `<button class="lv-st" data-lv="force:"><img src="${thumb(o.force.v)}" alt=""><span><small>★ ${v.dates ? 'THIS CAN\'T WAIT' : 'FIRST DATE'}</small><b>${esc(v.dates ? o.force.n : L.placeName(o.force.v))}</b><span>${v.dates ? 'Go to her' : 'She picked the place'}</span></span></button>` :
       `${now && o.propose ? '<button class="lv-st ring" data-lv="ring:"><span>💍</span><span><small>IS THIS THE NIGHT?</small><b>Propose</b><span>The ring\'s been in your sock drawer for a week</span></span></button>' : ''}
       ${now && o.story ? `<button class="lv-st" data-lv="story:">${`<img src="${thumb(o.story.v || 'cafe')}" alt="">`}<span><small>★ HER STORY${o.story.arc ? ' · ' + esc(o.story.arc.toUpperCase()) : ''}</small><b>${esc(o.story.n)}</b><span>She needs you there</span></span></button>` : ''}
-      <div class="lv-sec">${now ? 'OR ' : ''}PICK A PLACE</div><div class="lv-v">${vs.map(x => `<button class="${x.fav ? 'fav' : ''} ${x.ok ? '' : 'no'}" data-lv="venue:${x.ok ? x.v : ''}"><img src="${thumb(x.v)}" alt="">${x.plan ? '<em>BOOKED</em>' : x.fav ? '<em>♥ HER KIND</em>' : ''}<b>${esc(x.n)}</b><span>${x.cost ? usd(x.cost) : 'Free'}</span></button>`).join('')}</div>`;
+      <div class="lv-sec">${now ? 'OR ' : ''}PICK A PLACE</div><div class="lv-v">${vs.map(x => `<button class="${x.fav ? 'fav' : ''} ${x.ok ? '' : 'no'}" data-lv="venue:${x.ok ? x.v : ''}"><img src="${thumb(x.v)}" alt="">${x.plan ? '<em>BOOKED</em>' : x.fav ? '<em>♥ HER KIND</em>' : ''}${now && x.late ? '<em class="lt">🌙 COULD GO LATE</em>' : ''}<b>${esc(x.n)}</b><span>${x.cost ? usd(x.cost) : 'Free'}</span></button>`).join('')}</div>`;
     setHTML(`<div class="lv-h"><button class="bk" data-lv="back">◂</button><img src="${face(v.c, v.mad ? 'mad' : '')}" alt=""><div class="who"><b>Take ${esc(v.first)} out</b><span>${esc(v.planText ? 'Booked: ' + v.planText : v.dueText || v.heart)}</span></div></div>${X_}
       <div class="lv-b"><div class="lv-when">${slots.map(s => `<button class="${s[0] === wh ? 'on' : ''} ${s[3] ? 'no' : ''}" data-lv="when:${s[0]}">${esc(s[1])}<small>${esc(s[2])}</small></button>`).join('')}</div>${body}</div>`);
   }
@@ -195,7 +197,7 @@
   function runDate(sc) {
     css(); const st = S(), L = Lv(), c = L.byId(st, sc.id), first = c.first; A.music && A.music('menu');
     const el = X.overlay('dt2', `<div class="dt2-h"><div style="min-width:0"><b>${esc(sc.title)}</b><span>${esc([sc.sub || '', first + ' · ' + sc.place, sc.cost ? usd(sc.cost) : ''].filter(Boolean).join(' · '))}</span></div><div class="h"><em id="dt-c">❤ ${Math.round(sc.chem)}</em><div class="lv-bar"><i id="dt-h" style="width:${sc.chem}%"></i></div></div></div><div class="dt2-p"></div><div class="dt-box"></div>`);
-    const box = el.querySelector('.dt-box'), picEl = el.querySelector('.dt2-p'), picks = []; let pov = null, sum = 0, chem = sc.chem, steps = sc.steps.slice(), si = 0;
+    const box = el.querySelector('.dt-box'), picEl = el.querySelector('.dt2-p'), picks = []; let late = 0, pov = null, sum = 0, chem = sc.chem, steps = sc.steps.slice(), si = 0;
     const sec = sc.second ? L.byId(st, sc.second.id) : null;
     try {
       const myL = HR.Designer && HR.Designer.street ? HR.Designer.street(st.player.look) : Object.assign({}, st.player.look, { casual: true });
@@ -214,11 +216,11 @@
       }; one();
     };
     const choose = () => {
-      if (si >= steps.length) { if (run) { walkOut(); return say([['nar', RUNBYE[run], 'none']], finish); } return say(sum >= 0 ? sc.bye : sc.bad, finish); } const s = steps[si];
+      if (si >= steps.length) { if (late) return finish(); if (run) { walkOut(); return say([['nar', RUNBYE[run], 'none']], finish); } return say(sum >= 0 ? sc.bye : sc.bad, finish); } const s = steps[si];
       say(s.lines || [], () => {
         box.innerHTML = `<div class="dt-ch">${s.ch.map((o, i) => `<button class="btn ${o.no ? 'off' : ''}" data-i="${i}"><span>${esc(o.t)}${o.ring ? ` · ${usd(o.ring)}` : o.x && o.x.cost ? ` <small style="color:var(--gold)">${usd(o.x.cost)}</small>` : ''}</span></button>`).join('')}</div>`;
         box.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => {
-          const i = +b.dataset.i, o = s.ch[i]; if (o.no) { A.toast(o.no, 'bad'); return; } picks.push(i); A.Snd.play('tap'); const d = o.d + (o.x && o.x.d || 0); sum += d; chem = clamp(chem + d, 0, 100);
+          const i = +b.dataset.i, o = s.ch[i]; if (o.no) { A.toast(o.no, 'bad'); return; } picks.push(i); if (o.x && o.x.late) late = 1; A.Snd.play('tap'); const d = o.d + (o.x && o.x.d || 0); sum += d; chem = clamp(chem + d, 0, 100);
           el.querySelector('#dt-h').style.width = chem + '%'; el.querySelector('#dt-c').textContent = (d >= 0 ? '+' : '') + Math.round(d) + ' ❤ ' + Math.round(chem);
           if (d >= 9) A.Snd.play('coin'); else if (d < 0) A.Snd.play('bad'); if (pov) { try { pov.react(d, o.tag); } catch (e) { console.warn(e); } }
           if (o.next) steps = steps.slice(0, si + 1).concat(o.next, steps.slice(si + 1)); si++; if (o.x && o.x.run) { run = o.x.run; const z = (o.res || []).slice(-1)[0]; if (z && z[0] === 'nar' && run !== 'truth') { say(o.res.slice(0, -1), () => { walkOut(); say([z], choose); }); return; } } say(o.res || [], choose);
@@ -228,9 +230,9 @@
     const finish = () => {
       const r = LD().end(st, picks); A.save(); const shut = () => { if (pov) pov.stop(); el.remove(); };
       if (!r) { shut(); A.refreshHub(); return; }
-      const ev = r.ev, has = k => ev.indexOf(k) >= 0, big2 = has('engaged') ? '💍 YOU\'RE ENGAGED!' : has('married') ? '💒 JUST MARRIED' : has('baby') ? '👶 IT\'S A BABY!' : has('preg') ? '🤰 A BABY IS COMING' : r.lost ? '💔 ' + r.lost.first.toUpperCase() + ' IS GONE' : r.text ? r.text.toUpperCase() : r.d >= 12 ? 'WHAT A NIGHT' : r.d >= 6 ? 'GREAT DATE' : r.d >= 0 ? 'GOOD DATE' : 'ROUGH NIGHT';
+      const ev = r.ev, has = k => ev.indexOf(k) >= 0, big2 = has('engaged') ? '💍 YOU\'RE ENGAGED!' : has('married') ? '💒 JUST MARRIED' : has('baby') ? '👶 IT\'S A BABY!' : has('preg') ? '🤰 A BABY IS COMING' : r.lost ? '💔 ' + r.lost.first.toUpperCase() + ' IS GONE' : r.text ? r.text.toUpperCase() : has('late') || r.d >= 12 ? 'WHAT A NIGHT' : r.d >= 6 ? 'GREAT DATE' : r.d >= 0 ? 'GOOD DATE' : 'ROUGH NIGHT';
       if (has('engaged') || has('married') || has('baby') || has('gf')) { A.Snd.play('perfect'); A.flash('#ff5aa8'); }
-      const notes = [has('rift') ? 'You want different things. That will come up again.' : '', has('spotted') ? '📸 Somebody got a photo of you two. It\'s already online.' : '', has('open') ? 'She\'ll share you. On her terms. No lying.' : ''].filter(Boolean);
+      const notes = [has('rift') ? 'You want different things. That will come up again.' : '', has('spotted') ? '📸 Somebody got a photo of you two. It\'s already online.' : '', has('open') ? 'She\'ll share you. On her terms. No lying.' : ''].concat(r.more || []).filter(Boolean);
       box.innerHTML = `<div class="dt-res"><div class="hd">${esc(big2)}</div>${notes.map(n => `<p class="lv-p" style="margin:0;color:#ffe0a0">${esc(n)}</p>`).join('')}${X.chipsHTML(r.fx)}<button class="btn big gold">${r.decide ? 'WHAT ABOUT THE OTHERS?' : 'DONE'}</button></div>`;
       if (r.decide && !r.decide.length) box.querySelector('button').textContent = 'TELL THE WORLD?';
       box.querySelector('button').addEventListener('click', () => { A.Snd.play('tap'); shut(); A.refreshHub(); A.twSync && A.twSync(); if (r.decide) decision(r.id, r.decide); });
@@ -260,19 +262,20 @@
 
   // ------------------------------------------------------------------ FINDR (always open)
   const SHOTS = [0, 1, 2];
+  const sparks = c => { const n = Lv().sparkOf(c).lv; return '🔥'.repeat(Math.ceil(n / 2)) + (n > 4 ? '+' : ''); };
   function cardF(x, under) {
     const c = x.c, i = P.pi[c.id] || 0;
     return `<div class="fd-card ${under ? 'under' : ''}" data-id="${c.id}"><div class="fd-pic"><img src="${pic(c, { n: SHOTS[i] })}" alt=""><div class="fd-ph">${SHOTS.map((s, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
         <div class="fd-tags lo"><i>${esc(x.word.toUpperCase())}</i>${x.likes ? '<i class="lk">★ LIKES YOU</i>' : ''}${x.met ? '<i class="met">YOU MET HER</i>' : ''}</div><div class="fd-stamp like">LIKE</div><div class="fd-stamp nope">NOPE</div>
         <div class="nm"><b>${esc(c.name)}, ${c.age}</b>${c.fame >= 25 ? '<span class="ver" style="display:inline-block">✓</span>' : ''}<span>${esc(c.job)} · ${esc(c.from)}</span></div></div>
-      <div class="fd-info"><div class="fd-bio" style="max-height:5.2em">${esc(c.bio)}</div><div class="fd-m2"><div>FAME<b>${c.fame}/100</b></div><div>FOLLOWERS<b>${big(c.fol)}</b></div><div>NET WORTH<b>${usd(c.worth)}</b></div></div></div></div>`;
+      <div class="fd-info"><div class="fd-bio" style="max-height:5.2em">${esc(c.bio)}</div><div class="fd-m2"><div>FAME<b>${c.fame}/100</b></div><div>FOLLOWERS<b>${big(c.fol)}</b></div><div>NET WORTH<b>${usd(c.worth)}</b></div><div>SPARK<b class="sprk">${sparks(c)}</b></div></div></div></div>`;
   }
   function findr() {
     const st = S(), L = Lv(), dk = L.deck(st, 2), M = dk.main;
     const full = dk.active >= dk.cap, body = !dk.left || !dk.cards.length ? `<div class="fd-body"><div class="fd-empty"><b>${dk.left ? 'NOBODY NEW' : 'OUT OF SWIPES'}</b>${dk.left ? 'You\'ve seen everyone for now. Come back another day.' : 'More profiles on your next off day.'}<br><br><small style="font:8px/1.6 var(--hd);color:var(--dim)">YOUR PULL: ${dk.power}/100<br>MORE FANS, MORE MATCHES</small></div></div>`
       : `<div class="fd-body">${dk.cards[1] ? cardF(dk.cards[1], true) : ''}${cardF(dk.cards[0], false)}</div><div class="fd-btns"><button class="no" data-lv="l:">✕</button><button class="sup" data-lv="s:" style="${dk.sup ? '' : 'opacity:.35'}">★</button><button class="yes" data-lv="r:">♥</button></div>`;
     setHTML(`<div class="lv-h"><span class="fd-logo">findr</span><span class="fd-sw">${dk.left}/${dk.max} SWIPES<br>${dk.gold ? '<span style="color:#ffd23f">★ GOLD</span>' : `${dk.active}/${dk.cap} CHATS`}</span>${dk.gold ? '' : '<button class="fd-gold" data-lv="gold:">GOLD $25K</button>'}</div>${X_}${tabs()}
-      ${full ? '<div class="fd-warn">Eight women is the limit, even for you. Cut somebody off to match again.</div>' : M ? `<div class="fd-warn">👀 You're with ${esc(M.first)}. ${M.public ? 'Everyone on here knows it.' : 'Nobody on here knows it.'} Her friends are on here too.</div>` : ''}${body}`);
+      ${full ? '<div class="fd-warn">${dk.cap} women is the limit, even for you. Cut somebody off to match again.</div>' : M ? `<div class="fd-warn">👀 You're with ${esc(M.first)}. ${M.public ? 'Everyone on here knows it.' : 'Nobody on here knows it.'} Her friends are on here too.</div>` : ''}${body}`);
     const top = P.el.querySelector('.fd-card:not(.under)'); if (top) drag(top);
   }
   function drag(card) {

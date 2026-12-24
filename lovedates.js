@@ -107,7 +107,7 @@
     var L = LV.ensure(st), r = L.rels[id], c = LV.byId(st, id); if (!r || !c) return null;
     var ch = chapter(st, id), cash = st.player.cash || 0, plan = L.book.filter(function (b) { return b.id === id && b.n === offN(st); })[0], known = r.n >= 1;
     var a = (w === 'day' ? DAY : NIGHT).filter(function (v) { return HR.Places.V[v]; });
-    var vs = a.map(function (v) { var cost = COST[v] || 0; return { v: v, n: LV.placeName(v), cost: cost, ok: !cost || cash >= cost, fav: known && c.fav.indexOf(v) >= 0, plan: !!(plan && plan.v === v), last: r.lv === v }; });
+    var vs = a.map(function (v) { var cost = COST[v] || 0; return { v: v, n: LV.placeName(v), cost: cost, ok: !cost || cash >= cost, fav: known && c.fav.indexOf(v) >= 0, plan: !!(plan && plan.v === v), late: LV.lateOk(st, id, v), last: r.lv === v }; });
     vs.sort(function (x, y) { return (y.plan ? 1 : 0) - (x.plan ? 1 : 0) || (y.fav ? 1 : 0) - (x.fav ? 1 : 0) || x.cost - y.cost; });
     return { why: why(st, id, w), force: ch && ch.force ? { n: ch.n, v: ch.v } : null, story: ch && !ch.force ? { n: ch.n, arc: ch.arc || null, v: ch.v } : null, venues: vs, plan: plan || null,
       propose: canPropose(st, id) ? RINGS.map(function (x, i) { return { i: i, n: x.n, p: x.p, ok: cash >= x.p }; }) : null };
@@ -141,8 +141,26 @@
       else { var s = (r.n >= 3 && chance(L, 0.35) && quiz(cx)) || topic(cx) || quiz(cx) || moment(cx); steps.push(s); }
       if (steps.length < 2 || cx.k !== 'ask') { var ps = steps.length < 3 ? placeStep(cx, v) : null; if (ps) steps.push(ps); else if (steps.length < 2 && cx.k !== 'ask') steps.push(moment(cx)); }
     }
+    if (!sec && cx.k !== 'ask' && LV.lateOk(cx.st, r.id, v)) { steps.push(lateStep(cx, v)); title = title || (v === 'drive' ? 'The lookout' : 'Movie night'); }
     steps[0].lines = ln.concat(steps[0].lines);
     return { k: cx.k || (sec ? 'runin' : 'normal'), v: v, title: title || (mine ? 'Date night' : r.n === 1 ? 'Second date' : 'Date ' + (r.n + 1)), cost: COST[v] || 0, steps: steps, second: sec ? { id: sec } : null };
+  }
+  // v88 (Shine): the love is high and neither of you wants to go home. A kiss, the lights go out, the picture cuts to the
+  // street outside, and then it's morning. Nothing else is ever shown or described.
+  var LATE = {
+    couch: ['The movie ended twenty minutes ago. Neither of you has moved.', 'You couldn\'t say what the movie was about. Neither could she.', 'The credits are rolling. She turns the volume all the way down.', 'It\'s "are you still watching?" on the screen. Nobody\'s watching.'],
+    drive: ['You park at the lookout and turn the engine off. The whole city is down there. She\'s looking at you.', 'The radio\'s playing something slow. Neither of you has said a word in a while.', 'The windows are up and the city\'s a long way down. She takes her seatbelt off.', 'You were going to drive her home an hour ago.'],
+    bold: ['So are you going to keep looking at me like that, or are you going to do something about it?', 'I\'m not tired. Are you tired?', 'Come here. I\'m not going to ask twice.', 'You have a game coming up. I know. I don\'t care.'],
+    soft: ['I don\'t want to go home yet.', 'Can I stay? With you, I mean.', 'I keep trying to say goodnight. I keep not doing it.', 'Stay a little longer. Please.'],
+    am: ['Sunlight. Coffee. She\'s up before you and she\'s humming.', 'You slept like a rock. She\'s already made coffee, and most of it\'s gone.', 'Morning. She\'s in the kitchen, dancing to something with no music on.', 'You wake up smiling. You can hear her laughing at something on her phone.'],
+    say: ['Go win. Then call me.', 'You look calm. I did that.', 'Whoever\'s guarding you next, I feel bad for him.', 'Eat something. You\'ve got a game to win.', 'I\'ll be watching. Make it look easy.']
+  };
+  function lateStep(cx, v) {
+    var L = cx.L, big = ['diva', 'boss', 'tease', 'wild', 'hoop'].indexOf(cx.c.pk) >= 0 || cx.c.sure, a = LATE[v], hers = big ? LATE.bold : LATE.soft, n = cx.r.lateN || 0, h = U.hash(cx.r.id), at = function (x) { return x[(h + n) % x.length]; };
+    return step(cx, [['nar', at(a)], ['her', at(hers), big ? 'm:flirt:leanin' : 'm:shy:tuck']], [
+      ['Kiss her. Tonight can go late', 'none', [['do', 'You kiss her. She pulls you closer.', 'kiss'], ['nar', v === 'drive' ? 'You make it back to yours in eight minutes. The light goes out.' : 'The light goes out.', 'dark'], ['nar', at(LATE.am), 'morning'], ['her', LATE.say[(h + n * 2) % LATE.say.length], 'm:fond']], { d: 6, late: 1 }],
+      ['Hold her hand and stay right here', 'sweet', [['do', 'She puts her head on your shoulder.', 'lean']]],
+      ['Call it a night. Rest up for the game', 'none', [['her', 'Look at you, being responsible.', 'm:smile:nod']], { d: -1, rest: 1 }]]);
   }
   // another one of them walks in. More of them, more often; never two nights in a row
   function runIn(cx, v) {
@@ -239,9 +257,10 @@
     var sc = CUR; CUR = null; if (!sc) return null;
     var L = LV.ensure(st), id = sc.id, r = L.rels[id], c = LV.byId(st, id); if (!r || !c) return null;
     var P = st.player, chem0 = r.chem, ev = [], posts = [], out = { d: 0, fx: [] }, N = offN(st), fx = { energy: sc.k === 'phone' ? -1 : sc.w === 'day' ? -5 : -6 }, k, run = null, lost = null, dec = null, wasMain = L.main;
-    var nm = { me: P.name, her: c.name, hf: c.first, mh: U.handleOf(P.name) }, chosen = walk(sc, picks), wedDone = 0;
+    var nm = { me: P.name, her: c.name, hf: c.first, mh: U.handleOf(P.name) }, chosen = walk(sc, picks), wedDone = 0, late = 0, more = [];
     if (sc.fx) for (k in sc.fx) fx[k] = (fx[k] || 0) + sc.fx[k];
-    if (sc.cost) fx.cash = (fx.cash || 0) - sc.cost;
+    // v88 a woman with a name and money of her own gets the check
+    var ST = LV.statusOf(c); if (sc.cost && ST.pays && sc.k !== 'wedding' && r.n >= 1 && !r.mad) more.push('💳 She got the check. ' + U.usd(sc.cost) + '.'); else if (sc.cost) fx.cash = (fx.cash || 0) - sc.cost;
     // out with her: the day's bookkeeping first, so a breakup below ends a date that happened
     U.went(st, id, sc.v); D().useSlot(st, 'night'); D().exDone(st);
     if (sc.k === 'arc') { var A0 = r.arc[sc.aw]; A0.i++; A0.nx = N + 2; }
@@ -249,6 +268,7 @@
     chosen.forEach(function (o) {
       var x = o.x; U.bump(r, o.d); if (!x) return;
       U.extra(st, id, { fx: x.fx, cost: x.cost, set: x.set, s: x.s, arc: x.arc, d: x.d }, out);
+      if (x.late) late = 1; if (x.rest) fx.energy = (fx.energy || 0) + 4;
       if (x.stall) { r.askN = N + 3; }
       if (x.gf) { r.askN = 0; ev.push('gf'); }
       if (x.run) run = x.run;
@@ -280,10 +300,15 @@
       if (wasMain && wasMain !== id && hit.indexOf(wasMain) >= 0) { ev.push('spotted'); posts.push({ a: 'starwatch', c: 'rum', t: U.fill('📸 {me} out tonight with {her}. One question: does {g} know?', { me: P.name, her: c.name, g: LV.byId(st, wasMain).name }), k: 'rumor', ab: ['me'], mag: 2, img: { m: 'ext', x: 'date', v: sc.v, c: id } }); }
     }
     // dating someone famous, in public, is a lot of attention
-    if (L.rels[id] && r.f.pub) fx.fansP = (fx.fansP || 0) + 0.002 + c.fame / 100 * 0.008;
+    if (L.rels[id] && r.f.pub) {
+      fx.fansP = (fx.fansP || 0) + 0.001 + Math.pow(c.fame / 100, 1.5) * 0.015; if (c.fame > (+P.fame || 0) + 8) fx.fame = (fx.fame || 0) + 1;
+      if (L.main === id && c.fame >= 50 && N - (r.adN == null ? -9 : r.adN) >= 4) { r.adN = N; var ad = Math.round(c.fame * c.fame * 45 / 5000) * 5000; fx.cash = (fx.cash || 0) + ad; more.push('📈 A brand paid ' + U.usd(ad) + ' to have the two of you at their party.'); }
+    }
+    // staying over: it carries into your next game, and a girlfriend who isn't her notices you never texted back
+    var sp = late && L.rels[id] ? LV.glow(st, id) : null; if (late && L.rels[id]) { ev.push('late'); var MM = L.main && L.main !== id && L.rels[L.main]; if (MM && !MM.f.openrel) { MM.sus = clamp(MM.sus + 9, 0, 100); more.push('🌙 ' + LV.byId(st, L.main).first + ' texted you all night. You didn\'t answer.'); } }
     if (ev.indexOf('gf') >= 0 && L.rels[id]) { dec = LV.official(st, id); r.lv = sc.v; }
     if (L.rels[id]) U.restep(L, r);
-    var chips = D().apply(st, fx).concat(out.fx || []);
+    var chips = D().apply(st, fx).concat(out.fx || []); if (sp) chips.unshift({ k: 'energy', v: sp.e, t: '⚡ +' + sp.e + ' energy next game' }, { k: 'lv', v: sp.c, t: '🧠 +' + sp.c + ' composure next game' });
     // the internet finds out
     var img = { m: 'ext', x: 'date', v: sc.v, c: id };
     if (L.rels[id]) {
@@ -301,7 +326,7 @@
     if (L.rels[id]) { U.push(st, id, 's', sc.title + (sc.k === 'phone' ? '' : ' · ' + sc.place)); if (sc.k === 'first') U.herText(st, id, r.chem - chem0 >= 8 ? pick(L, ['Home safe. That was a really good night.', 'Okay. So when\'s the next one?', 'I\'m still smiling. It\'s a problem.']) : pick(L, ['Home. Thanks for tonight.', 'Got home okay.'])); delete L.un[id]; }
     var dd = Math.round(r.chem - chem0); chips.unshift({ k: 'chem', v: dd, t: (dd >= 0 ? '+' : '') + dd + ' ❤' });
     var text = ev.indexOf('gf') >= 0 ? c.first + ' is your girlfriend' : ev.indexOf('engaged') >= 0 ? 'You\'re engaged' : ev.indexOf('declined') >= 0 ? 'She said not yet' : lost ? lost.first + ' is gone' : ev.indexOf('open') >= 0 ? 'New rules' : null;
-    return { chem0: Math.round(chem0), chem: Math.round(r.chem), d: dd, fx: chips, ev: ev, text: text, decide: dec, lost: lost, rel: LV.view(st, id), id: id };
+    return { chem0: Math.round(chem0), chem: Math.round(r.chem), d: dd, fx: chips, ev: ev, text: text, decide: dec, lost: lost, rel: LV.view(st, id), id: id, more: more };
   }
 
   HR.LoveDates = { opts: opts, why: why, start: start, end: end, walk: walk, chapter: chapter, canPropose: canPropose, RINGS: RINGS, COST: COST, DAY: DAY, NIGHT: NIGHT, FREE: FREE, KIDLIFE: KIDLIFE, MARRY: MARRY };

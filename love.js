@@ -127,6 +127,32 @@
   // whole deck of twelve goes round before one comes up twice.
   var BOLD = { diva: 1, boss: 1, tease: 1, wild: 1, hoop: 1, sunny: 1 };
   function shuffled(a, r) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  // v88 (Shine: "there isn't much reason to have another girl"): what being with her does for you. The famous ones bring
+  // status (fans, a name, somebody else paying). The curviest are usually less known, and it's the late nights with them
+  // that carry over into your next game (spark). Her fame moves inside her job's own range; one in eight is the exception.
+  var KNOWN = { petite: [0.7, 1], slim: [0.65, 1], athletic: [0.8, 1], hourglass: [1.15, 0.95], curvy: [2.1, 0.7], plus: [2.5, 0.6] };
+  function standing(L, c) {
+    var J = JOBS.filter(function (j) { return j[0] === c.job; })[0], k = KNOWN[c.lk.body]; if (!J || !k || hash(L.seed + ':rare:' + c.id) % 8 === 0) return;
+    var lo = J[3][0], hi = J[3][1], f0 = c.fame, n0 = bigN(c.fol), t = clamp((f0 - lo) / (hi - lo), 0, 1);
+    c.fame = Math.round(lo * k[1] + Math.pow(t, k[0]) * (hi - lo) * (0.4 + 0.6 * k[1])); var d = (c.fame - f0) / 100;
+    c.worth = Math.max(10000, Math.round(c.worth * Math.pow(10, d * 3.3) / 10000) * 10000); c.fol = Math.max(1000, Math.round(c.fol * Math.pow(10, d * 3.5) / 100) * 100);
+    c.bio = c.bio.map(function (b) { return b.split(n0).join(bigN(c.fol)); });
+  }
+  var SPARK = { petite: [4, 2, 1], slim: [4, 2, 1], athletic: [7, 4, 2], hourglass: [10, 6, 3], curvy: [15, 9, 4], plus: [17, 10, 5] };
+  // what a late night with her is worth in your next game: energy, composure, and a 1 to 5 for the profile
+  function sparkOf(c, chem) { var k = SPARK[c.lk.body] || SPARK.athletic, m = (c.sure ? 1.15 : 1) * (chem == null ? 1 : 0.85 + clamp((chem - LATE_AT) / (100 - LATE_AT), 0, 1) * 0.3); return { e: Math.round(k[0] * m), c: Math.round(k[1] * m), lv: k[2] }; }
+  function statusOf(c) { return { v: c.fame, n: c.fame >= 75 ? 'A-list' : c.fame >= 50 ? 'Big name' : c.fame >= 28 ? 'Known' : 'Low key', pays: c.fame >= 45 && c.worth >= 3e6 }; }
+  // a night that could go late: a drive or a movie at yours, with somebody who's falling for you. Adults only, and not two nights running with her
+  var LATE_AT = 68, LATE_V = { drive: 1, couch: 1 };
+  function lateOk(st, id, v) {
+    var L = ensure(st), r = L.rels[id], c = byId(st, id), P = st.player; if (!r || !c || (v && !LATE_V[v])) return false;
+    return c.age >= 21 && (P.age == null || +P.age >= 18) && r.n >= 3 && r.chem >= LATE_AT && !r.mad && !r.away && !r.f.caught && !r.f.preg && (r.late == null || offN(st) - r.late >= 2);
+  }
+  // it carries into the next game only (sim.js reads st.glow when that game starts)
+  function glow(st, id) {
+    var r = ensure(st).rels[id], c = byId(st, id), s = sparkOf(c, r.chem), g = S() && S().nextGame ? S().nextGame(st) : null; r.late = offN(st); r.lateN = (r.lateN || 0) + 1;
+    if (!g) return null; st.glow = { k: (st.season || 0) + ':' + st.phase + ':' + g.week, e: s.e, c: s.c, n: c.first }; return s;
+  }
   function traits(L, list, tag) {
     var T = TX(), A = AR(), r = rng(hash(L.seed + ':traits:' + tag)), bag = [], pbag = [], jbag = {}, r2 = rng(hash(L.seed + ':build:' + tag)), bbag = [], sbag = [], per = A.KEYS.filter(function (k) { return A.A[k].per; });
     list.forEach(function (c) {
@@ -145,7 +171,7 @@
       c.facts = { flower: rp(F.flower), food: rp(F.food), drink: rp(F.drink), pet: pet[1], petKind: pet[0], fear: rp(F.fear), dream: rp(F.dream) };
       c.fav = shuffled(P.fav, q);
       // her build, and whether she knows it: a curvy woman with a big personality does
-      var FG = HR.Fig, bw = FG && FG.BODY_W[c.job]; if (FG) { if (!bbag.length) bbag = shuffled(FG.DEAL, r2); c.lk.body = bw ? FG.BTYPES[FG.wpick(r2, bw)] : bbag.pop(); c.sure = !!FG.CURVES[c.lk.body] && (BOLD[c.pk] || r2() < 0.35) ? 1 : 0; c.lk.sure = c.sure; }
+      var FG = HR.Fig, bw = FG && FG.BODY_W[c.job]; if (FG) { if (!bbag.length) bbag = shuffled(FG.DEAL, r2); c.lk.body = bw ? FG.BTYPES[FG.wpick(r2, bw)] : bbag.pop(); c.sure = !!FG.CURVES[c.lk.body] && (BOLD[c.pk] || r2() < 0.35) ? 1 : 0; c.lk.sure = c.sure; standing(L, c); }
       c.bio = [c.sure ? (sbag.length ? sbag : (sbag = shuffled(T.SURE.bio, r2))).pop() : rp(P.bio), JOB_OWN[c.job] ? rp(JOB_OWN[c.job]) : c.bio[0], c.kids === 'maybe' ? '' : c.bio[2]].filter(Boolean).map(function (t) { return /[.!?)😇🎬😈]$/.test(t) ? t : t + '.'; }).join(' ');
     });
     return list;
@@ -900,7 +926,7 @@
   HR.Love = { ensure: ensure, cast: cast, byId: byId, onApp: onApp, power: power, odds: oddsOf, oddsWord: oddsWord, deck: deck, swipe: swipe, buyGold: buyGold,
     list: list, view: view, exes: exes, thread: thread, read: read, unread: unread, reply: reply, HEY: HEY, hey: hey, gifts: gifts, gift: gift,
     plans: plans, invite: invite, cancelPlan: cancelPlan, placeName: placeName, dayName: dayName, dayLabel: dayLabel, official: official, decide: decide, announce: announce, switchTo: switchTo,
-    rel: rel, status: status, top: top, courtsideDate: courtsideDate, breakUp: breakUp, onDay: onDay, endDay: endDay, event: event, spark: spark, pickSinger: pickSinger, boost: boost, tweetDay: tweetDay, afterGame: afterGame, nightOf: nightOf, isNight: isNight, max: MAXR,
+    rel: rel, status: status, top: top, courtsideDate: courtsideDate, breakUp: breakUp, onDay: onDay, endDay: endDay, event: event, spark: spark, pickSinger: pickSinger, boost: boost, tweetDay: tweetDay, afterGame: afterGame, nightOf: nightOf, isNight: isNight, max: MAXR, sparkOf: sparkOf, statusOf: statusOf, lateOk: lateOk, glow: glow,
     acct: acct, dirIds: dirIds, avatar: avatar, photo: photo, pic: pic, fig: fig, look: look, body: body, house: house, MEN: MEN,
     // for lovedates.js
     _: { R: R, pick: pick, chance: chance, fill: fill, clamp: clamp, hash: hash, usd: usd, names: names, persona: persona, tagD: tagD, bump: bump, went: went, seenWith: seenWith, goPublic: goPublic, leave: leave, push: push, herText: herText, extra: extra, arcOf: arcOf, arcTick: arcTick, offN: offN, realN: realN, isNight: isNight, dayN: dayN, ids: ids, restep: restep, handleOf: handleOf, first: first, findsOut: findsOut, booked: booked } };

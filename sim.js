@@ -2790,6 +2790,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     this.score = { us: 0, them: 0 }; this.quarter = 1; this.clock = '12:00';
     this.myLine = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0 };
     this.energy = p.energy;
+    // v88 (Shine): a late night with somebody who's good for you carries into the next game, and only that one
+    var gl = this.glow = state.glow && state.glow.k === this.key && !this.sat ? state.glow : null; if (gl) this.energy = Math.min(120, p.energy + gl.e);
     this.momentum = 0; this.pending = null; this.done = null; this.slot = 0; this.momentsPlayed = 0; this.log = [];
     this.ovr = ovr(p);
     var ovB = this.ovrB = ovrDown(this.ovr);   // v76: what you add to the team, and how often the ball finds you, were tuned on the base scale
@@ -2797,6 +2799,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     this.box = {}; this._seen = {};
     this.me = { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: this.ovr, number: p.number,
       traits: p.traits || makeTraits('normal'), tendOv: p.tendOv || undefined };   // v26: your hand-set tendencies (when the game plays for you)
+    if (gl) { this.me.traits = Object.assign({}, this.me.traits, { composure: clamp(trait(this.me, 'composure') + gl.c, TRAIT_MIN, TRAIT_MAX) }); this.me.glow = { e: gl.e, c: gl.c }; }
     // lineups & rotations
     var usStart = startersOf(this.my.roster, this.sat ? null : p.position), themStart = startersOf(this.opp.roster, null), self = this;
     if (!this.sat) usStart[POSITIONS.indexOf(p.position)] = this.me;

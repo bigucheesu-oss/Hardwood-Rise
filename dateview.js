@@ -63,6 +63,31 @@
     [/\$1,000|tip the waiter/i, 'tip'], [/the check\b|the bill\b/i, 'check'], [/waiter (brings|comes)|first course|plates (land|arrive)/i, 'food'], [/photographers|flashes|paparazzi/i, 'paps'], [/your phone (buzzes|lights)/i, 'myphone'], [/her phone (buzzes|lights)|on her phone/i, 'herphone'], [/selfie|takes? a (photo|picture)/i, 'selfie'], [/slow song|slow dance/i, 'slow'], [/\bdanc(e|es|ing)\b/i, 'dance'], [/pouring|\brain(s|ing)?\b/i, 'rain'], [/hold your kid/i, 'holdbaby'], [/spin her/i, 'spin'], [/tears|crying|\bcries\b/i, 'cry'], [/laugh/i, 'laugh'],
     [/head on your shoulder|leans (in|on|against)|moves closer|falls asleep/i, 'lean'], [/\bhugs?\b/i, 'hug'], [/steals? (a|your) fr/i, 'fry'], [/flowers|bouquet|tulips|peonies|roses/i, 'flowers'], [/small box/i, 'gift'], [/race you|races you/i, 'race'], [/hits play|plays you/i, 'music'], [/raise your glass|toast|clink/i, 'cheers']];
 
+  // v88: when a night goes late the picture leaves the room: your building from
+  // across the street, the two of you in the lit window, and the light goes out. After that it's morning.
+  // two dressed shapes holding each other in the window. B: her build, so it is really her
+  function two(P, x, y, B, t) {
+    var c = 0x1a0e18, sw = Math.round(Math.sin(t * 1.4) * 1.2), hw = B.hi * 0.29, ww = B.wa * 0.3, sh = B.sh * 0.24, hx = x - 11 + sw, mx = x + 11 + sw;
+    // you: a head taller, one arm around her
+    P.ell(mx - 2, y - 27, 4.6, 5.6, c); P.rect(mx - 3, y - 23, 5, 5, c); P.ell(mx, y - 14, 8.5, 5.5, c); P.poly([[mx - 8, y - 14], [mx + 8, y - 14], [mx + 6.5, y + 6], [mx - 6, y + 6]], c); P.poly([[mx - 6, y + 5], [mx + 6.5, y + 5], [mx + 6, y + 40], [mx + 1, y + 40], [mx + 0.5, y + 14], [mx - 1, y + 40], [mx - 6, y + 40]], c);
+    P.poly([[mx - 6, y - 13], [mx - 6, y - 8], [hx - 1, y + 1], [hx - 2, y - 3]], c);
+    // her: her own shoulders, waist and hips in a dress, and a hand on your shoulder
+    P.ell(hx + 1, y - 19, 4.3, 5.2, c); P.ell(hx - 2, y - 16, 4.2, 7.5, c); P.rect(hx - 1, y - 15, 4, 5, c); P.ell(hx, y - 8, sh, 3.6, c);
+    P.poly([[hx - sh, y - 8], [hx + sh, y - 8], [hx + ww, y + 2], [hx - ww, y + 2]], c); P.poly([[hx - ww, y + 1], [hx + ww, y + 1], [hx + hw * 0.92, y + 8], [hx + hw, y + 12], [hx + hw * 0.8, y + 24], [hx - hw * 0.8, y + 24], [hx - hw, y + 12], [hx - hw * 0.92, y + 8]], c);
+    P.poly([[hx - hw * 0.62, y + 23], [hx + hw * 0.62, y + 23], [hx + hw * 0.4, y + 40], [hx + 1, y + 40], [hx, y + 27], [hx - 1, y + 40], [hx - hw * 0.4, y + 40]], c);
+    P.poly([[hx + 3, y - 9], [hx + 4, y - 5], [mx + 1, y - 14], [mx, y - 18]], c);
+  }
+  function outside(P, g, t, lit, B) {
+    var r = F.rng(77), i; P.grad(0, 0, W, 200, [0x070818, 0x12143a, 0x2a2456]); for (i = 0; i < 70; i++) P.rect(r() * W, r() * 130, 1, 1, Math.sin(t * 1.5 + i) > 0.6 ? 0xffffff : 0x8a8ac0);
+    P.glow(188, 44, 46, 0xe8e4ff, 0.28); P.ell(188, 44, 13, 13, 0xf0ecff); P.ell(184, 41, 3, 3, 0xd8d2ee); P.ell(192, 48, 2, 2, 0xd8d2ee);
+      for (i = 0; i < 8; i++) { var h2 = 50 + r() * 70; P.rect(i * 34 - 6, 214 - h2, 30, h2, 0x18163a); } P.rect(52, 62, 136, 160, 0x2c2238); P.rect(52, 62, 136, 4, 0x46384e); P.rect(48, 58, 144, 5, 0x3a2e46);
+      for (var y = 0; y < 4; y++) for (var x = 0; x < 4; x++) { var wx = 64 + x * 31, wy = 76 + y * 34, mine = x === 2 && y === 1, on = r() < 0.3 && !mine ? 0.5 : 0; if (mine) continue; P.rect(wx - 2, wy - 2, 23, 24, 0x1c1626); P.rect(wx, wy, 19, 20, 0x14162c); if (on > 0) { g.globalAlpha = on; P.rect(wx, wy, 19, 20, 0xffd080); g.globalAlpha = 1; if (mine) P.glow(wx + 9, wy + 10, 34, 0xffc060, 0.5 * on); } P.rect(wx + 9, wy, 1, 20, 0x1c1626); P.rect(wx - 2, wy + 21, 23, 2, 0x46384e); }
+      // your window: big enough to see the two of you in it
+      P.rect(92, 98, 60, 76, 0x1c1626); P.rect(95, 101, 54, 70, 0x14162c);
+      if (lit > 0) { g.globalAlpha = lit; P.rect(95, 101, 54, 70, 0xffd080); P.rect(95, 101, 54, 22, 0xffdc98); P.glow(122, 136, 70, 0xffc060, 0.4); g.save(); g.beginPath(); g.rect(95, 101, 54, 70); g.clip(); two(P, 122, 138, B, t); g.restore(); g.globalAlpha = 1; }
+      P.rect(92, 172, 60, 3, 0x46384e); P.rect(95, 101, 5, 70, 0x5a3a4a); P.rect(144, 101, 5, 70, 0x5a3a4a);
+      P.rect(0, 222, W, 42, 0x100e1a); P.rect(0, 222, W, 2, 0x2c283c); P.rect(20, 160, 2, 62, 0x0a0a12); P.ell(21, 158, 4, 4, 0xffe0a0); P.glow(21, 160, 36, 0xffd080, 0.35); for (i = 0; i < 5; i++) P.rect(10 + i * 50, 244, 24, 2, 0x3a3648);
+  }
   function mount(host, o) {
     o = o || {}; if (!o.her || !o.her.f) return null;
     var cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.className = 'dpov'; host.appendChild(cv);
@@ -81,6 +106,7 @@
     function mood(m, t) { Z.mood = MOOD[m] ? m : 'smile'; Z.moodT = t || 0; }
     function burst(x, y, n, kind, c) { for (var i = 0; i < n; i++) Z.pops.push({ x: x + (rnd() - 0.5) * 26, y: y + (rnd() - 0.5) * 12, vx: (rnd() - 0.5) * 34, vy: -12 - rnd() * 26, t: 0, life: 1 + rnd() * 0.9, kind: kind || 'heart', c: c }); }
     function beat(k) {
+      if (k === 'dark' || k === 'morning') { Z.cut = k; Z.cutT = 0; Z.beats = []; Z.pops = []; Z.holdT = 0; Z.pink = Z.eyes = 0; act(null); Z.act = null; mood('fond'); return; }
       if (DUR[k] == null) { if (ACT[k]) act(k); return; }
       var last = Z.beats[Z.beats.length - 1]; if (last && last.k === k && Z.t - last.t < 1) return;
       Z.beats.push({ k: k, t: Z.t, d: DUR[k] });
@@ -95,7 +121,7 @@
 
     // ---------------------------------------------------------------- the clock
     function tick(dt) {
-      Z.t += dt; var t = Z.t, me = Z.me;
+      Z.t += dt; var t = Z.t, me = Z.me; if (Z.cut) Z.cutT += dt;
       Z.talk = Math.max(0, Z.talk - dt); Z.talk2 = Math.max(0, Z.talk2 - dt); Z.tear = Math.max(0, Z.tear - dt); Z.blush = Math.max(0, Z.blush - dt); Z.shake = Math.max(0, Z.shake - dt); Z.flash = Math.max(0, Z.flash - dt);
       if (Z.moodT > 0) { Z.moodT -= dt; if (Z.moodT <= 0) Z.mood = 'smile'; }
       if (Z.enter < 1) Z.enter = Math.min(1, Z.enter + dt / 2.6); if (Z.gone) Z.gone = Math.min(1, Z.gone + dt / 1.6); if (Z.both) Z.in2 = Math.min(1, Z.in2 + dt / 1.2); else if (Z.in2 > 0) Z.in2 = Math.max(0, Z.in2 - dt / 1.2);
@@ -170,7 +196,18 @@
       F.render(f, Z.D || C, { buf: buf, into: fcv, w: FW, h: FH, cx: FW / 2, cy: FC, outfit: O, style: style, legs: lay === 's', prop: prop, ring: Z.ringOn, veil: o.v === 'chapel' });
       var X = at.x - FW / 2 * z + sh, Y = at.y - (FC - 20) * z - 20 + Z.zoom * 22 + (on('spin') >= 0 ? -bell(on('spin')) * 26 : 0); g.drawImage(fcv, Math.round(X), Math.round(Y), Math.round(FW * z), Math.round(FH * z));
     }
+    function cutaway(t) {   // o.cut: 'dark' then 'morning'
+      var a = clamp(Z.cutT / 0.7, 0, 1);
+      if (Z.cut === 'dark') { outside(P, g, t, clamp(1 - (Z.cutT - 2.6) / 0.6, 0, 1), f.B); }
+      else {
+        HR.Places.draw(g, 'kitchen', t, 0, 0); P.glow(120, 40, 150, 0xffe0a0, 0.28); if (!Z.amO) Z.amO = F.dress(['sweater', 'hoodie'][f.seed % 2], ['#e8d8c0', '#c8b0d8', '#b8d0c0'][f.seed % 3], 0x3a4a68);
+        var D = Object.assign({}, F.REST, STAND2, { smile: C.smile, mouth: (Z.D || C).mouth, open: (Z.D || C).open, blush: 0.25, nod: C.nod, tilt: C.tilt, breath: C.breath, hairX: C.hairX, hip: Math.sin(t * 1.2) * 3 - 2 });
+        if (!Z.am) { Z.am = new F.Buf(FW, 250); Z.amC = document.createElement('canvas'); } F.render(f, D, { buf: Z.am, into: Z.amC, w: FW, h: 250, cx: FW / 2, cy: FC, outfit: Z.amO, style: f.style, legs: true, ring: Z.ringOn }); g.drawImage(Z.amC, 120 - FW / 2, 14);
+      }
+      if (a < 1) { g.fillStyle = 'rgba(6,4,12,' + (1 - a) + ')'; g.fillRect(-4, 0, W + 8, H); } air();
+    }
     function draw() {
+      if (Z.cut) { g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false; cutaway(Z.t); return; }
       var t = Z.t, dx = Z.shake > 0 ? Math.round(Math.sin(t * 60) * 1.5) : 0; g.setTransform(1, 0, 0, 1, dx, 0); g.imageSmoothingEnabled = false;
       var sp = on('spin'), pan = sp >= 0 ? Math.sin(sp * Math.PI * 4) * 60 : 0, walking = Z.enter < 1 && lay !== 'phone' && lay !== 'bed', wu = walking ? Z.enter : 0, bz = 1 + Z.zoom * 0.18;
       if (lay === 'phone') { g.fillStyle = '#0c0a16'; g.fillRect(-4, 0, W + 8, H); P.rect(34, 6, 172, 254, 0x08080c); P.rect(38, 10, 164, 246, 0x1a1428); g.save(); g.beginPath(); g.rect(38, 10, 164, 246); g.clip(); HR.Places.draw(g, o.place || 'home', t, 0, 0); g.fillStyle = 'rgba(16,10,30,0.25)'; g.fillRect(0, 0, W, H); drawHer(); g.restore(); P.rect(100, 14, 40, 7, 0x08080c); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(38, 236, 164, 20); P.ell(120, 246, 7, 7, 0xe03a4a); P.ell(96, 246, 6, 6, 0x4a4660); P.ell(144, 246, 6, 6, 0x4a4660); }

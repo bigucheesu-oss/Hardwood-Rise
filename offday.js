@@ -413,11 +413,11 @@
   // ------------------------------------------------------------------ going to sleep
   function doSleep() {
     const st = S(), D = Dy(), L = D.slotsLeft(st), go = () => {
-      const r = D.sleep(st), nm = { };
+      const r = D.sleep(st), nm = { }, gl = A.glow && A.glow();
       A.Snd.play('coin'); A.save();
       const res = (r.results || []).map(x => { const a = A.teamById(x.a), b = A.teamById(x.b); if (!a || !b) return ''; return `<div>${A.logo(a)}${esc(a.abbr)} ${x.sa}<span class="dim">–</span>${x.sb} ${esc(b.abbr)}${A.logo(b)}</div>`; }).join('');
       const extra = [r.love ? (r.love.list || [r.love]).map(x => `<p style="color:#ff8ac8;margin-bottom:8px">${x.k === 'stood' || x.k === 'bday' ? '😞' : '💔'} ${esc(x.t)}</p>`).join('') : '', r.scandal ? `<p style="color:var(--coral);margin-bottom:8px">⚠️ ${esc(r.scandal)}</p>` : '', r.laz ? `<p style="color:#ffb347;margin-bottom:8px">🎙️ ${esc(r.laz.t)}</p>` : ''].join('');
-      A.modal({ title: '☀ GAME DAY', html: `<div class="m-body">You slept like a baby. <b style="color:var(--teal)">+${r.energy} energy</b>.</div>${extra}${res ? `<div class="sec">LAST NIGHT AROUND THE LEAGUE</div><div class="od-res">${res}</div>` : ''}`, buttons: [{ label: 'LET\'S GO', value: 1, cls: 'gold' }] })
+      A.modal({ title: '☀ GAME DAY', html: `<div class="m-body">You slept like a baby. <b style="color:var(--teal)">+${r.energy} energy</b>.</div>${gl ? `<p style="color:#ffd23f;margin-bottom:8px">🌙 ${esc(gl.n)} is still on your mind. +${gl.e} energy and +${gl.c} composure for this game.</p>` : ''}${extra}${res ? `<div class="sec">LAST NIGHT AROUND THE LEAGUE</div><div class="od-res">${res}</div>` : ''}`, buttons: [{ label: 'LET\'S GO', value: 1, cls: 'gold' }] })
         .then(() => A.goHub('today'));
     };
     const X = D.extra(st), owe = X && X.k === 'date' && !X.done && !X.why && Lv().view(st, X.id) && Lv().view(st, X.id).plan;

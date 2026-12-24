@@ -108,6 +108,7 @@
     p.build = S ? S.build : 'athletic';
     p.top = clamp(7.1 + (p.spd - 70) * 0.035, 6.0, 8.5);
     p.accel = clamp(6.0 + (p.spd - 70) * 0.05, 4.2, 7.8);
+    if (pl.glow) { p.top *= 1 + pl.glow.e * 0.0015; p.accel *= 1 + pl.glow.e * 0.003; }   // v88
     p.push = clamp(1.35 - p.str * 0.007, 0.65, 1.1);   // how easily he gets moved off his spot (lower = holds ground)
     p.react = p.react0 = clamp(0.3 - (g(a, 'perD') - 50) * 0.0035 - (trait(pl, 'composure') - 50) * 0.001, 0.1, 0.36);
     p.big = pl.pos === 'C' || hIn >= 82 || (pl.pos === 'PF' && hIn >= 80);
@@ -5064,6 +5065,10 @@
   };
   // the free throw meter is the page's own clock: it asks how quick the top of this one comes up (1 is his usual)
   MP.ftPace = function () { var p = this.me; return p && !this.autoMe ? this._formPace(g(p.a, 'ft')) : 1; };
+
+  // v88: what last night did for you, this game only: calmer hands (a little more green), fresher legs (a little quicker)
+  var c88GW = MP.greenWindow;
+  MP.greenWindow = function (kind) { var w = c88GW.call(this, kind), G = this.me && this.me.pl && this.me.pl.glow; return G ? w * (1 + G.c * 0.012) : w; };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
   HR.Match = Match;
