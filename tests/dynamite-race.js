@@ -6,7 +6,7 @@ const D = require('../dynamite');
 const db = new Map();
 global.localStorage = { getItem: k => db.get(k), setItem: (k,v) => db.set(k,v) };
 const shapes = new Set();
-for (const seed of [1, 2, 29]) {   // 29: a runaway race (seeds are re-picked when the sim's numbers move)
+for (const seed of [1, 2, 32]) {   // 32: a runaway race (seeds are re-picked when the sim's numbers move)
   let st = S.cmNew({seed});
   const weeks = [];
   let last;

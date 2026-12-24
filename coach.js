@@ -185,10 +185,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     roller: { label: 'Rim Runner', spot: 'paint', use: 0.85, note: 'sets screens, rolls hard and lives in the dunker spot' },
     postb: { label: 'Post Scorer', spot: 'paint', use: 1.0, note: 'gets touches on the block' },
     popper: { label: 'Pick & Pop Big', spot: 'arc', use: 0.9, note: 'screens and pops out for threes' },
-    stopper: { label: 'Perimeter Stopper', spot: 'arc', use: 0.6, note: 'on the floor for defence; parks in the corner on offense' },
-    anchor: { label: 'Rim Protector', spot: 'paint', use: 0.55, note: 'on the floor for defence; screens and crashes the glass' },
-    board: { label: 'Glass Cleaner', spot: 'paint', use: 0.65, note: 'crashes the offensive glass for second chances' },
-    glue: { label: 'Glue Guy', spot: 'arc', use: 0.75, note: 'makes the extra pass and does the little things' }
+    stopper: { label: 'Perimeter Stopper', spot: 'arc', use: 0.7, note: 'on the floor for defence; parks in the corner on offense' },
+    anchor: { label: 'Rim Protector', spot: 'paint', use: 0.7, note: 'on the floor for defence; screens and crashes the glass' },
+    board: { label: 'Glass Cleaner', spot: 'paint', use: 0.75, note: 'crashes the offensive glass for second chances' },
+    glue: { label: 'Glue Guy', spot: 'arc', use: 0.8, note: 'makes the extra pass and does the little things' }
   };
   var SPOT_LABEL = { ball: 'With the ball', arc: 'Spaces the floor', paint: 'Stays in the paint', cuts: 'Cuts to the rim' };
 

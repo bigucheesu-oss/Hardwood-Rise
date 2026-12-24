@@ -2724,7 +2724,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function tLean(p, k) { var T = TendMod(), t = tendOf(p); return T && t ? T.lean(t[k], k) : 0; }
   function tMul(p, k, lo, hi) { var l = tLean(p, k); return l < 0 ? 1 + (1 - lo) * l : 1 + (hi - 1) * l; }
   // a player who loves the iso takes a bigger share of the shots; a pass-first one a smaller one
-  function usage(p) { return Math.exp((scoringRating(p) - 72) / 16) * tMul(p, 'iso', 0.88, 1.15) * tMul(p, 'share', 1.06, 0.9); }
+  // Shots (Shine): "minutes should always be what primarily affects a player's stats, with the offensive scheme and roster
+  // influencing second". A man's share of his team's shots is his minutes, times his role in the scheme (the coaching
+  // brain's plan.use), times how good a scorer he is. A good scorer takes more (USAGE_UP); a poor one still gets most of
+  // the looks his minutes and his role bring (USAGE_DOWN is gentle), so nobody who plays is left out of the offense.
+  var USAGE_UP = 30, USAGE_DOWN = 70;
+  function usage(p) { var d = scoringRating(p) - 72; return Math.exp(d / (d > 0 ? USAGE_UP : USAGE_DOWN)) * tMul(p, 'iso', 0.88, 1.15) * tMul(p, 'share', 1.06, 0.9); }
+  function shotRate(p, plan) { return usage(p) * (plan && plan.use ? (plan.use[p.id] || 1) : 1); }
   var SHARE_CAP = 0.25, SHARE_CAP_ISO = 0.29;
   // v9.2: the cap is personal: an elite scorer may take a bigger share of the shots than a good one on a weak team
   // and a three-level scorer (handle + rim + jumper) carries more of the load than a pure shooter
@@ -2753,6 +2759,66 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       out.push(best);
     });
     return out;
+  }
+
+  // ---- Minutes (Shine): "each position should have a player playing it for 48 minutes, 240 minutes total, when one's
+  // off the other's on." Every position has a starter and a backup, and the two of them share the whole game. A third
+  // man only gets in to mop up a blowout. That is the whole rotation: ten men, five positions, 48 minutes each.
+  //  - The depth chart: the starters as picked. Then the bench, best man first: he takes the backup job at his own
+  //    position, or at the position next to it when his own is taken. Jobs still open go to the best men left, nearest
+  //    position first. The third string is filled the same way from whoever remains.
+  //  - The split: the starter plays about two thirds of the game, more when the drop to his backup is big and less
+  //    when it is small (half the game to SHARE_HI of it). The backup plays every minute the starter sits.
+  //  - You: your minutes are your coach's call (myMinutes); your backup plays the rest.
+  var STARTER_SHARE = 0.67, GAP_PAR = 8, GAP_SHARE = 0.0065, SHARE_LO = 0.5, SHARE_HI = 0.78, MOP_UP = 18;
+  function depthChart(list, starters) {
+    var used = {}, ch = { start: [], back: [], third: [] }, i;
+    for (i = 0; i < 5; i++) { ch.start.push(starters[i] || null); ch.back.push(null); ch.third.push(null); if (starters[i]) used[starters[i].id] = 1; }
+    var bench = list.filter(function (x) { return x && !used[x.id]; }).sort(function (a, b) { return trustOvr(b) - trustOvr(a); });
+    var q = function (x) { return x ? trustOvr(x) : 0; };
+    var seat = function (row, above, x, reach) {
+      var pi = POSITIONS.indexOf(apos(x)), best = -1, bd = 99;
+      for (var k = 0; k < 5; k++) {
+        var d = Math.abs(k - pi);
+        if (row[k] || d > reach) continue;
+        if (d < bd || (d === bd && q(above[k]) < q(above[best]))) { bd = d; best = k; }   // two jobs as near: the one behind the weaker man
+      }
+      if (best >= 0) { row[best] = x; used[x.id] = 1; }
+    };
+    [[ch.back, ch.start], [ch.third, ch.back]].forEach(function (r) {
+      [1, 4].forEach(function (reach) { bench.forEach(function (x) { if (!used[x.id]) seat(r[0], r[1], x, reach); }); });
+    });
+    return ch;
+  }
+  // one game's minutes: { mins {id: minutes}, chart }. G: minutes at each position (48, five more per overtime).
+  // st null: the plan before the game (no night-to-night wobble, no blowout). floor: a game played live, where the
+  // five on the floor never came off.
+  function rotation(st, list, starters, G, meMin, margin, known, floor) {
+    var ch = depthChart(list, starters), mins = {}, i;
+    list.forEach(function (x) { mins[x.id] = 0; });
+    for (i = 0; i < 5; i++) {
+      var s = ch.start[i], b = floor ? null : ch.back[i];
+      if (!s || !b) { if (s || b) mins[(s || b).id] = G; continue; }
+      var m = s.isMe ? meMin : G * clamp(STARTER_SHARE + (trustOvr(s) - trustOvr(b) - GAP_PAR) * GAP_SHARE + (st ? gauss(st) * 0.03 : 0), SHARE_LO, SHARE_HI);
+      m = clamp(Math.round(m), 0, G);
+      mins[s.id] = m; mins[b.id] = G - m;
+    }
+    if (floor || !st) return { mins: mins, chart: ch };
+    // x comes in at position i for n minutes, for the starter (for the backup when the starter is you or him)
+    var sub = function (i, x, n) {
+      var s = ch.start[i], out = s && !s.isMe && s !== x ? s : ch.back[i];
+      if (!out || out === x || out.isMe) return;
+      n = Math.min(n, mins[out.id]); mins[out.id] -= n; mins[x.id] += n;
+    };
+    if (margin >= MOP_UP) for (i = 0; i < 5; i++) if (ch.third[i] && !(ch.start[i] && ch.start[i].isMe)) sub(i, ch.third[i], ri(st, 3, 9));   // a blowout: the starters sit early
+    // your game: whoever the play-by-play gave points to was on the floor for them
+    if (known) list.forEach(function (x) {
+      var k = known[x.id] || 0, need = Math.round(4 + k * 0.8);
+      if (x.isMe || k <= 0 || mins[x.id] >= Math.min(need, 12)) return;
+      var at = Math.max(ch.start.indexOf(x), ch.back.indexOf(x), ch.third.indexOf(x));
+      sub(at >= 0 ? at : POSITIONS.indexOf(apos(x)), x, need - mins[x.id]);
+    });
+    return { mins: mins, chart: ch };
   }
 
   function myRole(st) {   // v24: the head coach decides your role (ability first, trust on top); before: the contract's role
@@ -2838,14 +2904,19 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var C = CoachMod();
     this.fitD = C ? C.fitBonus(this.gplan.us) - C.fitBonus(this.gplan.them) : 0;
     this.scout = { us: this.gplan.us ? this.gplan.us.view : null, them: this.gplan.them ? this.gplan.them.view : null };
-    var rot = function (team, start, plan) {
-      var ids = {}, list = [], um = function (x) { return plan ? (plan.use[x.id] || 1) : (x === team.roster[0] && coachStyle(team).star ? coachStyle(team).star : 1); };
-      start.forEach(function (x) { if (x && !x.isMe) { ids[x.id] = 1; list.push({ pl: x, w: usage(x) * um(x) }); } });
-      team.roster.filter(function (x) { return !ids[x.id] && !start.some(function (s) { return s && s.id === x.id; }); })
-        .forEach(function (x, i) { list.push({ pl: x, w: usage(x) * um(x) * (i < 4 ? 0.4 : 0.07) }); });
-      return capShares(list, plan ? plan.cap : coachStyle(team).star ? SHARE_CAP_ISO : SHARE_CAP);
+    // who gets the looks: every man in tonight's rotation, by his minutes, his role in the plan and his scoring (shotRate)
+    this.meMin = this.sat ? 0 : myMinutes(state, 0);
+    var rot = function (team, start, plan, mine) {
+      var list = team.roster.slice(); if (mine && !self.sat) list.push(self.me);
+      var R = rotation(null, list, start, 48, self.meMin, 0, null), cap = plan ? plan.cap : coachStyle(team).star ? SHARE_CAP_ISO : SHARE_CAP;
+      var rate = function (x) { return plan ? shotRate(x, plan) : usage(x) * (x === team.roster[0] && coachStyle(team).star ? coachStyle(team).star : 1); };
+      var main = list.filter(function (x) { return !x.isMe && R.mins[x.id] > 0; }).map(function (x) { return { pl: x, w: rate(x) * R.mins[x.id] }; });
+      // a blowout's last minutes belong to the reserves (the box score sits the starters then, too)
+      var mop = R.chart.back.concat(R.chart.third).filter(function (x) { return x && !x.isMe; }).map(function (x) { return { pl: x, w: rate(x) }; });
+      return { main: capShares(main, cap), mop: mop };
     };
-    this.rot = { us: rot(this.my, usStart, this.gplan.us), them: rot(this.opp, themStart, this.gplan.them) };
+    var rU = rot(this.my, usStart, this.gplan.us, true), rT = rot(this.opp, themStart, this.gplan.them, false);
+    this.rot = { us: rU.main, them: rT.main }; this.mop = { us: rU.mop, them: rT.mop };
     this.paceStep = 1.85 * (coachStyle(this.my).pace * planPace(state, this.my) + coachStyle(this.opp).pace * planPace(state, this.opp)) / 2;
     this.plan = buildPlan(state, this.sat);
     void self;
@@ -2866,7 +2937,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return s;
   };
   GP._pickShooter = function (side) {
-    var st = this.state, list = this.rot[side], last = this['_last' + side], pl, self = this, tot = 0;
+    var mop = this.quarter >= 4 && (this._clockSec || 720) <= 360 && Math.abs(this.score.us - this.score.them) >= MOP_UP && this.mop && this.mop[side].length;
+    var st = this.state, list = mop ? this.mop[side] : this.rot[side], last = this['_last' + side], pl, self = this, tot = 0;
     // a hot hand draws the defence (and a cold star gets fed): the further a player runs ahead of his usual share of the
     // team's points tonight, the less often he gets the next look, and vice versa — scoring nights stay believable
     list.forEach(function (x) { tot += x.w; });
@@ -3592,12 +3664,15 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var STAT_MODEL = 2, HIST_GAMES = 82, STAT_KEYS = ['g', 'gs', 'min', 'pts', 'oreb', 'reb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta'];
   var NSK = STAT_KEYS.length, SI = {}; STAT_KEYS.forEach(function (k, i) { SI[k] = i; });
   var HIST_TOP = 25, GAME_LOG_N = 5, YEAR0 = 2026;
-  var BENCH_MIN = [22, 19, 16, 13, 10, 6, 3];
   var REB_K = 2.4, REB_36 = 4.7;   // how steep the rating is, and what a 60 pulls down in 36 minutes
   // Rebounds (Shine): "high rebound = more rebounds". A man's pull on the glass is his Rebound rating, times his minutes. Nothing else.
   function rebPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.reb) || 50) / 60, REB_K); }
   function rebPer36(p) { return REB_36 * rebPull(p); }
-  var POS_AS = { PG: 1.75, SG: 1.1, SF: 0.9, PF: 0.7, C: 0.6 }, POS_BK = { PG: 0.35, SG: 0.5, SF: 1, PF: 1.45, C: 2 };
+  // Assists work the same way: a man's part of his team's assists is his Passing rating, times his minutes. The scheme
+  // comes second: its floor general (or a star who runs the offense) has the ball more.
+  var AST_K = 2.6;
+  function astPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.pass) || 50) / 60, AST_K); }
+  var POS_BK = { PG: 0.35, SG: 0.5, SF: 1, PF: 1.45, C: 2 };
   function zline() { var a = []; for (var i = 0; i < NSK; i++) a.push(0); return a; }
   // unknown fields (old saves) stay null: they never mix with known numbers
   function addLine(acc, l) { for (var i = 0; i < NSK; i++) acc[i] = acc[i] == null || l[i] == null ? null : acc[i] + l[i]; return acc; }
@@ -3654,34 +3729,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return fl;
   }
 
-  // phase 1: minutes, points, shooting. side = { t, list (players), starters, pts, known {id: pts}, myLine, meMin, plan }
+  // phase 1: minutes, points, shooting. side = { t, list (players), starters, pts, known {id: pts}, myLine, meMin, plan, floor }
   function boxPhase1(st, side, totalMin, margin) {
-    var plan = side.plan, list = side.list, starters = side.starters.filter(Boolean), sIds = {}, mins = {};
-    var sAvg = mean(starters.map(function (x) { return x.ovr || 60; }));
-    starters.forEach(function (x) {
-      sIds[x.id] = 1;
-      if (x.isMe) { mins[x.id] = side.meMin; return; }
-      var r = plan && plan.roles ? plan.roles[x.id] : null;
-      mins[x.id] = Math.max(14, 30 + clamp(((x.ovr || 60) - sAvg) * 0.35, -5, 5) + (x.superstar ? 2 : 0) + (r === 'star' ? 1.5 : r === 'costar' ? 1 : 0) + gauss(st) * 2.2 + (x.cr != null ? clamp(x.cr / 25, -3, 3) : 0));
-    });
-    var bench = list.filter(function (x) { return !sIds[x.id]; }).sort(function (a, b) { return trustOvr(b) - trustOvr(a); });
-    bench.forEach(function (x, i) {
-      var m = i < BENCH_MIN.length ? BENCH_MIN[i] * (x.cr != null ? 1 + clamp(x.cr / 400, -0.2, 0.2) : 1) + gauss(st) * 2.5 : 0;
-      if (i >= 5 && chance(st, 0.45)) m = 0;
-      mins[x.id] = Math.max(0, m);
-    });
-    if (margin >= 18) bench.slice(5).forEach(function (x) { mins[x.id] += ri(st, 3, 9); });   // garbage time
-    var known = side.known || {};
-    list.forEach(function (x) { if (!x.isMe && (known[x.id] || 0) > 0 && mins[x.id] < 4) mins[x.id] = 4 + known[x.id] * 0.8; });
-    // fit the minutes to the game (240, +25 per overtime); yours are fixed
-    var others = list.filter(function (x) { return !x.isMe; }), target = totalMin - (side.meMin || 0), cap = totalMin > 240 ? 50 : 44;
-    for (var it = 0; it < 3; it++) {
-      var s = 0; others.forEach(function (x) { s += mins[x.id]; });
-      var sc = s > 0 ? target / s : 1;
-      others.forEach(function (x) { mins[x.id] = Math.min(cap, mins[x.id] * sc); });
-    }
-    var rounded = roundTo(others.map(function (x) { return mins[x.id]; }), target);
-    others.forEach(function (x, i) { mins[x.id] = rounded[i]; });
+    var plan = side.plan, list = side.list, starters = side.starters, sIds = {}, known = side.known || {};
+    starters.forEach(function (x) { if (x) sIds[x.id] = 1; });
+    // the minutes: one starter and one backup at every position, the whole game between them (see rotation)
+    var mins = rotation(st, list, starters, Math.round(totalMin / 5), side.meMin, margin, known, side.floor).mins;
     // points: known (your game) or shared out by shot share
     var cs = coachStyle(side.t), lines = list.map(function (x) {
       return { pl: x, id: x.id, gs: sIds[x.id] ? 1 : 0, min: mins[x.id] || 0, pts: 0, oreb: 0, reb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0 };
@@ -3693,7 +3746,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
     var open = lines.filter(function (L) { return !L.pl.isMe && L.min > 0; });
     if (pool > 0 && open.length) {
-      var sh = open.map(function (L) { var x = L.pl, um = plan && plan.use ? (plan.use[x.id] || 1) : 1; return { L: L, pl: x, w: usage(x) * um * Math.pow(L.min / 32, 1.15) }; });
+      var sh = open.map(function (L) { return { L: L, pl: L.pl, w: L.min * shotRate(L.pl, plan) }; });   // minutes first, then role and scoring
       capShares(sh, plan ? plan.cap : SHARE_CAP);
       var W = 0; sh.forEach(function (o) { o.w *= Math.exp(gauss(st) * 0.28); W += o.w; });
       var add = roundTo(sh.map(function (o) { return W > 0 ? pool * o.w / W : 0; }), pool);
@@ -3739,7 +3792,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     scatter(st, others, astN, function (L) {
       var x = L.pl, r = plan && plan.roles ? plan.roles[x.id] : null, ty = plan && plan.info && plan.info[x.id] ? plan.info[x.id].ty.type : '';
       var rm = r === 'creator' ? 1.4 : (r === 'star' || r === 'costar') && /playmaker|playshooter|hub/.test(ty) ? 1.35 : r === 'star' ? 1.1 : 1;
-      return mm(L) * pw(x.attrs.pass, 2.2) * POS_AS[apos(x)] * rm * tMul(x, 'share', 0.7, 1.35);
+      return L.min * astPull(x) * rm * tMul(x, 'share', 0.7, 1.35);
     }, 'ast');
     var role = function (x) { return plan && plan.roles ? plan.roles[x.id] : null; };
     // v9.2: ball hawks are the steal (steal + perimeter D) and block (block + interior D) leaders; stoppers and anchors more so
@@ -3754,14 +3807,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     B.tovN = Math.max(4, Math.round(12.5 + gauss(st) * 2.6));
   }
   // one game, both teams. a/b: { t, pts, known, myLine (you, or null), plan }; returns lines per side
-  function gameBox(st, a, b, ot) {
-    var total = 240 + 25 * (ot || 0), margin = Math.abs(a.pts - b.pts);
+  // floorMin: a game played live, where the five on the floor never came off: they played all of it (floorMin minutes
+  // each, the real length of the game) and the bench did not play
+  function gameBox(st, a, b, ot, floorMin) {
+    var total = floorMin ? 5 * floorMin : 240 + 25 * (ot || 0), margin = Math.abs(a.pts - b.pts);
     [a, b].forEach(function (s) {
       if (!s.plan) s.plan = teamPlan(st, s.t);
       var me = s.myLine ? meBoxEntry(st) : null;
       s.list = s.t.roster.slice(); if (me) s.list.push(me);
       s.starters = startersOf(s.t.roster, me ? me.pos : null);
-      if (me) { s.starters[POSITIONS.indexOf(me.pos)] = me; s.meMin = myMinutes(st, ot); }
+      s.floor = !!floorMin;
+      if (me) { s.starters[POSITIONS.indexOf(me.pos)] = me; s.meMin = floorMin || (s.meMin != null ? clamp(s.meMin + (ot || 0) * 3, 16, 44) : myMinutes(st, ot)); }
     });
     var A = boxPhase1(st, a, total, margin), B = boxPhase1(st, b, total, margin);
     boxSummary(st, A); boxSummary(st, B);
@@ -3773,9 +3829,24 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var p = st.player;
     return { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: ovr(p), number: p.number, traits: p.traits || makeTraits('normal') };
   }
-  function myMinutes(st, ot) {
+  function myMinutesPlan(st) {   // what your coach has you down for: your role, and how much he trusts you
     var role = myRole(st), FOm = FOMod(), tr = FOm && st.fo ? FOm.minutesBonus(st) : 0;
-    return clamp(Math.round((role === 'Star' ? 34 : role === 'Bench' ? 27 : 31) + tr + gauss(st) * 2 + (ot || 0) * 3), 16, 44);
+    return (role === 'Star' ? 34 : role === 'Bench' ? 27 : 31) + tr;
+  }
+  function myMinutes(st, ot) { return clamp(Math.round(myMinutesPlan(st) + gauss(st) * 2 + (ot || 0) * 3), 16, 44); }
+  // a team's plan for its next game: five rows { pos, starter, backup, third }, each man { id, name, pos, ovr, min, share }
+  // (min: his minutes of the 48 at that position; share: his part of the team's shots, yours left out: that is up to you)
+  function teamRotation(st, teamId) {
+    var t = team(st, teamId || st.player.teamId); if (!t) return null;
+    var me = !st.commish && t.id === st.player.teamId ? meBoxEntry(st) : null, plan = teamPlan(st, t);
+    var list = t.roster.slice(), starters = startersOf(t.roster, me ? me.pos : null);
+    if (me) { list.push(me); starters[POSITIONS.indexOf(me.pos)] = me; }
+    var R = rotation(null, list, starters, 48, me ? clamp(Math.round(myMinutesPlan(st)), 16, 44) : 0, 0, null), tot = 0, share = {};
+    var sh = list.filter(function (x) { return !x.isMe && R.mins[x.id] > 0; }).map(function (x) { return { pl: x, w: R.mins[x.id] * shotRate(x, plan) }; });
+    capShares(sh, plan ? plan.cap : SHARE_CAP).forEach(function (o) { tot += o.w; });
+    sh.forEach(function (o) { share[o.pl.id] = tot > 0 ? o.w / tot : 0; });
+    var man = function (x) { return x ? { id: x.id, name: x.name, pos: apos(x), ovr: x.ovr, isMe: !!x.isMe, min: R.mins[x.id] || 0, share: share[x.id] || 0 } : null; };
+    return POSITIONS.map(function (pos, i) { return { pos: pos, starter: man(R.chart.start[i]), backup: man(R.chart.back[i]), third: man(R.chart.third[i]) }; });
   }
   function lineArr(L) {
     var a = zline();
@@ -3893,9 +3964,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       Object.keys(s.box).forEach(function (id) { var b = s.box[id]; if (t.roster.indexOf(b.pl) >= 0) o[id] = b.pts; });
       return o;
     };
-    var us = { t: s.my, pts: s.score.us, known: known(s.my), myLine: s.sat ? null : s.myLine, plan: s.gplan && s.gplan.us };
+    var us = { t: s.my, pts: s.score.us, known: known(s.my), myLine: s.sat ? null : s.myLine, plan: s.gplan && s.gplan.us, meMin: s.sat || !s.meMin ? null : s.meMin };
     var them = { t: s.opp, pts: s.score.them, known: known(s.opp), plan: s.gplan && s.gplan.them };
-    var bx = gameBox(st, us, them, s._ot || 0);
+    var bx = gameBox(st, us, them, s._ot || 0, s.floorMin > 0 ? Math.max(1, Math.round(s.floorMin)) : 0);
     recordSide(st, s.my, bx.a, s.opp, s.home, s.score.us, s.score.them, po);
     recordSide(st, s.opp, bx.b, s.my, !s.home, s.score.them, s.score.us, po);
     var mine = bx.a.filter(function (L) { return L.pl.isMe; })[0];
@@ -5628,7 +5699,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     kit: kit, timingFor: timingFor, GameSession: GameSession, ovrFor: ovrFor, physicals: physicals, buildOf: buildOf, weightForBuild: weightForBuild, fmtHeight: fmtHeight, fmtWeight: fmtWeight,
     findPlayer: findPlayer, groupOf: groupOf, capFor: capFor,
     // coaching brain: roster-driven offensive identity for a team (null if coach.js is missing)
-    teamIdentity: teamIdentity,
+    teamIdentity: teamIdentity, teamRotation: teamRotation,
     // contract v7: nicknames, All-Stars, titles, franchise legends
     // v65 All-Star weekend
     allStarDue: allStarDue, allStarView: allStarView, allStarContestField: allStarContestField, allStarContestDone: allStarContestDone, allStarContestSim: allStarContestSim,
