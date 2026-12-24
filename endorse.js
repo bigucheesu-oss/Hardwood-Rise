@@ -44,6 +44,16 @@
   // thinks you are worth; step: how far it moves toward your ask; pat: counters before a final offer; yrs: the lengths it
   // likes; win: games an offer stays on the table; w: what it pays for (buzz = fame and fans, perf = how good you are,
   // youth = the future, steady = consistency, fit = who you are). These are tendencies: all three can make a big offer.
+  // v82 the brands' own athletes (Shine): players a brand signed by name. They are signed once in every career (day one of
+  // a new league, or the next time an older save is opened), for `yrs` seasons. After that it is an ordinary deal: it
+  // runs out, gets extended or is beaten by another brand under the same rules as everybody else's. sig: he has his own shoe.
+  var ATHLETES = {
+    boxis: [
+      { name: 'Orion Castellanos', yrs: 4, sig: 1 },   // The Starboys
+      { name: 'Bogdan Tangitau', yrs: 4 },             // Prairie Hollow Bison
+      { name: 'Hakim Ozuna', yrs: 4 }                  // Millstone Golems
+    ]
+  };
   var SHOES = {
     swish: {
       id: 'swish', name: 'SWISH', full: 'Swish', tier: 'big', c1: '#6a2bb8', c2: '#ffd23f', c3: '#ff7ac8', ink: '#ffffff',
@@ -690,7 +700,8 @@
     var E = ensure(st);
     if (!E.lg || E.lg.v !== 1) E.lg = { v: 1, f: {}, s: {}, c: {}, d: {}, cd: {}, n: null, s0: st.season, init: 0 };
     if (!E.lgl) E.lgl = [];
-    if (!E.lg.init && st.league) lgInit(st, E.lg);
+    if (!E.lg.init && st.league) { lgInit(st, E.lg); lgAthletes(st, E.lg, 0); }
+    else if (!E.lg.ath && st.league) lgAthletes(st, E.lg, 1);
     return E.lg;
   }
   function lgLog(st, e) {
@@ -751,7 +762,7 @@
   // the league as it is on day one: the established names already wear somebody's shoes, the city companies already
   // have a face or two. Nothing here is news (it is not logged).
   function lgInit(st, L) {
-    L.init = 1;
+    L.init = 1; L.ath = 1;
     var E = st.end, r0 = E.r, all = lgPlayers(st);
     E.r = hash('lg-init:' + (st.player && st.player.name) + ':' + st.season);
     all.sort(function (a, b) { return (b.p.ovr || 0) - (a.p.ovr || 0); });
@@ -772,6 +783,21 @@
       });
     });
     E.r = r0 == null ? E.r : r0;
+  }
+  // v82 the players each brand signed by name (01-data.js ATHLETES), once per career. news: an older save hears about it
+  // on Tweeter when a player who had no shoe deal signs. Anybody no longer in the league is skipped.
+  function lgAthletes(st, L, news) {
+    L.ath = 1;
+    var all = lgPlayers(st);
+    Object.keys(ATHLETES).forEach(function (b) {
+      ATHLETES[b].forEach(function (a) {
+        var x = all.filter(function (q) { return q.p.name === a.name; })[0], cur = x && L.s[x.p.id];
+        if (!x || (cur && cur[0] === b && !cur[5])) return;
+        var pr = npcProfile(st, x.p, x.t), B = SHOES[b], amt = Math.max(cur ? cur[1] : 0, round50(npcShoeValue(b, pr).v * (B.style.first + B.style.ceil) / 2));
+        L.s[x.p.id] = [b, amt, st.season, st.season + a.yrs - 1, a.sig || 0];
+        if (news && !cur) lgLog(st, { k: 'shoe', pid: x.p.id, n: x.p.name, tid: x.t.id, b: b, b0: null, war: null, amt: amt, yrs: a.yrs, fans: pr.fans });
+      });
+    });
   }
   // a city company's choice of face: the eligible players on the city's team, best fit first
   function lgCands(st, co, t, L, inds) {
