@@ -386,6 +386,8 @@
     var p = { a: a, c: cat, t: text, at: C.time(o), k: o.k || null };
     ['ab', 'g', 'x', 'sc', 'tr', 'ct', 'ln', 'dr', 'aw', 'img', 'q', 'bk', 'rum', 'hint', 'tm'].forEach(function (f) { if (o[f] != null) p[f] = o[f]; });
     p._mag = o.mag || 1;
+    if (o.rx != null) p._rx = o.rx;   // v84: what the post is about, for the crowd's replies (02d-rx.js)
+    if (o.rxd != null) p._rxd = o.rxd;   // ...and what it is about unless the post itself says more (a meme, a card)
     C.out.push(p);
     return p;
   }
@@ -411,7 +413,7 @@
       var e = engage(C, ac, p._mag); p.l = e.l; p.rt = e.rt; p.rp = e.rp + (p.rep ? p.rep.length : 0);
       if (p.a.indexOf('p:') === 0 && ac) p.hint = { n: ac.name, h: ac.handle };
       (p.rep || []).forEach(function (r) { var ra = acct(st, r.a); r.l = Math.max(0, Math.round(engage(C, ra, 0.5).l * 0.35)); if (r.a.indexOf('p:') === 0 && ra) r.hint = { n: ra.name, h: ra.handle }; });
-      delete p._mag;
+      delete p._mag; delete p._rx; delete p._rxd;
       if (p.rum && typeof p.rum === 'object') { p.rum.p = p.id; p.rum.st = 'o'; p.rum.at = p.at; w.rum.push(p.rum); p.rs = 'o'; delete p.rum; }
       p.h = hash(p.t);
       w.now = Math.max(w.now, p.at + 12);
@@ -722,12 +724,7 @@
     myst: ['??', 'what does this mean', 'he\'s leaving.', 'explain 😭', '👀👀', 'NOOO don\'t do this', 'cryptic king', 'somebody check on him', 'the period is crazy', 'I\'m not ready',
       'he knows something', 'decoding this rn 🕵️', 'this means trade', 'nah he\'s just trolling', 'stop playing with my emotions', 'blink twice if you\'re okay', 'what happened 😭', 'oh no'],
     hate: ['overrated', 'mid', 'who?', 'he\'s ok I guess', 'stat padder', 'wait till the playoffs', 'not that good', 'ratio + you fell off', 'can\'t guard a chair', 'system player',
-      'nobody asked', 'hype train about to crash', 'all talk', 'still waiting on the breakout', 'L', 'free throws tho 🧱'],
-    about: ['he\'s HIM', 'facts', 'been saying this', 'nah', 'he\'s not that good', 'this is accurate', '💯', 'big if true', 'tell em', 'the slander 😭', 'agree', 'respectfully no', 'the {Tn} got a gem',
-      'can\'t wait to watch', 'interesting', '👀'],
-    gen: ['facts', 'nah', '💯', 'who asked', 'big if true', 'source?', 'agree', 'this', 'say it louder', 'lol', '😂', 'respectfully no', 'interesting 🤔', 'real', 'wild', 'huge', '👀'],
-    plyr: ['W', '🔥🔥', 'HIM', 'let\'s go', 'big time', '💯', 'love to see it', 'keep it up', 'respect', '👏👏', 'hooper', 'my guy', 'go off', '🙌', 'real one', 'we see you'],
-    team: ['let\'s go', 'we move', 'next one', '📣', 'love this team', 'run it back', 'respect', 'real', 'W', '🔥', 'let\'s gooo', 'every night', 'proud of this group']
+      'nobody asked', 'hype train about to crash', 'all talk', 'still waiting on the breakout', 'L', 'free throws tho 🧱']
   };
   var KIND_CROWD = { humble: 'pos', win: 'pos', big: 'pos', support: 'hype', hype: 'hype', gameday: 'hype', bloat: 'brag', onme: 'loss', quiet: 'loss', moveon: 'loss', laugh: 'joke',
     mood: 'mood', hot: 'hot', myst: 'myst', cryptic: 'myst', thanks: 'pos', newcity: 'pos', signed: 'pos', summer: 'pos' };
@@ -751,7 +748,7 @@
   // ---- v34.2 (Shine): most of the crowd writes real comments, built from real facts; the one-liners are filler
   var REAL = {
     mine: ['{City} hasn\'t had a player like this in years. Enjoy it, people.', 'Every time I watch the {Tn} I\'m watching {First}. That\'s the whole reason I\'m on this app.',
-      'Not gonna lie, I doubted the pick on draft night. I was wrong. Big time.', '{rec} with this roster is impressive. Front office needs to get him some help.',
+      'Not gonna lie, I doubted the pick on draft night. I was wrong. Big time.', '{recW} with this roster is impressive. Front office needs to get him some help.',
       'My little brother has your jersey and won\'t take it off. He wore it to church on Sunday.', 'Been a {Tn} fan for 20 years. Most fun I\'ve had watching this team in a long time.',
       '{ppg} a game this season and people still act like he\'s a role player. Watch the games.', '{ppg} points, {rpg} boards, {apg} assists a night. Put some respect on it.',
       'Next up the {Next}. Need the same energy, we can\'t give games away.', '{Mate} and {First} together is the future of this franchise. Lock both of them up.',
@@ -782,28 +779,12 @@
       'I refuse to believe he\'s leaving. {Tn} for life, right? Right??', 'Front office needs to call him right now. Whatever it is, fix it.',
       'Could be nothing. Could be everything. Either way I\'m refreshing this all night.'],
     hate: ['{ppg} a game. Let\'s see him do that in the playoffs.', 'Wait until he plays a real defense. The {Next} will show us.', 'Everybody hyping him up like he\'s won a ring already. Relax.',
-      'He\'s fine. Not a star. People need to calm down.'],
-    about: ['{First} is averaging {ppg}. This take is lazy.', 'Finally someone said it. {First} has been the best player on the {Tn} for weeks.',
-      'Agree with most of this, but the {Tn} are {rec} and he can\'t do it alone.', 'Watch him against the {Next} and then come back and tell me this.'],
-    player: ['{AName} is averaging {appg} this year and he\'s still underrated.', '{AName} is the most important player on the {ATn}. When he plays well they win.',
-      'The {ATn} are {arec} and he\'s been carrying them some nights.', 'Love when {AFirst} posts. Seems like a genuine guy.', 'One of the hardest workers in the league. You can see it every night.',
-      'My kid has his jersey. Wears it to school every single day.', 'Watched him in person last week. He\'s even better live.', 'Underrated and it\'s not close. People will figure it out.',
-      'This is why he\'s one of my favorites. Always shows love to the fans.', 'Stays out of the drama and just hoops. Respect.', 'Can\'t wait to see what he does next game.', 'Been a fan of {AFirst} since his rookie year. {appg} a game now, so proud.',
-      '{ATn} need to give him more help before the deadline. He can\'t keep doing this alone.'],
-    team: ['Season ticket holder here. {arec} and I still believe in this group.', 'Season ticket holder here. {arec} feels about right for this roster, honestly.',
-      'Whoever runs this account deserves a raise.', 'The {ATn} play hard every night. You can\'t teach that.', 'Admin is cooking again 😂', 'Bought tickets for next week. Can\'t wait.',
-      'This team is fun to watch. Doesn\'t matter the record, they compete.', 'Need everybody healthy and this team can beat anyone.', 'Watching every game this year. Let\'s go.', 'Win the next one and I\'ll be happy. {arec} with a lot of season left.', 'Been to every home game this year. This group is fun to watch.'],
-    news: ['Big news. This changes things for a lot of teams.', 'Didn\'t see that one coming. Curious what the {Tn} do now.', 'This league never sleeps.', 'Saving this one. Want to see how it looks in a month.', 'Appreciate the updates, this account is always on it.',
-      'Wonder how the front offices around the league feel about this one.'],
-    rum: ['Source? This account was wrong about the last two.', 'If this is true, it changes the whole deadline.', 'Every year the same rumors. I\'ll believe it when the league posts it.',
-      'This feels real. Too many people are talking about it.'],
-    take: ['Bold. Saving this tweet for later.', 'Every year you say this and every year it\'s wrong 😂', 'Honestly not a crazy pick.', 'Agree with this one. Hard to argue.',
-      'You were wrong last time too, just saying.', 'Cooking or cooked, we\'ll find out soon.', 'Respect for putting your name on it.', 'Not sure about this one, but I see the case.'],
-    meme: ['This page never misses 😭', 'Whoever made this needs to be stopped. And also paid.', 'The {ATn} fans are not going to like this one 😂', 'Sending this to my group chat immediately.']
+      'He\'s fine. Not a star. People need to calm down.']
   };
   function crowdFacts(st, p, ac) {
     var S = SimM(), w = mem(st), P = st.player, T = S.myTeam(st), m = {}, L = w.my.last, C0 = { S: S, st: st };
-    if (T) { m.Tn = T.name; m.City = T.city; m.rec = recStr(C0, T.id); if (T.coach) m.Co = sur(T.coach.name); var mates = T.roster.slice().sort(function (a, b) { return b.ovr - a.ovr; }); if (mates[0]) m.Mate = first(mates[0].name); }
+    if (T) { m.Tn = T.name; m.City = T.city; m.rec = recStr(C0, T.id); var rr = rankMap(C0)[T.id]; if (rr && rr.w > rr.l) m.recW = m.rec;   // v84: "impressive with this roster" only fits a winning record
+       if (T.coach) m.Co = sur(T.coach.name); var mates = T.roster.slice().sort(function (a, b) { return b.ovr - a.ovr; }); if (mates[0]) m.Mate = first(mates[0].name); }
     m.First = first(P.name);
     var av = S.seasonAvg(st, { isMe: true }); if (av && av.pts != null && av.g >= 3) { m.ppg = f1(av.pts); m.rpg = f1(av.reb); m.apg = f1(av.ast); }
     if (L && +String(L.key).split(':')[0] === st.season) { if (L.pts != null) m.pts = L.pts; var O = S.team(st, L.opp); if (O) m.Opp = O.name; }
@@ -824,23 +805,15 @@
     }
     return null;
   }
-  function realPools(p, ac, ctx) {
-    if (p.a === 'me') return ({ pos: ['pos', 'mine'], brag: ['brag', 'mine'], loss: ['loss'], hype: ['hype', 'mine'], joke: ['joke', 'mine'], mood: ['mood', 'mine'], hot: ['hot'], myst: ['myst'] })[ctx] || ['mine'];
-    if (ctx === 'about') return ['about', 'mine'];
-    if (p.c === 'meme') return ['meme'];
-    if (p.c === 'rum') return ['rum'];
-    if (ac && ac.tier === 'player') return ['player'];
-    if (ac && ac.tier === 'team') return ['team'];
-    if (p.c === 'ana' || p.c === 'take' || p.c === 'pick') return ['take'];
-    if (p.c === 'news') return ['news'];
-    return ['news'];
+  function realPools(p, ac, ctx) {   // your own posts (everyone else's: 02d-rx.js)
+    return ({ pos: ['pos', 'mine'], brag: ['brag', 'mine'], loss: ['loss'], hype: ['hype', 'mine'], joke: ['joke', 'mine'], mood: ['mood', 'mine'], hot: ['hot'], myst: ['myst'] })[ctx] || ['mine'];
   }
   // add crowd replies to p until it has `want` replies; ctx picks the pool
   function crowdFill(C, p, want, ctx) {
     var st = C.st, R = C.R, P = st.player, T = SimM().myTeam(st), mine = p.a === 'me';
     p.rep = p.rep || [];
     var have = {}; p.rep.forEach(function (r) { have[r.t] = 1; });
-    var hateP = mine ? Math.min(0.35, 0.06 + (P.haters || 0) / 900) : 0, pool = CROWD[ctx] || CROWD.gen;
+    var hateP = mine ? Math.min(0.35, 0.06 + (P.haters || 0) / 900) : 0, pool = CROWD[ctx] || CROWD.pos;
     var opp = mem(st).my.last ? SimM().team(st, mem(st).my.last.opp) : null;
     var map = { Tn: T ? T.name : 'team', First: first(P.name), Opp: opp ? opp.name : 'other team' };
     var used = {}, n = 0, tries = 0, salt = hash(String(p.at) + ':' + p.t), ac = acct(st, p.a, p.hint), facts = crowdFacts(st, p, ac), rp = realPools(p, ac, ctx), realOut = false;
@@ -860,12 +833,553 @@
     }
     p.rep.sort(function (a, b) { return a.at - b.at; });
   }
-  // called from commit for posts by others: the crowd shows up in proportion to the account's following
+  // called from commit for posts by others: the crowd shows up in proportion to the account's following, and answers
+  // what the post is about (02d-rx.js)
   function crowdOthers(C, p, ac) {
     if (p.a === 'me') return;
     var add = crowdFor(C, p, ac); if (!add) return;
-    var aboutMe = p.ab && p.ab.indexOf('me') >= 0;
-    crowdFill(C, p, (p.rep ? p.rep.length : 0) + add, aboutMe ? 'about' : p.c === 'meme' ? 'joke' : ac && ac.tier === 'player' ? 'plyr' : ac && ac.tier === 'team' ? 'team' : 'gen');
+    rxFill(C, p, (p.rep ? p.rep.length : 0) + add, ac);
+  }
+  // ------------------------------------------------------------------ v84 (Shine): replies that fit the post
+  // "A good amount of times the replies don't make sense." The crowd used to pick from one set per kind of account, so a
+  // fan's "PARTY BUS IS LEAVING, Comets WIN" got the lines written for predictions ("You were wrong last time too").
+  // Now every post says what it is about (o.rx: a topic, or { k: topic, w, l, p, pts, n, g }) and the crowd answers that.
+  // Three layers, most specific first:
+  //   1. the topic (RX): a win, a loss, a pick, a trade, a signing, an award, a film-room thread, a meme...
+  //   2. who posted it (WHO): Duke gets barbecue answers, Tripp gets told to log off, Ma Ruthie gets love
+  //   3. lines that fit anything from that kind of account (WHO['@tier'])
+  // A post nobody tagged is read from what it carries (a score card, a trade card, an award, its hashtags, who wrote it).
+  // Lines take the post's own facts: {T} {TC} {TR} the team it is about (name, city, record), {O} the other team,
+  // {W} {L} {ws} {ls} {m} a final, {P} {S} {F} the player (full, last, first name), {pts} his night, {ppg} his season,
+  // {n} a count. A line whose facts are missing is skipped. A {guard} with no text (cl: close game, bl: blowout, won,
+  // lost, home, and any the post passes in g) keeps a line for the posts it fits.
+  // 'w|' lines are said by fans of the team the post is about (or the winner), 'l|' by fans of the other team: the
+  // account that says it is one whose own team matches. Rules only: nothing here names a team or a generated player.
+  var RX = {
+    // ---- finals and the night's numbers
+    final: ['good game', 'what a game', "didn't have the {W} winning this one", 'the {W} are for real', 'the {L} need to figure it out', "the box score doesn't tell the whole story on this one",
+      'watched the whole thing. the {W} wanted it more', 'thanks for the update, I fell asleep at the half', 'that fourth quarter 😳', '{W} {ws}, {L} {ls}. about what I expected', 'both teams played hard',
+      '{cl}that ending took years off my life', '{cl}game of the night', '{cl}one possession either way. great game', '{cl}my heart rate is still up', '{bl}that was over by halftime', '{bl}{m} points. yikes',
+      '{bl}the {L} did not get off the bus', '{bl}statement win for the {W}', 'the standings just got interesting', "who had {ws}-{ls} on their card? nobody",
+      'w|LETS GO {W} 🔥', 'w|{W} basketball baby', 'w|another one for the {W}', "w|we're so back", "w|told y'all the {W} were good", 'w|sleep well tonight, {W} fans', 'w|easy work', 'w|say something now, {L} fans', 'w|{cl}never in doubt (it was in doubt the whole time)', 'w|{bl}we could have named the score',
+      'l|pain', "l|I don't want to talk about it", 'l|we gave that one away', 'l|{L} fans, we go again I guess', 'l|refs were bad but we were worse', 'l|same story every night with this team', 'l|burn the tape', 'l|{bl}I should have gone to bed at halftime', "l|{cl}that one's going to sting for a while", 'l|credit to the {W}, they earned it'],
+    slate: ['busy night', 'thanks for the roundup', 'good slate tonight', 'some of these scores are wild', 'league pass was worth it tonight', 'I only caught one of these and I picked the wrong one', 'appreciate the scores, I fell asleep early',
+      'the standings are going to look weird tomorrow', 'what a night of hoops', "can't believe that second one", 'parity is real this year', 'upsets everywhere', 'my fantasy team thanks you', 'checking this before I check my texts', 'every game mattered tonight'],
+    bignight: ['{S} is different', '{pts}?? in one game??', 'he was not missing tonight', 'best player on the floor by a mile', 'put him in the MVP talk', 'I watched every bucket. it was art', 'what a performance', 'somebody guard him',
+      'this is why you buy the ticket', "{S} has been doing this all year and people keep acting surprised", 'video game numbers', 'he had it going from the jump', "that's a bad man", 'appointment television', '{pts} looks easy when he does it',
+      'special player', 'I need the highlights immediately', 'tough shot after tough shot', 'he needs more national TV games', "he's averaging {ppg} and tonight was still a surprise", 'box score of the night', "you can't teach that",
+      '{won}the {O} had no answer', '{won}the {O} tried three different defenders. none of them worked', '{lost}{pts} and they still lost. get this man some help', '{lost}wasted a masterpiece', '{lost}he did everything he could',
+      '{td}triple-doubles are hard and he makes them look routine', '{td}filled up every column', '{td}the rebounds are the part that impresses me',
+      "w|THAT'S OUR GUY 🔥", 'w|the {T} have a superstar', 'w|never trade this man', 'w|build the statue', 'w|I will never take watching him for granted', 'w|{T} fans, we are spoiled',
+      'l|we really let him do that to us', 'l|nobody on our roster can guard him', "l|I'm not mad, I'm impressed. ok I'm a little mad", 'l|double him. please. once'],
+    // ---- what fans post after their team's game
+    fanwin: ['happy for the {T} fans tonight', 'the {T} fans are loud tonight 😂', "relax, it's one game 😂", "act like you've been there before", "good win, I'll give you that", 'enjoy it', 'this is what being a fan is about',
+      "w|WE'RE SO BACK", "w|LET'S GOOO 🔥", 'w|what a win', "w|I'm with you 🔥", 'w|this team, man', 'w|one of us!!', 'w|same energy over here', 'w|yelling in my living room right now', 'w|my neighbors hate me tonight',
+      "w|that's what I'm talking about", 'w|never doubted them', 'w|{T} basketball 🔥', 'w|say it louder', "w|we're not losing again this year (we will)", 'w|what a night to be a {T} fan', 'w|{TR} and feeling great',
+      'w|best fan base in the league', 'w|I needed that win more than the team did', 'w|the vibes are immaculate',
+      "l|it was one game. calm down", 'l|you beat us ONCE', 'l|enjoy it while it lasts', 'l|see you in the rematch', "l|we'll remember this one", 'l|ok ok. good game'],
+    fanloss: ['tough night for the {T}', 'it happens to everybody', 'the {T} will be fine', "it's a long season", 'been there. it gets better',
+      'w|I feel this', 'w|same', 'w|pain', "w|we'll be okay", "w|it's one game, breathe", 'w|hang in there', 'w|I turned it off in the third', 'w|this team is going to give me gray hair', 'w|we go again',
+      'w|I have been hurt before but this one stung', "w|couldn't have said it better", 'w|at least we have each other', "w|they'll figure it out", 'w|not even mad anymore, just tired', 'w|chin up', 'w|I need a hug and a rebounder',
+      'w|next game is a must win. I say that every game', 'w|{TR}. it could be worse. it could also be a lot better',
+      'l|thanks for stopping by 😌', 'l|good game though', 'l|the {O} say hello', 'l|we enjoyed that one', 'l|see you next time 👋'],
+    gripe: ["he's got a point", 'a bit dramatic', 'somebody had to say it', "I'm with you on this", "it's one game", 'the rotations have been strange all year', 'the roster is the problem, not the coach', 'be careful what you wish for',
+      'who would you even replace them with?', 'this fan base, man 😂', 'not wrong', 'said what the rest of us were thinking', 'the front office reads these, keep going', 'firing people is not a game plan',
+      'w|I agree and I hate that I agree', 'w|we deserve better than this', 'w|every. single. night.', 'w|give it ten more games', 'w|I have been saying this since October',
+      'l|your team is fine. try rooting for mine'],
+    troll: ['😂😂', 'rent free', 'you love to see it', 'worry about your own team', 'the obsession is real', 'this rivalry is the best thing on this app', 'petty. I love it', "y'all are both mid, relax", 'the pettiness is unmatched',
+      'somebody is having a good night', 'living for the drama 🍿',
+      'w|never gets old', 'w|best part of my night', 'w|their fans went quiet real fast', 'w|check on them 😂', 'w|a win for us and a loss for them. perfect night',
+      'l|we live in your head', 'l|talk to me when you win something', 'l|screenshotting this for the next time you lose', "l|your team lost last week. sit down", "l|ok that one's fair", "l|we'll see you soon", 'l|all this energy for another team. interesting'],
+    stan: ['we know, we know 😂', "he was good tonight, I'll give you that", 'you say this every night', 'not wrong tonight', 'this account never sleeps', 'the dedication is impressive', '{S} should be paying you',
+      'does {S} know you exist?', 'best player in the world is a lot', "he's top five at least", 'okay he did go off', 'the stans are loud tonight', 'calm down', 'I respect the commitment', 'for once I agree with you',
+      'most loyal account on the app', 'a fan account with the notifications on. respect', '{S} is good. you are a lot. both things are true'],
+    // ---- opinions about a player, a team, a night
+    praise: ["he's right about {S}", 'finally somebody said it', '{S} is the truth', 'been saying this since last year', 'put some respect on {S}', 'facts. watch the games', "okay, let's not get carried away",
+      "one good night and everybody's crowning him", "slow down. it's a long season", "he's good, but let's see it in the playoffs", 'agreed 100%', "best take you've had all year", '{S} is averaging {ppg}. the numbers back it up',
+      'underrated no more', 'the league is on notice', "I'll co-sign this", 'this is the correct opinion', "you're late. some of us knew", 'top 10 player. I said what I said', 'a little early for this, no?',
+      'he makes it look too easy', 'the eye test and the numbers agree for once', 'give him the respect now so we can skip the apologies later',
+      'w|we know what we have in {S}', "w|{T} fans have been telling y'all", "w|he's ours and you can't have him"],
+    roast: ['one bad game, relax', 'leave {S} alone 😭', "he's not wrong though", 'everybody has an off night', "you'd never say this to his face", 'harsh but fair', 'harsh', "he's been struggling for a while, honestly",
+      'delete this before he drops 40 on somebody', 'the disrespect is crazy', "he'll bounce back", 'bookmarking this for when he goes off next game', 'I mean... the numbers are the numbers', 'said what everybody was thinking',
+      "cold take. he's a good player", 'somebody had to say it', 'low blow 😂', 'too far', 'fair criticism. accountability matters', 'this is going on his bulletin board', "he's still averaging {ppg}. relax",
+      'w|not my guy 😤', 'w|we still ride with {S}', 'w|ok but he really has been bad lately', "w|he'll answer this on the court"],
+    overrated: ['leave {S} alone 😭', "he's not wrong though", "you'd never say this to his face", 'the disrespect is crazy', 'this is going on his bulletin board', 'hater behavior', "he's averaging {ppg}. relax",
+      'overrated is crazy', 'watch the games', 'somebody had to say it', 'the numbers say otherwise', '{S} lives rent free in your head', 'bookmarking this for the playoffs', "cold take. he's a good player",
+      'wait until he drops 40 on your favorite team', 'a little harsh, a little true', 'this is why players mute this app', 'I see the point. I still want him on my team', 'efficiency matters. fair',
+      'w|not my guy 😤', 'w|we still ride with {S}', "w|he'll answer this on the court", 'w|keep his name out of your mouth'],
+    take: ['agree', 'hard disagree', 'fair point', 'I see it', 'not sure about this one', 'you might be onto something', "this is a take, I'll give you that", 'interesting', "couldn't have said it better", "couldn't disagree more",
+      'half right', 'bold', 'co-sign', 'needed to be said', "where's the lie", 'respectfully, no', 'I go back and forth on this', 'the replies are going to be a mess', 'saving this', '🍿', 'said with a whole chest',
+      "who's going to tell them", 'this is going to start an argument in my group chat', "I was ready to disagree and now I can't", 'nuance on this app? never'],
+    blowout: ['embarrassing', 'they quit in the third', 'that was hard to watch', 'burn the tape', 'the {W} are scary when they play like that', "it's one game, relax", 'effort problem, for sure',
+      'somebody in that locker room needs to say something', 'you can lose. you cannot lose like that', 'the schedule had this as a normal game. it was not', 'a wake-up call, hopefully',
+      'l|we deserved every word of this', 'l|I turned it off at halftime', 'l|no excuses', 'l|I paid for parking for that',
+      'w|we made a statement tonight', "w|could've been worse 😌", 'w|that was fun from start to finish'],
+    upset: ['did NOT see that coming', "that's why they play the games", 'upset of the week', 'any given night', 'credit to the {W}, they earned it', 'trap game', 'the {L} overlooked them', 'my parlay 😭',
+      'nobody had this one', 'the {W} played like they had nothing to lose', 'this league is impossible to predict',
+      'w|nobody believed in us', 'w|WE BELIEVED', "w|put some respect on the {W}",
+      'l|inexcusable loss', 'l|we played down to the competition again', "l|that's the kind of loss that costs you a seed"],
+    streakW: ["they're for real", 'nobody wants to play them right now', "hot stretch or the real thing? we'll find out", 'the schedule has been soft though', 'pay attention, people', 'best team nobody talks about',
+      'call me when they beat a contender', 'winning is a habit', 'confidence is a scary thing', 'the league is on notice',
+      "w|we don't lose anymore", "w|told y'all", 'w|{n} straight and counting', 'w|this is the most fun I have had as a {T} fan', "w|don't jinx it. nobody say anything"],
+    streakL: ["it's getting ugly", 'something has to change', "they'll snap out of it", 'rock bottom yet?', "the schedule doesn't get easier", 'tough stretch, it happens', 'somebody call a players-only meeting',
+      'one win changes the whole mood', 'the losing has to be wearing on that locker room',
+      "w|I can't watch anymore (I'll watch)", 'w|pain', 'w|fire somebody', 'w|at least the draft pick will be good', 'w|{n} in a row. I counted every one', 'w|I still love them. barely'],
+    ranking: ['this list is a crime', 'solid list honestly', 'number 3 is too high', "where's my guy??", 'you change this every week', 'screenshotted, as requested', "the disrespect to whoever's next on the list",
+      "swap 2 and 4 and we're good", 'engagement bait and I fell for it', 'top 2 are right, the rest is chaos', 'no notes', 'I have notes', 'recency bias: the list', 'new list by Friday, guaranteed',
+      'who hurt you', 'my list is better and I have never watched a game', 'the top spot is not up for debate'],
+    leaders: ['the scoring race is tight', 'that top three is ridiculous', 'appreciate these updates', 'my guy is climbing', 'no way that holds up all season', 'saving this', "the assist leader doesn't get enough credit",
+      'rebounds are about effort. respect', 'totals are nice, efficiency is nicer', 'some names on here I did not expect', 'the race for the scoring title is going to be fun'],
+    proj: ['the model hates my team, as usual', "models don't watch the games", 'saving this for April', 'the nerds have spoken', 'interesting top tier', 'I trust the spreadsheet', 'projections in October are horoscopes',
+      "can't wait for this to be wrong", 'the model likes a team more than I do too', 'put my team in the top tier, coward'],
+    rivalry: ['best rivalry in the league right now', "I'd watch these two play every night", 'neither one backs down', 'this is good for the league', "they don't like each other and I love it", 'circle the next one',
+      'give me seven games of this', 'box office', '🍿', 'the series is closer than the numbers say', 'this is what the league has been missing', 'must-see every time',
+      "every game between them is a movie", "they bring out the best in each other", "I need a playoff series from these two", "somebody is always mad after these games", "this is personal now",
+      "the handshake line is going to be short", "there's history between these two", "it means more when it's these two", "put this on every holiday", "best theater in sports",
+      "no love lost", "run it back tomorrow, I don't care", "the trash talk alone is worth the ticket", "you can feel it through the screen", "both fanbases need to breathe"],
+    // ---- picks and locks
+    pick: ['bold. saving this for later', "cooking or cooked, we'll find out soon", 'respect for putting your name on it', 'you were wrong last time too, just saying', 'honestly not a crazy pick', 'not sure about this one, but I see the case',
+      "we'll see", 'screenshotted', 'come back to this in a week', "I'm tailing", "I'm fading this so hard", 'this is going to age badly', 'or it ages great. no in-between', 'put it on the record', 'remind me tomorrow',
+      'I like it', 'no chance', 'famous last words', 'jinxed it', 'every year you say this 😂', 'agree with this one. hard to argue'],
+    lock: ['+pick', "Larry said lock, so I'm taking the other side", 'the lock has never once been a lock', "hammering it. if this loses I'm blocking you", 'last lock cost me my lunch money', 'fade Larry is the only strategy that works',
+      "tailing. don't let me down", 'not financial advice, he says 😂', 'you said that about the last one', 'my wallet is scared', 'in Larry we trust (we should not)', 'the confidence is the scary part'],
+    lockhit: ['bow accepted', 'never doubted you (I doubted you)', 'CASHED 💰', 'Larry is on a heater', 'even a broken clock', "I faded you. I'm sorry. I'm broke", 'run it back tomorrow', "dinner's on Larry",
+      'ok that one was a lock', 'put some respect on the record', "tailed and I'm eating tonight", 'the receipts are real', "don't get cocky"],
+    lockmiss: ['fade Larry stays undefeated', 'lock of the night 💀', "I tailed. I'm unfollowing", 'blaming the refs again, huh', 'the lock is never a lock', 'you owe me twenty dollars', 'receipts posted, pain delivered 😭',
+      "tomorrow's another day, Larry", "I faded you and I've never been richer", 'respect for posting the L', "at least he's honest about it", '"not financial advice" was right'],
+    pickhit: ['credit where it is due', 'he called it', 'even a broken clock', 'ok, you got one', 'the victory lap is longer than the take', 'one for one. calm down', 'put it on the fridge', 'I hate that this was right',
+      "receipts were kept", "put some respect on the prediction", "he's going to bring this up for a year", "lucky or good? yes", "the reply guys are quiet today",
+      "saw it coming too, for the record", "called it. no notes", "the take aged like wine", "ok, I'll listen next time", "never bringing up the misses though, huh",
+      "frame it", "you were right and I'm annoyed", "now do it again"],
+    pickmiss: ['aged like milk 🥛', 'and there it is', 'who could have seen this coming (everybody)', 'the take did not hit', 'respect for owning it', 'delete the take, keep the lesson', 'never in doubt 😂', 'back to the drawing board'],
+    titlepick: ['+pick', 'chalk', 'they said that last year too', "I've got somebody else", 'homer pick', 'jinxed them', 'ask me again in April', 'w|🏆 loading', "w|don't jinx us", 'safe pick, but probably right', 'the favorite never wins. watch'],
+    // ---- team accounts
+    teamwin: ['good win', "that's a quality win", 'they looked sharp tonight', 'the {T} are fun this year', 'congrats, good game', 'legit team',
+      "w|LET'S GOOO 🔥", 'w|another one', "w|that's a dub", 'w|love this team', "w|we're so back", 'w|W. on to the next', 'w|keep stacking wins', 'w|proud of this group', 'w|never in doubt (it was in doubt)',
+      'w|this team is special', 'w|best night of my week', 'w|I was there tonight. building was loud', 'w|{TR} and climbing', 'w|{S} was unreal tonight', 'w|admin is having the time of their life',
+      'w|winning cures everything', 'w|needed that one', 'w|start planning the parade (kidding) (not kidding)', 'w|put {S} on the poster',
+      "l|enjoy it. we'll see you again", 'l|we gave you that one', 'l|ok, you got us. good game', 'l|wait until we are healthy'],
+    teamloss: ['tough one', 'on to the next', 'it happens', 'good fight',
+      'w|we go again', 'w|shake it off', 'w|not our night', 'w|pain', "w|we'll bounce back", 'w|long season. heads up', "w|I don't want to talk about it either", 'w|burn the tape', 'w|at least {S} showed up',
+      "w|the effort was there. the shots weren't", 'w|second half was rough', 'w|can we get some defense, please', 'w|still love this team', "w|I'm not mad. just disappointed", 'w|same problems every night',
+      'w|turn the page', "w|{TR} isn't the end of the world", "w|admin doesn't deserve this", "w|see you next game. I'll be there", 'w|rough',
+      'l|thanks for the W', 'l|good game. better luck next time', 'l|the {O} were too much tonight', 'l|we do this every time 😌'],
+    gameday: ['should be a fun one', 'good matchup', "I'll have this one on", 'circled this one on the schedule',
+      "w|LET'S GO", 'w|game day 🔥', 'w|we need this one', "w|I'll be there", 'w|got my jersey on already', 'w|big one tonight', 'w|take care of business', 'w|lock in', 'w|W incoming', "w|can't wait",
+      'w|counting down the hours at work', 'w|the {O} are no joke. come ready', 'w|beat the {O}', 'w|whole family is watching tonight', 'w|calling it now, we win by 10', "w|tip-off can't come soon enough",
+      'w|energy from the jump tonight', 'w|tonight feels like a W', 'w|{home}protect the building', 'w|{away}steal one on the road',
+      'l|see you tonight 😈', "l|good luck. you'll need it", 'l|{O} by double digits'],
+    t_allstar: ['deserved ⭐', 'congrats {S}!', 'first of many', 'about time', 'put some respect on his name', 'the league finally noticed', 'earned it', 'w|OUR ALL-STAR ⭐', 'w|never a doubt', 'w|pay that man', 'w|{TC} is proud'],
+    clinch: ['congrats. tough out in the first round', 'nobody wants to see them in a series', "see y'all in the first round", 'good luck in the bracket',
+      'w|PLAYOFFS BABY 🏆', "w|we're in!!", "w|job's not finished", 'w|now go win a series', 'w|I already took the days off work', 'w|playoff tickets secured', 'w|this team earned it', 'w|been waiting all year for this'],
+    seasonover: ['good season', "they'll be back", 'tough ending, good year',
+      'w|thank you for the season', "w|we'll be back", 'w|next year is our year', 'w|proud of this group', 'w|it hurt but I loved every minute', 'w|big summer ahead', 'w|front office, your move', 'w|see you in October',
+      'w|already counting down to opening night', 'w|we need changes this summer', 'w|this one stings', 'w|thank YOU, admin'],
+    champs: ['congratulations 🏆', 'deserved', 'best team all year', 'what a run', 'champions. nothing else to say', 'the parade is going to be crazy', 'history made', 'hate to see it (congrats)', 'dynasty loading?',
+      'salute to the champs', 'they earned every bit of it',
+      'w|WE DID IT 🏆🏆🏆', "w|I'M CRYING", 'w|CHAMPIONS!!!', 'w|parade plans: made', 'w|I waited my whole life for this', 'w|never doubted this team', 'w|calling in sick tomorrow', 'w|{TC} is never sleeping tonight',
+      "the best team won. simple", "banner season", "that's how you finish", "they were built for this", "rings last forever",
+      "the whole league chased them all year", "what a finals", "respect to the champs", "enjoy it. it's hard to do", "next year starts tomorrow for everybody else",
+      "w|hang the banner", "w|this team is forever", "w|best day of my life"],
+    t_welcome: ['welcome!', 'good pickup', "he's going to love it there", 'big addition', 'nice move', 'w|welcome to {TC} 🔥', 'w|glad to have you, {S}', "w|let's get to work", 'w|jersey ordered', 'w|the fit is perfect', 'w|front office did something!'],
+    t_thanks: ['class act', 'classy post', 'the business side is brutal', 'gave everything to that city', 'w|thank you, {S} 🫡', 'w|forever one of ours', 'w|this one hurts', 'w|always welcome back', 'w|going to miss him', 'w|my favorite player on the team. gutted'],
+    mediaday: ['the fits though', 'looking good', 'new season, new hope', 'somebody got taller over the summer', "I've already picked my favorite photo", 'ready for the season', 'media day energy is undefeated', 'w|this is our year', 'w|I have missed these guys'],
+    // ---- news
+    trade: ['WOW', 'did not see that coming', 'who won this trade?', 'this league never sleeps', 'I like it for both sides', "somebody got fleeced and I can't tell who", 'trade grades when?', 'this league is a soap opera',
+      'my timeline just exploded', "that's a real basketball trade", 'need to see the picks before I judge', 'huge', 'wait, WHAT', 'the group chat is on fire', 'I refreshed at the perfect time', 'both teams needed a change',
+      'w|I love this for us', 'w|we got our guy', 'w|not sure how I feel about this one', 'w|we gave up too much', 'w|front office is cooking',
+      'l|going to miss him. good luck over there', 'l|ok, I can live with that return', 'l|why would we do this', 'l|front office is cooked'],
+    tradetake: ['fair grade', 'I had it the other way', 'ask me in two years', 'nobody wins a trade on day one', 'this is the right read', 'too early to call it', 'best player in the deal wins the deal. simple',
+      'trade grades are astrology for sports fans', 'saving this for the two-year check-in', 'both sides got what they needed', 'hard disagree', 'somebody in that front office is getting a call from the owner', 'the picks decide it'],
+    signing: ['good pickup', 'solid signing', "that's a lot of money", 'overpay', 'bargain if he stays healthy', 'the {T} needed that', 'did not have him going there', 'good fit', "he's going to love it there", 'interesting move',
+      'the rich get richer', 'free agency never disappoints', 'is that a fair price? genuinely asking', 'they got their guy', 'this changes the race a little', 'happy for {S}. he earned that bag', 'smart money',
+      'w|WELCOME {S} 🔥', 'w|we got one!', 'w|front office finally did something', "w|I'm buying the jersey", 'w|not sure about the price but I like the player', 'w|ok, now go get one more piece'],
+    resign: ['makes sense for both sides', 'good for him', 'loyalty still exists', 'smart to keep him', 'he earned it', 'that number is fair', 'continuity matters', 'no drama. love it',
+      'w|RUN IT BACK', 'w|never wanted him to leave', 'w|best news of the summer', "w|he's one of ours", 'w|I was sweating this one', 'w|pay the man. he earned it',
+      "fair deal", "both sides win here", "the price went up every month he played", "they couldn't let him walk", "never in doubt",
+      "good business", "that's market value", "stability is underrated", "the locker room wanted this", "now build around him",
+      "more of this, less drama", "w|he's staying. I can breathe", "w|jersey purchase justified", "w|this is his city"],
+    waive: ['tough business', 'hope he lands somewhere', "he'll get picked up fast", 'never really fit there', 'that contract aged badly', 'good luck to him', 'saw this coming', 'cold league', 'somebody will give him a shot',
+      'wish him the best', "that's a lot of dead money"],
+    moves: ['thanks for keeping track', 'busy day', 'some sneaky good moves in here', 'the bottom of the roster matters more than people think', 'depth wins in April', 'appreciate the list', 'I only recognize half these names',
+      'front offices never sleep',
+      "somebody on this list ends up mattering in May", "the tenth man moves are my favorite", "every one of these is somebody's dream coming true", "a quiet move today, a big one tomorrow", "the scouts earned their checks",
+      "low-key day", "I read every one of these. I have a problem", "one of these guys is going to drop 20 on my team", "the cap sheets are getting interesting", "the two-way guys always surprise you",
+      "bookmarking this", "the churn never stops", "good for those guys", "roster math is a sport of its own"],
+    talks: ['this is getting messy', 'just pay the man', 'both sides will figure it out', 'not a good sign', 'agent talk', "posturing. it'll get done", 'the front office is playing with fire', "I've seen this movie before",
+      'somebody blinks first. always', 'w|pay him. now', "w|I'm nervous", "w|don't mess this up"],
+    tradereq: ['WOW', 'here we go', 'saw this coming', 'the {T} are in trouble', "where's he going?", 'come to my team, please', 'every contender is on the phone right now', 'this is going to drag on for months',
+      'the timeline is going to be unbearable', "can't blame him, honestly", 'loyalty is dead', 'the front office did this to themselves',
+      'w|NO. no no no', "w|I'm going to be sick", 'w|get a haul back at least', 'w|I blame the front office'],
+    gmfire: ['had to happen', 'about time', 'long overdue', "tough business, but the results weren't there", 'the new one has a mess to clean up', 'good luck to the next person in that chair', "doesn't fix the roster though",
+      'w|finally', 'w|new era', "w|I'll believe in change when I see it"],
+    draftpick: ['great pick', 'reach', 'steal at that spot', 'I had him going higher', 'I had him going later', 'love the fit', 'welcome to the league, young man', 'dream come true for that kid',
+      "he's going to be a problem in three years", 'the suit though 🔥', 'his family crying got me', 'trust the scouts, I guess', 'remember this pick in five years', 'draft night is the best night of the year',
+      'w|WELCOME TO {TC} 🔥', 'w|we needed this', "w|not who I wanted but I'll ride with it", 'w|future of the franchise', "w|I've watched three highlight videos and I'm convinced",
+      "the green room reaction was great", "the highlight tape is ridiculous", "the comparisons are getting out of hand", "he looks the part", "we'll know in three years",
+      "the scouts loved his workouts", "big upside", "safe pick", "good kid from everything I've read", "time to get to work, rookie",
+      "the measurements were crazy", "somebody's life just changed", "w|give him the keys", "w|jersey pre-ordered", "w|I'm talking myself into it already"],
+    draftgrade: ['fair grade', 'harsh{lo}', 'grades on draft night are astrology', 'saving this for year three', 'too high{hi}', 'too low{lo}', 'I trust the Maven', 'bold grade', 'the tape will settle it', "he's going to remember this grade",
+      'grading a kid before his first practice is a job, I guess',
+      "she loves this pick{hi}", "a high grade from the Maven means something{hi}", "steal of the night{hi}", "the Maven is not impressed{lo}", "ouch{lo}",
+      "that grade is going on his bulletin board{lo}", "right down the middle{mid}", "refreshing her page all night", "she grades fast", "come back to this in three years",
+      "front offices read these. don't let them tell you otherwise", "the only draft analyst I trust", "my team's grade is next and I'm nervous", "she watched more tape than the GMs"],
+    draftday: ['best night of the year', "I've done forty mock drafts", "please don't mess this up", 'trade up!', 'trade down!', 'my team is on the clock in my heart', 'got the snacks ready', "somebody's life changes tonight",
+      "who goes number one?", "can't wait",
+      "the green room suits are going to be something", "every pick is a franchise changer until October", "I trust our scouts (I don't trust our scouts)", "best player available. don't overthink it", "somebody is falling tonight and it's going to be a steal",
+      "the handshake on stage never gets old", "the sleeper of this class goes in the second round", "take the guy who can shoot", "draft for talent, not for fit", "four years from now this board looks silly",
+      "grade nothing until year three", "the lottery teams need this one", "a trade is going to break in the middle of it", "the war rooms are sweating"],
+    lottery: ['tank responsibly 😂', 'embrace the tank', 'the race to the bottom is heating up', 'as a fan of one of these teams: pain', "ping pong balls don't lie", "at least there's hope in the draft", 'this is my playoffs',
+      'losing with a purpose', 'the lottery is the only game we can win'],
+    award: ['deserved', 'well deserved', 'congrats {S}!', 'no argument here', 'earned every bit of it', "I had somebody else, but I get it", 'put it in the trophy case', 'what a season', 'the voters got it right',
+      "the voters got it wrong and I'll die on this hill", 'easy choice', 'unanimous in my book', 'history', 'salute', "{ppg} a night. yeah, that'll do it", 'hardware season 🏆',
+      "w|THAT'S OUR GUY 🏆", 'w|never doubted it', 'w|{T} legend already',
+      "the numbers made the case", "the race wasn't that close", "closest vote in years, I bet", "a great year for a great player", "add it to the resume",
+      "the trophy looks good on him", "no surprise at all", "respect", "the next one is going to be harder"],
+    allstars: ['good list', 'snubs everywhere', 'how is my guy not on here', 'the fan vote ruined it again', 'no complaints, honestly', 'somebody always gets left off', 'congrats to all of them',
+      'All-Star weekend is going to be fun', 'the snub list could be its own team', 'justice for the guys left off', 'most of these are right', 'defense still not required, I see',
+      "the starters are right. the reserves, we need to talk", "first-timers on the list, love to see it", "zero defense in that game and I'll watch anyway", "the conference imbalance is showing", "the coaches got the reserves right",
+      "a couple of these are reputation picks", "my guy made it, so I approve", "the numbers back most of these up", "the three-point contest is the real event", "winning should count for more"],
+    bracket: ["let's gooo", 'best time of the year', 'that first-round matchup is going to be a war', 'my bracket is already busted', 'upset alert somewhere in here', 'I see a sweep or two', 'the top seeds should be nervous',
+      "can't wait", 'clear my schedule', "who's the dark horse?", 'this is what the 82 games were for',
+      "the 4-5 series is going seven", "I want every game on at once", "give me the underdog", "nobody wants that six seed", "sixteen wins. that's all it takes",
+      "home court is going to matter", "I have my finals pick and I'm not sharing it", "the play-in teams are dangerous", "somebody on the top line is going home early", "two months of no sleep. worth it",
+      "printing this out", "my team isn't on here and I'm fine (I'm not fine)", "chalk all the way. boring but true", "best bracket in years", "the first round is going to be chaos"],
+    preview: ["can't wait", 'this is going to be good', "I'll be watching", 'popcorn ready 🍿', 'game of the week', 'who you got?', 'clear the schedule', 'must-see TV', 'calling a classic',
+      "somebody's leaving that building humbled", 'this one has playoff energy',
+      "set the reminder", "I've been waiting on this one", "best matchup on the board", "this is the one I circled", "somebody is getting exposed",
+      "need this game right now", "the matchup inside the matchup is the fun part", "whoever wins the boards wins this", "going to be closer than people think", "this could get ugly early",
+      "star against star. sign me up", "nobody is sleeping on this one", "I already know I'm staying up for it", "big game energy", "the building is going to be loud",
+      "I have a bad feeling about this one", "defense decides this one", "give me overtime"],
+    retire: ['legend', 'thank you for everything', 'end of an era', 'one of my favorites growing up', "the game won't be the same", 'what a career', 'respect 🫡', "I'm not crying, you are", 'grew up watching him',
+      'enjoy retirement, you earned it', 'salute', 'father time is undefeated', 'I wanted one more year', 'w|forever a {T}', 'w|retire the jersey',
+      "one of the real ones", "the league got better because he was in it", "a career to be proud of", "thank you for the memories", "they don't make them like him anymore",
+      "a true pro from day one to the last", "hard to imagine the league without him", "the highlights are forever", "class from start to finish", "go enjoy the family",
+      "coaching next? I'd watch that", "the jersey belongs in the rafters", "took care of his body and it showed", "one of the most respected guys in the league", "the young guys should study that career",
+      "w|we were lucky to have him", "w|the best to ever wear that jersey, for me"],
+    lastride: ['one more year!', 'the last ride 🐎', 'appreciate him while he is here', 'twenty seasons is unreal', 'I am going to at least one game this year just for him', 'a legend doing legend things', 'father time is losing this one',
+      'w|one more run. for him',
+      "give him the farewell tour", "every arena should stand up for him", "soak it in", "I'm buying tickets before it's too late", "he still has something left",
+      "nobody deserves a send-off more", "one last run. let's make it count", "the end of something special", "I refuse to accept this", "the young guys better be taking notes",
+      "still doing it at that age is unreal", "w|win one for him", "w|we'll be loud for every home game"],
+    hof: ['deserved 🏛️', 'first ballot, no debate', 'legend', 'about time', 'one of the greats', 'congratulations', 'the speech is going to be emotional', 'grew up watching him', 'no-brainer', 'salute', 'w|forever one of ours',
+      "an easy vote", "the resume speaks for itself", "put the plaque up", "immortal now", "a career worth celebrating",
+      "the kids need to watch the old tape", "nobody argues this one", "one of the best I ever watched", "what a journey", "the Hall got better today",
+      "honor well earned", "that jacket is going to look good", "legends only", "w|we watched every minute of it", "w|the best we ever had",
+      "w|a banner night for the franchise"],
+    fa: ['best time of the year', 'refreshing all day', 'my team better do something', 'the money is about to be insane', "who's the first domino?", 'notifications ON', "please don't overpay anybody", 'I took the day off for this',
+      'chaos season', 'somebody is getting a bad contract by dinner',
+      "the rumor mill is undefeated", "every agent in the league is on the phone", "my team has cap space and no plan", "I trust nothing until the ink is dry", "the first day is always the wildest",
+      "role players are about to get PAID", "I need a spreadsheet for this", "the cap experts are eating today", "the quiet teams scare me most", "one signing can change everything",
+      "superteam rumors in 3, 2, 1", "somebody will regret this summer by February", "who's left on the board?", "the market is moving fast"],
+    deadline: ['refreshing all day', 'notifications on', 'my team better do something', "please don't trade my guy", 'chaos incoming', "I'm not getting any work done today", 'nothing ever happens (something always happens)',
+      "somebody's getting fleeced today", 'buckle up',
+      "the clock is ticking", "every general manager is on two phones", "buyers or sellers? pick one", "stand pat and I riot", "a blockbuster at the buzzer, please",
+      "the buyout market is next", "don't sell the future for a first-round exit", "watching the wire like a hawk", "last-minute chaos is the best chaos", "somebody is packing a bag tonight",
+      "the fake rumors today are elite", "my heart can't take this", "the picks are flying"],
+    seasonopen: ["WE'RE BACK", 'finally', 'longest summer ever', "I've missed this", 'best day of the year', 'my team is winning it all (they are not)', "let's go", "who's taking the title?", 'clear my calendar until June',
+      'basketball is back 🏀',
+      "opening night is a holiday in my house", "new season, same delusion", "everybody is undefeated today", "82 games of stress. sign me up", "I already have the jersey on",
+      "hope springs eternal", "this is the year (I say every year)", "the wait is over", "predictions are due. no take-backs", "my fantasy team is already bad",
+      "can't wait to be hurt again", "time to see who put in the work this summer", "rookies, welcome to the league", "somebody is winning 60 and nobody sees it coming", "calendar marked"],
+    news: ['noted', 'thanks for the update', '👀', 'interesting', 'wow', 'appreciate the update', 'the league never sleeps', 'good to know', 'huh', "didn't know that", 'keeping an eye on this', 'big if it sticks',
+      'curious what happens next', 'filing this away'],
+    report: ['appreciate the reporting', 'if this account reports it, it is happening', 'best in the business', 'interesting', 'this is going to matter later', 'notifications on for a reason', 'wow', 'did not see that coming',
+      'makes sense, honestly', 'curious how this plays out', 'more to this story for sure', 'thanks for the update', 'keeping an eye on this', 'the front offices are busy'],
+    rumor: ['source?', 'source: trust me bro', "I'll believe it when it's official", 'big if true', 'this account was wrong about the last two', 'if this is true it changes everything', 'every year the same rumors',
+      'this feels real', '👀', '🍿', 'refreshing every five minutes', "don't play with my emotions", 'my sources (me) say no', "where there's smoke", 'the timeline is about to be a mess', 'agents leaking again',
+      "I've been hurt by this account before", 'saving this to see how it ages', 'developing...', 'need a second source', 'my group chat is in shambles'],
+    // ---- memes and the show
+    meme: ['😭😭😭', '💀💀', 'LMAOOO', "I'm crying", 'this page never misses', 'accurate', 'why is this so real', 'who made this 😂', 'sending this to the group chat', 'the accuracy hurts', 'stop 😂', "ain't no way",
+      "I can't breathe", "delete this (don't)", "somebody's getting fined for this", 'this app is undefeated', 'screaming', 'too soon 😭', 'not the caption 💀', 'admin needs a raise', 'I hate how accurate this is',
+      'the internet stays winning', 'violation', 'this is art', 'whoever made this needs to be stopped. and also paid'],
+    memeroast: ['+meme', 'leave {S} alone 😭', '{S} catching strays', "he's never living this down", 'somebody take his phone before he sees this', "he'll drop 30 next game and y'all will be quiet", 'cold-blooded',
+      'the bricks though 🧱', 'w|not our guy 😭', 'w|we deserved that one'],
+    show: ["I'm watching just for this", 'this show is the best thing on TV', "can't wait for the next episode", "he's never living it down", "a bet's a bet", 'pay up', 'DYNAMITE never misses', '😂😂', 'setting a reminder',
+      'the desk is going to be chaos', 'best desk on television', 'I need the full clip'],
+    // ---- shoes and brands
+    shoedeal: ['need those', 'take my money', 'good signing for the brand', "he's going to sell a lot of shoes", 'the commercial is going to be great', 'how much though?', 'big bag 💰', 'smart move by both sides',
+      "I'm a different brand guy, but respect", "when's the first colorway?", 'he earned it', 'the brand needed a face like that', 'sneaker wars are heating up', 'congrats {S}', 'my wallet is already nervous',
+      'please make them in wide sizes'],
+    sigshoe: ['need a pair', 'those are clean 🔥', 'instant cop', "when's the release date?", "what's the price?", 'please restock, I always miss the drop', 'the colorway is tough', 'big moment for {S}',
+      'not many players get their own shoe', "I'm lining up at midnight", 'the design team cooked', 'not feeling the design, sorry', "they'll look better on foot", 'need these for my rec league (I average 4)',
+      'resellers are already circling'],
+    shoedrop: ['need', 'what time does it drop?', 'sold out in two minutes, watch', 'the bots are going to get them all', 'W colorway', 'adding to cart', 'my wife cannot know about this', 'size 13 gang, pray for us',
+      'restock when?', 'those are clean 🔥'],
+    film: ['this commercial goes hard', 'best ad of the year', "I've watched it five times", 'who directed this?', 'chills', 'ok, I want the shoes now', 'the music 🔥', 'the marketing team earned their check',
+      'this is how you do an ad', 'play it during the games, please', 'the ending got me', 'cinema',
+      "ran it back three times", "the voiceover alone", "better than most movies this year", "whoever wrote this deserves a raise", "the best one they've done",
+      "I don't even need shoes and I'm buying them", "goosebumps", "the last shot is perfect", "the budget was on the screen", "instant classic",
+      "put this in a museum"],
+    localdeal: ['local legend status', "I'm going there this weekend", "the commercial is going to be so awkward and I can't wait", 'get that bag', 'small business, big star', 'been going there for years. good for them',
+      "that's a fun one", 'support local', "he's everywhere now"],
+    fanbuy: ['taking my money', 'I need a pair', 'the marketing works. I am sold', "he's everywhere now", 'superstar things', 'add to cart', 'my wallet is scared',
+      'same. no shame', 'the brand found the right guy', 'he earned every dollar of it', 'I already told my whole family', "can't even be mad, that's my guy too",
+      'this fanbase is something else 😂', 'down bad and proud', 'get in line', "we're all buying it, let's be honest", 'big business now', 'kids are going to want everything he wears',
+      'a real one supports', 'the bag is secured', 'love to see him winning off the court too', 'buying two. one to wear, one to keep'],
+    shoerumor: ['+rumor', 'sneaker free agency is wild', 'the brands are fighting over him', 'go where the money is', 'stay loyal', 'pick the best shoe, not the biggest check', 'the shoe game has more drama than the league'],
+    // ---- gossip
+    gossip: ['the tea is HOT ☕', "I shouldn't care about this but I do", 'not my business, but tell me more', 'here for the mess', 'let people live', "who's the source, the waiter?", 'I need more details',
+      'this is why I have this app', 'leave them alone 😭 (keep posting)', '👀☕', 'the group chat needs to see this', 'I knew it', 'I did not have this on my card'],
+    // ---- posts about you
+    me_up: ["he's HIM", 'been saying this', 'the {Tn} got a gem', '{First} is the real deal', 'day ones knew', "he's only getting better", 'facts', 'put respect on his name', "he's good, let's not go crazy", "let's see it for a full season",
+      'the hype is getting out of hand', 'earned it', 'this is accurate', 'tell em', '{First} is averaging {ppg}. the numbers back it up', 'finally someone said it', 'the league is in trouble', "can't wait to watch the next one",
+      "he makes it look easy", "this is the guy", "that's a star", "the {Tn} are must-watch because of him", "every night he does this",
+      "{First} doesn't get talked about enough", "the work is paying off", "different kind of player", "the scouting report on him is just \"good luck\"", "future of the league",
+      "the tape backs it up", "{TC} has a real one"],
+    me_down: ['the slander 😭', 'leave him alone', "he's not wrong though", 'one bad night', 'haters gonna hate', 'this take is lazy', "he'll be fine", 'you were wrong about him last time too', "somebody's been waiting to post this",
+      'harsh but fair', 'watch the next game', 'respectfully, no', 'obsessed', 'bookmark this', '{First} is averaging {ppg}. relax', 'he has to be better. simple as that', 'the criticism comes with the spotlight'],
+    me_talk: ['interesting', "we'll see", "he's going to be good", 'big year for {First}', 'all eyes on {First}', 'the pressure is real', 'he can handle it', 'let him play', "can't wait to watch", '👀', 'the {Tn} got a good one',
+      'rooting for him', 'time will tell'],
+    // ---- players' own posts
+    p_win: ['great win', 'big W tonight', 'keep it rolling', "that's how you do it", 'good team win', 'on to the next', "y'all looked great tonight", 'needed that one', 'leader', 'tone setter', 'the work is paying off',
+      'w|we love this team', 'w|{T} basketball 🔥', "w|that's our guy", "l|good game. we'll get you next time"],
+    p_big: ['you were unreal tonight', "couldn't miss", 'take a bow', "best game I've seen you play", 'MVP stuff', 'the bag was open tonight', "they couldn't guard you", 'frame the box score', "and he's humble about it",
+      'more of that, please', 'superstar', 'video game numbers', 'that rim looked like an ocean', 'special night', 'w|never leave us', "l|ok, you got us tonight. respect"],
+    p_loss: ['keep your head up', 'not on you', "you'll get the next one", 'tough night, it happens', 'long season', 'appreciate the effort every night', 'bounce back game coming', 'we still believe', 'leaders own it. respect',
+      'shake it off', 'the fight was there', 'w|we ride with you regardless', 'w|the team needs to help you out', 'l|good game. respect',
+      "one game doesn't define a season", "the effort never dips", "you left it all out there", "nights like this make the good ones sweeter", "get some rest, go again",
+      "still proud of this team", "nobody plays harder", "the shots will fall", "short memory. next one", "rough one, but we see the work",
+      "w|we're with you through the bad ones too", "w|win or lose, that's our guy"],
+    p_bad: ['everybody has those nights', 'shooters shoot', "next one's going in", 'respect for owning it', 'the gym will fix it', "one bad night doesn't change anything", 'flush it', "you'll go off next game, I can feel it",
+      'accountability. love to see it', 'the rim owed you nothing tonight', 'short memory. next game'],
+    p_mate: ['love the brotherhood', 'best teammate', 'that chemistry is real', 'this locker room is tight', 'love to see guys showing love', 'he really did go off', 'this team likes each other and it shows',
+      'real recognize real', 'great duo', 'w|keep these two together forever'],
+    p_streakW: ['keep it rolling', "don't stop now", 'this team is locked in', "nobody wants to see y'all right now", 'the vibes are immaculate', 'one game at a time', "w|we're never losing again", 'w|what a stretch'],
+    p_streakL: ["y'all will figure it out", 'keep fighting', "it'll turn", 'stay together', "tough stretch. we're still here", 'the fans are with you', 'better days coming', 'something has to change though', 'w|we believe in this group'],
+    p_life: ['love seeing this side of him', 'living his best life', 'more of this, please', 'he seems like a genuinely good dude', 'this is wholesome', 'off-court content is the best content', 'balance is important',
+      'enjoy it, you earned it', 'ok, this is actually cool', 'relatable', "I'd watch a whole show of this", 'good for him', 'a man of many talents', 'big fan of this', 'invite me next time', 'this made my day'],
+    p_work: ['the work shows', 'nobody outworks him', 'scary hours', "this is why he's great", "the league isn't ready", 'stay locked in', 'different breed', 'get some rest too!', 'year of the leap', 'hard work pays off',
+      'love the mentality', 'gym rat', 'the grind never stops', 'this is what it takes'],
+    p_gameday: ['go get it tonight', 'drop 30', "I'll be watching", 'lock in', 'big game, big players', 'good luck tonight', 'handle business', 'w|need a W tonight', "w|I'll be there in your jersey", 'l|not tonight 😈'],
+    p_call: ['👀👀', "oh it's ON", "I'm not missing this game", 'said it with his chest', 'the reply is going to be good', 'bulletin board material', 'this league needs more of this', 'talk your talk', 'must-see TV tonight',
+      "somebody's going to regret this"],
+    p_brag: ['talk your talk', 'he can back it up', 'confidence is a skill', 'humble yourself (but also, fair)', 'the numbers agree', 'cocky. I like it', 'earned the right to say it', 'somebody had to say it, might as well be him'],
+    p_cyear: ['pay the man', 'bag incoming 💰', 'contract year {AFirst} is scary', "he's about to get paid", 'the front office better be watching', 'bet on yourself', 'play well, get paid. simple'],
+    p_rookie: ['welcome to the league', 'rookie wall who?', 'the future is bright', 'keep learning', 'year one and already a pro', 'you belong here', 'rookie of the year campaign starts now', 'the vets will show you the way'],
+    p_vet: ['respect the longevity', 'still doing it at a high level', 'the OG', 'father time is losing this one', 'the young guys should be taking notes', "a pro's pro", 'one more year! (and then another)', 'seen it all'],
+    p_bye: ['thank you for everything', 'going to miss you here', 'always welcome back', 'this one hurts', 'good luck in the next chapter', 'class act', 'the business side of this is brutal', 'forever a fan', 'you gave us everything',
+      "wishing you nothing but the best", "you did everything right here", "the fans will never forget it", "go be great over there", "it's a business, but this one stings",
+      "a pro from day one", "you'll get a standing ovation when you come back", "hate to see you go", "thank you for every night", "they got a good one",
+      "new jersey, same support", "hurts, but good luck", "w|you'll always be one of ours", "w|still buying your jersey, wherever you go"],
+    p_new: ['welcome!', "can't wait to see you in the new colors", 'great fit', 'new chapter, same hooper', 'the jersey is going to look good', 'big year coming', 'go be great', 'w|WELCOME HOME 🔥', 'w|already ordered the jersey'],
+    p_stay: ['where you belong', 'loyalty 🙏', 'best news of the summer', 'home is home', 'run it back', 'legend status loading', 'w|never wanted you anywhere else', 'w|one of ours for life'],
+    p_award: ['deserved 🏆', 'congrats!!', 'earned every bit of it', 'what a season', 'the work paid off', 'so happy for you', 'many more to come', 'put it on the shelf', 'no one deserves it more'],
+    p_retire: ['thank you for everything 🫡', 'legend', 'what a career', 'the game will miss you', 'enjoy retirement', 'grew up watching you', 'one of the greats', "I'm not crying", 'forever a fan', 'jersey in the rafters when?',
+      "thank you for all of it", "one of the real ones", "a career to be proud of", "the highlights live forever", "you made me love this game",
+      "enjoy the next chapter, you earned it", "class from day one", "we were lucky to watch you", "the league got better because of you", "go enjoy the family",
+      "you did it the right way", "nothing left to prove", "coaching next? we'd watch", "respect, always", "walked away on your own terms",
+      "an honor to watch", "my favorite player, forever", "the game owes you one", "w|you'll always have a home here", "w|the best to ever wear our jersey"],
+    p_hof: ['deserved 🏛️', 'congratulations, legend', 'first ballot', 'one of the greatest', 'the speech is going to make me cry', 'no one deserves it more', 'immortal',
+      "the resume speaks for itself", "put the plaque up", "nobody argues this one", "a career worth celebrating", "what a journey",
+      "honor well earned", "the jacket is going to look good on you", "legends only", "an easy vote", "you earned every bit of it",
+      "we watched the whole ride", "the kids need to see the old tape", "from nowhere to forever", "one of the best I ever watched", "the Hall got better today",
+      "salute, legend", "w|the best we ever had", "w|a proud day for the whole city"],
+    p_rival: ['👀', 'the rivalry is real', "can't wait for the next one", 'respect between competitors', "he's not letting it go 😂", 'circle the calendar', 'talk your talk', 'this rivalry is the best thing in the league'],
+    p_shoe: ['congrats on the deal!', 'need the shoes', 'big bag 💰', 'well deserved', 'the brand got a good one', 'when can I buy them?', 'first colorway better be clean', 'you earned that']
+  };
+  // who posted it. Lines here answer the person, whatever today's post says.
+  var WHO = {
+    duke: ['Duke 😂', 'the man loves his barbecue', 'focus, Duke', 'started with basketball and ended in the kitchen again', "I'm here for the food updates", 'invite me to the cookout', 'never change, Duke',
+      'Hall of Fame player, Hall of Fame rambler', 'answer the man, people', 'my grandpa posts exactly like this', 'somebody help Duke with his question', 'this is the best account on the app',
+      'I trust his food takes more than his basketball takes', 'Duke out here living his best life', 'what were we talking about again', 'protect Duke at all costs', 'low and slow, Duke. always',
+      'I read this in his voice', 'the show is not the same without these', 'Duke, the people need a cookbook'],
+    tripp: ['log off, Tripp', 'worst take on the app. again', 'he does this for attention and it works every time', 'the contrarian strikes again', 'never played, never needed to, never right', 'I hate that I read this twice',
+      'Tripp, please', "you don't even believe this", 'this is performance art', 'ratio', 'somebody take his phone', "he's going to say the opposite tomorrow", 'wrong, but confidently', "blocked (I didn't block)",
+      'hot take or cry for help?', 'I agree and I hate that I agree', 'name one game you watched', 'the lowercase makes it worse', 'Deacon is going to destroy this on the show', 'who lets him post'],
+    steele: ['calm down, Jaxon', 'why are we yelling', "he'll flip by Friday", 'receipts (selective) 😂', 'screenshotted, as requested', 'engagement bait and I fell for it again', 'caps lock is not an argument',
+      'he said the opposite last month', 'the Steele Cage is undefeated at overreacting', "ok, but he's kind of right", 'serious person here: no', 'all gas, no brakes, no memory', 'loud and wrong, or loud and right. never quiet'],
+    tone: ['Unc 😂', 'Unc got jokes', 'Big Tone never misses', 'four rings, so he can say whatever he wants', 'Unc still got it', "I'm bein' real, this is funny", 'Tone is the best part of the show', "he's not wrong though",
+      'Unc said what he said', 'this man is a national treasure', 'the delivery 😂', 'facts, Unc', 'I heard this in his voice', 'the rings talk', 'Unc woke up and chose jokes',
+      "Unc don't play", "Tone been saying this", "four rings of wisdom", "say it again for the people in the back, Unc", "Tone cookin'",
+      "can't argue with the big fella", "Unc is undefeated on this app", "somebody clip this", "Tone speaks, I listen", "big fella got a point",
+      "Unc for commissioner"],
+    deac: ["Deacon doesn't miss", 'the Final Word', 'respectfully disagree, Deacon', "this is why he's the best on that desk", 'no notes', 'he watches the games and it shows', 'smartest guy on the show',
+      'said it better than I could', "too serious sometimes, but he's right", 'cold. accurate. Deacon.', "I disagree but I can't explain why", 'the only analyst I trust', "he's been wrong before, just saying",
+      'you can tell he watched the tape',
+      "the film never lies", "sharp as always", "the man does his homework", "can't argue with the tape", "I felt that one",
+      "Deacon said it, so it's law", "calm, cold and correct", "noted and saved", "that's the take of the night", "the professor has spoken",
+      "hard to argue with any of that"],
+    dorsey: ['old school and I love it', 'grown-man basketball', 'this generation needs to hear this', 'ok unc, the game has changed', "he's right and the kids hate it", '14 seasons of experience talking', 'coach Dorsey when?',
+      'respect to the vets', 'every young player should read this', 'here comes the back-in-my-day speech', "he's not wrong", 'real hoopers get it', 'hard truth', 'somebody put him on a bench with a clipboard'],
+    eli: ["the numbers don't lie", "nerd stuff, but he's right", 'watch the games though', 'this is why I follow you', 'the spreadsheet has spoken', 'small sample size (I learned that here)', "explain it like I'm five",
+      'analytics ruined basketball (great stat though)', 'eye test agrees', 'eye test disagrees', 'context matters, but good stat', 'saving this for my next argument', 'my group chat needs to see this',
+      'true shooting guy strikes again', "I didn't know that. good stuff", 'now do my team', 'the chart emoji means business'],
+    rae: ["this is the content I'm here for", 'great breakdown', 'I never would have noticed that', "now I can't unsee it", 'watch the weak side. always', 'coaches should be paying for this',
+      'learned more here than in a full broadcast', 'more of these, please', 'this is why film matters', 'explains a lot', 'the weak side strikes again', "I'm going back to rewatch now", 'smartest account on this app',
+      'the film never lies'],
+    maven: ['trust the Maven', 'draft grades are astrology', 'saving this for year three', 'the tape does not lie', 'I need the full big board', 'prospects are people (but also grades) 😂', 'the Maven has spoken',
+      'she has been right more than some front offices', 'bold. I respect it', 'draft season is the best season'],
+    larry: ['not financial advice 😂', 'Larry, my wallet', 'fade or tail, that is the question', 'one lock a night, one heartbreak a night', 'the receipts keep this account honest', 'Lock City never sleeps', 'barely sports advice 😂'],
+    tmt: ['Tony, put the trade machine down', 'does the money even work?', 'no GM is doing this', 'this would get you fired', 'I ran it and it works. scary', 'trade machine addiction is real', 'three-team version when?',
+      'who says no? (everybody)', "actually not the worst one you've posted", 'the machine is not real life, Tony'],
+    loyal: ['emergency episode when?', 'Mike is going through it', 'never change, Mike', 'downloading the pod now', "everything's a conspiracy with this guy 😂", 'most loyal fan in the league', "I listen every week, don't tell anyone",
+      'the homer goggles are on tight', 'this is a man who loves his team', 'the podcast is going to be a long one this week'],
+    lp: ['real sicko behavior. respect', 'somebody has to watch those games', 'the hero we need', 'go to sleep', 'I was watching too! there are two of us', 'true hoops fan', 'neutral. tired. iconic', 'this account is a public service',
+      'the 11 PM game crew salutes you'],
+    ryan: ['rank the replies next', 'your lists keep me up at night', 'fight me, he says. ok', 'bad list. great account', 'I disagree with every ranking and I read every one'],
+    memes: [], bench: [], brick: [],
+    dyn: ['the desk is going to be loud tomorrow', "can't wait for the show", '🚨🚨🚨', 'DYNAMITE is going to have a field day', 'I need Tone and Deacon on this immediately', 'setting the DVR'],
+    tea: ['+gossip'], starwatch: ['+gossip'],
+    swish: ['Be Seen ✨', 'Chip is going to be insufferable about this', 'the price tag is the personality', "if you have to ask how much... I'm asking how much", 'flashiest brand in the game', 'my feet are not ready and neither is my bank account'],
+    vest: ['Wear the Work', 'most serious brand in the game', 'no gimmicks. just shoes', 'the performance guys', 'best shoe for actual hoopers', 'serious shoes for serious people'],
+    boxis: ['say hi to Ray for me', 'since 1964 💙', 'my dad wore these', 'family owned and it shows', 'the heritage brand', 'classic. never goes out of style', 'Ray says hi back, probably'],
+    'f:opt': ['Tasha has said this every year since 2009 😂', 'I admire the optimism', 'never change, Tasha', 'the belief is unmatched', "one day she'll be right", 'I need this level of confidence in my life',
+      'delusional, in the best way', 'Tasha for team president'],
+    'f:panic': ['somebody check on Pete', 'Pete, breathe', 'blood pressure check', 'he does this every game', 'drink some water, Pete', 'the most relatable account on this app', 'Pete is all of us', 'Pete, it is going to be okay (maybe)'],
+    'f:gripe': ['Neil has never been happy a day in his life', 'never satisfied, as advertised', "he'd complain about a title", 'Neil, go outside', 'classic Neil', 'I kind of agree with Neil and it scares me', 'somebody get Neil a hobby'],
+    'f:ruth': ['Ma Ruthie is the best fan in the league', 'we love you, Ma Ruthie 💛', 'protect her at all costs', 'save me a slice of pie', "everybody's grandma", 'season tickets since 1971. legend', 'this made my night',
+      "she's too pure for this app", 'Ma Ruthie for owner'],
+    'f:party': ['save me a seat on the bus 🚌', 'DJ Shuffle never misses a party', "what's the playlist tonight?", 'the bus has been busy this year', "where's the bus picking up?", 'turn it up 🎧', 'somebody check the mileage on that bus',
+      'the bus never stops', 'I need the party bus schedule'],
+    'f:rivA': ['the hater is strong with this one', 'does the hating pay well?', 'this rivalry lives on this account', 'never change, Lou', 'Big Lou has no chill'],
+    'f:rivB': ['the hater is strong with this one', 'does the hating pay well?', 'this rivalry lives on this account', 'never change, Carmen', 'professional hater. unpaid. dedicated'],
+    'f:stan': ['this account never sleeps', 'the dedication is real', 'most loyal account on the app', 'fan account of the year'],
+    'f:mestan': ['this account never sleeps', 'day one, for real', 'the loyalty is unmatched', '{First} should follow this account back', 'notifications on, as instructed 🔔', 'fan account of the year'],
+    'f:hater': ['Kev is obsessed', 'unbothered, but posting daily', 'Kev was not right', 'you think about him more than his own family does', 'receipts pinned, cope pinned', 'get a hobby, Kev', 'ok, that one was kind of fair',
+      'the most bothered unbothered man alive'],
+    // ---- by kind of account, when nothing else is known
+    '@player': ['my guy', 'real one', 'we see you{act}', 'respect', '🙌', '💯', 'hooper{act}', 'one of my favorite players', 'keep going{act}', 'love when {AFirst} posts{act}', 'always rooting for you', '🔥🔥{up}', 'my kid has your jersey',
+      'saw you play in person last month. even better live{act}', 'stays out of the drama and just hoops. respect', 'one of the hardest workers in the league{act}', '{AFirst} is averaging {appg} and still underrated{act}',
+      'the most important player on the {ATn}{act}', 'been a fan since your rookie year', 'underrated and it is not close{act}', 'big fan', 'follow back? 🥺{act}{up}', 'the {ATn} are lucky to have you{act}', "can't wait for the next game{act}",
+      '{AName} is the reason I watch the {ATn}{act}', 'seems like a genuine guy', 'appreciate you, {AFirst}', 'a pro', '👏👏{up}', 'the people love you', 'keep being you{act}', 'future All-Star{act}{up}', 'this league is better with {AFirst} in it',
+      'sign my jersey one day 🙏{up}', 'always shows love to the fans', 'a role model for the kids', 'never change', 'the fans appreciate you more than you know', 'one of the good ones', 'grateful we get to watch you'],
+    '@team': ['w|love this team', 'w|{T} for life', "w|let's go {T}{act}", 'w|{TC} stand up', 'w|every night, win or lose', 'w|been to every home game this year{act}', 'w|season ticket holder, checking in', 'admin 🤝',
+      'whoever runs this account deserves a raise', '👏{up}', 'the {T} play hard every night{act}', 'w|watching every game this year{act}', 'w|this group is fun to watch{act}'],
+    '@fan': ['lol', 'real', 'same', 'this', 'you get it', 'one of us', 'respect', 'big mood', 'I feel that', 'okay, relax 😂', 'fan of the year', 'never change'],
+    '@analyst': ['+take'],
+    '@insider': ['+report'],
+    '@rumor': ['+rumor'],
+    '@meme': ['+meme'],
+    '@media': ['+news'],
+    '@official': ['+news'],
+    '@celeb': ['big fan', 'come to my city', 'legend', 'follow back?', 'we love you', '🔥🔥', 'icon', 'notice me 🥺', 'you never miss', 'first', 'living rent free in my feed'],
+    '@her': ['we love you', 'icon', 'obsessed', 'she never misses', '😍', 'my favorite', 'living for this', 'the caption 😭', 'notice me 🥺', 'iconic behavior', 'say more', 'mother'],
+    '@herme': ['{First} is a lucky man', 'couple goals', 'the timeline is jealous', 'ok, we see you two', 'power couple', '{First} is punching above his weight 😂', 'happy for them'],
+    '@brand': ['need a pair', 'take my money', 'restock when?', 'the prices though 😭', 'been wearing these since high school', 'drop the next colorway already', 'best in the game']
+  };
+  // old saves and other modules: the first matching rule names the topic of a post nobody tagged
+  var RX_TAGS = [['#Retirement', 'retire'], ['#HallOfFame', 'hof'], ['#LastRide', 'lastride'], ['#Finals', 'champs'], ['#MVP', 'award'], ['#Awards', 'award'], ['#AllStar', 'allstars'], ['#Transactions', 'moves'],
+    ['#TradeRequest', 'tradereq'], ['#TradeDeadline', 'deadline'], ['#FreeAgency', 'fa'], ['#OpeningNight', 'seasonopen'], ['#Draft', 'draftday'], ['#Playoffs', 'bracket'], ['#ConeWatch', 'show'], ['#Predictions', 'titlepick'], ['#StatLeaders', 'leaders'], ['#SteeleTop5', 'ranking'],
+    ['#Top10', 'overrated'], ['#LockOfTheNight', 'lock']];
+  var GOSSIP_ACCT = { tea: 1, starwatch: 1 }, BRAND_ACCT = { swish: 1, vest: 1, boxis: 1 };
+  var RX_KEEP = { '@player': 1, '@team': 1, '@her': 1, '@herme': 1, '@brand': 1, '@celeb': 1 };   // kinds of account the crowd talks to directly
+  var RX_HOT = { teamwin: 1, fanwin: 1, bignight: 1, champs: 1, clinch: 1, p_big: 1, p_win: 1, gameday: 1, p_gameday: 1, praise: 1, me_up: 1, award: 1, t_welcome: 1, p_streakW: 1, streakW: 1, sigshoe: 1, shoedrop: 1 };   // where a 🔥 fits
+  var RX_UP = { praise: 1, me_up: 1, bignight: 1, award: 1, p_big: 1 };   // posts about you where the crowd may talk about your season
+  // {act} lines assume the subject still plays; {up} lines are cheerful and stay out of a thread where somebody is hurting
+  var RX_DONE = { retire: 1, hof: 1, p_retire: 1, p_hof: 1 };
+  var RX_DOWN = { retire: 1, p_retire: 1, lastride: 1, p_loss: 1, p_bad: 1, p_streakL: 1, p_bye: 1, t_thanks: 1, teamloss: 1, fanloss: 1, seasonover: 1, gripe: 1, waive: 1, gmfire: 1, tradereq: 1, lockmiss: 1, pickmiss: 1, me_down: 1, roast: 1 };
+  var rxParsed = {}, rxWatch = null;
+  function rxPool(key, own) {   // -> [{ t, s }] with '+other' pools folded in
+    var id = (own ? 'W:' : 'R:') + key; if (rxParsed[id]) return rxParsed[id];
+    var src = (own ? WHO : RX)[key] || [], out = [];
+    src.forEach(function (x) {
+      if (x.charAt(0) === '+') { rxPool(x.slice(1), false).forEach(function (y) { out.push(y); }); return; }
+      var s = x.charAt(1) === '|' && (x.charAt(0) === 'w' || x.charAt(0) === 'l') ? x.charAt(0) : 'n';
+      out.push({ t: s === 'n' ? x : x.slice(2), s: s });
+    });
+    return (rxParsed[id] = out);
+  }
+  function rxGuess(p, ac, aboutMe) {
+    var g = p.g || [], tier = ac ? ac.tier : '', i;
+    if (GOSSIP_ACCT[p.a]) return 'gossip';
+    if (p.c === 'meme') return 'meme';
+    if (p.video) return 'film';
+    if (p._rxd && RX[p._rxd]) { if (tier !== 'fan') return p._rxd; if (!(p.x && p.x.me === -1)) return 'fanbuy'; }   // a fan under a deal talks about buying, not sources
+    if (p.c === 'rum') return tier === 'insider' ? 'report' : 'rumor';
+    if (p.tr) return 'trade';
+    if (p.aw) return 'award';
+    if (p.dr) return 'draftpick';
+    if (p.ct) return p.ct.k === 'shoe' ? 'shoedeal' : p.ct.k === 'sig' ? 'sigshoe' : p.ct.k === 'local' ? 'localdeal' : 'signing';
+    if (p.sc) return 'final';
+    if (tier !== 'player') for (i = 0; i < RX_TAGS.length; i++) if (g.indexOf(RX_TAGS[i][0]) >= 0) return RX_TAGS[i][1];
+    if (aboutMe && p.c === 'ana' && tier !== 'player') return p.x && p.x.me === 1 ? 'me_up' : p.x && p.x.me === -1 ? 'me_down' : 'me_talk';
+    return null;
+  }
+  function rxWhoKey(p, ac, aboutMe) {
+    var a = String(p.a);
+    if (WHO[a]) return a;
+    if (a.indexOf('c:') === 0) return aboutMe ? '@herme' : '@her';
+    if (BRAND_ACCT[a]) return '@brand';
+    return ac && WHO['@' + ac.tier] ? '@' + ac.tier : null;
+  }
+  // everything the crowd may know about one post: its topic, who wrote it, and the facts in it
+  function rxPlan(C, p, ac) {
+    var st = C.st, S = SimM(), P = st.player, r = p._rx, f = {}, k = null, m = {}, ab = p.ab || [], aboutMe = ab.indexOf('me') >= 0, teams = st.league.teams;
+    if (typeof r === 'string') k = r; else if (r && typeof r === 'object') { f = r; k = r.k; }
+    if (k === '-') k = null;   // '-': nothing to add, answer the person
+    else if (!k || !RX[k]) k = rxGuess(p, ac, aboutMe);
+    var tid = f.w != null ? f.w : null, oid = f.l != null ? f.l : null, pid = f.p != null ? f.p : null, C0 = { S: S, st: st };
+    if (p.sc && tid == null) { var aw = p.sc.sa > p.sc.sb; tid = aw ? p.sc.a : p.sc.b; oid = aw ? p.sc.b : p.sc.a; m.ws = Math.max(p.sc.sa, p.sc.sb); m.ls = Math.min(p.sc.sa, p.sc.sb); m.m = m.ws - m.ls; }
+    ab.forEach(function (a) { a = String(a); if (a.indexOf('t:') === 0 && tid == null) tid = a.slice(2); if (a.indexOf('p:') === 0 && pid == null) pid = a.slice(2); });
+    if (pid == null && aboutMe) pid = 'me';
+    if (pid == null && ac && ac.pid) pid = ac.pid;
+    if (tid == null && ac && ac.tid != null && (ac.tier === 'team' || ac.tier === 'fan' || ac.tier === 'player' || p.a === 'loyal')) tid = ac.tid;
+    var pl = pid === 'me' ? P : pid != null ? findAnyP(st, pid) : null, pt = pid === 'me' ? S.myTeam(st) : pl ? teamOf(st, pl.id) : null;
+    if (tid == null && pt) tid = pt.id;
+    var T = tid != null ? S.team(st, tid) : null, O = oid != null ? S.team(st, oid) : null;
+    if (T) { m.T = T.name; m.TC = T.city; var tr = recStr(C0, T.id); if (tr !== '0-0') m.TR = tr; }
+    if (O) m.O = O.name;
+    if (m.ws != null || f.ws != null) { if (f.ws != null) { m.ws = f.ws; m.ls = f.ls; m.m = f.ws - f.ls; } if (T && O) { m.W = T.name; m.L = O.name; } if (m.m <= 5) m.cl = ''; if (m.m >= 20) m.bl = ''; }
+    if (pl) {
+      m.P = pl.name; m.S = pl.last || sur(pl.name); m.F = first(pl.name);
+      var av = S.seasonAvg(st, pid === 'me' ? { isMe: true } : pl); if (av && av.pts != null && av.g >= 3) m.ppg = f1(av.pts);
+    }
+    if (f.pts != null) m.pts = f.pts;
+    if (f.n != null) m.n = f.n;
+    (f.g || []).forEach(function (x) { if (x) m[x] = ''; });
+    if (!RX_DONE[k]) m.act = '';
+    if (!RX_DOWN[k]) m.up = '';
+    // the account itself, and you
+    if (ac && ac.pid) { var ap = findAnyP(st, ac.pid); if (ap) { m.AName = ap.name; m.AFirst = first(ap.name); var pa = S.seasonAvg(st, ap); if (pa && pa.pts != null && pa.g >= 3) m.appg = f1(pa.pts); } }
+    if (ac && ac.tid != null) { var AT = S.team(st, ac.tid); if (AT) m.ATn = AT.name; }
+    var MT = S.myTeam(st); m.First = first(P.name); if (MT) m.Tn = MT.name;
+    // the topic first; then the person, when the crowd knows them by name (a host, a recurring fan, a player, a team);
+    // lines for that kind of account are only a spare, for a thread the first two cannot fill
+    var who = rxWhoKey(p, ac, aboutMe), pools = [], named = who && (who.charAt(0) !== '@' || RX_KEEP[who]);
+    if (k) pools.push([rxPool(k, false), 3]);
+    if (who && (named || !k) && rxPool(who, true).length) pools.push([rxPool(who, true), k ? 1.2 : 3]);
+    var base = ac && WHO['@' + ac.tier] ? '@' + ac.tier : null, spare = base && base !== who ? rxPool(base, true) : who && !named && k ? rxPool(who, true) : null;
+    if (!pools.length) { pools.push([spare || rxPool('take', false), 1]); spare = null; }
+    return { k: k, who: who, m: m, pools: pools, spare: spare, w: T ? teams.indexOf(T) : -1, l: O ? teams.indexOf(O) : -1, mine: aboutMe && !!RX_UP[k] };
+  }
+  var RX_EMO = ['🔥', '💯', '👏', '‼️'], RX_CALM = ['🙏', '‼️'], RX_SOFT = ['🙏', '🫡'], RX_LOL = ['😭', '😂', '💀'];
+  // fill a post by somebody else with crowd replies until it has `want`
+  function rxFill(C, p, want, ac) {
+    var st = C.st, R = C.R, plan = rxPlan(C, p, ac), nT = st.league.teams.length;
+    p.rep = p.rep || [];
+    var from = p.rep.length, sides = rxWatch ? [] : null;
+    var have = {}; p.rep.forEach(function (r) { have[r.t] = 1; });
+    var deck = function (lines, wt) {
+      var q = [];
+      lines.forEach(function (c) {
+        if ((c.s === 'w' && plan.w < 0) || (c.s === 'l' && plan.l < 0)) return;
+        var t = fill(c.t, plan.m); if (/\{\w+\}/.test(t) || !t || have[t]) return;
+        q.push({ t: t, s: c.s });
+      });
+      return { w: wt, q: R.shuffle(q) };
+    };
+    var decks = plan.pools.map(function (x) { return deck(x[0], x[1]); }).filter(function (d) { return d.q.length; }), room = 0;
+    decks.forEach(function (d) { room += d.q.length; });
+    if (plan.spare && room < (want - p.rep.length) * 1.15) { var sd = deck(plan.spare, 0.5); sd.q.forEach(function (c) { c.sp = 1; }); if (sd.q.length) decks.push(sd); }
+    if (plan.mine) { var mf = crowdFacts(st, p, ac), mq = []; REAL.mine.forEach(function (t0) { var t = fill(t0, mf); if (!/\{\w+\}/.test(t) && !/\byour?\b/i.test(t) && !have[t]) mq.push({ t: t, s: 'n' }); }); if (mq.length) decks.push({ w: 0.5, q: R.shuffle(mq).slice(0, 3) }); }
+    var used = {}, n = 0, tries = 0, salt = hash(String(p.at) + ':' + p.t), laugh = plan.k === 'meme' || plan.k === 'memeroast';
+    while (p.rep.length < want && decks.length && tries++ < want * 8) {
+      var tot = 0, i; for (i = 0; i < decks.length; i++) tot += decks[i].w;
+      var x = R.f() * tot, d = decks[decks.length - 1]; for (i = 0; i < decks.length; i++) { x -= decks[i].w; if (x < 0) { d = decks[i]; break; } }
+      var c = d.q.pop(); if (!d.q.length) decks.splice(decks.indexOf(d), 1);
+      if (have[c.t]) continue;
+      var ti = c.s === 'w' ? plan.w : c.s === 'l' ? plan.l : -1;
+      var id = ti >= 0 ? ti + nT * R.int(0, Math.floor((4999 - ti) / nT)) : (salt + n * 7919 + R.int(0, 9999)) % 5000;
+      if (used[id]) { id = ti >= 0 ? ti + nT * R.int(0, Math.floor((4999 - ti) / nT)) : (id + 1 + R.int(0, 4000)) % 5000; if (used[id]) continue; }
+      used[id] = 1; have[c.t] = 1; n++;
+      var t = c.t;
+      if (t.length < 26 && /^[A-Za-z' ]+$/.test(t) && R.chance(0.12)) { var t2 = t + ' ' + R.pick(laugh ? RX_LOL : RX_DOWN[plan.k] ? RX_SOFT : RX_HOT[plan.k] && c.s !== 'l' ? RX_EMO : RX_CALM); if (!have[t2]) { t = t2; have[t2] = 1; } }
+      p.rep.push({ a: 'x:' + id, t: t, at: (p.at || 0) + R.int(1, 300) });
+      if (sides) sides.push({ a: 'x:' + id, t: t, s: c.s, sp: c.sp || 0 });
+    }
+    if (rxWatch) { try { rxWatch(p, plan, sides, from); } catch (e) { } }
+    p.rep.sort(function (a, b) { return a.at - b.at; });
   }
 
   // ------------------------------------------------------------------ the voices: lines shared by several generators
@@ -990,14 +1504,14 @@
     var bU = best(us), bT = best(them), meL = my.sat ? null : my.line;
     var tops = [bU, bT].filter(Boolean).map(function (l) { return (l.me ? P.name : l.p.name) + ' ' + l.L.pts; }).join(', ');
     post(C, 'wire', 'news', lab + line(C, 'wire', ['FINAL{ot}: {W} {ws}, {L} {ls}. {tops}.', 'Final{ot} in {city}: {W} {ws}, {L} {ls}. Leading scorers: {tops}.', '{W} {ws}, {L} {ls}. Final{ot}. {tops}.'],
-      { W: g.W.name, L: g.L.name, ws: g.ws, ls: g.ls, ot: ot, tops: tops, city: (g.home ? us : them).city }) + (po && C.night.ser && C.night.ser.status ? ' ' + C.night.ser.status + '.' : ''), { dt: 2, k: 'final', sc: sc(g, po), ab: ['t:' + us.id, 't:' + them.id].concat(meL ? ['me'] : []), g: ['t:' + us.id] });
+      { W: g.W.name, L: g.L.name, ws: g.ws, ls: g.ls, ot: ot, tops: tops, city: (g.home ? us : them).city }) + (po && C.night.ser && C.night.ser.status ? ' ' + C.night.ser.status + '.' : ''), { dt: 2, k: 'final', rx: 'final', sc: sc(g, po), ab: ['t:' + us.id, 't:' + them.id].concat(meL ? ['me'] : []), g: ['t:' + us.id] });
     // your team's account
     var tag = teamTag(us), M = { ws: g.ws, ls: g.ls, opp: them.name, me: P.name, P: sur(P.name), pts: meL ? meL.pts : 0, top: bU ? (bU.me ? P.name : bU.p.name) : us.name, tp: bU ? bU.L.pts : 0, tag: tag, rec: recStr(C, us.id) };
     var wBase = ['FINAL. {Name} WIN {ws}-{ls}! {tag}', 'Ball game. {ws}-{ls} over the {opp}. {tag} 💪', 'W. 🧹 {top} with {tp}. {tag}', 'That\'s a dub! {ws}-{ls}. {rec} on the season. {tag}'], wPool = wBase;
     if (meL && meL.pts >= 25) wPool = ['{me} said not tonight. {pts} PTS and a {ws}-{ls} win. {tag}', '{P} TOOK OVER. {pts} in the win. 🔥 {tag}', 'Give it up for {me}: {pts} points. {Name} win {ws}-{ls}. {tag}'];
     var lPool = ['Final from {city}. We go again next game.', 'Not our night. Final: {ls}-{ws}. {top} led the way with {tp}.', 'Final: {ls}-{ws}. On to the next one. {tag}', 'Tough one. {top} with {tp}. We\'ll be back.'];
     M.Name = us.name.toUpperCase(); M.city = (g.home ? us : them).city;
-    post(C, 't:' + us.id, 'news', line(C, 't:' + us.id, win ? wPool : lPool, M), { dt: 6, k: 'team', ab: ['t:' + us.id].concat(meL ? ['me'] : []), mag: win ? 1.3 : 0.7 });
+    post(C, 't:' + us.id, 'news', line(C, 't:' + us.id, win ? wPool : lPool, M), { dt: 6, k: 'team', ab: ['t:' + us.id].concat(meL ? ['me'] : []), mag: win ? 1.3 : 0.7, rx: { k: win ? 'teamwin' : 'teamloss', w: us.id, l: them.id, p: bU ? (bU.me ? 'me' : bU.p.id) : null } });
     // the opponent's account: teamNight (03e-teams.js) posts every team's final now
     C.my = { g: g, win: win, L: meL, grade: my.grade, mvp: my.mvp, gw: my.gw || 0, sat: my.sat, bU: bU, bT: bT };
   }
@@ -1015,7 +1529,7 @@
       return g.W.abbr + ' ' + g.ws + ', ' + g.L.abbr + ' ' + g.ls + (t ? ' (' + sur(t[1]) + ' ' + t[2] + ')' : '');
     });
     post(C, 'wire', 'news', (C.night.po ? 'Elsewhere in the playoffs:\n' : line(C, 'wire', ['Around the league tonight:', 'Tonight\'s other finals:', 'The rest of the slate:', 'Final scores from around the league:']) + '\n') + rows.join('\n'),
-      { dt: 40, k: 'final', ab: list.map(function (g) { return 't:' + g.W.id; }) });
+      { dt: 40, k: 'final', rx: 'slate', ab: list.map(function (g) { return 't:' + g.W.id; }) });
   }
   function starPosts(C) {
     var top = C.lines[0]; if (!top) return;
@@ -1026,14 +1540,14 @@
       post(C, 'htv', 'news', line(C, 'htv', td ? ['Triple-double for {n}: {pts} PTS, {reb} REB, {ast} AST in the {T}\' {res} over the {O}.', '{n} filled up the box tonight: {pts}/{reb}/{ast}. 📈']
         : top.won ? ['{n} tonight: {pts} PTS on {fg} shooting in the {T} win over the {O}. 🔥', '{pts} for {n}. The {T} beat the {O} and it wasn\'t close to anyone else\'s night.', 'Bucket after bucket. {n} goes for {pts} as the {T} get past the {O}.']
           : ['{n} put up {pts} on {fg} shooting, but the {O} got the win.', '{pts} from {n} in a losing effort against the {O}.'], Object.assign(M, { res: top.won ? 'win' : 'loss' })),
-        { dt: 25, k: 'final', ln: ln(pid, nm, top.t.id, L), ab: [isMe ? 'me' : 'p:' + pid, 't:' + top.t.id], g: [isMe ? 'me' : 'p:' + pid], mag: 1.4 });
+        { dt: 25, k: 'final', rx: { k: 'bignight', p: pid, w: top.t.id, l: top.o.id, pts: L.pts, g: [top.won ? 'won' : 'lost', td ? 'td' : null] }, ln: ln(pid, nm, top.t.id, L), ab: [isMe ? 'me' : 'p:' + pid, 't:' + top.t.id], g: [isMe ? 'me' : 'p:' + pid], mag: 1.4 });
     }
     if (L.pts >= 30 && record && (hi || C.night.week >= 3)) {
       w.arc.hi = { s: s, pts: L.pts, n: nm };
-      post(C, 'league', 'news', fill('{n} scored {pts} points tonight, the most by any player in a game this season.', { n: nm, pts: L.pts }), { dt: 60, k: 'official', img: pic(C, 'court', pid, { pose: C.R.pick(['dunk', 'shoot', 'celebrate']) }), ab: [isMe ? 'me' : 'p:' + pid], g: [isMe ? 'me' : 'p:' + pid], mag: 1.6 });
+      post(C, 'league', 'news', fill('{n} scored {pts} points tonight, the most by any player in a game this season.', { n: nm, pts: L.pts }), { dt: 60, k: 'official', rx: { k: 'bignight', p: pid, w: top.t.id, l: top.o.id, pts: L.pts, g: [top.won ? 'won' : 'lost'] }, img: pic(C, 'court', pid, { pose: C.R.pick(['dunk', 'shoot', 'celebrate']) }), ab: [isMe ? 'me' : 'p:' + pid], g: [isMe ? 'me' : 'p:' + pid], mag: 1.6 });
     } else if (!hi) w.arc.hi = { s: s, pts: L.pts, n: nm };
     if (L.pts >= 45) post(C, 'dyn', 'news', line(C, 'dyn', ['🚨 {N} JUST DROPPED {pts}. 🚨', '🧨 {pts} POINTS. {N}. THE DESK IS GOING TO BE LOUD TOMORROW.', '🚨 {N}: {pts} PTS. Somebody check on the {O}.']
-      , { N: nm.toUpperCase(), pts: L.pts, O: top.o.name }), { dt: 12, k: 'breaking', bk: 1, img: pic(C, 'court', pid, { pose: 'dunk' }), ab: [isMe ? 'me' : 'p:' + pid], g: [isMe ? 'me' : 'p:' + pid], mag: 2.2 });
+      , { N: nm.toUpperCase(), pts: L.pts, O: top.o.name }), { dt: 12, k: 'breaking', bk: 1, rx: { k: 'bignight', p: pid, w: top.t.id, l: top.o.id, pts: L.pts, g: [top.won ? 'won' : 'lost'] }, img: pic(C, 'court', pid, { pose: 'dunk' }), ab: [isMe ? 'me' : 'p:' + pid], g: [isMe ? 'me' : 'p:' + pid], mag: 2.2 });
     // the player himself, when he has an account and something to say
     C.lines.slice(0, 6).forEach(function (l) {
       if (l.me || !hasAcct(l.p) || l.L.pts < 26 || !pReady(C, l.p) || C.R.chance(0.45)) return;
@@ -1048,7 +1562,7 @@
       }[sty];
       var P0 = persona(C, l.p), t0 = P0 && l.won && C.R.chance(0.5) ? P0.cat : line(C, 'p:' + l.p.id, good, { pts: l.L.pts, Name: l.t.name });
       if (P0 && P0.habit === 'wins' && !l.won) return;
-      if (post(C, 'p:' + l.p.id, 'ana', inVoice(C, l.p, t0), { dt: C.R.int(60, 200), k: 'player', img: playerPic(C, l.p.id, t0, l.L.pts >= 35 ? 'career' : 'night'), ab: ['p:' + l.p.id] })) pMark(C, l.p);
+      if (post(C, 'p:' + l.p.id, 'ana', inVoice(C, l.p, t0), { dt: C.R.int(60, 200), k: 'player', img: playerPic(C, l.p.id, t0, l.L.pts >= 35 ? 'career' : 'night'), ab: ['p:' + l.p.id], rx: { k: l.won ? 'p_big' : 'p_loss', w: l.t.id, l: l.o.id } })) pMark(C, l.p);
     });
   }
 
@@ -1083,11 +1597,11 @@
         : ['{p} scored {pts}. It took {fga} shots. I\'m not handing out credit for volume. The {T} {won} in spite of the shot diet, not because of it.',
           '{pts} points, {fg} from the field. Everybody\'s going to post the number. I\'m posting the field goal attempts.'];
       M2.won = top.won ? 'won' : 'lost';
-      post(C, 'deac', 'ana', line(C, 'deac', pool, M2), { k: 'take', ab: ['p:' + top.p.id], g: ['p:' + top.p.id], mag: 1.3 });
+      post(C, 'deac', 'ana', line(C, 'deac', pool, M2), { k: 'take', rx: effOk ? 'praise' : 'overrated', ab: ['p:' + top.p.id], g: ['p:' + top.p.id], mag: 1.3 });
       if (C.R.chance(0.5) && take()) {
         var stp = (top.p.superstar || L2.pts >= 38);
         post(C, 'tone', 'ana', line(C, 'tone', stp ? ['{P} cooked tonight. Put some gravy on it 🍗', 'Young fella {P} with {pts}. I\'m bein\' real, that\'s a problem for the whole league.', '{P} finna have the desk arguing for a week. {pts} piece. No cap. 🔥']
-          : ['Lowkey {P} been hoopin\' all year and nobody noticed. {pts} tonight. Unc noticed.', '{P}! {pts}! Somebody tell the {O} the game started. 😂'], M2), { k: 'take', ab: ['p:' + top.p.id] });
+          : ['Lowkey {P} been hoopin\' all year and nobody noticed. {pts} tonight. Unc noticed.', '{P}! {pts}! Somebody tell the {O} the game started. 😂'], M2), { k: 'take', rx: 'praise', ab: ['p:' + top.p.id] });
       }
       // Steele flips on whoever he flipped on last
       steeleOn(C, top);
@@ -1097,7 +1611,7 @@
     if (brick && take()) {
       C.brick = brick;
       var Mb = { P: brick.p.last || sur(brick.p.name), fg: fgTxt(brick.L), O: brick.o.name };
-      post(C, 'tone', 'ana', line(C, 'tone', ['{fg} from {P} tonight. Kids\' menu. 🍟', '{P} went {fg}. Nephew. NEPHEW. 😭', 'In my era you shoot {fg}, you walkin\' home from the arena. I\'m bein\' real.', 'Somebody check {P}\'s shoes, ain\'t no way. {fg}. 😂'], Mb), { k: 'take', ab: ['p:' + brick.p.id], g: ['p:' + brick.p.id] });
+      post(C, 'tone', 'ana', line(C, 'tone', ['{fg} from {P} tonight. Kids\' menu. 🍟', '{P} went {fg}. Nephew. NEPHEW. 😭', 'In my era you shoot {fg}, you walkin\' home from the arena. I\'m bein\' real.', 'Somebody check {P}\'s shoes, ain\'t no way. {fg}. 😂'], Mb), { k: 'take', rx: 'roast', ab: ['p:' + brick.p.id], g: ['p:' + brick.p.id] });
     }
     // the coach / team story of the night: a blowout, an upset, a streak
     var blow = C.G.filter(function (g) { return g.m >= 24; }).sort(function (a, b) { return b.m - a.m; })[0];
@@ -1107,16 +1621,16 @@
       var Mw = { W: blow.W.name, L: blow.L.name, m: blow.m, ls: blow.ls, ws: blow.ws, Lc: blow.L.city, coach: blow.L.coach ? blow.L.coach.name : 'the coach' };
       if (C.R.chance(0.5)) post(C, 'dorsey', 'ana', line(C, 'dorsey', ['You lose by {m}, that\'s not a scheme problem. That\'s a want-to problem. {L} locker room should be quiet tonight. It should be.',
         'The {W} pushed the {L} around for 48 minutes. That\'s grown-man basketball. You either answer it or you get used to it.',
-        'Giving up {ws} points. When I played, a coach would\'ve locked the doors and turned the lights off. {L}, figure it out.'], Mw), { k: 'take', ab: ['t:' + blow.L.id], g: ['t:' + blow.L.id], x: { coach: blow.L.id } });
+        'Giving up {ws} points. When I played, a coach would\'ve locked the doors and turned the lights off. {L}, figure it out.'], Mw), { k: 'take', rx: { k: 'blowout', w: blow.W.id, l: blow.L.id, ws: blow.ws, ls: blow.ls }, ab: ['t:' + blow.L.id], g: ['t:' + blow.L.id], x: { coach: blow.L.id } });
       else post(C, 'deac', 'ana', line(C, 'deac', ['The {L} lost by {m} to the {W}. That\'s not a bad night. That\'s a message. Somebody in that locker room has to answer it.',
-        '{m} points. I don\'t care about the schedule, I don\'t care who was tired. A {m}-point loss is a choice the {L} made in the first half.'], Mw), { k: 'take', ab: ['t:' + blow.L.id], g: ['t:' + blow.L.id], x: { coach: blow.L.id } });
+        '{m} points. I don\'t care about the schedule, I don\'t care who was tired. A {m}-point loss is a choice the {L} made in the first half.'], Mw), { k: 'take', rx: { k: 'blowout', w: blow.W.id, l: blow.L.id, ws: blow.ws, ls: blow.ls }, ab: ['t:' + blow.L.id], g: ['t:' + blow.L.id], x: { coach: blow.L.id } });
     }
     if (ups && ups !== blow && C.R.chance(0.5) && take()) {
       var tu = ups.top[ups.W === ups.a ? 0 : 1], Mu = { W: ups.W.name, L: ups.L.name, Wc: ups.W.city, s: tu ? tu[1] : ups.W.name, pts: tu ? tu[2] : '', rec: recStr(C, ups.W.id) };
       post(C, 'deac', 'ana', line(C, 'deac', ['Nobody gave the {W} a chance tonight. I didn\'t either. {s} with {pts} and a defense that actually talked to each other. Credit where it\'s due.',
-        'The {W} ({rec}) beat the {L}. That\'s not luck. They made the {L} play in the half court and the {L} didn\'t have answers.'], Mu), { k: 'take', ab: ['t:' + ups.W.id], g: ['t:' + ups.W.id] });
+        'The {W} ({rec}) beat the {L}. That\'s not luck. They made the {L} play in the half court and the {L} didn\'t have answers.'], Mu), { k: 'take', rx: { k: 'upset', w: ups.W.id, l: ups.L.id, ws: ups.ws, ls: ups.ls }, ab: ['t:' + ups.W.id], g: ['t:' + ups.W.id] });
       if (C.R.chance(0.6) && take()) post(C, 'tripp', 'ana', line(C, 'tripp', ['called the {W} winning tonight. didnt post it. but i called it. in my heart', 'the {W} are the best team in the league. one game sample. thats all i need',
-        'everybody acting surprised the {W} won. i was not surprised. i am never surprised. i was asleep'], Mu), { k: 'take', ab: ['t:' + ups.W.id] });
+        'everybody acting surprised the {W} won. i was not surprised. i am never surprised. i was asleep'], Mu), { k: 'take', rx: { k: 'upset', w: ups.W.id, l: ups.L.id, ws: ups.ws, ls: ups.ls }, ab: ['t:' + ups.W.id] });
     }
     var streak = C.G.map(function (g) { return { g: g, t: g.W, s: streakOf(C, g.W.id) }; }).concat(C.G.map(function (g) { return { g: g, t: g.L, s: streakOf(C, g.L.id) }; }))
       .filter(function (x) { return Math.abs(x.s) >= 5 && Math.abs(x.s) % (Math.abs(x.s) >= 9 ? 3 : 2) === 1; }).sort(function (a, b) { return Math.abs(b.s) - Math.abs(a.s); })[0];
@@ -1125,7 +1639,7 @@
       var r = rankMap(C)[streak.t.id] || {}, Ms = { T: streak.t.name, c: streak.t.city, n: Math.abs(streak.s), rank: ord(r.rank || 15), rec: recStr(C, streak.t.id) };
       post(C, 'deac', 'ana', line(C, 'deac', streak.s > 0 ? ['The {T} have won {n} straight. They\'re {rec}, {rank} in the league, and nobody is talking about them. Pay attention.', '{n} in a row for {c}. At some point it stops being a hot stretch and starts being who you are.']
         : ['{n} straight losses for the {T}. At some point you stop looking at the effort and start looking at the roster.', 'The {T} have lost {n} in a row. {rec}. That front office has decisions to make, and they know it.'], Ms),
-        { k: 'take', ab: ['t:' + streak.t.id], g: ['t:' + streak.t.id], x: streak.s < 0 ? { gm: streak.t.id } : null });
+        { k: 'take', rx: { k: streak.s > 0 ? 'streakW' : 'streakL', w: streak.t.id, n: Math.abs(streak.s) }, ab: ['t:' + streak.t.id], g: ['t:' + streak.t.id], x: streak.s < 0 ? { gm: streak.t.id } : null });
     }
     // Tripp, most nights, about something, sometimes about nothing
     if (C.R.chance(0.72) && take()) trippNight(C, top);
@@ -1148,7 +1662,7 @@
       arc.n[k] = (arc.n[k] || 0) + 1;
       post(C, 'eli', 'ana', line(C, 'eli', ['Triple-double for {p}: {pts}/{reb}/{ast}. That\'s number {n} this season. Every one of them came {res}. Make of that what you will (I made a spreadsheet).',
         '{p} tonight: {pts}/{reb}/{ast}. Triple-double #{n} on the year. Box score stuffing is undefeated in my heart. 📊'], { p: td.me ? P.name : td.p.name, pts: td.L.pts, reb: td.L.reb, ast: td.L.ast, n: arc.n[k], res: td.won ? 'in a win' : 'in a loss, which, fine' }),
-        { k: 'take', ab: [td.me ? 'me' : 'p:' + td.p.id] });
+        { k: 'take', rx: 'praise', ab: [td.me ? 'me' : 'p:' + td.p.id] });
     }
     // the loyalist's team played
     var lt = teamT(C, fansOf(st).loyal), lg = lt && C.G.filter(function (g) { return g.a === lt || g.b === lt; })[0];
@@ -1173,20 +1687,20 @@
       duke: lean >= 0 ? ['That young fella {me} can hoop, I tell you what.', '{me} done put up {pts}. Lord have mercy.'] : ['{me} had a rough one. Happens to the best of us.', 'Young fella {P} gon\' bounce back. I reckon.']
     };
     var text = h === 'duke' ? dukeSay(C, pools.duke, Object.assign({ city: C.my.g.b.city }, M)) : line(C, h, pools[h], M);
-    post(C, h, 'ana', text, { k: 'take', ab: ['me'], g: ['me'], x: x, mag: 1.4 });
+    post(C, h, 'ana', text, { k: 'take', rx: gw > 0 || (!gw && lean >= 1) ? 'me_up' : gw < 0 || lean < 0 ? 'me_down' : 'me_talk', ab: ['me'], g: ['me'], x: x, mag: 1.4 });
   }
   function steeleOn(C, top) {
     var w = C.w, s = w.arc.steele = w.arc.steele || {}, L = top.L, nm = top.p.name;
     if (L.pts >= 38 && s.on !== top.p.id && C.R.chance(0.55)) {
       s.on = top.p.id; s.n = nm; s.s = C.season;
       post(C, 'steele', 'ana', line(C, 'steele', ['🚨 I\'M CALLING IT: {N} IS A TOP 3 PLAYER IN THIS LEAGUE. {pts} TONIGHT. SAVE THIS POST.', 'NEW TOP 3. {N}. I DON\'T WANT TO HEAR IT. {pts} POINTS. 🔥🔥', 'IF YOU DON\'T HAVE {N} TOP 5 AFTER TONIGHT YOU ARE NOT A SERIOUS PERSON.'],
-        { N: nm.toUpperCase(), pts: L.pts }), { k: 'take', ab: ['p:' + top.p.id], g: ['p:' + top.p.id], mag: 1.2 });
+        { N: nm.toUpperCase(), pts: L.pts }), { k: 'take', rx: 'praise', ab: ['p:' + top.p.id], g: ['p:' + top.p.id], mag: 1.2 });
     }
     var on = s.on && C.lines.filter(function (l) { return !l.me && l.p.id === s.on; })[0];
     if (on && on.L.fga >= 10 && on.L.fgm / on.L.fga < 0.36 && s.off !== C.key) {
       s.off = C.key; var who = s.n; s.on = null;
       post(C, 'steele', 'ana', line(C, 'steele', ['I\'m OFF {n}. Was never on him. Don\'t look it up.', 'Correction: {n} is not top 3. He was never top 3. Whoever said that should be ashamed. ({fg} tonight.)', '{fg}. I\'m done with {n}. Taking applications for my new top 3.'],
-        { n: who, fg: fgTxt(on.L) }), { k: 'take', ab: ['p:' + on.p.id], g: ['p:' + on.p.id], mag: 1.3 });
+        { n: who, fg: fgTxt(on.L) }), { k: 'take', rx: 'roast', ab: ['p:' + on.p.id], g: ['p:' + on.p.id], mag: 1.3 });
     }
   }
   function trippNight(C, top) {
@@ -1204,10 +1718,10 @@
       return;
     }
     if (nemL && nemL.L.pts >= 20) return void post(C, 'tripp', 'ana', line(C, 'tripp', ['{n} had {pts}. empty calories. ive had salads with more impact', '{n} {pts} points and i still wouldnt start him in a pickup game at my gym. (i dont go to a gym)', 'everybody loving {n}s {pts} tonight. stat padding is a crime and im the only cop'],
-      { n: sur(nem.name), pts: nemL.L.pts }), { k: 'take', ab: ['p:' + nem.id], g: ['p:' + nem.id], mag: 1.3, hint: 'nem' });
+      { n: sur(nem.name), pts: nemL.L.pts }), { k: 'take', rx: 'overrated', ab: ['p:' + nem.id], g: ['p:' + nem.id], mag: 1.3, hint: 'nem' });
     if (guyL) return void post(C, 'tripp', 'ana', line(C, 'tripp', guyL.L.pts >= 14 ? ['{n} {pts} tonight. top 10 player. i will not be taking questions', 'told yall about {n}. {pts} points. the league is scared to admit it', 'im taking {n} over half this league idc. {pts} tonight. look it up (dont)']
       : ['{n} had {pts}. he was saving his legs for something bigger. you wouldnt understand', '{n} only had {pts} because the {o} knew. they KNEW. they sent everybody at him (they did not)'],
-      { n: sur(guy.name), pts: guyL.L.pts, o: guyL.o.name }), { k: 'take', ab: ['p:' + guy.id], g: ['p:' + guy.id], hint: 'guy' });
+      { n: sur(guy.name), pts: guyL.L.pts, o: guyL.o.name }), { k: 'take', rx: guyL.L.pts >= 14 ? 'praise' : null, ab: ['p:' + guy.id], g: ['p:' + guy.id], hint: 'guy' });
     if (close && C.R.chance(0.5)) return void post(C, 'tripp', 'ana', line(C, 'tripp', ['that was NOT a foul. i dont care what the replay says', '{W} by {m}. refs decided that one and i have no evidence', 'the last two minutes of {W}-{L} should be studied by scientists. or by me. im basically a scientist'],
       { W: close.W.name, L: close.L.name, m: close.m }), { k: 'take', ab: ['t:' + close.L.id] });
     var pool = ['im taking the 12th man on the {T} over half the league idc', 'yall are sleeping on the {C} {T}', 'centers should be banned from shooting threes', 'free throws should be worth 3 if you make it look cool',
@@ -1234,7 +1748,7 @@
       : ['Refs had money on this one. I\'m not saying, I\'m just saying.', 'We were missing our energy tonight. That\'s on the schedule makers. Back-to-backs should be illegal.', 'Down {m}. Fine. The {O} needed it more. We\'re fine. EVERYBODY RELAX.', 'Not one person on the {T} played badly tonight. Except the refs. They\'re not on the {T} but you get it.'];
     if (gone && C.R.chance(0.4)) pool = won ? ['Won without {me}. Just saying. Some of us noticed.'] : ['We miss {me}. There. I said it. I\'m not okay.'];
     if (!won && s <= -4) pool = ['{n} in a row. I\'m not panicking. I\'m concerned. There\'s a difference and I\'ll explain it on the pod.'];
-    post(C, 'loyal', 'ana', line(C, 'loyal', pool, Object.assign(M, { me: me.name, n: Math.abs(s) })), { k: 'take', ab: ['t:' + lt.id], x: !won ? null : null });
+    post(C, 'loyal', 'ana', line(C, 'loyal', pool, Object.assign(M, { me: me.name, n: Math.abs(s) })), { k: 'take', rx: { k: won ? 'fanwin' : 'fanloss', w: lt.id, l: opp.id }, ab: ['t:' + lt.id], x: !won ? null : null });
   }
 
   // ---- fans of the teams that played
@@ -1267,13 +1781,14 @@
       n++;
       var ftx = line(C, 'f:' + k, pool, M), fsc = scnFor(ftx);
       var fimg = fsc && fsc !== 'gym' ? pic(C, 'snap', null, { s: fsc }) : won && (k === 'opt' || k === 'party' || k === 'ruth' || k === 'loyal') && C.R.chance(0.25) ? pic(C, 'arena', null, { a: g.W.id, b: g.L.id, sa: g.ws, sb: g.ls, fin: 1 }) : null;
-      post(C, 'f:' + k, 'ana', ftx, { k: 'fan', img: fimg, ab: ['t:' + t.id], x: !won && (k === 'gripe' || k === 'panic') && t.id === C.st.player.teamId ? { coach: t.id } : null });
+      var riv = k === 'rivA' || k === 'rivB';
+      post(C, 'f:' + k, 'ana', ftx, { k: 'fan', rx: { k: riv ? 'troll' : k === 'gripe' ? 'gripe' : won ? 'fanwin' : 'fanloss', w: t.id, l: riv ? (rt ? rt.id : null) : opp.id }, img: fimg, ab: ['t:' + t.id], x: !won && (k === 'gripe' || k === 'panic') && t.id === C.st.player.teamId ? { coach: t.id } : null });
     });
     // the stan defends his guy; your own stan and hater show up once you are somebody
     var sp = F.stan && findP(C, F.stan), sl = sp && C.lines.filter(function (l) { return !l.me && l.p.id === sp.id; })[0];
     if (sl && C.R.chance(0.6)) post(C, 'f:stan', 'ana', line(C, 'f:stan', sl.L.pts >= 25 ? ['{P} {pts} {reb} {ast}. BEST PLAYER IN THE WORLD AND IT\'S NOT CLOSE.', '{P} did THAT. {pts} points. Where are the haters now??', 'MVP. MVP. MVP. ({pts} tonight btw)']
       : ['{P} was clearly playing through something. Leave him alone. 🙏', '{pts} points is a slump for {P}. Think about that. THINK about it.', 'The refs were not letting {P} play tonight. Disgraceful.'],
-      { P: sur(sp.name), pts: sl.L.pts, reb: sl.L.reb, ast: sl.L.ast }), { k: 'fan', ab: ['p:' + sp.id] });
+      { P: sur(sp.name), pts: sl.L.pts, reb: sl.L.reb, ast: sl.L.ast }), { k: 'fan', rx: 'stan', ab: ['p:' + sp.id] });
     var me = C.my, P = C.st.player;
     if (me && me.L && !me.sat) {
       var big = (P.fans || 0) >= 60000 || (P.fame || 0) >= 18, L = me.L, Mm = { P: sur(P.name).toUpperCase(), me: P.name, pts: L.pts, fg: fgTxt(L) };
@@ -1305,7 +1820,7 @@
     if (C.brick && can()) {
       var b = C.brick; n++;
       post(C, C.R.chance(0.5) ? 'brick' : 'memes', 'meme', line(C, 'brickm', ['{P} tonight: {fg} 🧱🧱🧱', '{P} applying for a construction license after going {fg}:', 'The {O} building a statue of {P} after tonight ({fg})', 'Bricklayers union welcoming {P} after a {fg} night 🧱'], { P: b.p.name, fg: fgTxt(b.L), O: b.o.name }),
-        { k: 'meme', img: memeImg(C, 'brick', b.p.id, { t1: (b.p.last || sur(b.p.name)).toUpperCase(), t2: b.L.fgm + '-FOR-' + b.L.fga }), ab: ['p:' + b.p.id], g: ['p:' + b.p.id], x: b.t.id === C.st.player.teamId ? { mate: b.p.id } : null, mag: 1.5 });
+        { k: 'meme', rx: 'memeroast', img: memeImg(C, 'brick', b.p.id, { t1: (b.p.last || sur(b.p.name)).toUpperCase(), t2: b.L.fgm + '-FOR-' + b.L.fga }), ab: ['p:' + b.p.id], g: ['p:' + b.p.id], x: b.t.id === C.st.player.teamId ? { mate: b.p.id } : null, mag: 1.5 });
     }
     var top = C.lines.filter(function (l) { return !l.me; })[0];
     if (top && top.L.pts >= 40 && can()) { n++; post(C, 'bench', 'meme', line(C, 'bench', ['nobody:\nthe {O} defense guarding {P}: 🚪', 'the {O} coaching staff watching {P} score {pts}: 🧍', '{P} tonight: 🗣️ "who\'s guarding me" {O}: 🦗', 'me: I can guard {P}\n{P}: {pts} points\nme: I can not guard {P}'],
@@ -1329,18 +1844,18 @@
     var P = C.st.player, recs = m.rec || {};
     if (p.bet && p.bet.loser) {
       var nmL = { deac: 'Deacon', tone: 'Big Tone', tripp: 'Tripp', duke: 'Duke' };
-      post(C, 'dyn', 'news', line(C, 'dyn', ['🚦 CONE WATCH: {L} lost the bet to {W} and will be wearing the cone on the next DYNAMITE.', 'The bet is settled. {L} lost. The cone has been pressed and steamed. 🚦 Next show on HTV.'], { L: nmL[p.bet.loser], W: nmL[p.bet.winner] }), { dt: 70, k: 'official', ab: [], g: ['#ConeWatch'] });
+      post(C, 'dyn', 'news', line(C, 'dyn', ['🚦 CONE WATCH: {L} lost the bet to {W} and will be wearing the cone on the next DYNAMITE.', 'The bet is settled. {L} lost. The cone has been pressed and steamed. 🚦 Next show on HTV.'], { L: nmL[p.bet.loser], W: nmL[p.bet.winner] }), { dt: 70, k: 'official', rx: 'show', ab: [], g: ['#ConeWatch'] });
       var lp = { tripp: ['i lost the bet. the cone is a hat. hats are fashion. see you all tomorrow (in fashion)', 'the bet was rigged and the cone doesnt fit my head. both of these are facts'],
         deac: ['I lost a bet. I will wear the cone. I will not be discussing it.', 'For the record: the bet was correct, the game was wrong. I will wear the cone anyway. I have integrity.'],
         tone: ['Unc wearing the cone tomorrow 😂 Duke already laughing, I can hear him from here', 'Lost the bet. Cone tomorrow. Bro the cone smaller than my ring box.'],
         duke: ['Lord have mercy, the cone again. My grandbaby gon\' see this.', 'I ain\'t wearin\' no— alright fine. I\'m wearin\' it.'] }[p.bet.loser];
-      if (lp) post(C, p.bet.loser, 'ana', line(C, p.bet.loser, lp), { dt: 95, k: 'take', g: ['#ConeWatch'] });
+      if (lp) post(C, p.bet.loser, 'ana', line(C, p.bet.loser, lp), { dt: 95, k: 'take', rx: 'show', g: ['#ConeWatch'] });
       if (C.R.chance(0.5)) post(C, 'memes', 'meme', fill('{L} on the way to the studio tomorrow:', { L: nmL[p.bet.loser] }), { dt: 140, k: 'meme', img: { m: 'cone', w: p.bet.loser, t1: nmL[p.bet.loser].toUpperCase(), t2: 'DRESSED FOR WORK' }, g: ['#ConeWatch'], mag: 1.5 });
     }
     if (p.tt && C.R.chance(0.8)) post(C, 'tripp', 'ana', line(C, 'tripp', p.tt.hit ? ['my take hit. nobody will clip this. the media is scared of me (i am the media)', 'TRIPPS TAKE: correct. again. i would like an apology from everyone at the desk and also my mom', 'take hit. {what}. write it down. carve it into something']
-      : ['my take missed. {what}. the take was right, the game was wrong', 'the take didnt hit but it was spiritually correct', 'i was early on that take. early is not wrong. early is visionary'], { what: p.tt.what }), { dt: 110, k: 'take', g: ['#TrippsTake'] });
+      : ['my take missed. {what}. the take was right, the game was wrong', 'the take didnt hit but it was spiritually correct', 'i was early on that take. early is not wrong. early is visionary'], { what: p.tt.what }), { dt: 110, k: 'take', rx: p.tt.hit ? 'pickhit' : 'pickmiss', g: ['#TrippsTake'] });
     if (p.vault && C.R.chance(0.6)) post(C, 'duke', 'ana', dukeSay(C, p.vault.ok ? ['My Vault pick came through! LOCK IT IN THE VAULT!', 'The Vault is {rec} now. I\'m just sayin\'.'] : ['The Vault leaked tonight.', 'Vault pick didn\'t hit. The Vault is under review.'],
-      { rec: p.vault.rec ? p.vault.rec.join('-') : '', city: C.mine.b.city }), { dt: 120, k: 'take', g: ['#DukesVault'] });
+      { rec: p.vault.rec ? p.vault.rec.join('-') : '', city: C.mine.b.city }), { dt: 120, k: 'take', rx: p.vault.ok ? 'pickhit' : 'pickmiss', g: ['#DukesVault'] });
     (p.conv || []).forEach(function (cv) {
       var up = cv.to === 'up', pools = {
         deac: up ? ['Alright. I\'ve seen enough. I\'m in on {me}. I said it on the show and I\'ll put my name on it here.'] : ['I wanted to believe in {me}. I\'ve seen enough for now. Prove me wrong.'],
@@ -1544,7 +2059,7 @@
     o = o || {};
     var img = o.img || playerPic(C, p.id, text, o.pk);   // v32: his picture, if his words are about something he'd take one of
     text = inVoice(C, p, text);
-    var x = post(C, 'p:' + p.id, 'ana', text, { dt: o.dt, at: o.at, k: 'player', img: img, ab: ['p:' + p.id].concat(o.ab || []), mag: o.mag || 1, x: t && t.id === C.st.player.teamId ? { mate: p.id } : null });
+    var x = post(C, 'p:' + p.id, 'ana', text, { dt: o.dt, at: o.at, k: 'player', rx: o.rx, img: img, ab: ['p:' + p.id].concat(o.ab || []), mag: o.mag || 1, x: t && t.id === C.st.player.teamId ? { mate: p.id } : null });
     // a teammate or two in the replies
     if (x && t && C.R.chance(0.45)) {
       var mates = C.R.shuffle(t.roster.filter(function (q) { return q !== p && hasAcct(q); })).slice(0, C.R.chance(0.35) ? 2 : 1);
@@ -1570,28 +2085,28 @@
       var mine = g.lines.filter(function (l) { return !l.me && l.t === side && hasAcct(l.p) && !done[l.p.id] && pReady(C, l.p) && (l.L.min || 0) >= 10; });
       if (!mine.length) return;
       var top = g.lines.filter(function (l) { return l.t === side; }).sort(function (a, b) { return b.L.pts - a.L.pts; })[0];
-      var M = { Name: side.name, city: side.city, Opp: opp.name, rec: recStr(C, side.id) }, ws = streakOf(C, side.id), txt = null, who = null, extra = [];
+      var M = { Name: side.name, city: side.city, Opp: opp.name, rec: recStr(C, side.id) }, ws = streakOf(C, side.id), txt = null, who = null, extra = [], rk = null;
       var bad = mine.filter(function (l) { return l.L.fga >= 10 && l.L.fgm / l.L.fga < 0.34; })[0];
       var ch = mine.filter(function (l) { return careerHigh(l.p, l.L.pts); })[0];
-      if (ch) { who = ch; txt = pv(C, ch.p, PV.career, Object.assign({ pts: ch.L.pts }, M)); }
-      else if (Math.abs(ws) >= 4 && C.R.chance(0.6)) { who = C.R.pick(mine); txt = pv(C, who.p, ws > 0 ? PV.streakW : PV.streakL, Object.assign({ n: Math.abs(ws) }, M)); }
+      if (ch) { who = ch; rk = 'p_big'; txt = pv(C, ch.p, PV.career, Object.assign({ pts: ch.L.pts }, M)); }
+      else if (Math.abs(ws) >= 4 && C.R.chance(0.6)) { who = C.R.pick(mine); rk = ws > 0 ? 'p_streakW' : 'p_streakL'; txt = pv(C, who.p, ws > 0 ? PV.streakW : PV.streakL, Object.assign({ n: Math.abs(ws) }, M)); }
       else if (top && top.p !== (mine[0] && mine[0].p) && top.L.pts >= 22 && C.R.chance(0.5)) {
         who = C.R.pick(mine.filter(function (l) { return l.p !== top.p; }).concat([mine[0]])); if (who && who.p !== top.p) {
           var mn = top.me ? C.st.player.name : callName(C, top.p);
-          txt = pv(C, who.p, PV.mate, Object.assign({ Mate: mn, MATE: String(mn).toUpperCase(), mpts: top.L.pts }, M)); extra = [top.me ? 'me' : 'p:' + top.p.id];
+          txt = pv(C, who.p, PV.mate, Object.assign({ Mate: mn, MATE: String(mn).toUpperCase(), mpts: top.L.pts }, M)); extra = [top.me ? 'me' : 'p:' + top.p.id]; rk = 'p_mate';
         }
       }
-      else if (bad && !won && C.R.chance(0.6)) { who = bad; txt = pv(C, bad.p, PV.bad, Object.assign({ fgm: bad.L.fgm, fga: bad.L.fga }, M)); }
-      else { who = mine.sort(function (a, b) { return b.L.pts - a.L.pts; })[0]; txt = pv(C, who.p, won ? PV.win : PV.loss, Object.assign({ pts: who.L.pts }, M)); }
+      else if (bad && !won && C.R.chance(0.6)) { who = bad; rk = 'p_bad'; txt = pv(C, bad.p, PV.bad, Object.assign({ fgm: bad.L.fgm, fga: bad.L.fga }, M)); }
+      else { who = mine.sort(function (a, b) { return b.L.pts - a.L.pts; })[0]; rk = won ? 'p_win' : 'p_loss'; txt = pv(C, who.p, won ? PV.win : PV.loss, Object.assign({ pts: who.L.pts }, M)); }
       if (who) {   // the top 25 have their own habits
         var P = persona(C, who.p);
         if (P && P.habit === 'wins' && !won) return;                                    // only posts after a win
         if (P && P.habit === 'quietpo' && C.night.po) return;                          // goes quiet in the playoffs
-        if (P && won && who.L.pts >= 20 && C.R.chance(0.6)) txt = P.cat;              // his line after a good night
-        else if (P && P.habit === 'thanks' && won && C.R.chance(0.6)) txt = 'Thank you ' + side.city + '. ' + (txt || '');
+        if (P && won && who.L.pts >= 20 && C.R.chance(0.6)) { txt = P.cat; rk = who.L.pts >= 28 ? 'p_big' : 'p_win'; }              // his line after a good night
+        else if (P && P.habit === 'thanks' && won && C.R.chance(0.6)) { txt = 'Thank you ' + side.city + '. ' + (txt || ''); rk = rk || 'p_win'; }
       }
       if (!who || !txt) return;
-      if (pPost(C, who.p, side, txt, { dt: C.R.int(30, 170), ab: extra, mag: who.p.superstar ? 1.5 : 1, pk: who === ch ? 'career' : 'night' })) { done[who.p.id] = 1; n++; }
+      if (pPost(C, who.p, side, txt, { dt: C.R.int(30, 170), ab: extra, mag: who.p.superstar ? 1.5 : 1, pk: who === ch ? 'career' : 'night', rx: rk ? { k: rk, w: side.id, l: opp.id, p: who.p.id } : null })) { done[who.p.id] = 1; n++; }
     });
   }
   // ---- between games: the league's players being themselves
@@ -1609,7 +2124,7 @@
         if (!sa || !sb) continue;
         var call = pStyle(sa) === 'loud' || pStyle(sa) === 'emoji' || pStyle(sa) === 'funny' ? sa : pStyle(sb) === 'loud' ? sb : null; if (!call) continue;
         var other = call === sa ? sb : sa, ac = acct(st, 'p:' + other.id);
-        var x = pPost(C, call, call === sa ? pairs[i][0] : pairs[i][1], line(C, 'p:' + call.id + ':call', CALL, { Other: '@' + (ac ? ac.handle : callName(C, other)) }), { ab: ['p:' + other.id], mag: 1.5 });
+        var x = pPost(C, call, call === sa ? pairs[i][0] : pairs[i][1], line(C, 'p:' + call.id + ':call', CALL, { Other: '@' + (ac ? ac.handle : callName(C, other)) }), { ab: ['p:' + other.id], mag: 1.5, rx: { k: 'p_call', p: call.id } });
         if (x) { reply(C, x, 'p:' + other.id, C.R.pick(CALL_BACK)); used[call.id] = used[other.id] = 1; return x; }
       }
       return null;
@@ -1617,21 +2132,21 @@
     // his own season: contract year, rookie year, the long career, the numbers nobody talks about
     var tries = C.R.shuffle(acc.slice()).slice(0, 40);
     for (var i = 0; i < tries.length && n < cap; i++) {
-      var x = tries[i], p = x.p, t = x.t, a = avg(C, p), txt = null;
+      var x = tries[i], p = x.p, t = x.t, a = avg(C, p), txt = null, rk = null;
       if (used[p.id] || (t.id === me && C.R.chance(0.5))) continue;   // the whole league, not mostly your locker room
       var Pp = persona(C, p);
-      if (Pp && Pp.trait && !HAND_POST[p.name] && pStyle(p) !== 'cryptic' && C.R.chance(0.25)) txt = line(C, 'p:' + p.id + ':tr', TRAIT_POST[Pp.trait], { Last: p.last || sur(p.name), City: t.city });   // what his bio says he is
-      else if (Pp && (HAND_POST[p.name] || pStyle(p) !== 'cryptic') && C.R.chance(0.55)) txt = line(C, 'p:' + p.id + ':hob', HAND_POST[p.name] || HOBBY_POST[Pp.hob] || HOBBY_POST[0], {});   // his life off the floor
-      else if (p.ct && p.ct.end === s && (p.age || 30) <= 31 && C.R.chance(0.35)) txt = pv(C, p, PD.cyear, {});
-      else if ((p.exp || 0) === 0 && C.R.chance(0.3)) txt = pv(C, p, PD.rookie, {});
-      else if ((p.exp || 0) >= 12 && C.R.chance(0.35)) txt = pv(C, p, PD.vet, { yr: (p.exp || 0) + 1 });
-      else if (a && a.g >= 5 && a.pts >= 18 && C.R.chance(0.1)) txt = pv(C, p, PD.brag, { ppg: f1(a.pts) });
+      if (Pp && Pp.trait && !HAND_POST[p.name] && pStyle(p) !== 'cryptic' && C.R.chance(0.25)) { txt = line(C, 'p:' + p.id + ':tr', TRAIT_POST[Pp.trait], { Last: p.last || sur(p.name), City: t.city }); rk = Pp.trait === 'hustle' || Pp.trait === 'hot' ? 'p_work' : 'p_life'; }   // what his bio says he is
+      else if (Pp && (HAND_POST[p.name] || pStyle(p) !== 'cryptic') && C.R.chance(0.55)) { txt = line(C, 'p:' + p.id + ':hob', HAND_POST[p.name] || HOBBY_POST[Pp.hob] || HOBBY_POST[0], {}); rk = HAND_POST[p.name] ? null : 'p_life'; }   // his life off the floor
+      else if (p.ct && p.ct.end === s && (p.age || 30) <= 31 && C.R.chance(0.35)) { txt = pv(C, p, PD.cyear, {}); rk = 'p_cyear'; }
+      else if ((p.exp || 0) === 0 && C.R.chance(0.3)) { txt = pv(C, p, PD.rookie, {}); rk = 'p_rookie'; }
+      else if ((p.exp || 0) >= 12 && C.R.chance(0.35)) { txt = pv(C, p, PD.vet, { yr: (p.exp || 0) + 1 }); rk = 'p_vet'; }
+      else if (a && a.g >= 5 && a.pts >= 18 && C.R.chance(0.1)) { txt = pv(C, p, PD.brag, { ppg: f1(a.pts) }); rk = 'p_brag'; }
       else if (st.slate && st.slate.games && C.R.chance(0.35)) {
         var gm = st.slate.games.filter(function (g) { return g[0] === t.id || g[1] === t.id; })[0], o = gm ? S.team(st, gm[0] === t.id ? gm[1] : gm[0]) : null;
-        if (o) txt = pv(C, p, PD.tonight, { Opp: o.name });
+        if (o) { txt = pv(C, p, PD.tonight, { Opp: o.name }); rk = { k: 'p_gameday', w: t.id, l: o.id }; }
       }
       if (!txt) continue;
-      if (pPost(C, p, t, txt, { mag: p.superstar ? 1.4 : 1 })) { n++; used[p.id] = 1; }
+      if (pPost(C, p, t, txt, { mag: p.superstar ? 1.4 : 1, rx: rk })) { n++; used[p.id] = 1; }
     }
   }
 
@@ -1711,7 +2226,7 @@
         o(C.R.int(8, 40), { k: 'meme', img: tv(true), g: g, mag: 1.6 }));
       if (mp) { reply(C, mp, 'f:' + C.R.pick(['party', 'opt', 'ruth']), C.R.pick(LAUGH)); if (C.R.chance(0.5)) reply(C, mp, C.R.pick(['gary', 'linda', 'dan', 'sharon']), C.R.pick(LAUGH)); }
       if (C.R.chance(0.7)) {
-        var fp = post(C, C.R.pick(CLIP_FANS), 'ana', line(C, 'clipfan:' + x.id, K.fan, M), o(C.R.int(15, 60), { k: 'fan', img: tv(false), g: g, mag: 1.3 }));
+        var fp = post(C, C.R.pick(CLIP_FANS), 'ana', line(C, 'clipfan:' + x.id, K.fan, M), o(C.R.int(15, 60), { k: 'fan', rx: 'show', img: tv(false), g: g, mag: 1.3 }));
         if (fp && K.back && K.back[who] && C.R.chance(0.45)) reply(C, fp, who, C.R.pick(K.back[who]));
       }
       dd += 30;
@@ -1817,7 +2332,7 @@
     list.forEach(function (x) {
       var t = x[0], o = x[1], home = x[2]; if (!t || !o || t.id === me) return;
       var pool = TPOOL[C.po ? 'gdPo' : home ? 'gdHome' : 'gdAway'][tSty(t)];
-      tPost(C, t, line(C, 't:' + t.id + ':gd', pool, tMap(C, t, { opp: o.name, city: (home ? t : o).city, CITY: (home ? t : o).city.toUpperCase(), lab: lab })), { at: C.gameAt - C.R.int(200, 470) });
+      tPost(C, t, line(C, 't:' + t.id + ':gd', pool, tMap(C, t, { opp: o.name, city: (home ? t : o).city, CITY: (home ? t : o).city.toUpperCase(), lab: lab })), { at: C.gameAt - C.R.int(200, 470), rx: { k: 'gameday', w: t.id, l: o.id, g: [home ? 'home' : 'away'] } });
     });
   }
   // after the games: every team's final, with its own top scorer
@@ -1830,7 +2345,7 @@
         g.lines.forEach(function (l) { if (l.t === t && (!best || l.L.pts > best.L.pts)) best = l; });
         var top = best ? (best.me ? C.st.player.name : best.p.name) : t.name;
         var M = tMap(C, t, { opp: o.name, ws: g.ws, ls: g.ls, top: top, tp: best ? best.L.pts : 0, city: (g.home === false && g.mine ? g.b : g.a).city });
-        var x = tPost(C, t, line(C, 't:' + t.id, (won ? TPOOL.win : TPOOL.loss)[tSty(t)], M), { dt: C.R.int(4, 30), ab: ['t:' + t.id].concat(best && !best.me ? ['p:' + best.p.id] : best && best.me ? ['me'] : []), mag: won ? 1.1 : 0.6 });
+        var x = tPost(C, t, line(C, 't:' + t.id, (won ? TPOOL.win : TPOOL.loss)[tSty(t)], M), { dt: C.R.int(4, 30), ab: ['t:' + t.id].concat(best && !best.me ? ['p:' + best.p.id] : best && best.me ? ['me'] : []), mag: won ? 1.1 : 0.6, rx: { k: won ? 'teamwin' : 'teamloss', w: t.id, l: o.id, p: best ? (best.me ? 'me' : best.p.id) : null } });
         if (x && won && best && !best.me && best.L.pts >= 30 && C.R.chance(0.5)) x.img = pic(C, 'court', best.p.id, { pose: C.R.pick(['dunk', 'shoot', 'celebrate']) });
       });
     });
@@ -1841,18 +2356,18 @@
     picks.forEach(function (x, i) {
       if (x.me || !x.p || !x.t) return;
       var M = tMap(C, x.t, { P: x.name });
-      var o = { dt: 210 + i, ab: ['t:' + x.t.id, 'p:' + x.p.id], g: ['#AllStar'] };
+      var o = { dt: 210 + i, ab: ['t:' + x.t.id, 'p:' + x.p.id], g: ['#AllStar'], rx: 't_allstar' };
       if (x.t.id === me) post(C, 't:' + me, 'news', line(C, 't:' + me + ':as', TPOOL.allstar, M), Object.assign(o, { k: 'team' }));   // your teammates: in your feed
       else tPost(C, x.t, line(C, 't:' + x.t.id + ':as', TPOOL.allstar, M), o);
     });
   }
   function teamClinch(C, seeds) {
     var me = C.st.player.teamId;
-    (seeds || []).forEach(function (x, i) { var id = Array.isArray(x) ? x[0] : x, n = Array.isArray(x) ? x[1] : i + 1, t = teamT(C, id); if (t && t.id !== me) tPost(C, t, line(C, 't:' + t.id + ':po', TPOOL.clinch, tMap(C, t, { n: n })), { dt: 236 + i, g: ['#Playoffs'] }); });
+    (seeds || []).forEach(function (x, i) { var id = Array.isArray(x) ? x[0] : x, n = Array.isArray(x) ? x[1] : i + 1, t = teamT(C, id); if (t && t.id !== me) tPost(C, t, line(C, 't:' + t.id + ':po', TPOOL.clinch, tMap(C, t, { n: n })), { dt: 236 + i, g: ['#Playoffs'], rx: 'clinch' }); });
   }
   function teamOver(C, champ) {
     var me = C.st.player.teamId;
-    C.st.league.teams.forEach(function (t, i) { if (t.id !== me && (!champ || t.id !== champ.id)) tPost(C, t, line(C, 't:' + t.id + ':end', TPOOL.over, tMap(C, t)), { dt: 262 + i }); });
+    C.st.league.teams.forEach(function (t, i) { if (t.id !== me && (!champ || t.id !== champ.id)) tPost(C, t, line(C, 't:' + t.id + ':end', TPOOL.over, tMap(C, t)), { dt: 262 + i, rx: 'seasonover' }); });
   }
 
   // ------------------------------------------------------------------ Lock City Larry: one lock a night, receipts posted
@@ -1865,7 +2380,7 @@
     if (C.R.chance(0.18)) { var t = fav; fav = dog; dog = t; F = teamT(C, fav); D = teamT(C, dog); }   // a "value play"
     a.open = { key: C.key.replace(/^pre:/, ''), pick: fav, vs: dog };
     post(C, 'larry', 'ana', line(C, 'larry', ['🔒 LOCK OF THE NIGHT: {F} over {D}. Hammer it. ({w}-{l} on the season)', '🔒 Tonight\'s lock: {F}. I\'ve never been more sure of anything. Except the last one. ({w}-{l})',
-      '🔒 {F} over the {D}. Not a pick. A lifestyle. {w}-{l} on the year.'], { F: F.name, D: D.name, w: a.w, l: a.l }), { at: C.gameAt - C.R.int(120, 300), k: 'take', ab: ['t:' + fav], g: ['#LockOfTheNight'] });
+      '🔒 {F} over the {D}. Not a pick. A lifestyle. {w}-{l} on the year.'], { F: F.name, D: D.name, w: a.w, l: a.l }), { rx: { k: 'lock', w: fav, l: dog }, at: C.gameAt - C.R.int(120, 300), k: 'take', ab: ['t:' + fav], g: ['#LockOfTheNight'] });
   }
   function larrySettle(C) {
     var a = C.w.arc.larry; if (!a || !a.open || a.open.key !== C.night.key) return;
@@ -1874,7 +2389,7 @@
     var won = g.W.id === pk;
     if (won) a.w++; else a.l++;
     post(C, 'larry', 'ana', line(C, 'larry', won ? ['Lock hit ✅ {w}-{l} on the season. Bow.', '✅ CASHED. {w}-{l}. The lock is undefeated in spirit.', '✅ {P} came through. {w}-{l}. Never doubted them (I doubted them a little).'] : ['Lock lost. Refs. {w}-{l}.', '❌ That one\'s on the {P}. I did my part. {w}-{l}.', 'Lost the lock. I\'m taking a break. Back tomorrow. {w}-{l}.'],
-      { w: a.w, l: a.l, P: teamT(C, pk).name }), { dt: 30, k: 'take', g: ['#LockOfTheNight'] });
+      { w: a.w, l: a.l, P: teamT(C, pk).name }), { rx: won ? 'lockhit' : 'lockmiss', dt: 30, k: 'take', g: ['#LockOfTheNight'] });
   }
 
   // ------------------------------------------------------------------ your rivalries: built from your real head-to-heads
@@ -1890,17 +2405,17 @@
       var tag = '#' + clean(sur(P.name)) + 'vs' + clean(opp.p.last || sur(opp.p.name));
       r.tag = tag;
       post(C, 'htv', 'news', line(C, 'htv', ['A rivalry is born? {me} and {h} have met {n} times. {me}: {ma} PPG. {h}: {ha} PPG. Series: {w}-{l}. {tag}', '{me} vs. {h} is becoming must-see TV. {n} meetings, {w}-{l}, and neither one backs down. {tag}'], Object.assign(M, { tag: tag })),
-        { dt: 90, k: 'final', ab: ['me', 'p:' + opp.p.id], g: [tag], mag: 1.6 });
+        { rx: 'rivalry', dt: 90, k: 'final', ab: ['me', 'p:' + opp.p.id], g: [tag], mag: 1.6 });
       post(C, 'deac', 'ana', line(C, 'deac', ['Every time {me} sees {h}, something happens. {ma} a night for {P} in those games, {ha} for {H}. That\'s a rivalry. Treat it like one.', 'I want {me} and {h} on my television four times a year. {w}-{l} in their games. This is the matchup now.'], M),
-        { dt: 120, k: 'take', ab: ['me', 'p:' + opp.p.id], g: [tag] });
-      if (hasAcct(opp.p) && C.R.chance(0.6)) post(C, 'p:' + opp.p.id, 'ana', line(C, 'p:' + opp.p.id, my.win ? ['see you next time.', 'good game young fella. next one\'s mine.', '👀'] : ['he knows.', 'respect to the young fella. but he knows.', '🤫'], M), { dt: 150, k: 'player', ab: ['me', 'p:' + opp.p.id], g: [tag] });
+        { rx: 'rivalry', dt: 120, k: 'take', ab: ['me', 'p:' + opp.p.id], g: [tag] });
+      if (hasAcct(opp.p) && C.R.chance(0.6)) post(C, 'p:' + opp.p.id, 'ana', line(C, 'p:' + opp.p.id, my.win ? ['see you next time.', 'good game young fella. next one\'s mine.', '👀'] : ['he knows.', 'respect to the young fella. but he knows.', '🤫'], M), { rx: 'p_rival', dt: 150, k: 'player', ab: ['me', 'p:' + opp.p.id], g: [tag] });
       return;
     }
     if (r.on && C.R.chance(0.8)) {
       post(C, 'wire', 'news', fill('{me} vs. {h}, meeting #{n}: {mp} for {P}, {hp} for {H}. {winner} take it. Series: {w}-{l} {me2}. {tag}', Object.assign(M, { winner: my.win ? 'The ' + my.g.a.name : 'The ' + my.g.b.name, me2: '(' + sur(P.name) + ')', tag: r.tag || '' })),
-        { dt: 100, k: 'final', ab: ['me', 'p:' + opp.p.id], g: [r.tag || 'me'], mag: 1.3 });
+        { rx: 'rivalry', dt: 100, k: 'final', ab: ['me', 'p:' + opp.p.id], g: [r.tag || 'me'], mag: 1.3 });
       if (C.R.chance(0.5)) post(C, my.mp >= 0 && my.L.pts >= opp.L.pts ? 'f:mestan' : 'f:hater', 'ana', line(C, 'rivf' + (my.L.pts >= opp.L.pts ? 1 : 0), my.L.pts >= opp.L.pts ? ['{P} OWNS {H}. {mp} to {hp}. Next question.', '{H} fans real quiet after {P} gave him {mp} 🤫']
-        : ['{H} had {hp}, {P} had {mp}. That\'s the rivalry? That\'s a mentorship.', 'Imagine calling it a rivalry when {H} keeps winning it.'], M), { dt: 130, k: 'fan', ab: ['me', 'p:' + opp.p.id], g: [r.tag || 'me'] });
+        : ['{H} had {hp}, {P} had {mp}. That\'s the rivalry? That\'s a mentorship.', 'Imagine calling it a rivalry when {H} keeps winning it.'], M), { rx: my.L.pts >= opp.L.pts ? 'me_up' : 'me_down', dt: 130, k: 'fan', ab: ['me', 'p:' + opp.p.id], g: [r.tag || 'me'] });
     }
   }
 
@@ -1918,7 +2433,7 @@
       if (AS.ids.indexOf('me') >= 0) {
         var asN = ((C.S.myHonors(st) || {}).asAll) || 1;
         post(C, 'league', 'news', fill('{me} of the {T} has been named an All-Star{nth}. ⭐', { me: P.name, T: C.S.myTeam(st).name, nth: asN > 1 ? ' for the ' + ord(asN) + ' time' : ' for the first time' }), { dt: 205, k: 'official', ab: ['me'], g: ['me', '#AllStar'], aw: { a: 'ALL-STAR', pid: 'me', n: P.name, tid: P.teamId }, mag: 1.6 });
-        post(C, 't:' + P.teamId, 'news', fill('{me} is an ALL-STAR! ⭐⭐⭐ {tag}', { me: P.name.toUpperCase(), tag: teamTag(C.S.myTeam(st)) }), { dt: 210, k: 'team', ab: ['me'], g: ['#AllStar'] });
+        post(C, 't:' + P.teamId, 'news', fill('{me} is an ALL-STAR! ⭐⭐⭐ {tag}', { me: P.name.toUpperCase(), tag: teamTag(C.S.myTeam(st)) }), { rx: 't_allstar', dt: 210, k: 'team', ab: ['me'], g: ['#AllStar'] });
       }
       // the snub: the best scorer left off (real numbers)
       var lead = []; try { lead = C.S.statLeaders(st, 'pts', 30) || []; } catch (e) { lead = []; }
@@ -1957,7 +2472,7 @@
       post(C, 'league', 'news', 'The ' + Y + ' Hardwood League Playoffs are set. 🏆\n' + half('East') + '\n' + half('West'), { dt: 230, k: 'official', g: ['#Playoffs'], mag: 2 });
       var clist = []; ['East', 'West'].forEach(function (c) { cs[c].slice(0, 8).forEach(function (id, i) { clist.push([id, i + 1]); }); });
       try { teamClinch(C, clist); } catch (e) { warn(e); }
-      if (st.playoff.made) post(C, 't:' + P.teamId, 'news', fill('WE\'RE IN. 🏆 The {T} are the #{n} seed in the {cf}. {tag}', { T: C.S.myTeam(st).name, n: st.playoff.seed, cf: st.playoff.conf, tag: teamTag(C.S.myTeam(st)) }), { dt: 235, k: 'team', ab: ['t:' + P.teamId, 'me'], g: ['#Playoffs'], mag: 1.6 });
+      if (st.playoff.made) post(C, 't:' + P.teamId, 'news', fill('WE\'RE IN. 🏆 The {T} are the #{n} seed in the {cf}. {tag}', { T: C.S.myTeam(st).name, n: st.playoff.seed, cf: st.playoff.conf, tag: teamTag(C.S.myTeam(st)) }), { rx: 'clinch', dt: 235, k: 'team', ab: ['t:' + P.teamId, 'me'], g: ['#Playoffs'], mag: 1.6 });
     }
     // your season ended
     if (st.phase === 'offseason' && !w.done['end:' + s]) {
@@ -1966,10 +2481,10 @@
       try { teamOver(C, champ); } catch (e) { warn(e); }   // v32: every other team signs off its season too
       var res = (P.career.seasons.filter(function (x) { return x.season === s; })[0] || {}).result || '';
       if (!seed) {
-        post(C, 't:' + mine.id, 'news', fill('Thank you for an incredible season, {c}. We\'ll be back. 💙', { c: mine.city }), { dt: 260, k: 'team', ab: ['t:' + mine.id] });
+        post(C, 't:' + mine.id, 'news', fill('Thank you for an incredible season, {c}. We\'ll be back. 💙', { c: mine.city }), { rx: 'seasonover', dt: 260, k: 'team', ab: ['t:' + mine.id] });
         post(C, 'tripp', 'ana', fill('the {T} missed the playoffs. this is actually a good thing. they get to rest. the playoffs are very tiring. ive heard', { T: mine.name }), { dt: 300, k: 'take', ab: ['t:' + mine.id], x: { coach: mine.id } });
       } else if (champ && champ.id !== mine.id) {
-        post(C, 't:' + mine.id, 'news', fill('Our season comes to an end. Thank you, {c}, for every minute of it. 💙 {tag}', { c: mine.city, tag: teamTag(mine) }), { dt: 20, k: 'team', ab: ['t:' + mine.id, 'me'] });
+        post(C, 't:' + mine.id, 'news', fill('Our season comes to an end. Thank you, {c}, for every minute of it. 💙 {tag}', { c: mine.city, tag: teamTag(mine) }), { rx: 'seasonover', dt: 20, k: 'team', ab: ['t:' + mine.id, 'me'] });
         if ((P.fame || 0) >= 15) post(C, 'f:hater', 'ana', fill('{res}. And {me} wants a max deal. Lol.', { res: res || 'Out', me: P.name }), { dt: 90, k: 'fan', ab: ['me'], x: { me: -1 } });
       }
       if (champ && !w.done['ch:' + s]) {
@@ -2025,16 +2540,16 @@
       var kind = e.k === 'ext' ? 'ext' : e.k === 'resign' || (e.k === 'sign' && / re-signs /.test(e.txt)) ? 'resign' : 'sign';
       post(C, kind === 'sign' && !isMe ? C.R.pick(['kaplan', 'kaplan', 'b:' + A.id]) : 'kaplan', 'news', line(C, 'kaplan', kind === 'sign' ? ['{P} has agreed to a {yrs}-year, {tot} deal with the {C} {T}, sources tell HTV.', 'Sources: Free agent {P} is signing with the {T}. {yrs} years, {tot}.']
         : kind === 'ext' ? ['{P} and the {T} have agreed to a {yrs}-year extension worth {tot}, sources tell HTV.'] : ['{P} is staying in {C}. {yrs} years, {tot}, sources tell HTV.', 'Sources: The {T} and {P} have agreed on a {yrs}-year, {tot} deal to bring him back.'], M),
-        o({ k: 'report', ab: [tag, 't:' + A.id], g: [tag], ct: { pid: e.pid, n: nm, tid: A.id, amt: amt, yrs: yrs }, mag: isMe ? 2.5 : 1.5, bk: isMe ? 1 : null }));
+        o({ rx: kind === 'sign' ? 'signing' : 'resign', k: 'report', ab: [tag, 't:' + A.id], g: [tag], ct: { pid: e.pid, n: nm, tid: A.id, amt: amt, yrs: yrs }, mag: isMe ? 2.5 : 1.5, bk: isMe ? 1 : null }));
       post(C, 't:' + A.id, 'news', line(C, 't:' + A.id, kind === 'sign' ? ['Welcome to {C}, {P}! ✍️', 'It\'s official: we have signed {P}. Welcome to the family. ✍️', 'OFFICIAL: {P} is a {T}. ✍️'] : ['{P} is staying home. ✍️ #{tagT}', 'Run it back. {P} re-signs. ✍️'], Object.assign(M, { tagT: clean(A.name) })),
-        o({ dd: 25, k: 'team', ab: [tag, 't:' + A.id], mag: isMe ? 2 : 1.2 }));
+        o({ rx: kind === 'sign' ? 't_welcome' : 'resign', dd: 25, k: 'team', ab: [tag, 't:' + A.id], mag: isMe ? 2 : 1.2 }));
       // was he worth it? the real market value vs the deal
       var mv = 0; try { mv = C.F && C.F.marketValue ? C.F.marketValue(st, isMe ? { isMe: true, id: 'me' } : p, yrs) : 0; } catch (x) { mv = 0; }
       if (mv) {
         var r = amt / mv; M.mv = money(mv);
         post(C, r > 1.2 ? 'deac' : r < 0.85 ? 'eli' : C.R.pick(['deac', 'dorsey']), 'ana', r > 1.2 ? line(C, 'deac', ['{amt} a year for {P}. That\'s {GM} paying for the player he hopes {S} becomes. I\'ve seen that bet before. It usually loses.', 'The {T} gave {P} {tot}. I like the player. I don\'t like the number.'], M)
           : r < 0.85 ? line(C, 'eli', ['{P} at {amt} a year is the best value signing of the summer. My model had him around {mv}. 📊', 'Bargain alert: {P}, {amt}/yr. Production-per-dollar says the {T} just won the offseason. 📊'], M)
-            : line(C, 'deacfair', ['{P} to the {T} at {amt} a year. Fair deal. Market price for a market player. Nobody got fleeced.', 'Good signing. {P} fits what the {T} need, and {amt} is right where it should be.'], M), o({ dd: 60, k: 'take', ab: [tag], x: r > 1.2 ? { gm: A.id } : null }));
+            : line(C, 'deacfair', ['{P} to the {T} at {amt} a year. Fair deal. Market price for a market player. Nobody got fleeced.', 'Good signing. {P} fits what the {T} need, and {amt} is right where it should be.'], M), o({ rx: { k: kind === 'sign' ? 'signing' : 'resign', w: A.id }, dd: 60, k: 'take', ab: [tag], x: r > 1.2 ? { gm: A.id } : null }));
         if (r > 1.25 && C.R.chance(0.6)) post(C, 'memes', 'meme', fill('{GM} handing {S} {tot}:', M), o({ dd: 110, k: 'meme', img: { m: 'gm', tid: A.id, gm: A.gm && A.gm.name, look: A.gm && A.gm.look ? copy(A.gm.look) : null, t1: (A.gm ? sur(A.gm.name) : 'THE GM').toUpperCase() + ' AT THE', t2: 'NEGOTIATING TABLE' }, ab: ['t:' + A.id], x: { gm: A.id }, mag: 1.5 }));
       }
       if (isMe) myContractPosts(C, M, kind, A, o, amt, yrs);
@@ -2042,10 +2557,10 @@
         var fromT = e.from ? teamT(C, e.from) : null;
         if (fromT && fromT !== A && kind === 'sign' && C.R.chance(0.7)) {
           post(C, 'okafor', 'rum', fill('{P} leaving {fc} for the {T} didn\'t come out of nowhere. People close to him say he never felt like a priority to the {ft} front office. The {ft} are now looking at a hole they\'ll have to fill.', { P: nm, fc: fromT.city, ft: fromT.name, T: A.name }),
-            o({ dd: 140, k: 'report', ab: [tag, 't:' + fromT.id], x: { gm: fromT.id } }));
+            o({ rx: 'report', dd: 140, k: 'report', ab: [tag, 't:' + fromT.id], x: { gm: fromT.id } }));
           post(C, 'bench', 'meme', fill('{fc} fans watching {S} hold up a {T} jersey:', { fc: fromT.city, S: sur(nm), T: A.name }), o({ dd: 180, k: 'meme', img: memeImg(C, 'move', e.pid, { tid2: A.id, t1: sur(nm).toUpperCase(), t2: 'NOW PLAYING IN ' + A.city.toUpperCase() }), ab: [tag], mag: 1.4 }));
         }
-        if (p && hasAcct(p) && C.R.chance(0.75)) post(C, 'p:' + p.id, 'ana', line(C, 'p:' + p.id, kind === 'sign' ? ['Excited for this next chapter. {C}, let\'s work. 🙏', 'New city. Same hunger. {T}. ✍️', '🖊️✍️🏀'] : ['Home. 🙏', 'Not going anywhere. {C} let\'s get it.', 'Unfinished business. ✍️'], M), o({ dd: 90, k: 'player', ab: [tag] }));
+        if (p && hasAcct(p) && C.R.chance(0.75)) post(C, 'p:' + p.id, 'ana', line(C, 'p:' + p.id, kind === 'sign' ? ['Excited for this next chapter. {C}, let\'s work. 🙏', 'New city. Same hunger. {T}. ✍️', '🖊️✍️🏀'] : ['Home. 🙏', 'Not going anywhere. {C} let\'s get it.', 'Unfinished business. ✍️'], M), o({ rx: kind === 'sign' ? 'p_new' : 'p_stay', dd: 90, k: 'player', ab: [tag] }));
         fanTrade(C, A, null, nm, o, kind);
       }
       if (rumorSettle) rumorSettle(C, 'sign', e.pid, A.id);
@@ -2055,13 +2570,13 @@
       if (!A) return;
       var ok = p ? p.ovr >= 72 : false, nm2 = (e.txt.match(/waive (.+?)( \(|$)/) || [])[1] || 'a player';
       if (!ok) { C.minor.push(A.abbr + ' waive ' + nm2); return; }
-      post(C, 't:' + A.id, 'news', fill('We have waived {P}. We thank him for his contributions and wish him the best.', { P: nm2 }), o({ k: 'official', ab: ['p:' + e.pid, 't:' + A.id] }));
-      post(C, 'eli', 'ana', fill('The {T} just ate {P}\'s contract. That\'s dead money on the books for the rest of the deal. Expensive way to admit a mistake. 📊', { T: A.name, P: nm2 }), o({ dd: 50, k: 'take', ab: ['t:' + A.id], x: { gm: A.id } }));
+      post(C, 't:' + A.id, 'news', fill('We have waived {P}. We thank him for his contributions and wish him the best.', { P: nm2 }), o({ rx: 'waive', k: 'official', ab: ['p:' + e.pid, 't:' + A.id] }));
+      post(C, 'eli', 'ana', fill('The {T} just ate {P}\'s contract. That\'s dead money on the books for the rest of the deal. Expensive way to admit a mistake. 📊', { T: A.name, P: nm2 }), o({ rx: 'waive', dd: 50, k: 'take', ab: ['t:' + A.id], x: { gm: A.id } }));
       rumorSettle(C, 'waive', e.pid, A.id);
       return;
     }
     if (e.k === 'draft') {
-      var dm = /^#(\d+) (.+?)(?: \(from the (.+?)\))?: (.+?) \((\w+), (\d+) OVR\)/.exec(e.txt); if (!dm || !A) return;
+      var dm = /^#(\d+) (.+?)(?: \(from the (.+?)\))?: (.+?) \((\w+), (\d+) OVR(?:, POT \d+)?\)/.exec(e.txt); if (!dm || !A) return;   // v84: the log line carries the ceiling too
       var pick = +dm[1], dn = dm[4], pos = dm[5], dov = +dm[6], dp = findP(C, e.pid), age = dp ? dp.age : 20, Y = yearOf(st.season) + 1;
       if (pick <= 5) post(C, 'league', 'news', fill('With the {nth} pick in the {Y} Hardwood League Draft, the {C} {T} select {P}.', { nth: ord(pick), Y: Y, C: A.city, T: A.name, P: dn }), o({ dd: pick * 9, k: 'official', ab: ['p:' + e.pid, 't:' + A.id], g: ['#Draft'], dr: { pick: pick, n: dn, tid: A.id, pos: pos }, mag: 2 - pick * 0.15 }));
       if (pick <= 12 || (dp && dp.flag === 'question' && pick <= 20)) {
@@ -2069,10 +2584,10 @@
         if (dp && dp.flag === 'question') G = 'D+';
         post(C, 'maven', 'ana', line(C, 'maven', dp && dp.flag === 'question' ? ['{T} take {P} at #{n}: {G}. I\'m sure they see something. I don\'t. Reach of the night.', '#{n} {T}: {P}. {G}. I had him in the second round of my mock and I stand by it.']
           : ['{T} take {P} at #{n}: {G}. {pos}, {age} years old. {why}', 'Pick #{n}: {P} to the {T}. Grade: {G}. {why}'], { T: A.name, P: dn, n: pick, G: G, pos: posWord(pos), age: age, why: gr >= 6 ? 'Best player on my board at this spot. Steal.' : gr >= 4 ? 'Solid. Fits what they need.' : 'Upside play. Bold. Possibly too bold.' }),
-          o({ dd: pick * 9 + 4, k: 'take', ab: ['p:' + e.pid, 't:' + A.id], g: ['#Draft'] }));
+          o({ rx: { k: 'draftgrade', g: [G === 'D+' || gr < 4 ? 'lo' : gr >= 6 ? 'hi' : 'mid'] }, dd: pick * 9 + 4, k: 'take', ab: ['p:' + e.pid, 't:' + A.id], g: ['#Draft'] }));
       }
-      if (pick <= 14 && C.R.chance(0.65)) post(C, 't:' + A.id, 'news', fill('Welcome to {C}, {P}! 🧢 #{tag}Draft', { C: A.city, P: dn, tag: clean(A.name) }), o({ dd: pick * 9 + 6, k: 'team', ab: ['p:' + e.pid, 't:' + A.id], g: ['#Draft'] }));
-      if (pick === 1) post(C, 'tone', 'ana', fill('#1 pick {P}! Young fella, welcome to the league. First lesson: never let Duke hold your wallet 😂', { P: dn }), o({ dd: 30, k: 'take', g: ['#Draft'] }));
+      if (pick <= 14 && C.R.chance(0.65)) post(C, 't:' + A.id, 'news', fill('Welcome to {C}, {P}! 🧢 #{tag}Draft', { C: A.city, P: dn, tag: clean(A.name) }), o({ rx: 't_welcome', dd: pick * 9 + 6, k: 'team', ab: ['p:' + e.pid, 't:' + A.id], g: ['#Draft'] }));
+      if (pick === 1) post(C, 'tone', 'ana', fill('#1 pick {P}! Young fella, welcome to the league. First lesson: never let Duke hold your wallet 😂', { P: dn }), o({ rx: 'draftpick', dd: 30, k: 'take', g: ['#Draft'] }));
       if (pick === 2 && C.R.chance(0.7)) post(C, 'tripp', 'ana', fill('the {T} should have taken {P} first. i dont know anything about him. thats the point. mystery is value', { T: teamT(C, e.t[0]).name, P: dn }), o({ dd: 40, k: 'take', g: ['#Draft'] }));
       return;
     }
@@ -2080,14 +2595,14 @@
       var tm = /^(.+?) \((.+?)\) pulls his offer to (.+?) after (\d+) rejections/.exec(e.txt); if (!tm || !A) return;
       var isMe2 = e.pid === 'me';
       post(C, isMe2 ? 'kaplan' : 'b:' + A.id, 'news', fill('Talks between {P} and the {T} have broken down. GM {GM} has pulled the team\'s offer after {n} rounds of back-and-forth, per sources. {next}', { P: tm[3], T: A.name, GM: tm[1], n: numW(+tm[4]), next: isMe2 ? 'He will hit the open market.' : 'He\'s headed for free agency.' }),
-        o({ k: 'report', ab: [isMe2 ? 'me' : 'p:' + e.pid, 't:' + A.id], x: { gm: A.id }, mag: isMe2 ? 2 : 1.2, bk: isMe2 ? 1 : null }));
-      if (C.R.chance(0.6)) post(C, 'okafor', 'rum', fill('Hearing the {T} front office took {P}\'s counters personally. Relationship is not great right now. Could matter if he ever wants to come back.', { T: A.name, P: tm[3] }), o({ dd: 80, k: 'report', ab: [isMe2 ? 'me' : 'p:' + e.pid], x: { gm: A.id } }));
+        o({ rx: 'talks', k: 'report', ab: [isMe2 ? 'me' : 'p:' + e.pid, 't:' + A.id], x: { gm: A.id }, mag: isMe2 ? 2 : 1.2, bk: isMe2 ? 1 : null }));
+      if (C.R.chance(0.6)) post(C, 'okafor', 'rum', fill('Hearing the {T} front office took {P}\'s counters personally. Relationship is not great right now. Could matter if he ever wants to come back.', { T: A.name, P: tm[3] }), o({ rx: { k: 'talks', w: A.id }, dd: 80, k: 'report', ab: [isMe2 ? 'me' : 'p:' + e.pid], x: { gm: A.id } }));
       return;
     }
     if (e.k === 'opt') {
       if (!A) return;
       var om = /^(.+?) opts out/.exec(e.txt), nm3 = om ? om[1] : (e.txt.match(/option on (.+)$/) || [])[1];
-      if (p && p.ovr >= 74) post(C, 'kaplan', 'news', om ? fill('{P} is opting out of his deal with the {T} and will become a free agent, sources tell HTV.', { P: nm3, T: A.name }) : fill('The {T} have declined their option on {P}, per sources. He hits free agency.', { P: nm3, T: A.name }), o({ k: 'report', ab: ['p:' + e.pid, 't:' + A.id] }));
+      if (p && p.ovr >= 74) post(C, 'kaplan', 'news', om ? fill('{P} is opting out of his deal with the {T} and will become a free agent, sources tell HTV.', { P: nm3, T: A.name }) : fill('The {T} have declined their option on {P}, per sources. He hits free agency.', { P: nm3, T: A.name }), o({ rx: 'talks', k: 'report', ab: ['p:' + e.pid, 't:' + A.id] }));
       else C.minor.push(om ? nm3 + ' opts out (' + A.abbr + ')' : A.abbr + ' decline option on ' + nm3);
       return;
     }
@@ -2095,16 +2610,16 @@
       var T0 = A || C.S.myTeam(st), Mq = { me: P.name, T: T0.name, C: T0.city, GM: T0.gm ? T0.gm.name : 'the GM' };
       post(C, 'kaplan', 'news', fill('Sources: {me} has requested a trade from the {T}.', Mq), o({ k: 'report', bk: 1, ab: ['me', 't:' + T0.id], g: ['me', '#TradeRequest'], mag: 2.6 }));
       post(C, 'dyn', 'news', fill('🚨 BREAKING: {ME} WANTS OUT OF {CC}. 🚨', { ME: P.name.toUpperCase(), CC: T0.city.toUpperCase() }), o({ dd: 8, k: 'breaking', bk: 1, ab: ['me'], g: ['me', '#TradeRequest'], mag: 2.2 }));
-      post(C, 'deac', 'ana', fill('{me} asking out of {C} tells you how he feels about where that franchise is going. Whether {GM} agrees is the only question that matters now.', Mq), o({ dd: 40, k: 'take', ab: ['me'], x: { gm: T0.id } }));
+      post(C, 'deac', 'ana', fill('{me} asking out of {C} tells you how he feels about where that franchise is going. Whether {GM} agrees is the only question that matters now.', Mq), o({ rx: 'tradereq', dd: 40, k: 'take', ab: ['me'], x: { gm: T0.id } }));
       if (fansOf(st).loyal === T0.id) post(C, 'loyal', 'ana', fill('I need everyone to stay calm. I am calm. I AM CALM. {me} doesn\'t mean it. We will discuss this on an emergency episode TONIGHT.', Mq), o({ dd: 20, k: 'take', ab: ['me'], g: ['#TradeRequest'] }));
-      post(C, 'f:panic', 'ana', fill('{me} wants out?? I\'m going to lie down in the street. Not in traffic. Just near it.', Mq), o({ dd: 30, k: 'fan', ab: ['me'] }));
+      post(C, 'f:panic', 'ana', fill('{me} wants out?? I\'m going to lie down in the street. Not in traffic. Just near it.', Mq), o({ rx: 'tradereq', dd: 30, k: 'fan', ab: ['me'] }));
       post(C, 'memes', 'meme', fill('{T} fans refreshing the app every 4 seconds after the {S} news:', { T: T0.name, S: sur(P.name) }), o({ dd: 60, k: 'meme', img: { m: 'cry', tid: T0.id, t1: T0.name.toUpperCase() + ' FANS', t2: 'REFRESHING THE APP' }, ab: ['me'], mag: 1.8 }));
       return;
     }
     if (e.k === 'fire' && A) {
       var fm = /fire GM (.+?) and hire (.+)$/.exec(e.txt); if (!fm) return;
-      post(C, 't:' + A.id, 'news', fill('The {T} have relieved general manager {old} of his duties. {neu} has been named general manager. We thank {oldS} for his service.', { T: A.name, old: fm[1], oldS: sur(fm[1]), neu: fm[2] }), o({ k: 'official', ab: ['t:' + A.id], g: ['t:' + A.id] }));
-      post(C, 'deac', 'ana', fill('The {T} fired {old}. When your team misses the playoffs year after year with that payroll, somebody has to answer for it. {neu} inherits a mess. Good luck.', { T: A.name, old: fm[1], neu: fm[2] }), o({ dd: 60, k: 'take', ab: ['t:' + A.id] }));
+      post(C, 't:' + A.id, 'news', fill('The {T} have relieved general manager {old} of his duties. {neu} has been named general manager. We thank {oldS} for his service.', { T: A.name, old: fm[1], oldS: sur(fm[1]), neu: fm[2] }), o({ rx: 'gmfire', k: 'official', ab: ['t:' + A.id], g: ['t:' + A.id] }));
+      post(C, 'deac', 'ana', fill('The {T} fired {old}. When your team misses the playoffs year after year with that payroll, somebody has to answer for it. {neu} inherits a mess. Good luck.', { T: A.name, old: fm[1], neu: fm[2] }), o({ rx: 'gmfire', dd: 60, k: 'take', ab: ['t:' + A.id] }));
       post(C, 'memes', 'meme', fill('{old} cleaning out his office at {C} HQ:', { old: fm[1], C: A.city }), o({ dd: 120, k: 'meme', img: { m: 'gm', tid: A.id, gm: fm[1], t1: sur(fm[1]).toUpperCase(), t2: 'PACKING UP THE DESK' }, ab: ['t:' + A.id], mag: 1.4 }));
       rumorSettle(C, 'fire', null, A.id);
     }
@@ -2113,7 +2628,7 @@
     var st = C.st, P = st.player, old = C.w.snap.tid && C.w.snap.tid !== A.id ? teamT(C, C.w.snap.tid) : null;
     M.me = P.name;
     post(C, 'dyn', 'news', fill(kind === 'sign' && old ? '🚨 BREAKING: {ME} IS SIGNING WITH THE {TT}. {yrs} YEARS, {tot}.' : kind === 'ext' ? '🚨 {ME} EXTENDS WITH THE {TT}: {yrs} YEARS, {tot}.' : '🚨 {ME} RE-SIGNS WITH THE {TT}: {yrs} YEARS, {tot}.',
-      { ME: P.name.toUpperCase(), TT: A.name.toUpperCase(), yrs: yrs, tot: M.tot }), o({ dd: 5, k: 'breaking', bk: 1, ab: ['me'], g: ['me'], mag: 2.6 }));
+      { ME: P.name.toUpperCase(), TT: A.name.toUpperCase(), yrs: yrs, tot: M.tot }), o({ rx: { k: kind === 'sign' && old ? 'signing' : 'resign', w: A.id }, dd: 5, k: 'breaking', bk: 1, ab: ['me'], g: ['me'], mag: 2.6 }));
     ['deac', 'tone', 'tripp', 'duke'].forEach(function (h, j) {
       if (!C.R.chance(h === 'deac' ? 0.9 : 0.55)) return;
       var pl = { deac: old ? ['{me} leaves {oc} for the {T}. {amt} a year. The {ot} will tell you they made him an offer. They didn\'t make the right one.'] : ['{me} gets {tot}. Earned or projected? I\'d say a little of both. Now go earn the rest.'],
@@ -2123,10 +2638,10 @@
     });
     if (amt >= 30000) post(C, 'memes', 'meme', fill('{S} checking his bank account after signing for {tot}:', M), o({ dd: 120, k: 'meme', img: memeImg(C, 'money', 'me', { t1: sur(P.name).toUpperCase(), t2: M.tot + ' LATER' }), ab: ['me'], g: ['me'], mag: 2 }));
     if (old) {
-      post(C, 't:' + old.id, 'news', fill('Thank you, {me}. {oc} will always be home. ❤️', { me: P.name, oc: old.city }), o({ dd: 45, k: 'team', ab: ['me'] }));
+      post(C, 't:' + old.id, 'news', fill('Thank you, {me}. {oc} will always be home. ❤️', { me: P.name, oc: old.city }), o({ rx: 't_thanks', dd: 45, k: 'team', ab: ['me'] }));
       var F = fansOf(st);
       if (F.loyal === old.id) post(C, 'loyal', 'ana', fill('{me} chose the {T}. Fine. FINE. Unfollowing. Refollowing. Unfollowing again. I need a minute.', { me: P.name, T: A.name }), o({ dd: 70, k: 'take', ab: ['me'] }));
-      post(C, 'f:panic', 'ana', F.panic === old.id ? fill('{me} is gone. I bought his jersey in three colors. THREE.', { me: P.name }) : fill('Welcome to the family, {me}!!', { me: P.name }), o({ dd: 80, k: 'fan', ab: ['me'] }));
+      post(C, 'f:panic', 'ana', F.panic === old.id ? fill('{me} is gone. I bought his jersey in three colors. THREE.', { me: P.name }) : fill('Welcome to the family, {me}!!', { me: P.name }), o({ rx: F.panic === old.id ? null : { k: 't_welcome', w: A.id }, dd: 80, k: 'fan', ab: ['me'] }));
     }
     rumorSettle(C, 'sign', 'me', A.id);
   }
@@ -2146,31 +2661,31 @@
     var M = { A: A.name, B: B.name, Ac: A.city, Bc: B.city, ag: aGets.join(', '), bg: bGets.join(', '), W: winner.name, L: loser.name, x: best ? best.name : aGets[0], X: best ? sur(best.name) : aGets[0], GM: loser.gm ? loser.gm.name : 'the GM', GMW: winner.gm ? winner.gm.name : 'the GM' };
     var abT = ['t:' + A.id, 't:' + B.id].concat(ids.map(function (id) { return id === 'me' ? 'me' : 'p:' + id; }));
     post(C, star ? 'kaplan' : C.R.pick(['kaplan', 'b:' + A.id, 'b:' + B.id]), 'news', line(C, 'kaplan', ['Sources: The {A} are acquiring {ag} from the {B}. The {B} get {bg}.', 'Trade: {A} get {ag}. {B} get {bg}, sources tell HTV.', 'The {B} are sending {bg2} to the {A} for {bg}, sources say. Deal is done.'],
-      Object.assign({ bg2: aGets.join(', ') }, M)), o({ k: 'report', ab: abT, g: [tag].concat(best ? [best.isMe ? 'me' : 'p:' + best.id] : []), mag: star ? 2.2 : 1.3, bk: meIn ? 1 : null }));
-    post(C, 'league', 'news', fill('OFFICIAL: The {Ac} {A} have acquired {ag} from the {Bc} {B} in exchange for {bg}.', M), o({ dd: 18, k: 'official', ab: abT, g: [tag], tr: { a: A.id, b: B.id, ag: aGets, bg: bGets }, mag: star ? 1.8 : 1 }));
-    if (star && !meIn) post(C, 'dyn', 'news', fill('🚨 BREAKING: The {A} have acquired {x} in a trade with the {B}. 🚨', M), o({ dd: 10, k: 'breaking', bk: 1, ab: abT, g: [tag], mag: 2 }));
+      Object.assign({ bg2: aGets.join(', ') }, M)), o({ rx: { k: 'trade', w: A.id, l: B.id }, k: 'report', ab: abT, g: [tag].concat(best ? [best.isMe ? 'me' : 'p:' + best.id] : []), mag: star ? 2.2 : 1.3, bk: meIn ? 1 : null }));
+    post(C, 'league', 'news', fill('OFFICIAL: The {Ac} {A} have acquired {ag} from the {Bc} {B} in exchange for {bg}.', M), o({ rx: { k: 'trade', w: A.id, l: B.id }, dd: 18, k: 'official', ab: abT, g: [tag], tr: { a: A.id, b: B.id, ag: aGets, bg: bGets }, mag: star ? 1.8 : 1 }));
+    if (star && !meIn) post(C, 'dyn', 'news', fill('🚨 BREAKING: The {A} have acquired {x} in a trade with the {B}. 🚨', M), o({ rx: { k: 'trade', w: A.id, l: B.id }, dd: 10, k: 'breaking', bk: 1, ab: abT, g: [tag], mag: 2 }));
     if (meIn) {
       var from = tr.aGot.indexOf('me') >= 0 ? B : A, to = from === A ? B : A, Mm = { me: P.name, ME: P.name.toUpperCase(), F: from.name, Fc: from.city, T: to.name, Tc: to.city };
-      post(C, 'dyn', 'news', fill('🚨 BREAKING: {ME} HAS BEEN TRADED TO THE {TT}. 🚨', Object.assign({ TT: to.name.toUpperCase() }, Mm)), o({ dd: 4, k: 'breaking', bk: 1, ab: ['me'], g: ['me', tag], mag: 3 }));
-      post(C, 't:' + to.id, 'news', fill('Welcome to {Tc}, {me}! 🔥', Mm), o({ dd: 30, k: 'team', ab: ['me'], mag: 2 }));
-      post(C, 't:' + from.id, 'news', fill('Thank you for everything, {me}. ❤️', Mm), o({ dd: 34, k: 'team', ab: ['me'], mag: 1.6 }));
+      post(C, 'dyn', 'news', fill('🚨 BREAKING: {ME} HAS BEEN TRADED TO THE {TT}. 🚨', Object.assign({ TT: to.name.toUpperCase() }, Mm)), o({ rx: { k: 'trade', w: to.id, l: from.id }, dd: 4, k: 'breaking', bk: 1, ab: ['me'], g: ['me', tag], mag: 3 }));
+      post(C, 't:' + to.id, 'news', fill('Welcome to {Tc}, {me}! 🔥', Mm), o({ rx: 't_welcome', dd: 30, k: 'team', ab: ['me'], mag: 2 }));
+      post(C, 't:' + from.id, 'news', fill('Thank you for everything, {me}. ❤️', Mm), o({ rx: 't_thanks', dd: 34, k: 'team', ab: ['me'], mag: 1.6 }));
       ['deac', 'tone', 'tripp', 'duke'].forEach(function (h, j) {
         var plh = { deac: ['The {T} just got {me}. The {F} got assets. In three years we\'ll know who won. Right now I know who I\'d rather have.'], tone: ['{me} to {Tc}?! Young fella packin\' his bags 🧳 Unc will help you move. For a fee.'],
           tripp: ['{me} getting traded is the best thing that ever happened to the {F}. and the {T}. and me. i dont know why. i just feel lighter'], duke: ['They done traded {me} to {Tc}. Lord.'] }[h];
-        post(C, h, 'ana', h === 'duke' ? dukeSay(C, plh, Object.assign({ city: to.city }, Mm)) : line(C, h, plh, Mm), o({ dd: 50 + j * 22, k: 'take', ab: ['me'], g: ['me', tag] }));
+        post(C, h, 'ana', h === 'duke' ? dukeSay(C, plh, Object.assign({ city: to.city }, Mm)) : line(C, h, plh, Mm), o({ rx: { k: 'tradetake', w: to.id, l: from.id }, dd: 50 + j * 22, k: 'take', ab: ['me'], g: ['me', tag] }));
       });
       post(C, 'memes', 'meme', fill('{me} finding out he lives in {Tc} now:', Mm), o({ dd: 70, k: 'meme', img: memeImg(C, 'move', 'me', { tid2: to.id, t1: sur(P.name).toUpperCase(), t2: 'NOW PLAYING IN ' + to.city.toUpperCase() }), ab: ['me'], g: ['me'], mag: 2.4 }));
       var Fn = fansOf(st);
-      if (Fn.loyal === from.id) post(C, 'loyal', 'ana', fill('They traded {me}. I\'m going to need a week. The podcast is cancelled. The podcast is back. I don\'t know what I\'m saying.', Mm), o({ dd: 40, k: 'take', ab: ['me'], x: { gm: from.id } }));
-      if (Fn.panic === from.id) post(C, 'f:panic', 'ana', fill('WE TRADED {ME}?????? I\'M CALLING THE GM. I DON\'T HAVE HIS NUMBER. I\'M CALLING ANYWAY.', Mm), o({ dd: 25, k: 'fan', ab: ['me'], x: { gm: from.id } }));
+      if (Fn.loyal === from.id) post(C, 'loyal', 'ana', fill('They traded {me}. I\'m going to need a week. The podcast is cancelled. The podcast is back. I don\'t know what I\'m saying.', Mm), o({ rx: { k: 'gripe', w: from.id }, dd: 40, k: 'take', ab: ['me'], x: { gm: from.id } }));
+      if (Fn.panic === from.id) post(C, 'f:panic', 'ana', fill('WE TRADED {ME}?????? I\'M CALLING THE GM. I DON\'T HAVE HIS NUMBER. I\'M CALLING ANYWAY.', Mm), o({ rx: { k: 'gripe', w: from.id }, dd: 25, k: 'fan', ab: ['me'], x: { gm: from.id } }));
     } else {
       post(C, gap >= 0.25 ? 'deac' : C.R.pick(['deac', 'eli']), 'ana', gap >= 0.25 ? line(C, 'deac', ['I like this trade for the {W}. They gave up less than they got, and they got the best player in the deal. The best player in the deal usually wins the deal.',
         'Clear winner here: the {W}. I don\'t know what the {L} saw in this, and I\'m not sure {GM} does either.'], M)
-        : line(C, 'deacfair', ['Fair trade. Both teams got what they needed. That\'s rarer than it sounds.', 'Nobody fleeced anybody here. The {A} get the player, the {B} get flexibility. Check back in a year.'], M), o({ dd: 50, k: 'take', ab: abT, g: [tag], x: gap >= 0.25 ? { gm: loser.id } : null }));
-      if (C.R.chance(0.6)) post(C, 'tripp', 'ana', line(C, 'tripp', ['the {L} won this trade. dont ask me how. i didnt read it', 'love this for the {L}. you cant win a trade if you dont have players. think about that (i havent)', 'both teams lost this trade. somehow. i blame the {A}'], M), o({ dd: 75, k: 'take', ab: abT, g: [tag] }));
+        : line(C, 'deacfair', ['Fair trade. Both teams got what they needed. That\'s rarer than it sounds.', 'Nobody fleeced anybody here. The {A} get the player, the {B} get flexibility. Check back in a year.'], M), o({ rx: 'tradetake', dd: 50, k: 'take', ab: abT, g: [tag], x: gap >= 0.25 ? { gm: loser.id } : null }));
+      if (C.R.chance(0.6)) post(C, 'tripp', 'ana', line(C, 'tripp', ['the {L} won this trade. dont ask me how. i didnt read it', 'love this for the {L}. you cant win a trade if you dont have players. think about that (i havent)', 'both teams lost this trade. somehow. i blame the {A}'], M), o({ rx: 'tradetake', dd: 75, k: 'take', ab: abT, g: [tag] }));
       if (gap >= 0.3 && C.R.chance(0.7)) post(C, 'memes', 'meme', fill('{GM} after hitting "accept" on that trade:', M), o({ dd: 110, k: 'meme', img: { m: 'gm', tid: loser.id, gm: M.GM, look: loser.gm && loser.gm.look ? copy(loser.gm.look) : null, t1: 'TRADE.EXE', t2: 'HAS STOPPED WORKING' }, ab: ['t:' + loser.id], g: [tag], x: { gm: loser.id }, mag: 1.6 }));
       if (best && !best.isMe && C.R.chance(0.5)) post(C, 'bench', 'meme', fill('{X} finding out he lives in {c} now:', { X: best.name, c: (tr.aGot.indexOf(best.id) >= 0 ? A : B).city }), o({ dd: 140, k: 'meme', img: memeImg(C, 'move', best.id, { tid2: (tr.aGot.indexOf(best.id) >= 0 ? A : B).id, t1: sur(best.name).toUpperCase(), t2: 'MOVING TO ' + (tr.aGot.indexOf(best.id) >= 0 ? A : B).city.toUpperCase() }), ab: ['p:' + best.id], mag: 1.3 }));
-      if (best && best.id && hasAcct(best) && C.R.chance(0.7)) post(C, 'p:' + best.id, 'ana', line(C, 'p:' + best.id, ['Thank you {oc}. Forever grateful. Next chapter. 🙏', 'Business is business. Love to {oc} always. ❤️', '{nc}. let\'s go to work.', '📦➡️🏀'], { oc: (tr.aGot.indexOf(best.id) >= 0 ? B : A).city, nc: (tr.aGot.indexOf(best.id) >= 0 ? A : B).city }), o({ dd: 160, k: 'player', ab: ['p:' + best.id] }));
+      if (best && best.id && hasAcct(best) && C.R.chance(0.7)) post(C, 'p:' + best.id, 'ana', line(C, 'p:' + best.id, ['Thank you {oc}. Forever grateful. Next chapter. 🙏', 'Business is business. Love to {oc} always. ❤️', '{nc}. let\'s go to work.', '📦➡️🏀'], { oc: (tr.aGot.indexOf(best.id) >= 0 ? B : A).city, nc: (tr.aGot.indexOf(best.id) >= 0 ? A : B).city }), o({ rx: 'p_bye', dd: 160, k: 'player', ab: ['p:' + best.id] }));
       fanTrade(C, A, B, M.x, o, 'trade', winner);
     }
     ids.forEach(function (id) { rumorSettle(C, 'trade', id, tr.aGot.indexOf(id) >= 0 ? A.id : B.id); });
@@ -2184,7 +2699,7 @@
       var happy = kind !== 'trade' || !winner || winner === t;
       var pool = happy ? { opt: ['I LOVE THIS. {P}!!! WE\'RE WINNING IT ALL!!!'], panic: ['ok this is good actually?? I\'m scared to be happy'], gripe: ['Fine. Took them long enough.'], ruth: ['Welcome {P}, sweetheart! I\'ll bake you something 💛'], party: ['NEW GUY PARTY 🎉 {P}!!'], rivA: ['Huge. The {R} are shaking.'], rivB: ['Huge. The {R} are shaking.'] }[k]
         : { opt: ['I trust the front office. I think. I trust them.'], panic: ['WHAT ARE WE DOING. WHAT. ARE. WE. DOING.'], gripe: ['Fleeced. Again. Fire the GM.'], ruth: ['I don\'t understand trades but I don\'t like this one.'], party: ['party cancelled. (party rescheduled)'], rivA: ['We got robbed.'], rivB: ['We got robbed.'] }[k];
-      post(C, 'f:' + k, 'ana', fill(C.R.pick(pool), { P: nm, R: 'rest of the league' }), o({ dd: 100 + C.R.int(0, 60), k: 'fan', ab: ['t:' + t.id], x: !happy ? { gm: t.id } : null }));
+      post(C, 'f:' + k, 'ana', fill(C.R.pick(pool), { P: nm, R: 'rest of the league' }), o({ rx: { k: happy ? (kind === 'trade' ? 'trade' : 'signing') : 'gripe', w: t.id }, dd: 100 + C.R.int(0, 60), k: 'fan', ab: ['t:' + t.id], x: !happy ? { gm: t.id } : null }));
     });
   }
 
@@ -2201,7 +2716,7 @@
         var b = bias(C);
         if (p && p.id === b.nemesis) post(C, 'tripp', 'ana', fill('{S} won mvp. robbery. i am filing a complaint with the league. the league is also a complaint', { S: sur(m[1]) }), { dt: 230, k: 'take', ab: ['p:' + p.id], g: ['#MVP'] });
         else post(C, 'deac', 'ana', fill('{P} is the MVP. {ppg} a night and the best player on the floor most nights he played. No argument from me.', { P: m[1], ppg: m[4] }), { dt: 240, k: 'take', ab: p ? ['p:' + p.id] : [], g: ['#MVP'] });
-        if (p && hasAcct(p)) post(C, 'p:' + p.id, 'ana', C.R.pick(['🏆🙏', 'God did. Thank you to my teammates, my coaches, my family. MVP. 🏆', 'they said I couldn\'t. 🏆']), { dt: 260, k: 'player', ab: ['p:' + p.id], g: ['#MVP'] });
+        if (p && hasAcct(p)) post(C, 'p:' + p.id, 'ana', C.R.pick(['🏆🙏', 'God did. Thank you to my teammates, my coaches, my family. MVP. 🏆', 'they said I couldn\'t. 🏆']), { rx: 'p_award', dt: 260, k: 'player', ab: ['p:' + p.id], g: ['#MVP'] });
         var F = fansOf(C.st); if (p && F.stan === p.id) post(C, 'f:stan', 'ana', fill('{S} MVP. TOLD Y\'ALL FOR YEARS. YEARS.', { S: sur(m[1]).toUpperCase() }), { dt: 250, k: 'fan', ab: ['p:' + p.id], g: ['#MVP'], mag: 2 });
       } else if ((m = /^(?:LEGEND RETIRES: )?(.+?)(?: '(.+?)')? retires from the (.+?) at (\d+)/.exec(tx))) {
         var legend = /^LEGEND/.test(tx), tR = byTeamName(C, m[3]), Mr = { P: m[1], nk: m[2] ? ' "' + m[2] + '"' : '', T: m[3], age: m[4] };
@@ -2217,7 +2732,7 @@
         post(C, 'wire', 'news', fill('{P} did not sign with a Hardwood League team and will play overseas next season.', { P: m[1] }), { k: 'final' });
         if (C.R.chance(0.5)) post(C, 'tripp', 'ana', fill('{P} going overseas is a power move. new league new him. i would also leave if this league kept asking me questions', { P: sur(m[1]) }), { dt: 60, k: 'take' });
       } else if ((m = /^APRON PENALTY: The (.+?)' pick drops (.+?) for a payroll above/.exec(tx))) {
-        post(C, 'eli', 'ana', fill('The {T} pick drops {d} because of the second apron. Payroll has consequences. Fun! (For me.) 📊', { T: m[1], d: m[2] }), { k: 'take', g: ['#Draft'] });
+        post(C, 'eli', 'ana', fill('The {T} pick drops {d} because of the second apron. Payroll has consequences. Fun! (For me.) 📊', { T: m[1], d: m[2] }), { rx: '-', k: 'take', g: ['#Draft'] });
       }
     });
     w.newsT = maxT;
@@ -2237,7 +2752,7 @@
         w.retp[r.id] = 1; n++;
         post(C, 'league', 'news', fill('{P}{nk} has announced his retirement at {age}. Thank you for everything you gave the game. 🫡', M), { k: 'official', ab: ab, g: ['#Retirement'], mag: r.superstar || r.hof ? 2.2 : 1.4 });
         if (lt) post(C, 't:' + lt.id, 'news', fill('Thank you, {P}. Forever a {T}. 💙', M), { dt: 20, k: 'team', ab: ab, g: ['#Retirement'] });
-        if (hasAcct(r)) post(C, 'p:' + r.id, 'ana', line(C, 'p:' + r.id, ['That\'s a wrap. Thank you, basketball. 🏀🙏', 'Hung them up. No regrets. Thank you {C}. 🫡', 'Retired. Still checking the box scores every night though 😂', '🫡'], M), { dt: 30, k: 'player', ab: ab, g: ['#Retirement'] });
+        if (hasAcct(r)) post(C, 'p:' + r.id, 'ana', line(C, 'p:' + r.id, ['That\'s a wrap. Thank you, basketball. 🏀🙏', 'Hung them up. No regrets. Thank you {C}. 🫡', 'Retired. Still checking the box scores every night though 😂', '🫡'], M), { rx: 'p_retire', dt: 30, k: 'player', ab: ab, g: ['#Retirement'] });
       } else w.retp[r.id] = 1;
       if (r.hof && !w.hofp[r.id]) {
         w.hofp[r.id] = 1; n++;
@@ -2245,7 +2760,7 @@
         if (lt) post(C, 't:' + lt.id, 'news', fill('Forever one of ours. Congratulations, {P}, Hall of Famer. 🏛️💙', M), { dt: 110, k: 'team', ab: ab, g: ['#HallOfFame'] });
         // his account is still there, so he gets to say thank you himself
         if (hasAcct(r)) post(C, 'p:' + r.id, 'ana', line(C, 'p:' + r.id, ['Hall of Fame. 🏛️ I don\'t have the words yet. Thank you, {C}. Thank you, Mom. 🙏', 'the kid from nowhere is in the Hall of Fame. 🏛️ God did.',
-          'Hall of Famer. Say it again. 🏛️', 'They put my name next to the greats. Still can\'t believe it. Thank you to every teammate I ever had. 🏛️🙏', '🏛️'], M), { dt: 150, k: 'player', ab: ab, g: ['#HallOfFame'], mag: 1.8 });
+          'Hall of Famer. Say it again. 🏛️', 'They put my name next to the greats. Still can\'t believe it. Thank you to every teammate I ever had. 🏛️🙏', '🏛️'], M), { rx: 'p_hof', dt: 150, k: 'player', ab: ab, g: ['#HallOfFame'], mag: 1.8 });
         post(C, 'deac', 'ana', line(C, 'deac:hof', ['{P} in the Hall of Fame. {res}. First ballot, no debate. 🏛️', 'Congratulations to {P}. {res}. That is a Hall of Fame career and it isn\'t close.', 'People will tell you about {S}\'s numbers. I\'ll tell you he made everyone around him better. Hall of Famer.'], M), { dt: 200, k: 'take', ab: ab, g: ['#HallOfFame'] });
         if (C.R.chance(0.6)) post(C, 'duke', 'ana', dukeSay(C, ['Welcome to the Hall, {S}. The food is good in here. 🏛️', '{S} a Hall of Famer. Yeah, I remember him. I remember everybody.'], M), { dt: 240, k: 'take', ab: ab, g: ['#HallOfFame'] });
       }
@@ -2259,13 +2774,13 @@
     var st = C.st, w = C.w, s = w.snap, P = st.player, rel = st.player.rel, F = C.F;
     if (!s.init) { snapNow(C); return; }
     if (P.nickname && s.nick !== P.nickname) {
-      post(C, 'htv', 'news', fill('The league has a new name to learn: "{nk}". {me} earned it. 🔥', { nk: P.nickname, me: P.name }), { k: 'final', ab: ['me'], g: ['me'], mag: 1.8 });
-      post(C, 'tone', 'ana', fill('"{nk}" 😂 I like it. I\'m bein\' real, that\'s a real nickname. Mine was Big Tone. Took me 0 seconds to earn.', { nk: P.nickname }), { dt: 40, k: 'take', ab: ['me'] });
-      if (C.R.chance(0.6)) post(C, 'f:mestan', 'ana', fill('"{nk}" IS HERE AND HE IS NOT LEAVING. 🔥', { nk: P.nickname.toUpperCase() }), { dt: 60, k: 'fan', ab: ['me'] });
+      post(C, 'htv', 'news', fill('The league has a new name to learn: "{nk}". {me} earned it. 🔥', { nk: P.nickname, me: P.name }), { rx: 'me_up', k: 'final', ab: ['me'], g: ['me'], mag: 1.8 });
+      post(C, 'tone', 'ana', fill('"{nk}" 😂 I like it. I\'m bein\' real, that\'s a real nickname. Mine was Big Tone. Took me 0 seconds to earn.', { nk: P.nickname }), { rx: 'me_up', dt: 40, k: 'take', ab: ['me'] });
+      if (C.R.chance(0.6)) post(C, 'f:mestan', 'ana', fill('"{nk}" IS HERE AND HE IS NOT LEAVING. 🔥', { nk: P.nickname.toUpperCase() }), { rx: 'me_up', dt: 60, k: 'fan', ab: ['me'] });
     }
     if (P.legendOf && !s.legend) post(C, 'league', 'news', fill('{me} has been named a franchise legend of the {T}. Twenty seasons. One team. 👑', { me: P.name, T: C.S.myTeam(st).name }), { k: 'official', ab: ['me'], g: ['me'], aw: { a: 'FRANCHISE LEGEND', pid: 'me', n: P.name, tid: P.teamId }, mag: 3 });
     var fans = Math.round(P.fans || 0), mile = [100000, 1000000, 5000000, 10000000].filter(function (x) { return fans >= x && (s.fans || 0) < x; }).pop();
-    if (mile) post(C, 'f:mestan', 'ana', fill('{me} just passed {n} followers on here. Day ones remember when it was {old}. 🫡', { me: P.name, n: bigNum(mile), old: bigNum(Math.max(1000, (s.fans0 || 2000))) }), { k: 'fan', ab: ['me'] });
+    if (mile) post(C, 'f:mestan', 'ana', fill('{me} just passed {n} followers on here. Day ones remember when it was {old}. 🫡', { me: P.name, n: bigNum(mile), old: bigNum(Math.max(1000, (s.fans0 || 2000))) }), { rx: 'me_up', k: 'fan', ab: ['me'] });
     // your relationships, as the outside world can see them: no numbers, just whispers when they turn
     if (rel && F) {
       var gw = F.relWord(rel.gm.v), cw = F.relWord(rel.coach.v), bad = { Strained: 1, Poor: 2, Broken: 3 };
@@ -2389,7 +2904,8 @@
     var st = C.st, E = st.end, B = e.b ? EN.SHOES[e.b] : null, co = e.co ? EN.coById(st, e.co) : null;
     var Bs = B ? B.full.replace(/^The /, '') : '', M = { P: P.name, S: S0, B: B ? B.full : '', Bn: B ? B.name : '', Bs: Bs, BsU: Bs.toUpperCase(), T: T.name, C: T.city, amt: e.amt ? money(e.amt) : '', yrs: e.yrs || '', tot: e.total ? money(e.total) : e.amt && e.yrs ? money(e.amt * e.yrs) : '',
       Co: co ? co.name : '', fans: fansTxt(P.fans) };
-    var o = function (dd, x) { x = x || {}; x.dt = at + dd; return x; };
+    var rxd = { approach: 'shoerumor', war: 'shoerumor', sign: 'shoedeal', lsign: 'localdeal', decline: 'shoerumor', table: 'shoerumor', improve: 'shoerumor', withdraw: 'shoerumor', expire: 'shoerumor', expiring: 'shoerumor', sig: 'sigshoe', model: 'shoedrop' }[e.k] || null;   // v84: what the replies talk about
+    var o = function (dd, x) { x = x || {}; x.dt = at + dd; if (rxd && x.rxd == null && x.rx == null) x.rxd = rxd; return x; };
     var me = ['me'], big = (e.amt || 0) >= 8000;
     var offer = e.id ? (E.offers || []).filter(function (x) { return x.id === e.id; })[0] : null;
     switch (e.k) {
@@ -2442,7 +2958,7 @@
       case 'decline': {
         post(C, C.R.chance(0.5) ? 'leaks' : 'intel', 'rum', line(C, 'leaks', ['👀 {P} turned down {B}?? Somebody check on {B}\'s marketing department.', 'Per reports: {P} passed on a {Bs} offer. Bold. Very bold.'], M), o(15, { k: 'rumor', ab: me, g: me, mag: 1.4 }));
         if (C.R.chance(0.6)) post(C, 'tripp', 'ana', line(C, 'tripp', ['{S} said no to {B}. correct. shoes are a distraction. play barefoot', '{S} turning down {B} is the bravest thing ive seen since i turned down a salad'], M), o(80, { k: 'take', ab: me, g: ['#TrippsTake'] }));
-        if (e.b === 'swish' && C.R.chance(0.5)) post(C, 'swish', 'news', line(C, 'swish', ['Some people aren\'t ready to Be Seen. That\'s okay. We\'ll be here. 😎', 'Our door is always open. Our sunglasses are always on. ✨'], M), o(140, { k: 'team', mag: 1.2 }));
+        if (e.b === 'swish' && C.R.chance(0.5)) post(C, 'swish', 'news', line(C, 'swish', ['Some people aren\'t ready to Be Seen. That\'s okay. We\'ll be here. 😎', 'Our door is always open. Our sunglasses are always on. ✨'], M), o(140, { k: 'team', rx: '-', mag: 1.2 }));
         return;
       }
       case 'table':
@@ -2526,8 +3042,9 @@
     var Bs = B ? B.full.replace(/^The /, '') : '', pid = 'p:' + p.id, ab = [pid], sty = pStyle(p), mine = T && T.id === st.player.teamId;
     var M = { P: p.name, S: callName(C, p), B: B ? B.full : '', Bs: Bs, BsU: Bs.toUpperCase(), B0: B0 ? B0.full : '', B2: e.b2 && EN.SHOES[e.b2] ? EN.SHOES[e.b2].full : '', T: T ? T.name : '', CITY: T ? T.city.toUpperCase() : '',
       amt: e.amt ? money(e.amt) : '', yrs: e.yrs || '', tot: e.amt && e.yrs ? money(e.amt * e.yrs) : '', Co: co ? co.name : '', POS: posWord(p.pos).toUpperCase(), fans: fansTxt(e.fans || EN.fansOf(st, p)) };
-    var o = function (dd, x) { x = x || {}; x.dt = at + dd; return x; };
-    var own = function (pool, dd, img) { if (hasAcct(p) && pool && pool[sty]) post(C, pid, 'ana', line(C, pid, pool[sty], M), o(dd, { k: 'player', img: img || null, ab: ab, x: mine ? { mate: p.id } : null })); };
+    var rxd = { shoe: 'shoedeal', ext: 'shoedeal', 'switch': 'shoedeal', war: 'shoerumor', decline: 'shoerumor', sig: 'sigshoe', end: 'shoerumor', local: 'localdeal' }[e.k] || null;   // v84
+    var o = function (dd, x) { x = x || {}; x.dt = at + dd; if (rxd && x.rxd == null && x.rx == null) x.rxd = rxd; return x; };
+    var own = function (pool, dd, img) { if (hasAcct(p) && pool && pool[sty]) post(C, pid, 'ana', line(C, pid, pool[sty], M), o(dd, { k: 'player', rx: e.k === 'local' ? 'localdeal' : 'p_shoe', img: img || null, ab: ab, x: mine ? { mate: p.id } : null })); };
     var big = (e.amt || 0) >= 20000 || (e.fans || 0) >= 9000000;
     switch (e.k) {
       case 'shoe': case 'ext': case 'switch': {
@@ -2615,8 +3132,8 @@
       var p = setRs(C, r, v);
       if (!p) return;
       var src = acct(C.st, r.src) || {};
-      if (v === 'y' && (src.tier === 'insider') && C.R.chance(0.8)) post(C, r.src, 'news', C.R.pick(['As reported. ✅', 'Reported this {ago} ago. Done. ✅', 'Confirmed. ✅']).replace('{ago}', agoWords(p.at, C.t0)), { q: p.id, k: 'report', dt: C.R.int(20, 90), ab: p.ab, mag: 1.2 });
-      else if (v === 'y' && src.tier === 'rumor') post(C, r.src, 'news', C.R.pick(['WE TOLD YOU 🚨✅', 'LEAKS NEVER MISS (sometimes miss) ✅', 'Called it. Again. 🚨']), { q: p.id, k: 'rumor', dt: C.R.int(20, 90), ab: p.ab, mag: 1.4 });
+      if (v === 'y' && (src.tier === 'insider') && C.R.chance(0.8)) post(C, r.src, 'news', C.R.pick(['As reported. ✅', 'Reported this {ago} ago. Done. ✅', 'Confirmed. ✅']).replace('{ago}', agoWords(p.at, C.t0)), { q: p.id, k: 'report', rx: 'pickhit', dt: C.R.int(20, 90), ab: p.ab, mag: 1.2 });
+      else if (v === 'y' && src.tier === 'rumor') post(C, r.src, 'news', C.R.pick(['WE TOLD YOU 🚨✅', 'LEAKS NEVER MISS (sometimes miss) ✅', 'Called it. Again. 🚨']), { q: p.id, k: 'rumor', rx: 'pickhit', dt: C.R.int(20, 90), ab: p.ab, mag: 1.4 });
     });
   }
   function agoWords(at, now) { var d = Math.max(1, Math.round((now - at) / DAY)); return d >= 14 ? Math.round(d / 7) + ' weeks' : d + (d === 1 ? ' day' : ' days'); }
@@ -3083,30 +3600,30 @@
     var pool = C.po ? ['{lab}. {Name} vs. {opp}. {stakes} {tag} 🚨', '{lab} GAME DAY. {stakes} Everything on it. {tag}']
       : home ? ['GAME DAY. {opp} in town, {time}. {tag}', 'Home tonight. {Name} vs. {opp}, {time}. Be loud. {tag}', 'We\'re back home. {opp} at {time}. {rec} and counting. {tag}']
         : ['On the road in {city} tonight. {time} tip. {tag}', 'GAME DAY ✈️ {Name} at {opp}. {time}. {tag}', 'Road trip continues: {opp}, {time}. {tag}'];
-    post(C, 't:' + M.id, 'news', line(C, 't:' + M.id + ':gd', pool, mp), { at: C.gameAt - C.R.int(240, 420), k: 'team', ab: ['t:' + M.id], g: ['t:' + M.id] });
+    post(C, 't:' + M.id, 'news', line(C, 't:' + M.id + ':gd', pool, mp), { rx: { k: 'gameday', w: M.id, l: opp.id, g: [home ? 'home' : 'away'] }, at: C.gameAt - C.R.int(240, 420), k: 'team', ab: ['t:' + M.id], g: ['t:' + M.id] });
     if (C.po) post(C, 'league', 'news', fill(C.st.playoff && C.st.playoff.round === 4 ? 'The Hardwood League Finals, Game {n}: {a} vs. {b} tonight. {stakes} 🏆' : C.st.playoff && C.st.playoff.round === 0 ? 'Play-in tonight: {a} vs. {b}. {stakes} 🏆' : '{lab}: {a} vs. {b} tonight. {stakes} 🏆',
-      { a: M.city + ' ' + M.name, b: opp.city + ' ' + opp.name, n: g.series ? g.series.game : 1, stakes: mp.stakes, lab: mp.lab.charAt(0) + mp.lab.slice(1).toLowerCase().replace(/^he /, 'he ').replace(/conference/g, 'Conference') }), { at: C.gameAt - 600, k: 'official', ab: ['t:' + M.id, 't:' + opp.id], g: ['#Playoffs'], mag: 1.6 });
+      { a: M.city + ' ' + M.name, b: opp.city + ' ' + opp.name, n: g.series ? g.series.game : 1, stakes: mp.stakes, lab: mp.lab.charAt(0) + mp.lab.slice(1).toLowerCase().replace(/^he /, 'he ').replace(/conference/g, 'Conference') }), { rx: 'preview', at: C.gameAt - 600, k: 'official', ab: ['t:' + M.id, 't:' + opp.id], g: ['#Playoffs'], mag: 1.6 });
   }
   function ttCard(t) { return t.k === 'totU' ? t.tn + ' under ' + t.n + ' total points' : t.k === 'totO' ? t.tn + ', ' + t.n + ' total points or more' : t.k === 'shut' ? 'the ' + t.tn + ' under ' + t.n + ' points' : t.k === 'dog' ? (t.tn || 'the underdog') + ' by ten or more' : t.k === 'under' ? t.pn + ' under ' + t.n : t.k === 'meOver' ? t.pn + ' scores ' + t.n + ' or more' : t.pn + ' under ' + t.n; }
   function trippsTake(C, key) {
     var pre = C.st.dyn && C.st.dyn.pre; if (!pre || pre.key !== key || !pre.tt) return;
     var tr = (C.st.dyn.gag && C.st.dyn.gag.tt) || [0, 0];
     post(C, 'tripp', 'ana', line(C, 'tripp:tt', ['TRIPP\'S TAKE tonight: {c}. write it down. ({w}-{l} this year, which proves nothing)', 'TRIPP\'S TAKE: {c}. you heard it on DYNAMITE first', 'tonight\'s Tripp\'s Take: {c}. they laughed at the desk. they always laugh at the desk'],
-      { c: ttCard(pre.tt), w: tr[0], l: tr[1] }), { at: C.gameAt - C.R.int(60, 150), k: 'take', g: ['#TrippsTake'] });
+      { c: ttCard(pre.tt), w: tr[0], l: tr[1] }), { at: C.gameAt - C.R.int(60, 150), k: 'take', rx: 'pick', g: ['#TrippsTake'] });
   }
   function rivalHype(C) {
     var oppT = C.opp, r = null, id;
     for (id in C.w.riv) { var x = C.w.riv[id]; if (x.on && x.tid === oppT.id) { r = x; r.id = id; break; } }
     if (!r) return;
     var P = C.st.player, M = { me: P.name, h: r.nm, n: r.n + 1, w: r.w, l: r.l, tag: r.tag || '' };
-    post(C, 'htv', 'news', line(C, 'htv:riv', ['Tonight: {me} vs. {h}, round {n}. Series {w}-{l}. {tag}', '{me}. {h}. Again. Meeting #{n} tonight. {tag} 🍿'], M), { at: C.gameAt - C.R.int(200, 320), k: 'final', ab: ['me', 'p:' + id], g: [r.tag || 'me'], mag: 1.3 });
-    if (C.R.chance(0.6)) post(C, 'f:hater', 'ana', line(C, 'hater:riv', ['{h} about to cook {me} again. I already know.', 'Can\'t wait for {h} to remind everybody who the better player is tonight.'], M), { k: 'fan', ab: ['me', 'p:' + id], g: [r.tag || 'me'] });
+    post(C, 'htv', 'news', line(C, 'htv:riv', ['Tonight: {me} vs. {h}, round {n}. Series {w}-{l}. {tag}', '{me}. {h}. Again. Meeting #{n} tonight. {tag} 🍿'], M), { rx: 'preview', at: C.gameAt - C.R.int(200, 320), k: 'final', ab: ['me', 'p:' + id], g: [r.tag || 'me'], mag: 1.3 });
+    if (C.R.chance(0.6)) post(C, 'f:hater', 'ana', line(C, 'hater:riv', ['{h} about to cook {me} again. I already know.', 'Can\'t wait for {h} to remind everybody who the better player is tonight.'], M), { rx: 'me_down', k: 'fan', ab: ['me', 'p:' + id], g: [r.tag || 'me'] });
   }
   function deadlineDay(C, week) {
     var dl = C.F && C.F.deadlineWeek ? C.F.deadlineWeek(C.st) : 14;
     if (C.po || week !== dl) return;
     post(C, 'kaplan', 'news', 'Trade deadline day. Phones on. I\'ll have everything as it happens. 📲', { at: C.gameAt - 660, k: 'report', g: ['#TradeDeadline'], mag: 1.5 });
-    post(C, 'leaks', 'rum', '🚨 DEADLINE DAY 🚨 Turn notifications on. Something BIG is coming. (We don\'t know what.)', { at: C.gameAt - 600, k: 'rumor', g: ['#TradeDeadline'] });
+    post(C, 'leaks', 'rum', '🚨 DEADLINE DAY 🚨 Turn notifications on. Something BIG is coming. (We don\'t know what.)', { rx: 'deadline', at: C.gameAt - 600, k: 'rumor', g: ['#TradeDeadline'] });
     post(C, 'duke', 'ana', dukeSay(C, ['Trade deadline today. In my day we got traded by a phone call to the hotel lobby.'], { city: myT(C).city }), { at: C.gameAt - 500, k: 'take', g: ['#TradeDeadline'] });
   }
 
@@ -3144,13 +3661,13 @@
     if (under && C.R.chance(0.6)) {
       var p = findP(C, under.id), a = avg(C, p), t = teamOf(C.st, p.id);
       post(C, 'deac', 'ana', line(C, 'deac:under', ['Nobody is talking about {P}. {v} a night for the {T}. That is not a role player. That is a problem, and the league hasn\'t noticed yet.', 'Underrated, and I mean it: {P}. {v} points, {r} rebounds, {a} assists. Put some respect on it before everybody else does.'],
-        { P: p.name, v: f1(under.val), T: t ? t.name : '', r: a ? f1(a.reb) : '?', a: a ? f1(a.ast) : '?' }), { k: 'take', ab: ['p:' + p.id] });
+        { P: p.name, v: f1(under.val), T: t ? t.name : '', r: a ? f1(a.reb) : '?', a: a ? f1(a.ast) : '?' }), { rx: 'praise', k: 'take', ab: ['p:' + p.id] });
       return true;
     }
     if (rep) {
       var a2 = avg(C, rep); if (!a2) return false;
       post(C, 'deac', 'ana', line(C, 'deac:rep', ['{P} has the reputation. This season, {v}, {r} and {a}, he has been good, not great. Reputation is a lagging indicator.', 'I\'m going to say it. {P} is living on last year\'s résumé. {v} a night. Good. Not what we\'ve been told.'],
-        { P: rep.name, v: f1(a2.pts), r: f1(a2.reb), a: f1(a2.ast) }), { k: 'take', ab: ['p:' + rep.id], mag: 1.2 });
+        { P: rep.name, v: f1(a2.pts), r: f1(a2.reb), a: f1(a2.ast) }), { rx: 'overrated', k: 'take', ab: ['p:' + rep.id], mag: 1.2 });
       return true;
     }
     return false;
@@ -3222,7 +3739,7 @@
     for (var i = 0; i < teams.length; i++) {
       var p = pick(teams[i]); if (!p) continue;
       var sty = pStyle(p);
-      var ptx = line(C, 'p:' + p.id, PDAY[sty], { n: (p.exp || 0) + 1 }), px = post(C, 'p:' + p.id, 'ana', inVoice(C, p, ptx), { k: 'player', img: playerPic(C, p.id, ptx), ab: ['p:' + p.id], x: teams[i].id === C.st.player.teamId ? { mate: p.id } : null });
+      var ptx = line(C, 'p:' + p.id, PDAY[sty], { n: (p.exp || 0) + 1 }), px = post(C, 'p:' + p.id, 'ana', inVoice(C, p, ptx), { k: 'player', rx: ({ grind: 'p_work', quiet: 'p_work', funny: 'p_life', loud: 'p_gameday' })[sty] || null, img: playerPic(C, p.id, ptx), ab: ['p:' + p.id], x: teams[i].id === C.st.player.teamId ? { mate: p.id } : null });
       if (px) pMark(C, p);
       return !!px;
     }
@@ -3248,7 +3765,7 @@
       var mp = { Name: T0 ? T0.name : '', rec: T0 ? recStr(C, T0.id) : '', Rival: rv ? rv.name : '', rrec: rv ? recStr(C, rv.id) : '', Last: sur(C.st.player.name), Player: C.st.player.name };
       if ((k === 'rivA' || k === 'rivB') && rv && (rankMap(C)[rv.id] || {}).pct > 0.55) continue;
       var x = k === 'gripe' && T0 && T0.id === C.st.player.teamId ? { coach: T0.id } : null;
-      if (post(C, 'f:' + k, 'ana', line(C, 'f:' + k + ':day', FDAY[k], mp), { k: 'fan', ab: k === 'mestan' || k === 'hater' ? ['me'] : T0 ? ['t:' + T0.id] : null, x: x || (k === 'hater' ? { me: -1 } : null) })) return true;
+      if (post(C, 'f:' + k, 'ana', line(C, 'f:' + k + ':day', FDAY[k], mp), { k: 'fan', rx: k === 'mestan' ? 'me_up' : k === 'hater' ? null : k === 'gripe' ? 'gripe' : (k === 'rivA' || k === 'rivB') ? { k: 'troll', w: T0 ? T0.id : null, l: rv ? rv.id : null } : { k: 'gameday', w: T0 ? T0.id : null }, ab: k === 'mestan' || k === 'hater' ? ['me'] : T0 ? ['t:' + T0.id] : null, x: x || (k === 'hater' ? { me: -1 } : null) })) return true;
     }
     return false;
   }
@@ -3274,7 +3791,7 @@
     if (C.week < 8 || !C.R.chance(0.4)) return false;
     var rk = rankMap(C), bottom = C.st.league.teams.slice().sort(function (a, b) { return ((rk[b.id] || {}).rank || 0) - ((rk[a.id] || {}).rank || 0); }).slice(0, 3);
     post(C, 'maven', 'ana', fill('Draft lottery watch 🔮 Bottom three right now: the {a} ({ar}), {b} ({br}) and {c} ({cr}). The {y} class is deep at the top. Tank responsibly.', { a: bottom[0].name, ar: recStr(C, bottom[0].id), b: bottom[1].name, br: recStr(C, bottom[1].id), c: bottom[2].name, cr: recStr(C, bottom[2].id), y: yearOf(C.season) + 1 }),
-      { k: 'take', g: ['#Draft'] });
+      { rx: 'lottery', k: 'take', g: ['#Draft'] });
     return true;
   }
   function oldDay(C) {   // the fan-photo posters from DYNAMITE are still around, still seeing things
@@ -3305,7 +3822,7 @@
     post(C, 'tone', 'ana', line(C, 'tone:off', ['Offseason is where you get your money AND your jumper right. Pick one. (Pick both.) 💯', 'Summer league of the mind. Unc is lockin\' in on the couch. 🛋️', 'Every year somebody comes back from the summer a different player. Who\'s it gon\' be?'], {}), { at: offTime(s, 'review') + C.R.int(2000, 4000), k: 'take' });
     // your deal
     var mine = off.offers && off.offers.me, own = mine && mine.filter(function (o) { return o.own; })[0];
-    if (own) post(C, 'okafor', 'news', fill('{me} and the {T} have opened talks on a new contract, people familiar with the situation say. The first offer: {y} years at {a} a year.', { me: P.name, T: T.name, y: own.yrs, a: money(own.amt) }), { at: offTime(s, 'review') + 3 * DAY, k: 'report', ab: ['me'], g: ['me', '#FreeAgency'], mag: 1.8 });
+    if (own) post(C, 'okafor', 'news', fill('{me} and the {T} have opened talks on a new contract, people familiar with the situation say. The first offer: {y} years at {a} a year.', { me: P.name, T: T.name, y: own.yrs, a: money(own.amt) }), { rx: 'talks', at: offTime(s, 'review') + 3 * DAY, k: 'report', ab: ['me'], g: ['me', '#FreeAgency'], mag: 1.8 });
     try { logPosts(C); } catch (e) { warn(e); }
     try { draftNight(C, s); } catch (e) { warn(e); }
     try { offTradeRumors(C); } catch (e) { warn(e); }
@@ -3358,7 +3875,7 @@
     // summer workouts: players with accounts, in their own voice
     var ps = []; st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { if (hasAcct(p) && p.age <= 27) ps.push(p); }); });
     C.R.shuffle(ps).slice(0, 3).forEach(function (p) {
-      post(C, 'p:' + p.id, 'ana', line(C, 'p:' + p.id + ':sum', ['Summer work 🦾 Different this year.', 'Nobody watching. Good.', 'Added something to the bag. You\'ll see. 👀', 'Two-a-days in the heat. Let\'s go.', 'Offseason mode: on. 📵'], {}), { k: 'player', ab: ['p:' + p.id] });
+      post(C, 'p:' + p.id, 'ana', line(C, 'p:' + p.id + ':sum', ['Summer work 🦾 Different this year.', 'Nobody watching. Good.', 'Added something to the bag. You\'ll see. 👀', 'Two-a-days in the heat. Let\'s go.', 'Offseason mode: on. 📵'], {}), { rx: 'p_work', k: 'player', ab: ['p:' + p.id] });
     });
     // way too early rankings, by real team strength
     var top = st.league.teams.slice().sort(function (a, b) { return (b.rating || 0) - (a.rating || 0); }).slice(0, 5);
@@ -3385,12 +3902,12 @@
     var Y = yearOf(s), yy = String(Y).slice(2) + '-' + String(Y + 1).slice(2);
     try { rumorsAtSeasonStart(C); } catch (e) { warn(e); }
     post(C, 'league', 'news', fill('The {yy} Hardwood League season tips off October 21. 🏀', { yy: yy }), { at: C.t0 + 60, k: 'official', g: ['#OpeningNight'], mag: 1.6 });
-    post(C, 't:' + T.id, 'news', fill('Media day 📸 The {yy} {N} are here. {tag}', { yy: yy, N: T.name, tag: teamTag(T) }), { k: 'team', ab: ['t:' + T.id, 'me'] });
+    post(C, 't:' + T.id, 'news', fill('Media day 📸 The {yy} {N} are here. {tag}', { yy: yy, N: T.name, tag: teamTag(T) }), { rx: 'mediaday', k: 'team', ab: ['t:' + T.id, 'me'] });
     var same = w.arc.dpick === top[0].id; w.arc.dpick = top[0].id;
     post(C, 'deac', 'ana', fill(same ? 'Same pick as last year, and I won\'t apologize for it: the {A} win the {yy} title. Somebody take it from them. I\'ll wait.' : 'My pick to win it all in {yy}: the {A}. The best roster in the league, and it\'s not especially close. Everyone else is playing for second until someone proves otherwise.', { A: top[0].city + ' ' + top[0].name, yy: yy }), { k: 'take', ab: ['t:' + top[0].id], g: ['#Predictions'], mag: 1.3 });
     var tp = C.R.pick(mid);
     post(C, 'tripp', 'ana', fill('my champion this year: the {T}. nobody else has the guts to say it. nobody else has the lack of information to say it', { T: tp.city + ' ' + tp.name }), { k: 'take', ab: ['t:' + tp.id], g: ['#Predictions'], mag: 1.2 });
-    post(C, 'eli', 'ana', fill('Preseason projections 📊 Top tier: {a}, {b}, {c}. The {d} are the team the model likes more than you do.', { a: top[0].name, b: top[1].name, c: top[2].name, d: top[C.R.int(4, 8)].name }), { k: 'take', g: ['#Predictions'] });
+    post(C, 'eli', 'ana', fill('Preseason projections 📊 Top tier: {a}, {b}, {c}. The {d} are the team the model likes more than you do.', { a: top[0].name, b: top[1].name, c: top[2].name, d: top[C.R.int(4, 8)].name }), { rx: 'proj', k: 'take', g: ['#Predictions'] });
     post(C, 'duke', 'ana', dukeSay(C, ['New season. Same ol\' Duke. I like the {T} this year', 'Season about to start and I can feel it in my knees'], { T: C.R.pick(top.slice(0, 6)).name, city: T.city }), { k: 'take' });
     // expectations for you, from where you are
     var ov = S.ovr(P), yrs = (P.career && P.career.seasons ? P.career.seasons.length : 0);
@@ -3419,18 +3936,18 @@
     if (d.pick) {
       post(C, 'league', 'news', fill('With the {ord} pick in the {y} Hardwood League Draft, the {T} select {me}{sch}.', M), { at: at + d.pick * 6, k: 'official', ab: ['me', 't:' + T.id], g: ['me', '#Draft'], dr: { pid: 'me', n: P.name, tid: T.id, pick: d.pick, y: M.y, pos: P.position }, mag: 2 });
       var gr = d.pick <= 3 ? 'A' : d.pick <= 10 ? C.R.pick(['A-', 'B+']) : C.R.pick(['B', 'B+', 'C+']);
-      post(C, 'maven', 'ana', fill('{ord}: {N} take {me}. Grade: {g}. {why}', Object.assign(M, { g: gr, why: d.pick <= 5 ? 'Day-one {pos}. The tools jump off the tape.' : 'Value pick. The upside is real if the jumper comes along.' })).replace('{pos}', M.pos), { at: at + d.pick * 6 + 3, k: 'take', ab: ['me'], g: ['#Draft'] });
+      post(C, 'maven', 'ana', fill('{ord}: {N} take {me}. Grade: {g}. {why}', Object.assign(M, { g: gr, why: d.pick <= 5 ? 'Day-one {pos}. The tools jump off the tape.' : 'Value pick. The upside is real if the jumper comes along.' })).replace('{pos}', M.pos), { rx: 'draftgrade', at: at + d.pick * 6 + 3, k: 'take', ab: ['me'], g: ['#Draft'] });
     } else {
       post(C, 'wire', 'news', fill('{me} went undrafted and has signed with the {T}.', M), { at: at + 400, k: 'final', ab: ['me', 't:' + T.id], g: ['me'] });
       post(C, 'tone', 'ana', fill('Undrafted. Same as me. Remember everybody who passed, {P}. I did. 💯', M), { at: at + 420, k: 'take', ab: ['me'], g: ['me'] });
     }
-    post(C, 't:' + T.id, 'news', fill('Welcome to {city}, {me}. 🤝 {tag}', Object.assign(M, { city: T.city, tag: teamTag(T) })), { at: at + (d.pick || 60) * 6 + 8, k: 'team', ab: ['me', 't:' + T.id], g: ['me'], mag: 1.5 });
-    if (ct.amt) post(C, 'kaplan', 'news', fill('{me} has agreed to his rookie deal with the {N}: {y} years, {a} a year.', Object.assign(M, { y: (ct.end || 1) - (ct.start || 1) + 1, a: money(ct.amt) })), { at: at + 2 * DAY, k: 'report', ab: ['me'], g: ['me'], ct: { pid: 'me', n: P.name, tid: T.id, amt: ct.amt, yrs: (ct.end || 1) - (ct.start || 1) + 1, k: 'rookie' } });
+    post(C, 't:' + T.id, 'news', fill('Welcome to {city}, {me}. 🤝 {tag}', Object.assign(M, { city: T.city, tag: teamTag(T) })), { rx: 't_welcome', at: at + (d.pick || 60) * 6 + 8, k: 'team', ab: ['me', 't:' + T.id], g: ['me'], mag: 1.5 });
+    if (ct.amt) post(C, 'kaplan', 'news', fill('{me} has agreed to his rookie deal with the {N}: {y} years, {a} a year.', Object.assign(M, { y: (ct.end || 1) - (ct.start || 1) + 1, a: money(ct.amt) })), { at: at + 2 * DAY, k: 'report', rx: 'report', ab: ['me'], g: ['me'], ct: { pid: 'me', n: P.name, tid: T.id, amt: ct.amt, yrs: (ct.end || 1) - (ct.start || 1) + 1, k: 'rookie' } });
     post(C, 'deac', 'ana', fill('I watched the tape on {me}. The talent is obvious. What I want to see is what he does when the shot isn\'t falling. That\'s where careers are made.', M), { at: at + 300, k: 'take', ab: ['me'], g: ['me'] });
     post(C, 'tripp', 'ana', fill('{P} will be either a superstar or out of the league in three years. i\'m saying both so i\'m right', M), { at: at + 330, k: 'take', ab: ['me'], g: ['me'] });
     post(C, 'duke', 'ana', dukeSay(C, ['Congratulations to young {P} and his family', 'Draft night always gets me emotional'], { P: sur(P.name), city: T.city }), { at: at + 360, k: 'take' });
-    post(C, 'f:mestan', 'ana', fill('Day one. {me} fan account starts NOW. Remember this post. 🫡', M), { at: at + 500, k: 'fan', ab: ['me'] });
-    post(C, 'f:opt', 'ana', fill('{P}!!!! I LOVE THIS PICK. WE\'RE WINNING A TITLE.', M), { at: at + 470, k: 'fan', ab: ['me'] });
+    post(C, 'f:mestan', 'ana', fill('Day one. {me} fan account starts NOW. Remember this post. 🫡', M), { rx: 'me_up', at: at + 500, k: 'fan', ab: ['me'] });
+    post(C, 'f:opt', 'ana', fill('{P}!!!! I LOVE THIS PICK. WE\'RE WINNING A TITLE.', M), { rx: 'draftpick', at: at + 470, k: 'fan', ab: ['me'] });
     post(C, 'f:hater', 'ana', fill('{P}? Okay. Bookmark this: bust.', M), { at: at + 560, k: 'fan', ab: ['me'], x: { me: -1 } });
     try { threads(C); } catch (e) { warn(e); }
     return commit(C).length;
@@ -3460,7 +3977,7 @@
   }
   function film(st, key, acct, text, cast) {
     var w = mem(st), C = Batch(st, key + 'Film', w.now);
-    var p = post(C, acct, 'news', text, { dt: 0, k: 'film', ab: cast, mag: 3 });
+    var p = post(C, acct, 'news', text, { rx: 'film', dt: 0, k: 'film', ab: cast, mag: 3 });
     if (p) p.video = key;
     var n = commit(C).length;
     w.done[key + 'Film'] = 1;
@@ -3569,7 +4086,7 @@
       var img = x.img || null;
       if (img && img.pid) { var o = {}; for (var k in img) if (k !== 'm' && k !== 'pid') o[k] = img[k]; img = pic(C, img.m, img.pid, o); }
       else if (img) img.sd = C.R.int(1, 997);
-      var p = post(C, x.a, x.c || 'news', x.t, { k: x.k || null, ab: x.ab || null, img: img, mag: x.mag || 1 });
+      var p = post(C, x.a, x.c || 'news', x.t, { k: x.k || null, ab: x.ab || null, img: img, mag: x.mag || 1, rx: x.rx != null ? x.rx : null });
       if (p && x.rep) x.rep.forEach(function (r) { if (r && r.a && r.t && acct(st, r.a)) reply(C, p, r.a, r.t); });
     });
     return commit(C).length;
@@ -3834,7 +4351,8 @@
 
   var Tweeter = { afterGame: afterGame, sync: sync, feed: feed, follow: follow, follows: follows, followList: followList, trending: trending, byTag: byTag, profile: profile, get: function (st, id) { return byId(mem(st), id); },
     like: like, replyOpts: replyOpts, reply: userReply, prompts: prompts, compose: compose, unread: unread, notice: takeNotice, markSeen: markSeen,
-    acct: acct, hasAcct: hasAcct, ago: ago, stamp: stamp, mem: mem, tagName: tagName, directory: directory, search: search, suggest: suggest, teamsList: teamsList, top25: top25, money: money, bigNum: bigNum, CAST: CAST, extPosts: extPosts };
+    acct: acct, hasAcct: hasAcct, ago: ago, stamp: stamp, mem: mem, tagName: tagName, directory: directory, search: search, suggest: suggest, teamsList: teamsList, top25: top25, money: money, bigNum: bigNum, CAST: CAST, extPosts: extPosts,
+    rxWatch: function (fn) { rxWatch = fn || null; } };   // v84 tests: (post, plan) for every post the crowd answers
   if (typeof window !== 'undefined') { window.HR = window.HR || {}; window.HR.Tweeter = Tweeter; }
   if (typeof module !== 'undefined' && module.exports) module.exports = Tweeter;
 })();
