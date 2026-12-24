@@ -4061,3 +4061,6 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .rs-n { min-height: 18px; margin: 0 0 10px; font: 600 14px/1.25 var(--bd); color: var(--dim); }
 @media (max-height: 640px) and (orientation: portrait) { .mo-leg { padding: 6px 8px; gap: 3px; } .mo-card p { font-size: 18px; } .mo-hp { margin: 10px 0; } }
 @media (max-height: 520px) { .mo-leg, .mo-tk { display: none; } .mo-hop { min-height: 40px; } .mo-ask { padding-bottom: calc(var(--sab) + 8px); } }
+
+/* the pixel font runs "fi" and "ft" together into something that reads like an A, everywhere in the game */
+* { font-variant-ligatures: none !important; }
