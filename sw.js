@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '2d8e8aaf667a';
+const VERSION = 'c20ace35c868';
 const FILES = {
 "./": "d1e3161c00677bc3",
 "index.html": "d1e3161c00677bc3",
@@ -20,7 +20,7 @@ const FILES = {
 "saves.js": "77901d2e7e0ba578",
 "sim.js": "14a3fce463d1c51f",
 "dynamite.js": "9c2daf6f4eff496b",
-"tweeter.js": "8eb313e1cbd99346",
+"tweeter.js": "66eb735268260b3d",
 "endorse.js": "b0110e17dd9fcbf7",
 "dribble.js": "c1c1eab32003c20c",
 "dribbleai.js": "7cec8a349433fab8",
@@ -36,7 +36,7 @@ const FILES = {
 "studio.js": "6b4f085dfc3395ed",
 "dynshow.js": "4853ba16fd91bb6d",
 "music.js": "10ac6bea09d0e5f2",
-"tweeterui.js": "c4e9c809fdafb332",
+"tweeterui.js": "7cde542dbc839218",
 "endorseui.js": "59b040e993b02d17",
 "arrival.js": "174301e50b512406",
 "city.js": "37613aafbfba8dfc",
@@ -64,7 +64,7 @@ const FILES = {
 "awards.js": "562a411854ecc4b2",
 "tour.js": "9e0f4eefc3944bb9",
 "ui.js": "e8ebecad1d66e1ff",
-"style.css": "83688a65df648bb2",
+"style.css": "c6f07380d9a1bc09",
 "hall.css": "d16e955dcfd96f83",
 "music/chosen.mp3": "f2426b747af2d21d",
 "music/crowd_bed.mp3": "1a8560e8129673b4",
@@ -222,7 +222,9 @@ const FILES = {
 "voice/city/cv_sh8.mp3": "cc0562ac20ea5781",
 "voice/city/cv_sh9.mp3": "e66325e3e360b8bc",
 "video/swish-we-do-it-different.mp4": "ae1898dcf692cbc0",
-"video/swish-poster.jpg": "0f27bc7d0558d61e",
+"video/vest-eyes-up-here.mp4": "09bfe6f142e4beb9",
+"video/swish-poster.jpg": "6b8f81ccf059db3c",
+"video/vest-poster.jpg": "5099a26f2f8483f3",
 "vendor/fonts/03b2b5287817.woff2": "0c1655655b5a1fa1",
 "vendor/fonts/04f6a677b990.woff2": "0f2216c1b7bf13b7",
 "vendor/fonts/28c6fc478d5a.woff2": "5bc49d41f32810a1",

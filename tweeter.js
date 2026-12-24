@@ -3451,18 +3451,33 @@
     else { var g = C0.S.nextGame(st); w.now = Math.max(w.now, g ? gameTime(st.season, g.week, st) - 3 * DAY : seasonStart(st.season)); if (g && g.week > 1) w.done['ss:' + st.season] = 1; }
   }
 
-  // One opening campaign per save. Only its short key lives in the post, never the video bytes.
-  function openingFilm(st) {
-    var w = mem(st);
-    if (w.done.swishFilm || st.season !== 1 || st.phase !== 'regular' || st.schedule.some(function (g) { return g.played; })) return 0;
-    var C = Batch(st, 'swishFilm', w.now), stars = [];
-    st.league.teams.forEach(function (t) {
-      t.roster.forEach(function (p) { if (p.name === 'Kingston Blaze' || p.name === 'Atlas Brandvold') stars.push('p:' + p.id); });
-    });
-    var p = post(C, 'swish', 'news', 'Kingston Blaze & Atlas Brandvold on their day off. 🍇\n\nWE DO IT DIFFERENT.', { dt: 0, k: 'film', ab: stars, mag: 3 });
-    if (p) p.video = 'swish';
+  // The shoe brands' commercials. Only a short key lives in the post, never the video bytes; tweeterui.js knows the files.
+  // Each one airs once per save, and only while the players filmed in it are still in the league.
+  function castOf(st, names) {
+    var ids = [];
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { if (names.indexOf(p.name) >= 0) ids.push('p:' + p.id); }); });
+    return ids;
+  }
+  function film(st, key, acct, text, cast) {
+    var w = mem(st), C = Batch(st, key + 'Film', w.now);
+    var p = post(C, acct, 'news', text, { dt: 0, k: 'film', ab: cast, mag: 3 });
+    if (p) p.video = key;
     var n = commit(C).length;
-    w.done.swishFilm = 1;
+    w.done[key + 'Film'] = 1;
+    return n;
+  }
+  function openingFilm(st) {
+    var w = mem(st), sched = st.schedule || [], n = 0;
+    // Swish opens the very first season, before a game is played.
+    var opening = st.season === 1 && st.phase === 'regular' && !sched.some(function (g) { return g.played; });
+    if (!w.done.swishFilm && opening) {
+      n += film(st, 'swish', 'swish', 'Kingston Blaze & Atlas Brandvold on their day off. 🍇\n\nWE DO IT DIFFERENT.', castOf(st, ['Kingston Blaze', 'Atlas Brandvold']));
+    }
+    // The Vest answers once the season is under way. A save that is already past opening night gets it the next time Tweeter fills.
+    if (!w.done.vestFilm && !opening) {
+      var dash = castOf(st, ['Dashiell Quintero']);
+      if (dash.length) n += film(st, 'vest', 'vest', 'We sat Dashiell Quintero down to talk about the shoe. The camera never looked up. 👟\n\nEYES UP HERE.', dash);
+    }
     return n;
   }
 

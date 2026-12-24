@@ -507,14 +507,24 @@
     const on = TW().follows && TW().follows(S, aid);
     return `<button class="tw-fb ${on ? 'on' : ''}" data-tw="fol" data-a="${esc(aid)}">${on ? 'Following' : 'Follow'}</button>`;
   }
-  // The feed loads a still only. Open the portrait film from a user tap, without losing feed position.
-  function playSwish() {
-    if (root.querySelector('.tw-player')) return;
+  // The commercials. A post carries only the short key (p.video); the feed loads a still, and a tap opens the portrait
+  // film without losing feed position. `crop` frames the tall still inside the feed tile.
+  const FILMS = {
+    swish: { brand: 'Swish', title: 'We Do It Different', len: '0:39', secs: 39, src: 'video/swish-we-do-it-different.mp4', poster: 'video/swish-poster.jpg', cast: 'Kingston Blaze and Atlas Brandvold' },
+    vest: { brand: 'The Vest', title: 'Eyes Up Here', len: '0:23', secs: 23, src: 'video/vest-eyes-up-here.mp4', poster: 'video/vest-poster.jpg', cast: 'Dashiell Quintero', crop: 'aspect-ratio:1/1;--fp:50% 18%' }
+  };
+  function filmHTML(key) {
+    const f = FILMS[key]; if (!f) return '';
+    return `<button class="tw-film" data-tw="film" data-f="${key}"${f.crop ? ` style="${f.crop}"` : ''} aria-label="Play ${esc(f.brand)} commercial, ${f.secs} seconds"><img src="${f.poster}" alt=""><span>${f.len}</span></button>`;
+  }
+  function playFilm(key) {
+    const f = FILMS[key];
+    if (!f || root.querySelector('.tw-player')) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'tw-player';
-    dialog.setAttribute('aria-label', 'Swish · We Do It Different');
+    dialog.setAttribute('aria-label', `${f.brand} · ${f.title}`);
     dialog.innerHTML = `<button class="tw-x" aria-label="Close video" autofocus>✕</button>
-      <video controls playsinline poster="video/swish-poster.jpg" src="video/swish-we-do-it-different.mp4" aria-label="We Do It Different with Kingston Blaze and Atlas Brandvold"></video>`;
+      <video controls playsinline poster="${f.poster}" src="${f.src}" aria-label="${esc(f.title)} with ${esc(f.cast)}"></video>`;
     root.appendChild(dialog);
     const video = dialog.querySelector('video'), music = HR.Music;
     video.muted = !!opts.muted;
@@ -545,7 +555,7 @@
         <div class="tw-txt">${rich(p.t)}</div>
         ${p.sc ? scoreCard(p.sc) : ''}${p.tr ? tradeCard(p.tr) : ''}${p.ct ? ctCard(p.ct) : ''}${p.ln ? lnCard(p.ln) : ''}${p.dr ? drCard(p.dr) : ''}${p.aw ? awCard(p.aw) : ''}
         ${p.img ? `<img class="tw-img" src="${memeURL(p.img)}" alt="meme">` : ''}
-        ${p.video === 'swish' ? `<button class="tw-film" data-tw="swish" aria-label="Play Swish commercial, 39 seconds"><img src="video/swish-poster.jpg" alt=""><span>0:39</span></button>` : ''}
+        ${p.video ? filmHTML(p.video) : ''}
         ${p.q ? quoteHTML(p.q) : ''}
         ${big ? `<div class="tw-stamp">${esc(TW().stamp(p.at))}</div>` : ''}
         <div class="tw-act">
@@ -726,7 +736,7 @@
     const b = e.target.closest('[data-tw]'); if (!b || !root.contains(b)) return;
     const k = b.dataset.tw; if (!k) return;
     e.stopPropagation();
-    if (k === 'swish') { playSwish(); return; }
+    if (k === 'film') { playFilm(b.dataset.f); return; }
     if (k === 'close') { close(); return; }
     if (k === 'back') { goBack(); return; }
     if (k === 'tab') { view.tab = b.dataset.t; view.y = 0; shown = 25; render(); const sc = root.querySelector('.tw-scroll'); if (sc) sc.scrollTop = 0; return; }
