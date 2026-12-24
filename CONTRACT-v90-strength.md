@@ -32,3 +32,8 @@ Before: a 40 point strength edge backed a man down 9% faster than an even matchu
 - tests/strength.js [summers ahead]. tests/controls.js: its finish check counts 40 games, not 10 (about 1 in 11 starts a
   stride late in the old build too, so 10 games was a coin flip).
 - Node tests that want the real Strength must set `global.window` and `global.HR` before requiring the game files.
+
+## 1V1 LAB: play as The Tank (ui.js `TANK`, `tankPick`, `tankTest`)
+- Shine: "add a 95 strength 85 dribble 6'8 dude to the 1v1 lab with a 92 layup and 94 dunk". You play as him against a 6'8 man
+  with 80 P DEF and I DEF whose Strength you pick (50 / 65 / 80 / 95). Your ball every time, nothing counts for the career.
+- `startStreet({ as, asTag })`: `as` is a made-up player you control instead of your own. `debug.go('lab')` opens the picker.

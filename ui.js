@@ -2364,7 +2364,7 @@ window.HR = window.HR || {};
   }
   function startStreet(o) {
     o = o || {};
-    const S_ = window.HR.Scene, M_ = window.HR.Match, P = state && state.player, mt = myTeam();
+    const S_ = window.HR.Scene, M_ = window.HR.Match, P = o.as || (state && state.player), mt = myTeam();   // o.as = a made-up player you play as (the lab)
     const mate = o.mate || (mt && (mt.roster || []).find(x => x.id === o.pid));   // v89: o.mate = a made-up opponent (the P DEF test)
     if (!S_ || !S_.startMatch || !M_ || !P || !mate) return false;
     streetCSS();
@@ -2377,7 +2377,7 @@ window.HR = window.HR || {};
     const pub = (x, isMe, look) => ({ id: x.id, name: x.name, number: x.number, pos: x.pos, look, isMe: !!isMe });
     const s = { street: true, my, opp, home: true, lu: { us: [meE], them: [mate] }, lineups: { us: [pub(meE, true, meLook)], them: [pub(mate, false, hisLook)] }, myLine: {} };
     const to = o.to || 11, seed = ((state.days && state.days.day) || 1) * 7 + String(o.pid).length * 13 + 5;
-    const g = G = { s, street: { to, pid: o.pid, first, last, done: o.done, ovr: Math.round(mate.ovr || 0), only: o.lab ? 0 : undefined }, speed: 1, ended: false, paused: false, feed: [] };
+    const g = G = { s, street: { to, pid: o.pid, first, last, done: o.done, ovr: Math.round(mate.ovr || 0), only: o.lab ? 0 : undefined, as: o.as || null }, speed: 1, ended: false, paused: false, feed: [] };
     G.skipP = new Promise(r => { G.skipR = r; });
     setMode('game'); houseSync();
     scene('setCamMode', 'behind');
@@ -2393,7 +2393,7 @@ window.HR = window.HR || {};
     const ov = document.createElement('div'); ov.className = 'st-in';
     const mOvr = Math.round(sim('ovr', P) || 0);
     ov.innerHTML = `<small>1V1 AT THE PARK</small>
-      <div class="vs"><div><img src="${portraitURL(P.look, myKit())}" alt=""><b>YOU</b><i>${mOvr} OVR</i></div><em>VS</em><div><img src="${portraitURL(mate.look, kitOf(mt, mate.number))}" alt=""><b>${esc(String(first).toUpperCase())}</b><i>${o.tag ? esc(o.tag) : g.street.ovr ? g.street.ovr + ' OVR' : esc(mate.pos || '')}</i></div></div>
+      <div class="vs"><div><img src="${portraitURL(P.look, myKit())}" alt=""><b>${o.as ? esc(o.as.name.toUpperCase()) : 'YOU'}</b><i>${o.asTag ? esc(o.asTag) : mOvr + ' OVR'}</i></div><em>VS</em><div><img src="${portraitURL(mate.look, kitOf(mt, mate.number))}" alt=""><b>${esc(String(first).toUpperCase())}</b><i>${o.tag ? esc(o.tag) : g.street.ovr ? g.street.ovr + ' OVR' : esc(mate.pos || '')}</i></div></div>
       <div class="rules"><span>FIRST TO ${to}</span><span>1s AND 2s</span>${o.lab ? '<span>YOUR BALL EVERY TIME</span>' : '<span>MAKE IT, TAKE IT</span><span>MISS, LOSE IT</span>'}<span>CHECK UP TOP</span></div>
       <p>${o.note ? esc(o.note) : esc(first) + ' talked a lot of trash on the way over. Half the neighbourhood followed you here to see if he can back it up.'}</p>
       <button class="btn big gold" data-st="go">CHECK IT UP</button>`;
@@ -2414,8 +2414,25 @@ window.HR = window.HR || {};
   // is his Perimeter Defence. Nothing about it touches the career (no energy, no day, no chemistry).
   function labPick() {
     modal({ title: '1V1 LAB', cls: 'lab-pick', body: 'You against your mirror at the park: your ratings, your position, your size. Pick his Perimeter Defence and go at him. You have the ball every time, first to 11. Nothing here counts for your career.',
-      buttons: [{ label: '99 P DEF', value: 99, cls: 'gold' }, { label: '85 P DEF', value: 85 }, { label: '70 P DEF', value: 70 }, { label: '40 P DEF', value: 40 }, { label: 'BACK', value: 0 }] })
-      .then(pd => { if (pd && !pdTest(pd)) toast('The lab needs the 3D court (WebGL)', 'bad'); });
+      buttons: [{ label: '99 P DEF', value: 99, cls: 'gold' }, { label: '85 P DEF', value: 85 }, { label: '70 P DEF', value: 70 }, { label: '40 P DEF', value: 40 }, { label: 'PLAY AS THE TANK', value: 'tank', cls: 'teal wide' }, { label: 'BACK', value: 0 }] })
+      .then(pd => { if (pd === 'tank') { tankPick(); return; } if (pd && !pdTest(pd)) toast('The lab needs the 3D court (WebGL)', 'bad'); });
+  }
+  // v90.1 (Shine: "add a 95 strength 85 dribble 6'8 dude to the 1v1 lab with a 92 layup and 94 dunk"): you play as him, and
+  // the only thing that changes between the buttons is how strong the man guarding you is. Strengths are set, not worked
+  // out from the body, so the gap is exactly what the button says.
+  const TANK = { position: 'SF', name: 'The Tank', number: 95, body: { heightIn: 80, weightLb: 240, wingspanIn: 85, cmStrength: 95 }, traits: { composure: 60, hustle: 60, compassion: 50 },
+    attrs: { layup: 92, dunk: 94, inside: 82, mid: 72, three: 68, ft: 72, dribble: 85, pass: 70, reb: 75, perD: 75, intD: 75, steal: 60, block: 65 } };
+  function tankPick() {
+    modal({ title: 'PLAY AS THE TANK', cls: 'lab-pick', body: '6\'8, 95 Strength, 85 Dribble, 92 Layup, 94 Dunk. The man on you is 6\'8 too, with 80 Perimeter and Interior Defence. Pick his Strength, then post him up or put him on your hip.',
+      buttons: [{ label: '50 STRENGTH', value: 50 }, { label: '65 STRENGTH', value: 65, cls: 'gold' }, { label: '80 STRENGTH', value: 80 }, { label: '95 STRENGTH', value: 95 }, { label: 'BACK', value: 0 }] })
+      .then(st => { if (st === 0) labPick(); else if (st && !tankTest(st)) toast('The lab needs the 3D court (WebGL)', 'bad'); });
+  }
+  function tankTest(st) {
+    const P = state && state.player, mt = myTeam(); if (!P || !mt) return false;
+    const face = (mt.roster || []).filter(x => x.look && typeof x.look === 'object')[0];
+    const as = Object.assign({}, TANK, { look: Object.assign({}, P.look, TANK.body) });
+    const mate = { id: 'st' + st, name: 'Wall ' + st, last: 'Wall', pos: 'SF', number: st, look: Object.assign({}, face ? face.look : P.look, TANK.body, { cmStrength: st }), attrs: Object.assign({}, TANK.attrs, { perD: 80, intD: 80 }) };
+    return startStreet({ pid: mate.id, mate, as, asTag: '95 STR', to: 11, lab: true, tag: st + ' STR', note: 'You are 6\'8 with 95 Strength and an 85 handle. He has your size and ' + st + ' Strength. You have the ball every time.' });
   }
   function pdTest(pd) {
     const P = state && state.player, mt = myTeam(); if (!P || !mt) return false;
@@ -2701,7 +2718,7 @@ window.HR = window.HR || {};
     const sc = body.scrollTop;
     try { html = f(); } catch (e) { console.error(e); html = `<div class="card">Something went wrong here.</div>`; }
     // v89: the 1V1 LAB closes the Today tab, whatever kind of day it is (game day, off day, the All-Star break)
-    if (f === tabToday && state && state.player) html += `<button class="btn wide exh-hub lab-hub" data-act="lab"><span>1V1 LAB</span><small>PARK GAME VS YOUR MIRROR · PICK HIS P DEF</small></button>`;
+    if (f === tabToday && state && state.player) html += `<button class="btn wide exh-hub lab-hub" data-act="lab"><span>1V1 LAB</span><small>PARK GAME VS YOUR MIRROR, OR PLAY AS THE TANK</small></button>`;
     body.innerHTML = `<div class="tabpage ${keepScroll ? 'still' : ''}">${html}</div>`; body.scrollTop = keepScroll ? sc : 0;
     if (tab === 'player') archFit(body);
     runCounts(body);
@@ -3436,7 +3453,7 @@ window.HR = window.HR || {};
     if (!g.boxes || now - g.boxes.t > 400) { const cv = $('#scene'); g.boxes = { t: now, ar: app.getBoundingClientRect(), cr: cv && cv.getBoundingClientRect() }; }
     const ar = g.boxes.ar, cr = g.boxes.cr; if (!q || !cr || !cr.width) return;
     if (now - (g.gdT || 0) > 180) {
-      g.gdT = now; const n = String((state && state.player && state.player.name) || me.name || '').trim().split(/\s+/), t = (n.length > 1 ? n[0][0] + '. ' + n[n.length - 1] : n[0]).slice(0, 16) + ' ' + Math.round(V.p * 100) + '%';
+      g.gdT = now; const n = String((g.street && g.street.as && g.street.as.name) || (state && state.player && state.player.name) || me.name || '').trim().split(/\s+/), t = (n.length > 1 ? n[0][0] + '. ' + n[n.length - 1] : n[0]).slice(0, 16) + ' ' + Math.round(V.p * 100) + '%';
       if (el.textContent !== t) el.textContent = t;
     }
     el.style.transform = `translate(${Math.round(clamp(cr.left - ar.left + q.x * cr.width, 70, ar.width - 70))}px, ${Math.round(cr.top - ar.top + q.y * cr.height + 16)}px) translateX(-50%)`;
@@ -4528,8 +4545,8 @@ window.HR = window.HR || {};
   function handlerCard(g, p) {
     const el = $('#bhc', ui); if (!el) return;
     if (!p) { el.classList.remove('on'); return; }
-    const pl = p.pl || {}, a = p.isMe && state && state.player ? state.player.attrs : (pl.attrs || {});
-    const arch = p.isMe && state && state.player && state.player.archetype ? state.player.archetype.name : pl.archetype && typeof pl.archetype === 'object' ? pl.archetype.name : (pl.archetype || '');
+    const pl = p.pl || {}, a = p.isMe && state && state.player && !(G && G.street && G.street.as) ? state.player.attrs : (pl.attrs || {});
+    const arch = p.isMe && G && G.street && G.street.as ? '' : p.isMe && state && state.player && state.player.archetype ? state.player.archetype.name : pl.archetype && typeof pl.archetype === 'object' ? pl.archetype.name : (pl.archetype || '');
     const t = p.team === 0 ? g.s.my : g.s.opp;
     const keys = AK().filter(k => a[k] != null).sort((x, y) => a[y] - a[x]).slice(0, 3);
     const nm = p.isMe ? 'YOU' : (pl.last || String(pl.name || p.name || '').split(' ').slice(-1)[0]);
@@ -6047,6 +6064,7 @@ window.HR = window.HR || {};
           return 'endorse';
         }
         if (name === 'street') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); const ms = window.HR.Days.mates(state, 3); return startStreet({ pid: (arg && arg.pid) || (ms[0] && ms[0].id), to: (arg && arg.to) || 11, done: r => { window.HR._streetLast = r; } }) ? 'street' : 'no street'; }
+        if (name === 'lab') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); labPick(); return 'lab'; }
         if (name === 'practice') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); const d_ = (arg && arg.id) || window.HR.Practice.today(state).picks[0].id; return startPractice({ id: d_, fixed: !!(arg && arg.fixed), dbg: 1 }) ? d_ : 'no practice'; }
         if (name === 'phone') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); window.HR.Phone.open(); if (arg) window.HR.Phone.app(arg); return 'phone'; }
         if (name === 'biz') { ensureState(); if (!$('#hub-body', ui)) goHub('today'); openBiz(); return 'biz'; }
