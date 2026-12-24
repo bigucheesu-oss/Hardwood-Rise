@@ -1292,7 +1292,12 @@
     if (p.dr) return 'draftpick';
     if (p.ct) return p.ct.k === 'shoe' ? 'shoedeal' : p.ct.k === 'sig' ? 'sigshoe' : p.ct.k === 'local' ? 'localdeal' : 'signing';
     if (p.sc) return 'final';
-    if (tier !== 'player') for (i = 0; i < RX_TAGS.length; i++) if (g.indexOf(RX_TAGS[i][0]) >= 0) return RX_TAGS[i][1];
+    if (tier !== 'player') for (i = 0; i < RX_TAGS.length; i++) if (g.indexOf(RX_TAGS[i][0]) >= 0) {
+      // a post saved before topics existed: Larry's settled locks carry the same hashtag as his picks
+      if (RX_TAGS[i][1] === 'lock' && /✅/.test(p.t)) return 'lockhit';
+      if (RX_TAGS[i][1] === 'lock' && /❌|Lock lost|Lost the lock/.test(p.t)) return 'lockmiss';
+      return RX_TAGS[i][1];
+    }
     if (aboutMe && p.c === 'ana' && tier !== 'player') return p.x && p.x.me === 1 ? 'me_up' : p.x && p.x.me === -1 ? 'me_down' : 'me_talk';
     return null;
   }
@@ -1380,6 +1385,30 @@
     }
     if (rxWatch) { try { rxWatch(p, plan, sides, from); } catch (e) { } }
     p.rep.sort(function (a, b) { return a.at - b.at; });
+  }
+
+  // v84.1 (Shine: an old post still had the old replies): the first time a save opens on this version, the crowd under
+  // posts already in the feed is written again by the same rules. Named replies (hosts, teammates, you) stay, the count
+  // stays, and a post that carries no topic is answered through its poster's persona.
+  var RX_V = 84;
+  function rxRefresh(st) {
+    var w = mem(st); if (w.rxv === RX_V) return 0;
+    w.rxv = RX_V;
+    if (!w.posts.length) return 0;
+    var C = Batch(st, 'rx:' + RX_V, w.now, w.now + 1), n = 0;
+    w.posts.forEach(function (p) {
+      if (p.a === 'me' || !p.rep || !p.rep.length) return;
+      var old = p.rep, keep = old.filter(function (r) { return String(r.a).indexOf('x:') !== 0; });
+      if (keep.length === old.length) return;
+      try {
+        var ac = acct(st, p.a, p.hint); if (!ac) return;
+        p.rep = keep.slice();
+        rxFill(C, p, old.length, ac);
+        p.rep.forEach(function (r) { if (r.l == null) r.l = Math.max(0, Math.round(engage(C, acct(st, r.a), 0.5).l * 0.35)); });
+        n++;
+      } catch (e) { p.rep = old; }
+    });
+    return n;
   }
 
   // ------------------------------------------------------------------ the voices: lines shared by several generators
@@ -4046,6 +4075,7 @@
     var n = 0;
     try {
       var w = mem(st);
+      rxRefresh(st);   // v84.1: old posts get the new crowd, once
       if (st.commish) return commissionerFeed(st);
       catchUp(st);
       pruneDone(st);
@@ -4227,6 +4257,7 @@
   // ------------------------------------------------------------------ reading the feed
   var TABS = { home: null, fol: null, news: 'news', ana: 'ana', meme: 'meme', rum: 'rum' };
   function feed(st, tab, n, before) {
+    try { rxRefresh(st); } catch (e) { warn(e); }
     var w = mem(st), c = TABS[tab || 'home'], fl = tab === 'fol' ? w.my.fl : null, out = [];
     for (var i = 0; i < w.posts.length && out.length < (n || 25); i++) {
       var p = w.posts[i];

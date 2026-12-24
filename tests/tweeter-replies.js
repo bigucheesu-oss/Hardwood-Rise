@@ -89,4 +89,30 @@ for (const k of ['fanwin', 'fanloss', 'teamwin', 'teamloss', 'final', 'bignight'
   'clinch', 'seasonover', 'champs', 'me_up', 'me_down', 'gripe', 'troll', 'p_big', 'p_loss', 'report', 'rumor', 'meme'])
   assert(topics[k] > 0, 'topic seen: ' + k);
 T.rxWatch(null);
+
+// A save from before v84: the crowd under posts already in the feed is written again, once. Named replies, my own
+// posts and the counts stay as they were.
+{
+  const st = JSON.parse(JSON.stringify(cur)), w = st.tw, crowd = r => String(r.a).indexOf('x:') === 0;
+  delete w.rxv;
+  let stale = 0;
+  w.posts.forEach(p => (p.rep || []).forEach((r, i) => { if (crowd(r)) { r.t = 'STALE ' + i; if (p.a !== 'me') stale++; } }));
+  const was = new Map(w.posts.map(p => [p.id, JSON.parse(JSON.stringify(p))]));
+  T.feed(st, 'home', 10);
+  assert(stale > 500 && w.rxv, 'the refresh ran');
+  let left = 0, lost = 0;
+  for (const p of w.posts) {
+    const b = was.get(p.id), named = x => (x.rep || []).filter(r => !crowd(r)).map(r => r.a + '|' + r.t).sort().join('\n');
+    assert.equal(named(p), named(b), 'named replies stay');
+    assert.equal(p.rp, b.rp); assert.equal(p.l, b.l);
+    if (p.a === 'me') { assert.deepEqual(p.rep, b.rep, 'my own posts are left alone'); continue; }
+    assert((p.rep || []).length <= (b.rep || []).length);
+    lost += (b.rep || []).length - (p.rep || []).length;
+    for (const r of p.rep || []) { if (crowd(r) && /^STALE/.test(r.t)) left++; assert(!/[{}]|undefined|NaN/.test(r.t) && r.l != null, r.t); }
+  }
+  assert(left < stale * 0.01, 'old crowd replies are gone: ' + left + ' of ' + stale + ' left');
+  assert(lost < stale * 0.05, 'threads keep their size: ' + lost + ' of ' + stale + ' dropped');
+  const once = JSON.stringify(w.posts); T.feed(st, 'home', 10);
+  assert.equal(JSON.stringify(w.posts), once, 'and only once');
+}
 console.log('OK', threads, 'posts answered,', replies, 'replies,', sided, 'from one side or the other,', Object.keys(topics).length, 'topics');
