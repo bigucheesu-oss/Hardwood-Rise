@@ -3020,7 +3020,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
             chance(st, 0.02 + Math.max(0, ma.pass - 40) / 900 + (pos === 'PG' ? 0.06 : pos === 'SG' ? 0.02 : 0)))) {
           this.myLine.ast++; text += pick(st, MY_AST);
         } else if (side === 'them' && (kind === 'miss2' || kind === 'miss3') && !oreb &&
-            chance(st, 0.01 + Math.max(0, ma.reb - 40) / 700 + (pos === 'C' ? 0.04 : pos === 'PF' ? 0.03 : pos === 'SF' ? 0.01 : 0) + (trait(P, 'hustle') - 50) / 2500)) {
+            chance(st, rebPer36(P) * 0.0125)) {
           this.myLine.reb++; text += pick(st, MY_REB);
         } else if (side === 'them' && kind === 'tov' && chance(st, 0.1 + ma.steal / 600)) {
           this.myLine.stl++; text = fill(pick(st, ['you pick {ps} pocket', 'you jump the passing lane and steal it from {p}', 'you poke it away from {p}']), { p: pn, ps: poss(pn) });
@@ -3593,10 +3593,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var NSK = STAT_KEYS.length, SI = {}; STAT_KEYS.forEach(function (k, i) { SI[k] = i; });
   var HIST_TOP = 25, GAME_LOG_N = 5, YEAR0 = 2026;
   var BENCH_MIN = [22, 19, 16, 13, 10, 6, 3];
-  var POS_DR = { PG: 0.72, SG: 0.8, SF: 1, PF: 1.25, C: 1.45 }, POS_OR = { PG: 0.45, SG: 0.6, SF: 0.9, PF: 1.35, C: 1.7 };
-  // long and loose defensive boards (longShare of them, more the more threes go up): guards run these down, and the best players go get them to start the break
-  var POS_LR = { PG: 1.25, SG: 1.15, SF: 1, PF: 0.8, C: 0.65 };
-  function longShare(sum) { return clamp(0.26 + 0.5 * (sum.tpa || 0) / Math.max(1, sum.fga || 1), 0.3, 0.55); }
+  var REB_K = 2.4, REB_36 = 4.7;   // how steep the rating is, and what a 60 pulls down in 36 minutes
+  // Rebounds (Shine): "high rebound = more rebounds". A man's pull on the glass is his Rebound rating, times his minutes. Nothing else.
+  function rebPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.reb) || 50) / 60, REB_K); }
+  function rebPer36(p) { return REB_36 * rebPull(p); }
   var POS_AS = { PG: 1.75, SG: 1.1, SF: 0.9, PF: 0.7, C: 0.6 }, POS_BK = { PG: 0.35, SG: 0.5, SF: 1, PF: 1.45, C: 2 };
   function zline() { var a = []; for (var i = 0; i < NSK; i++) a.push(0); return a; }
   // unknown fields (old saves) stay null: they never mix with known numbers
@@ -3733,10 +3733,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       orebN -= mo; drebN -= my.dreb; astN -= my.ast; stlN -= my.stl; blkN -= my.blk; tovN -= my.tov;
     }
     var pw = function (v, k) { return Math.pow(Math.max(25, v || 50) / 60, k); };
-    scatter(st, others, orebN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.reb, 1.8) * POS_OR[apos(x)] * Math.pow(hust(x) / 50, 1.5) * tMul(x, 'crash', 0.55, 1.5); }, 'oreb');
-    var longN = Math.round(Math.max(0, drebN) * longShare(O.sum));
-    scatter(st, others, drebN - longN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.reb, 1.6) * POS_DR[apos(x)] * (0.8 + hust(x) / 250); }, 'dreb');
-    scatter(st, others, longN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.reb, 0.8) * POS_LR[apos(x)] * (0.5 + hust(x) / 100) * Math.pow(clamp(x.ovr || 60, 40, 99) / 70, 1.2); }, 'dreb');
+    var glass = function (L) { return L.min * rebPull(L.pl); };
+    scatter(st, others, orebN, glass, 'oreb');
+    scatter(st, others, drebN, glass, 'dreb');
     scatter(st, others, astN, function (L) {
       var x = L.pl, r = plan && plan.roles ? plan.roles[x.id] : null, ty = plan && plan.info && plan.info[x.id] ? plan.info[x.id].ty.type : '';
       var rm = r === 'creator' ? 1.4 : (r === 'star' || r === 'costar') && /playmaker|playshooter|hub/.test(ty) ? 1.35 : r === 'star' ? 1.1 : 1;
@@ -4230,7 +4229,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var g = nextGame(st), valid = g && (st.season + ':' + st.phase + ':' + g.week) === s.key;
     if (!s.sat && !s.live) { // a little background work on the glass / ball movement so box lines look real
       var pos = p.position, a = p.attrs;
-      L.reb += Math.max(0, Math.round((pos === 'C' ? 3 : pos === 'PF' ? 2.5 : pos === 'SF' ? 2 : 1.6) + gauss(st) * 0.8 + (a.reb - 55) / 22 + (trait(p, 'hustle') - 50) / 25));
+      L.reb += Math.max(0, Math.round(rebPer36(p) * 0.4 + gauss(st) * 0.8));
       L.ast += Math.max(0, Math.round((pos === 'PG' ? 2 : pos === 'SG' ? 0.8 : 0.4) + gauss(st) * 0.7 + (a.pass - 55) / 25));
     }
     // v50 (Shine): a MyCareer game is graded like 2K, by the teammate grade you earned play by play
@@ -5658,7 +5657,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v21 (Dynamite): the night's slate, fixed ahead of time, and a few read-only helpers for the studio show
     weekSlate: weekSlate, playSlateGame: playSlateGame,
     // v64: NBA playoffs: conferences, the play-in, best-of-7 series
-    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, seasonAvg: seasonAvg, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
+    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, seasonAvg: seasonAvg, rebPer36: rebPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
     // v24: contracts, the cap and aprons, GMs, coach + GM relationships (null without frontoffice.js)
     FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foNotices: foCall('takeNotices', true),
     extView: foCall('extensionView'), extAct: foCall('extensionAct', true), requestTrade: foCall('requestTrade', true),

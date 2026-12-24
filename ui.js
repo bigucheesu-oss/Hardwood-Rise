@@ -4169,7 +4169,7 @@ window.HR = window.HR || {};
       // the season simulator leaves your boards and assists on a live game alone, so give the simmed part its share
       const rf = clamp(1 - played / (4 * q0), 0, 1), P = state && state.player, at = (P && P.attrs) || {}, pos = (P && P.position) || 'SF';
       const nz = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.6;
-      L.reb = (L.reb || 0) + Math.max(0, Math.round(rf * ((pos === 'C' ? 9 : pos === 'PF' ? 7.5 : pos === 'SF' ? 5.5 : pos === 'SG' ? 4 : 3.5) + ((at.reb || 55) - 55) / 8) + nz()));
+      L.reb = (L.reb || 0) + Math.max(0, Math.round(rf * (P ? Sim.rebPer36(P) : 5) + nz()));
       L.ast = (L.ast || 0) + Math.max(0, Math.round(rf * ((pos === 'PG' ? 7 : pos === 'SG' ? 3.5 : pos === 'SF' ? 2.8 : 2) + ((at.pass || 55) - 55) / 9) + nz()));
       s.quarter = q; s.clock = mmss(clkEq);
       const slots = s.plan[q - 1] || []; let i = 0;
