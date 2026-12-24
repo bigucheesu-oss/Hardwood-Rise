@@ -71,10 +71,11 @@ const liveGame = (n, qlen) => {
   const M = new Match({ us: gs.lu.us, them: gs.lu.them, plans: gs.gplan, coach: Coach, qlen, mc: true, rnd, rot: gs.liveRot, onEvent() {} }); M.autoMe = true;
   for (let i = 0; i < 2500000 && !M.done; i++) M.tick(DT);
   const done = M.applyTo(gs), e = c.gameLog[c.gameLog.length - 1], G = (4 * qlen + M.ot * Math.max(60, Math.round(qlen * 5 / 12))) / 60;
-  assert(done && done.result); assert.equal(done.result.myLine.min, Math.round(G), 'you played ' + done.result.myLine.min + ' of ' + G);
+  assert(done && done.result); assert(Math.abs(done.result.myLine.min - G) < 0.51, 'you played ' + done.result.myLine.min + ' of ' + G);
   ['us', 'them'].forEach((k, t) => {
     const row = {}; e.box[k].forEach(r => { row[r[0]] = { min: r[6], pts: r[7], gs: r[5], name: r[1] }; });
-    assert.equal(e.box[k].reduce((s, r) => s + r[6], 0), Math.round(5 * G), k + ' minutes'); assert.equal(e.box[k].reduce((s, r) => s + r[7], 0), M.score[t], k + ' points');
+    assert(Math.abs(e.box[k].reduce((s, r) => s + r[6], 0) - 5 * G) < 0.51, k + ' minutes');   // half minutes (a short overtime) may round either way
+    assert.equal(e.box[k].reduce((s, r) => s + r[7], 0), M.score[t], k + ' points');
     M.result().players.filter(p => p.team === t).forEach(p => { const r = row[p.isMe ? 'me' : p.id]; assert(r && Math.abs(r.min - p.sec / 60) <= 1.01, `${r && r.name}: ${r && r.min} in the box, ${(p.sec / 60).toFixed(1)} on the floor`); assert.equal(r.pts, p.line.pts, r.name + ' points'); });
     chart[k].forEach(r => { const s = row[r.starter.isMe ? 'me' : r.starter.id], b = row[r.backup.id]; assert(s.gs && !b.gs); if (r.starter.isMe) assert.equal(b.min, 0, 'your backup played'); else { assert(Math.abs(s.min + b.min - G) <= 1.01, `${r.pos}: ${s.min} + ${b.min}`); assert(b.min > 0, b.name + ' sat all game'); } if (r.third) assert.equal(row[r.third.id].min, 0); });
   });

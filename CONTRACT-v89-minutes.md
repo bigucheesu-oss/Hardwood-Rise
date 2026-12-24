@@ -94,3 +94,15 @@ anything, at some points I get pushed to half court." That is gone. The rule now
 - Full 5v5 games (40 each, computer on everyone), original -> now: points a team 60.9 -> 61.3, layups and dunks made
   19.3 -> 19.7, fouls 10.1 -> 10.2. (The full-game numbers noted for the first try were measured against a broken copy
   of the engine and were wrong.)
+
+## Contests outside the paint (match.js `_shotEV`, `CON_*`, `FADE_C`)
+Shine: "I'm completely on a guy smothering him from three after playing perfect defence but it says slightly contested ...
+P DEF should affect it but not as much ... if you jump contest someone it should smother them even more."
+- In order: how close he is (full inside 0.8 m, nothing past 2.1 m), then whether he goes up with the shot (x1.35), then
+  height and P DEF ((P DEF - 65) / 220: a 40 is 0.6 and a 99 is 0.85 body to body; it was 0.33 and 1.0).
+  Body to body standing reads HEAVILY CONTESTED or SMOTHERED for anyone, with a jump SMOTHERED for anyone.
+- Same rule for you and the computer. The old "you just stood there" cut (x0.85) and the 1.12 for going up are at the rim only.
+- Getting there late still counts less; going up with a man you were already on is not late (it used to be).
+- A fadeaway kept 62% of the contest on top of the room it made; now 85%, the room does the rest.
+- The rim (I DEF, inside 2.2 m) is unchanged; 2.2 to 4.6 m blends.
+- `CON_K` 0.34 (was 0.36) holds overall shooting: 56 full games, jumpers 37.7% -> 37.8%, points a team 61.7 -> 60.5.

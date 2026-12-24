@@ -1069,6 +1069,10 @@
     if (m.R() < pb) { d.hung = 0.4 + 0.25 * m.R(); if (!(d.biteRec > 0)) d.react += 0.18; d.biteRec = 0.45; setT(d, d.x + d.vx * 0.35, d.z + d.vz * 0.35, 'run'); }
   };
   // ---- shots
+  // v89 (Shine: "I'm completely on a guy smothering him from three and it says slightly contested ... P DEF should affect it
+  // but not as much ... if you jump contest it should smother them even more"). A contest outside the paint is, in order:
+  // how close he is (all of it inside CON_FULL metres, none past CON_FAR), whether he goes up with the shot, then P DEF.
+  var CON_FAR = 2.1, CON_FULL = 0.8, CON_STAND = 0.7, CON_JUMP = 1.35, CON_PD = 220, CON_K = 0.34;
   // make chance for p from where he stands (or a spot) right now: distance, skill, the closest contest
   MP._shotEV = function (p, catchBonus, kind) {
     var m = this, T = m.teams[p.team], hx = T.s * HX, d = dHoop(p, hx);
@@ -1088,11 +1092,17 @@
     // v14 (Shine): how good the contest is and whether it gets blocked are two different things. The contest is being
     // there, in front, on balance, and good at it: I DEF at the rim, P DEF on the perimeter, a blend in the paint. Block
     // is only the swat (see _releaseShot), from how near he is (prox).
-    var c = 0, prox = 0, trail = false;
+    var c = 0, prox = 0, trail = false, jk = 1;
     if (cd) {
       var rimShot = d < 2.2, pw = clamp((d - 2.2) / 2.4, 0, 1), skill = lerp(g(cd.a, 'intD'), g(cd.a, 'perD'), pw);
       prox = clamp((2.1 - cdd) / 1.5, 0, 1);
-      c = prox * clamp(0.7 + (cd.h - p.h) * 1.2 + (skill - 60) / 70, 0.3, 1.45);   // v58 (Shine): P DEF / I DEF decide how much a contest is worth
+      var up = !!(cd.act && cd.act.type === 'contest' && (cd.act.jumped || cd.act.t >= cd.act.jumpAt));
+      c = prox * clamp(0.7 + (cd.h - p.h) * 1.2 + (skill - 60) / 70, 0.3, 1.45);   // v58 (Shine): I DEF decides how much a contest at the rim is worth
+      if (cd.isMe && m.mc && !m.autoMe) c *= cd.act && cd.act.type === 'contest' ? 1.12 : 0.85;   // v50: you went up with him, or you just stood there
+      if (pw > 0) {   // v89 outside: being there first, then going up, then the rating
+        c = lerp(c, clamp((CON_FAR - cdd) / (CON_FAR - CON_FULL), 0, 1) * clamp(CON_STAND + (cd.h - p.h) + (skill - 65) / CON_PD, 0.3, 1.2), pw);
+        if (up) jk = lerp(1, CON_JUMP, pw);
+      }
       if (cd.stun > 0 || (cd.act && cd.act.type === 'ankle')) c *= cd.act && cd.act.kind === 'fall' ? 0.05 : 0.2;
       else if (cd.biteRec > 0) c *= 0.75;                                                // wrong-footed: he's there, but late and off balance
       // chasing from behind is not a contest: he has to be between the shooter and the rim to bother it properly
@@ -1101,10 +1111,10 @@
       // and a man still arriving at a run is not set: he bothers a close shot less than one who was waiting there
       var csp = hyp(cd.vx, cd.vz); if (!trail && d < 4.2 && csp > 2.5) c *= clamp(1.2 - csp * 0.09, 0.62, 1);
       if (rimShot) c *= clamp(1 - ((p.str || 60) - (cd.str || 60)) / 160, 0.75, 1.25);   // v11.11 strong finishers play through contact
-      if (cd.isMe && m.mc && !m.autoMe) c *= cd.act && cd.act.type === 'contest' ? 1.12 : 0.85;   // v50: you went up with him, or you just stood there
     }
-    var pr = clamp(base * (1 - (d < 2.2 ? 0.32 : 0.36) * c) + (catchBonus || 0) * 0.08, 0.04, 0.93);
-    return { p: pr, ev: pr * (three ? 3 : 2), three: three, d: d, c: c, cd: cd, prox: prox, trail: trail, base: base, kc: d < 2.2 ? 0.32 : 0.36, cb: (catchBonus || 0) * 0.08 };
+    var cs = c; c *= jk;   // cs: the same contest with his feet on the floor
+    var pr = clamp(base * (1 - (d < 2.2 ? 0.32 : CON_K) * c) + (catchBonus || 0) * 0.08, 0.04, 0.93);
+    return { p: pr, ev: pr * (three ? 3 : 2), three: three, d: d, c: c, cd: cd, prox: prox, trail: trail, base: base, cs: cs, jk: jk, kc: d < 2.2 ? 0.32 : CON_K, cb: (catchBonus || 0) * 0.08 };
   };
   // v12 (Shine): your shots when it matters. Game-winner = the last 8 seconds of the 4th/OT with your team down by no
   // more than the shot is worth (or tied). Clutch = the clutch window; easy = at the rim.
@@ -1120,7 +1130,7 @@
     kind = kind || (e.d < 1.6 ? 'layup' : 'jumper');
     p.drive = null; p.dribT = 0; p.ai = null; p.seqB = null;
     p.act = { type: 'shot', kind: kind, t: 0, three: e.three, pose: kind === 'dunk' ? (g(p.a, 'dunk') >= 75 ? 'dunk' : 'dunkweak') : kind === 'layup' ? 'layup' : 'shoot', frame: 0, rel: false,
-      user: p.isMe && !m.autoMe, held: !!(p.isMe && !m.autoMe && m.user.holdShot), c0: e.c };
+      user: p.isMe && !m.autoMe, held: !!(p.isMe && !m.autoMe && m.user.holdShot), c0: e.cs };
     setT(p, p.x, p.z, 'walk');
     if (kind !== 'jumper') { var hx = T.s * HX, dd = dHoop(p, hx); setT(p, lerp(p.x, hx, Math.min(0.85, 0.9 / Math.max(0.5, dd))), p.z * 0.6, 'run'); }
     m.ball.shotUp = true;
@@ -1145,9 +1155,10 @@
     A.rel = true;
     // v14: timing of the contest. A hand that was there when he went up bothers the shot; one that arrives as it leaves
     // bothers it less (how much less is the closing defender's read: P DEF outside, I DEF inside)
-    if (A.kind === 'jumper' && A.c0 != null && e.c > A.c0 && e.cd) {
-      var CG = m._guard(e.cd), late = 0.5 + 0.3 * Math.max(0, e.d < 4.2 ? (CG.id + CG.pd) / 2 : CG.pd);
-      e.c = lerp(A.c0, e.c, late); e.p = clamp(e.base * (1 - e.kc * e.c) + e.cb, 0.04, 0.93);
+    // (v89: late is about getting there. Going up with a man you were already on is not late)
+    if (A.kind === 'jumper' && A.c0 != null && e.cs > A.c0 && e.cd) {
+      var CG = m._guard(e.cd), late = 0.6 + 0.2 * Math.max(0, e.d < 4.2 ? (CG.id + CG.pd) / 2 : CG.pd);
+      e.c = lerp(A.c0, e.cs, late) * e.jk; e.p = clamp(e.base * (1 - e.kc * e.c) + e.cb, 0.04, 0.93);
     }
     var pr = e.p;
     if (A.green) pr = Math.max(clamp(pr * 1.45, 0.03, 0.97), clamp(0.95 - 0.5 * e.c, 0.45, 0.95));   // v57 a green: it's going in unless he's all over it
@@ -3631,11 +3642,14 @@
       if (A.dv) { p.vx = v[0]; p.vz = v[1]; }   // no dead stop: the gather eats the speed (a fade's quickly, a runner's hardly)
     }
   };
+  // v89 a fadeaway already gets its room from the step it takes away from him (the distance): it was 0.62 on top of that,
+  // so a man you were smothering read as open the moment he leaned back
+  var FADE_C = 0.85;
   var c55EV = MP._shotEV;
   MP._shotEV = function (p, cb, kind) {
     var m = this, r = c55EV.call(this, p, cb, kind), A = p.act;
     if (!A || A.type !== 'shot') return r;
-    var b = r.base, c = r.c;
+    var b = r.base, c = r.c, sh = 1;   // sh: how much of the contest this kind of shot gets away from
     if (A.kind !== 'jumper') {   // v60 a finish out of a post move (drop step, post spin): half his layup, half his Inside scoring
       if (A.postShot && A.kind === 'layup') { var rl = Math.max(g(p.a, 'layup'), p.canDunk ? g(p.a, 'dunk') * 0.95 : 0); b += (0.5 * rl + 0.5 * g(p.a, 'inside') - rl) * 0.0075; }
       else return r;
@@ -3645,11 +3659,11 @@
       b += (want - used) * (dd < 4.2 ? 0.005 : 0.0055);
     }
     if (A.kind !== 'jumper') { /* finish: no shot-type change */ }
-    else if (A.fade && A.postShot) { b *= 0.9 + clamp((g(p.a, 'inside') - 72) / 220, -0.08, 0.1); c *= 0.62; }
-    else if (A.fade) { b *= 0.88 + clamp((g(p.a, 'mid') - 72) / 220, -0.08, 0.1); c *= 0.62; }
-    else if (A.hook) { b *= 0.97 + clamp((g(p.a, 'inside') - 70) / 300, -0.05, 0.06); c *= 0.85; }
+    else if (A.fade && A.postShot) { b *= 0.9 + clamp((g(p.a, 'inside') - 72) / 220, -0.08, 0.1); sh = FADE_C; }
+    else if (A.fade) { b *= 0.88 + clamp((g(p.a, 'mid') - 72) / 220, -0.08, 0.1); sh = FADE_C; }
+    else if (A.hook) { b *= 0.97 + clamp((g(p.a, 'inside') - 70) / 300, -0.05, 0.06); sh = 0.85; }
     else if (A.mom) b *= 1 - clamp((A.mom - 2.4) * 0.022, 0, 0.1);
-    r.base = b; r.c = c; r.p = clamp(b * (1 - r.kc * c) + r.cb, 0.04, 0.93); r.ev = r.p * (r.three ? 3 : 2);
+    c *= sh; r.cs *= sh; r.base = b; r.c = c; r.p = clamp(b * (1 - r.kc * c) + r.cb, 0.04, 0.93); r.ev = r.p * (r.three ? 3 : 2);
     return r;
   };
   // ---- your buttons
