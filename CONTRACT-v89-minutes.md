@@ -70,3 +70,7 @@ player playing it for 48 minutes, 240 minutes total, when one's off the other's 
   a park game to 11 against your mirror: your ratings, position and size, a teammate's face, only `perD` changed.
 - `startStreet({ mate, tag, note })`: `mate` is a made-up opponent instead of a teammate id, `tag` replaces his OVR on
   the intro card, `note` replaces the trash-talk line. No `done` callback, so nothing touches the career.
+- The lab button closes the Today tab on every kind of day (it is added in `renderTab`, not in one of `tabToday`'s layouts).
+- In the lab you are on offense every possession ("start me with the ball if I'm testing their defence"):
+  `new Match({ street: { first: 0, only: 0 } })`. `street.only` = the team that gets the ball whatever ended the
+  possession (make, miss, strip, foul, out, shot clock); `_stTake` redirects and the feed says "Your ball again."

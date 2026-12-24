@@ -2726,7 +2726,11 @@
   //   a foul is called by the man who got hit: his ball. Out of bounds or the shot clock (14 s): the other man's ball.
   // The street court only has the one rim, so each check turns both teams round (T.s) to attack +HX. Nobody is moving
   // and the ball is dead at that moment, so the engine never sees the switch; the scene cuts on the 'check' event.
+  //   v89 the 1V1 LAB (street.only = a team): that man is on offense every time, whatever ends the possession.
   var ST_SC = 14;
+  function stOnly(m) { return m.street && m.street.only != null ? m.street.only : null; }
+  // "Your ball." / "His ball.": who the rules give it to (team t), or in the lab the man who always has it
+  function stBall(m, t) { var o = stOnly(m), p = m.teams[o != null ? o : t].p[0]; return o != null && o !== t ? (p.isMe ? 'Your ball again.' : p.name + "'s ball again.") : (p.isMe ? 'Your ball.' : p.name + "'s ball."); }
   MP._check = function (team, why) {
     var m = this, T = m.teams[team], D = m.teams[1 - team], b = m.ball;
     T.s = 1; D.s = -1;
@@ -2756,7 +2760,7 @@
   };
   // play stops; the new offense checks it up top in a moment
   MP._stTake = function (team, why) {
-    var m = this;
+    var m = this; if (stOnly(m) != null) team = stOnly(m);
     m._stCheck = { team: team, at: m.time + (why === 'make' ? 1.35 : 1.0), why: why };
     m.clockOn = false; m.shotOn = false;
     m.all.forEach(function (p) { p.act = null; p.drive = null; p.ai = null; p.bite = null; setT(p, p.x + p.vx * 0.2, p.z + p.vz * 0.2, 'walk'); p.lookAt = { x: m.ball.x, z: m.ball.z }; });
@@ -2786,8 +2790,8 @@
     if (m.street) {
       if (m._stCheck || m.phase !== 'live') return;
       var off = m.off, b = m.ball, H = b.holder;
-      if (off && H && H.team !== off.team) { m._feed(H.isMe ? 'Your ball. Take it back.' : H.name + "'s ball.", H.team); m._stTake(H.team, 'stop'); return; }
-      if (off && (b.st === 'loose' || b.st === 'free') && b.x < -0.4) { var lt = b.last ? b.last.team : off.team; m._feed('Out. ' + (m.teams[1 - lt].p[0].isMe ? 'Your' : m.teams[1 - lt].p[0].name + "'s") + ' ball.', 1 - lt); m._stTake(1 - lt, 'out'); return; }
+      if (off && H && H.team !== off.team) { m._feed(stOnly(m) != null ? 'Stripped. ' + stBall(m, H.team) : H.isMe ? 'Your ball. Take it back.' : H.name + "'s ball.", H.team); m._stTake(H.team, 'stop'); return; }
+      if (off && (b.st === 'loose' || b.st === 'free') && b.x < -0.4) { var lt = b.last ? b.last.team : off.team; m._feed('Out. ' + stBall(m, 1 - lt), 1 - lt); m._stTake(1 - lt, 'out'); return; }
     }
     stLive0.call(this, dt);
     // a ball knocked free: nobody else is out there, so both of you go and get it
@@ -2807,7 +2811,7 @@
     if (m.street && m.phase === 'live' && !m._stCheck && b.st === 'loose') {
       var by = b.last ? b.last.team : m.off.team, N = m.teams[1 - by].p[0];
       b.st = 'dead';
-      m._feed((N.isMe ? 'Your' : N.name + "'s") + ' ball.', N.team);
+      m._feed(stBall(m, N.team), N.team);
       m._stTake(N.team, 'miss');
     }
     stBall0.call(this, dt);
@@ -2828,7 +2832,7 @@
     if (fouled) {
       if (fouler) fouler.line.pf++;
       m.ball.st = 'dead';
-      m._feed((p.isMe ? 'You call' : p.name + ' calls') + ' the foul. ' + (p.isMe ? 'Your' : 'His') + ' ball.', p.team);
+      m._feed((p.isMe ? 'You call' : p.name + ' calls') + ' the foul. ' + (stOnly(m) != null ? stBall(m, p.team) : (p.isMe ? 'Your' : 'His') + ' ball.'), p.team);
       m._ev('foul', { by: fouler ? fouler.name : '', on: p.name, shots: 0, street: true });
       m._stTake(p.team, 'foul');
     }
@@ -2840,7 +2844,7 @@
     var m = this; if (!m.street) return stFoul0.call(m, by, on, shots);
     if (by) by.line.pf++;
     m._deadBall(1);
-    m._feed((on.isMe ? 'You call' : on.name + ' calls') + ' the foul. ' + (on.isMe ? 'Your' : 'His') + ' ball.', on.team);
+    m._feed((on.isMe ? 'You call' : on.name + ' calls') + ' the foul. ' + (stOnly(m) != null ? stBall(m, on.team) : (on.isMe ? 'Your' : 'His') + ' ball.'), on.team);
     m._ev('foul', { by: by ? by.name : '', on: on.name, shots: 0, street: true });
     m._stTake(on.team, 'foul');
   };
@@ -2848,7 +2852,7 @@
   MP._violation = function () {
     var m = this; if (!m.street) return stViol0.call(m);
     var T = m.teams[m.off.team], H = m.ball.holder; if (H) H.line.tov++;
-    m._feed('Shot clock. ' + (m.teams[1 - T.t].p[0].isMe ? 'Your' : m.teams[1 - T.t].p[0].name + "'s") + ' ball.', 1 - T.t);
+    m._feed('Shot clock. ' + stBall(m, 1 - T.t), 1 - T.t);
     m._ev('violation', { team: T.t, street: true });
     m._stTake(1 - T.t, 'clock');
   };

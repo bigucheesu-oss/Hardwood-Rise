@@ -2377,7 +2377,7 @@ window.HR = window.HR || {};
     const pub = (x, isMe, look) => ({ id: x.id, name: x.name, number: x.number, pos: x.pos, look, isMe: !!isMe });
     const s = { street: true, my, opp, home: true, lu: { us: [meE], them: [mate] }, lineups: { us: [pub(meE, true, meLook)], them: [pub(mate, false, hisLook)] }, myLine: {} };
     const to = o.to || 11, seed = ((state.days && state.days.day) || 1) * 7 + String(o.pid).length * 13 + 5;
-    const g = G = { s, street: { to, pid: o.pid, first, last, done: o.done, ovr: Math.round(mate.ovr || 0) }, speed: 1, ended: false, paused: false, feed: [] };
+    const g = G = { s, street: { to, pid: o.pid, first, last, done: o.done, ovr: Math.round(mate.ovr || 0), only: o.lab ? 0 : undefined }, speed: 1, ended: false, paused: false, feed: [] };
     G.skipP = new Promise(r => { G.skipR = r; });
     setMode('game'); houseSync();
     scene('setCamMode', 'behind');
@@ -2394,7 +2394,7 @@ window.HR = window.HR || {};
     const mOvr = Math.round(sim('ovr', P) || 0);
     ov.innerHTML = `<small>1V1 AT THE PARK</small>
       <div class="vs"><div><img src="${portraitURL(P.look, myKit())}" alt=""><b>YOU</b><i>${mOvr} OVR</i></div><em>VS</em><div><img src="${portraitURL(mate.look, kitOf(mt, mate.number))}" alt=""><b>${esc(String(first).toUpperCase())}</b><i>${o.tag ? esc(o.tag) : g.street.ovr ? g.street.ovr + ' OVR' : esc(mate.pos || '')}</i></div></div>
-      <div class="rules"><span>FIRST TO ${to}</span><span>1s AND 2s</span><span>MAKE IT, TAKE IT</span><span>MISS, LOSE IT</span><span>CHECK UP TOP</span></div>
+      <div class="rules"><span>FIRST TO ${to}</span><span>1s AND 2s</span>${o.lab ? '<span>YOUR BALL EVERY TIME</span>' : '<span>MAKE IT, TAKE IT</span><span>MISS, LOSE IT</span>'}<span>CHECK UP TOP</span></div>
       <p>${o.note ? esc(o.note) : esc(first) + ' talked a lot of trash on the way over. Half the neighbourhood followed you here to see if he can back it up.'}</p>
       <button class="btn big gold" data-st="go">CHECK IT UP</button>`;
     app.appendChild(ov);
@@ -2413,7 +2413,7 @@ window.HR = window.HR || {};
   // mirror. He has your ratings, your position and your size, so the only thing that changes between the two buttons
   // is his Perimeter Defence. Nothing about it touches the career (no energy, no day, no chemistry).
   function labPick() {
-    modal({ title: '1V1 LAB', cls: 'lab-pick', body: 'A park game to 11 against your mirror: your ratings, your position, your size. Pick his Perimeter Defence and feel the difference. Nothing here counts for your career.',
+    modal({ title: '1V1 LAB', cls: 'lab-pick', body: 'You against your mirror at the park: your ratings, your position, your size. Pick his Perimeter Defence and go at him. You have the ball every time, first to 11. Nothing here counts for your career.',
       buttons: [{ label: '99 P DEF', value: 99, cls: 'gold' }, { label: '85 P DEF', value: 85 }, { label: '70 P DEF', value: 70 }, { label: '40 P DEF', value: 40 }, { label: 'BACK', value: 0 }] })
       .then(pd => { if (pd && !pdTest(pd)) toast('The lab needs the 3D court (WebGL)', 'bad'); });
   }
@@ -2422,7 +2422,7 @@ window.HR = window.HR || {};
     const face = (mt.roster || []).filter(x => x.look && typeof x.look === 'object')[0], body = P.look || {};
     const look = Object.assign({}, face ? face.look : body, { heightIn: body.heightIn, weightLb: body.weightLb, wingspanIn: body.wingspanIn });
     const mate = { id: 'pd' + pd, name: 'Mirror ' + pd, last: 'Mirror', pos: P.position, number: pd, look, attrs: Object.assign({}, P.attrs, { perD: pd }) };
-    return startStreet({ pid: mate.id, mate, to: 11, tag: pd + ' P DEF', note: 'He is you: your ratings, your position, your size. Only his Perimeter Defence is different, a ' + pd + '.' });
+    return startStreet({ pid: mate.id, mate, to: 11, lab: true, tag: pd + ' P DEF', note: 'He is you: your ratings, your position, your size. Only his Perimeter Defence is different, a ' + pd + '. You have the ball every time.' });
   }
   function finishStreet(g, quit) {
     if (!g || g.ended) return;
@@ -2700,6 +2700,8 @@ window.HR = window.HR || {};
     let html = '';
     const sc = body.scrollTop;
     try { html = f(); } catch (e) { console.error(e); html = `<div class="card">Something went wrong here.</div>`; }
+    // v89: the 1V1 LAB closes the Today tab, whatever kind of day it is (game day, off day, the All-Star break)
+    if (f === tabToday && state && state.player) html += `<button class="btn wide exh-hub lab-hub" data-act="lab"><span>1V1 LAB</span><small>PARK GAME VS YOUR MIRROR · PICK HIS P DEF</small></button>`;
     body.innerHTML = `<div class="tabpage ${keepScroll ? 'still' : ''}">${html}</div>`; body.scrollTop = keepScroll ? sc : 0;
     if (tab === 'player') archFit(body);
     runCounts(body);
@@ -2781,8 +2783,7 @@ window.HR = window.HR || {};
       ${twCard()}
       ${enCard('today')}
       <div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${news}</span><span>${news}</span></div></div></div>
-      ${ng ? `<button class="btn wide exh-hub" data-act="exh"><span>EXHIBITION</span><small>WATCH ANY TWO TEAMS</small></button>` : ''}
-      <button class="btn wide exh-hub lab-hub" data-act="lab"><span>1V1 LAB</span><small>PARK GAME VS YOUR MIRROR · PICK HIS P DEF</small></button>`;
+      ${ng ? `<button class="btn wide exh-hub" data-act="exh"><span>EXHIBITION</span><small>WATCH ANY TWO TEAMS</small></button>` : ''}`;
   }
   function tabPlayer() {
     const p = state.player, lv = sim('level', state) || { level: 1, xp: 0, next: 1 }, o = Math.round(sim('ovr', p) || 0);
@@ -3234,7 +3235,7 @@ window.HR = window.HR || {};
       g.mom = momentsOn(g);   // v85 play by moments: the game sims and calls you in
       g.mc = g.mom ? true : g.allstar ? !!g.mine : !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too; v65: you in the All-Star Game)
       if (g.prac) g.mc = true;   // v77 practice is always the MyCareer controls
-      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: gameQ(g) * 60, moments: !!g.mom, street: g.street ? { to: g.street.to, prac: g.street.prac } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o),
+      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: gameQ(g) * 60, moments: !!g.mom, street: g.street ? { to: g.street.to, prac: g.street.prac, first: g.street.only, only: g.street.only } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o),
         allstar: !!g.allstar, bench: g.allstar ? s.bench : undefined,
         rot: g.allstar || g.exh || g.tut || g.street || g.prac ? undefined : s.liveRot });   // v89 line changes: the backups play their minutes
     } catch (e) { console.warn('HR.Match', e); return false; }
@@ -3719,7 +3720,7 @@ window.HR = window.HR || {};
         <div class="pflash" id="pflash"></div>
         <div class="cue" id="cue"></div>
         <div class="smeter" id="smeter"></div>
-        <div class="mc-feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it. Miss and it\'s the other man\'s ball.')}</div></div><div class="mc-gd" id="mc-gd"></div>
+        <div class="mc-feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + (g.street.only != null ? '. You have the ball every time.' : ', make it take it. Miss and it\'s the other man\'s ball.'))}</div></div><div class="mc-gd" id="mc-gd"></div>
         <div class="gpanel live mc handling" id="gpl">
           <div class="dz" id="dz">
             <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
@@ -3742,7 +3743,7 @@ window.HR = window.HR || {};
       <div class="cue" id="cue"></div>
       <div class="smeter" id="smeter"></div>
       <div class="gpanel live" id="gpl">
-        <div class="feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + ', make it take it. Miss and it\'s the other man\'s ball.')}</div></div>
+        <div class="feed" id="feed"><div class="fl q">${esc('1v1 with ' + g.street.first + '. First to ' + g.street.to + (g.street.only != null ? '. You have the ball every time.' : ', make it take it. Miss and it\'s the other man\'s ball.'))}</div></div>
         <div class="pad" id="pad"></div>
         <div class="dz" id="dz">
           <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
@@ -5358,7 +5359,7 @@ window.HR = window.HR || {};
       if (g.street) {   // v48 the 1v1: walking off is a forfeit
         if (g.paused) return;
         g.paused = true; scene('pauseMatch', true); shUp(null); closeLiveMeter(g);
-        modal({ title: 'PAUSED', body: 'Walk off and it counts as a loss. ' + esc(g.street.first) + ' will be telling everybody.', cancel: false,
+        modal({ title: 'PAUSED', body: g.street.only != null ? 'Leave the lab? Nothing here counts.' : 'Walk off and it counts as a loss. ' + esc(g.street.first) + ' will be telling everybody.', cancel: false,
           buttons: [{ label: 'RESUME', value: false, cls: 'teal' }, { label: 'WALK OFF', value: true, cls: 'coral' }] })
           .then(quit => { if (G !== g || g.ended) return; if (!quit) { g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false); return; } finishStreet(g, true); });
         return;
