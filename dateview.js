@@ -75,46 +75,76 @@
     for (i = 0; i < 5; i++) { P.rect(12 + i * 6, 6, 4, 218, i % 2 ? 0x3a2c4e : 0x2a2040); P.rect(202 + i * 6, 6, 4, 218, i % 2 ? 0x2a2040 : 0x3a2c4e); } P.rect(6, 4, 228, 3, 0x5a4a6a);
     return ROOM;
   }
-  // the first thing you see in the morning: she's asleep on her side with her back to you, in a sports bra, most of the blanket
-  // hers. The line of her shoulder, waist and hip comes from her build.
-  function asleep(P, g, f, t, tee) {
-    var B = f.B, br = Math.sin(t * 1.3) * 0.9, r = F.rng(f.seed % 997), T = F.ramp(tee), S = f.skin, HR_ = f.hair, W0, x, y, i, base;
-    P.grad(0, 0, W, 130, [0xf0d8c8, 0xe6c8c0, 0xc8a8b4]); P.rect(128, 8, 92, 88, 0xfaf4ec); P.grad(132, 12, 84, 80, [0x9cc8ee, 0xf8dcb8, 0xffc890]); P.rect(172, 12, 3, 80, 0xfaf4ec); P.rect(132, 50, 84, 3, 0xfaf4ec); P.glow(174, 60, 100, 0xffe0a0, 0.45);
-    for (i = 0; i < 4; i++) { P.rect(112 + i * 5, 4, 4, 104, i % 2 ? 0xe8dce4 : 0xd8c8d4); P.rect(218 + i * 5, 4, 4, 104, i % 2 ? 0xd8c8d4 : 0xe8dce4); } P.rect(16, 30, 44, 34, 0x6a4a5a); P.rect(19, 33, 38, 28, 0xd88a6a); P.ell(38, 50, 8, 8, 0xf8e0a0);
-    P.rect(0, 96, W, 60, 0x7a5464); P.rect(0, 96, W, 3, 0x9a7080); P.rect(0, 118, 18, 146, 0x5a3a48);
-    P.rect(0, 146, W, 118, 0xd6d0e2); P.rect(0, 146, W, 2, 0xf0ecf6); P.rect(0, 242, W, 22, 0xc4bcd6); for (i = 0; i < 6; i++) P.rect(r() * 120, 246 + r() * 14, 20 + r() * 40, 1, 0xaea4c4);
-    P.ell(48, 214, 66, 33, 0xb4aac8); P.ell(47, 209, 66, 33, 0xeeeaf6); P.ell(40, 199, 50, 19, 0xffffff); P.ell(66, 226, 38, 11, 0xdad4e8);
-    // her outline, from the neck to her feet: [x, height above the bed]
-    base = 240; W0 = F.ramp(0x7684c4); var WH = F.ramp(0xe8e4f2), dh = B.hi - 28, dw = B.wa - 17;
-    var K = [[76, 44], [92, 62], [110, 57 + B.sh * 0.8 + br], [126, 56 + B.sh * 0.68 + br], [150, 46 + dw * 2 + br * 0.6], [172, 60 + dh * 1.5], [188, 66 + dh * 2], [206, 62 + dh * 1.7], [228, 50 + dh * 1.2], [262, 42 + dh * 0.8]];
-    function top(q) { for (var k = 1; k < K.length - 1; k++) if (q <= K[k][0]) break; var a = K[k - 1], b = K[k], u = clamp((q - a[0]) / (b[0] - a[0]), 0, 1), p = K[Math.max(0, k - 2)], n = K[Math.min(K.length - 1, k + 1)], m0 = (b[1] - p[1]) / (b[0] - p[0]) * (b[0] - a[0]), m1 = (n[1] - a[1]) / (n[0] - a[0]) * (b[0] - a[0]), u2 = u * u, u3 = u2 * u; return base - ((2 * u3 - 3 * u2 + 1) * a[1] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * b[1] + (u3 - u2) * m1); }
-    function edge(v) { return 148 + v * 18 - Math.sin(v * 3.1) * 9 + Math.sin(v * 11) * 2; }   // where the blanket starts, v: 0 at her side, 1 at the bed
-    var BY = [0, 0.5, 0.12, 0.62, 0.75, 0.25, 0.88, 0.38];
-    function px(x, y, R, l) { g.fillStyle = F.css(R[clamp(Math.floor(l * 5 + BY[(x & 1) + (y & 3) * 2] * 0.5), 0, 5)]); g.fillRect(x, y, 1, 1); }
-    function bra(x, v) {   // a racerback: the band, the piece up the middle, a strap over each shoulder
-      var c = 0.46; if (x >= 122 && x <= 137) return 1; if (x >= 108 && x < 122) return Math.abs(v - c) < 0.09 + Math.pow((x - 108) / 14, 2) * 0.3 ? 1 : 0;
-      if (x >= 84 && x < 108) { var u = (108 - x) / 24; return Math.abs(v - (c - u * 0.3)) < 0.075 || Math.abs(v - (c + u * 0.3)) < 0.075 ? 1 : 0; } return 0;
+  // the morning after: she's asleep on her side with her back to you, drawn with the same shapes, light and outlines as
+  // the rest of her (HR.Fig), so she looks like the woman you were out with. Sports bra, the blanket up to her waist.
+  var BED = null, BEDCV = null;
+  function asleep(P, g, f, t, top) {
+    var b = BED || (BED = new F.Buf(W, H)), B = f.B, br = Math.sin(t * 1.3), r = F.rng(f.seed % 997), T = F.ramp(top), S = f.skin, HA = f.dark ? f.hair.map(function (c) { return F.mix(c, 0x9a86a0, 0.13); }) : f.hair, i, x, y, tone = F.tone;
+    // the room: morning in the window, a nightstand on the far side
+    P.grad(0, 0, W, 142, [0xf2dccc, 0xe8ccc2, 0xd4b2b4]); P.rect(0, 134, W, 12, 0xf0e4dc); P.rect(0, 134, W, 1, 0xc8a8a4);
+    P.rect(128, 8, 92, 96, 0xfaf4ec); P.grad(132, 12, 84, 88, [0x9cc8ee, 0xf8dcb8, 0xffc890]); P.rect(172, 12, 3, 88, 0xfaf4ec); P.rect(132, 54, 84, 3, 0xfaf4ec); P.rect(124, 104, 100, 4, 0xe4d4cc); P.glow(174, 62, 100, 0xffe0a0, 0.45);
+    for (i = 0; i < 4; i++) { P.rect(110 + i * 5, 4, 5, 116 - i, i % 2 ? 0xeee4ea : 0xdccfda); P.rect(218 + i * 5, 4, 5, 113 + i, i % 2 ? 0xdccfda : 0xeee4ea); }
+    P.rect(52, 26, 40, 32, 0x6a4a5a); P.rect(55, 29, 34, 26, 0xd88a6a); P.ell(72, 45, 8, 8, 0xf8e0a0);
+    P.rect(4, 116, 46, 34, 0x8a5a44); P.rect(2, 113, 50, 4, 0xa87458); P.rect(8, 122, 38, 1, 0x6a4030); P.rect(25, 126, 4, 2, 0xe0b878); P.rect(17, 98, 4, 15, 0xc89a60); P.rect(12, 111, 14, 2, 0xc89a60); for (i = 0; i < 18; i++) P.rect(12 - i * 0.28, 80 + i, 14 + i * 0.56, 1, i % 6 === 5 ? 0xe8d8c4 : 0xf6ead8); P.rect(36, 104, 7, 9, 0xc4dcea); P.rect(36, 107, 7, 6, 0xa4c8e0);
+    // the bed
+    P.rect(0, 146, W, 118, 0xdcd6e8); P.rect(0, 146, W, 2, 0xf4f0fa); for (i = 0; i < 9; i++) { var wx = r() * 150, wy = 234 + r() * 28; P.rect(wx, wy, 16 + r() * 34, 1, 0xc6bed8); P.rect(wx + 3, wy + 1, 12, 1, 0xeae6f2); }
+    b.clear();
+    function put(x, y, R, l) { b.s(x, y, R[tone(l)]); }
+    // two pillows: his edge in front, hers under her head
+    function pillow(cx, cy, rx, ry, part) { var WP = [0x9a90b4, 0xb8b0cc, 0xd2cce0, 0xe8e4f0, 0xf6f4fa, 0xffffff]; b.part = part; for (var j = -ry; j <= ry; j++) for (var q = -rx; q <= rx; q++) { var a = Math.abs(q / rx), c = Math.abs(j / ry), d = Math.pow(a, 3.2) + Math.pow(c, 2.4); if (d > 1) continue; var dent = Math.exp(-(Math.pow((cx + q - 58) / 34, 2) + Math.pow((cy + j - 222) / 9, 2))); put(cx + q, cy + j, WP, 0.86 - j / ry * 0.26 - Math.pow(d, 3) * 0.2 - dent * 0.42 + Math.sin(q * 0.16 + j * 0.3) * Math.pow(d, 1.5) * 0.12); } }
+    pillow(42, 208, 66, 32, 1);
+    // her outline lying down: [x, how high she is there]
+    var base = 238, dh = clamp(B.hi - 28, -3, 9), dw = clamp(B.wa - 17, -3, 7), ds = B.sh * 0.5;
+    var top0 = F.curve([[78, 43], [88, 47 + ds * 0.4], [99, 58 + ds], [108, 61 + ds], [114, 62.5 + ds], [120, 60.5 + ds], [131, 55 + ds * 0.7 + dw * 0.4], [150, 45 + dw * 1.5], [166, 51 + dw + dh * 0.8], [184, 59 + dh * 1.5], [202, 58 + dh * 1.4], [222, 50 + dh], [246, 42 + dh * 0.7]]);
+    function topAt(x) { return base - top0(x) - br * 0.9 * clamp(1 - Math.abs(x - 122) / 46, 0, 1); }
+    function lit(x, y) { var y0 = topAt(x), h = base - y0, u = clamp((y - y0) / h * 2 - 1, -1, 1), sl = (topAt(x + 2) - topAt(x - 2)) / 4, nz = Math.sqrt(Math.max(0, 1 - u * u * 0.94)); return 0.17 - u * 0.44 + nz * 0.66 - clamp(sl, -1, 1) * 0.10 * (1 - u) / 2; }
+    // neck
+    b.part = 3; F.limb(b, F.spline([[64, 200, 13], [76, 203, 13], [88, 206, 17], [102, 208, 24]], 14), S, { flat: 0.3, bias: 0.02 }); F.ell(b, 73, 191, 9, 8, S);   // and the corner of her jaw
+    // her back
+    function bra(x, v) {   // racerback: straps over both shoulders, together between the blades, out to the band
+      var c = 0.49, d = Math.abs(v - c); if (x >= 127 && x <= 139) return 1; if (x >= 112 && x < 127) return d < 0.10 + Math.pow((x - 112) / 15, 2.2) * 0.42 ? 1 : 0; if (x < 112) { var u = (112 - x) / 22; return Math.abs(d - 0.035 - Math.pow(u, 1.15) * 0.47) < 0.07 + u * 0.015 ? 1 : 0; } return 0;
     }
-    function body(cover) {
-      for (var x = 76; x < W; x++) { var y0 = Math.round(top(x)), h = base - y0; for (var y = y0; y < base; y++) {
-        var v = (y - y0) / h, e = edge(v); if (cover ? x < e : x > e + 6 || x < 80 + Math.pow(Math.max(0, v - 0.45) / 0.55, 2) * 16) continue;
-        var sl = (top(x + 3) - top(x - 3)) / 6, l = 0.86 - Math.pow(v, 1.3) * 0.62 + clamp(sl, -0.6, 0.6) * 0.16; if (y === y0) l = 0.05;
-        if (cover) { var fo = Math.sin((x - 150) * 0.10 + v * 4.2) * 0.07 + Math.sin((x - 150) * 0.23 - v * 6) * 0.04, rim = x < e + 9 + Math.sin(v * 8) * 2; px(x, y, rim ? WH : W0, rim ? (x < e + 1 ? 0.2 : 0.86 - v * 0.3 - (x > e + 7 ? 0.25 : 0)) : l + fo); }
-        else { if (Math.abs(v - 0.5 - Math.sin((x - 84) * 0.026) * 0.05) < 0.03) l -= 0.09;  if (x > e - 3) l -= 0.2; if (x < 84) l -= 0.1; var on = bra(x, v), ed = on && (!bra(x - 2, v) || !bra(x + 2, v) || !bra(x, v - 2 / h) || !bra(x, v + 2 / h)); px(x, y, on ? T : S, ed ? l - 0.22 : l + (on ? 0 : 0.04)); }
-      } }
+    for (x = 84; x < 176; x++) { var y0 = Math.round(topAt(x)), h = base - y0; for (y = y0; y <= base; y++) {
+      var v = (y - y0) / h; if (x < 86 + Math.pow(Math.abs(v - 0.42) / 0.58, 1.8) * 15) continue;
+      var bow = Math.round((1 - Math.pow(v * 2 - 1, 2)) * 3), xx = x + bow, on = bra(xx, v), l = lit(x, y);
+      if (on) { var ed = !bra(xx - 1, v) || !bra(xx + 1, v) || !bra(xx, v - 1.2 / h) || !bra(xx, v + 1.2 / h); b.part = 4; put(x, y, T, ed ? l - 0.34 : xx === 130 ? l - 0.2 : l); }
+      else { b.part = 3; var sp = Math.abs(v - 0.50 - Math.sin((x - 90) * 0.03) * 0.03) * h; if (x > 140 && sp < 1.6) l -= 0.20; var bl = Math.abs(Math.hypot((x - 108) / 13, (v - 0.27) / 0.16) - 1); if (x > 108 && bl < 0.10) l -= 0.12; put(x, y, S, l); }
+    } }
+    // the blanket: over her, and over the bed on your side
+    var Q = F.ramp(0x7684c4), WS = [0x9a90b4, 0xb8b0cc, 0xd2cce0, 0xe8e4f0, 0xf6f4fa, 0xffffff]; b.part = 6;
+    function hem(y) { var v = (y - topAt(152)) / (base - topAt(152)); return 153 + Math.sin(v * 2.6 + 0.3) * 7 - (v > 1 ? (v - 1) * 26 : 0) + Math.sin(v * 9) * 1.3; }
+    for (x = 120; x < W; x++) for (y = Math.round(topAt(x)) - 3; y < H; y++) {
+      var e = hem(y); if (x < e) continue; var over = y <= base, L = over ? lit(x, Math.max(y, topAt(x))) : 0.62 + (y - base) * 0.012, k = clamp((x - e) / 50, 0, 1);
+      if (!over) L -= Math.exp(-(y - base) / 5) * 0.1; else L = L * 0.52 + 0.34 + clamp((y - base + 12) / 12, 0, 1) * 0.04;
+      var fo = Math.sin((x - 150) * 0.085 + (y - 180) * 0.052 + Math.sin(y * 0.05) * 1.2), f2 = Math.sin((x - 150) * 0.15 - (y - 180) * 0.09);
+      L += (Math.pow(Math.abs(fo), 3) * (fo > 0 ? 1 : -1) * 0.15 + Math.pow(Math.max(0, f2), 6) * 0.09) * (0.35 + k * 0.65);
+      if (x < e + 10) { b.part = 7; put(x, y, WS, (over ? L + 0.14 : L + 0.2) - (x > e + 8 ? 0.3 : 0)); } else { b.part = 6; put(x, y, Q, L); }
     }
-    body(0);
-    // the arm on top, her elbow under the blanket
-    var ax = 108, ay = top(108) + 13, bx = 160, by = top(150) + 15, aw = 10 * B.ar; for (i = 0; i <= 104; i++) { var u = i / 104, cx = Math.round(lerp(ax, bx, u)), cy = lerp(ay, by, u) - Math.sin(u * 3.1) * 3, w = lerp(aw + 1, aw * 0.78, u), cap = u < 0.09 ? Math.sqrt(1 - Math.pow(1 - u / 0.09, 2)) : 1; w *= cap; for (y = -Math.floor(w); y <= w; y++) px(cx, Math.round(cy + y), S, y > w - 1.2 ? 0.15 : 0.84 - (y / w + 1) * 0.24); }
-    body(1);
-    // neck and the back of her head
-    for (x = 62; x < 86; x++) for (y = Math.round(lerp(192, top(86) + 8, (x - 62) / 24)); y < 222 - (x - 62) * 0.2; y++) px(x, y, S, 0.72 - (y - 190) * 0.014);
-    var st = f.style, big = st === 'afro' || st === 'curly', long = st === 'long' || st === 'wavy' || st === 'braids' || st === 'pony' || st === 'bangs';
-    function blob(cx, cy, rx, ry, a) { for (var j = -Math.ceil(ry); j <= ry; j++) for (var q = -Math.ceil(rx); q <= rx; q++) { var wob = big ? Math.sin(Math.atan2(j, q) * 11) * 0.07 : 0, d = q * q / (rx * rx) + j * j / (ry * ry) + wob; if (d > 1) continue; var n = big ? (Math.sin(q * 1.1) * Math.sin(j * 1.1) + 1) / 2 : (Math.sin(q * 0.18 * (a || 1) + j * 0.95 + q * q * 0.006) + 1) / 2; if (a) { px(Math.round(cx + q), Math.round(cy + j), HR_, 0.52 - j / ry * 0.3 + Math.sin(j / ry * 9) * 0.12); continue; } px(Math.round(cx + q), Math.round(cy + j), HR_, d > 0.9 ? 0.05 : 0.6 - j / ry * 0.24 - d * 0.18 + (n - 0.5) * 0.26); } }
-    if (big) blob(50, 196, 35, 32); else { blob(52, 197, 27, 25); if (st === 'bun' || st === 'buns2') blob(32, 176, 12, 11); }
-    if (long) for (i = 0; i <= 26; i++) { var hu = i / 26; blob(lerp(60, 116, hu), lerp(206, 232, hu) - Math.sin(hu * 3) * 3, lerp(17, 6, hu), lerp(17, 5, hu), 0.5); } else if (!big && st !== 'bun' && st !== 'buns2') blob(64, 208, 17, 14);
-    // light coming across the bed
-    g.fillStyle = 'rgba(255,214,150,0.10)'; for (i = 0; i < 60; i++) g.fillRect(150 - i, 148 + i * 2, 70, 2);
+    // the back of her head: hair from the crown, an ear, the nape
+    var st = f.style, curl = st === 'afro' || st === 'curly', long = st === 'long' || st === 'wavy' || st === 'bangs' || st === 'curtain', hx = 55, hy = 198, TT = [0.24, 0.42, 0.62, 0.88, 1.04], hmax = f.dark ? 4 : 5;
+    function hair(x, y, l) { b.s(x, y, HA[Math.min(hmax, tone(l, TT))]); }
+    function lock(pts, seed, part) { b.part = part || 9; F.limb(b, F.spline(pts, 16), function (tt, u, x, y) { var l = 0.72 - u * u * 0.26 + (F.n1(Math.round(u * 4) * 3.7 + seed * 11) - 0.5) * 0.30 - tt * 0.12; return [0, 0, 0, 0, 0, 0].fill(HA[Math.min(hmax, tone(l, TT))]); }); }
+    function mass(pts) { b.part = 10; F.limb(b, F.spline(pts, 18), function (tt, u, x, y) { return [0, 0, 0, 0, 0, 0].fill(HA[Math.min(hmax, tone(0.72 - u * u * 0.24 - (y - hy) * 0.003 + (F.n1(Math.round(u * 9) * 2.9 + f.seed % 40) - 0.5) * 0.30 + Math.sin(tt * 7 + u * 2) * 0.05, TT))]); }); }
+    function skull(rx, ry) { b.part = 10; for (var j = -ry; j <= ry; j++) for (var q = -rx; q <= rx; q++) { var d = q * q / rx / rx + j * j / ry / ry; if (d > 1) continue; var cx = q + rx * 0.62, cy = j + 3, an = Math.atan2(cy, cx), rr = Math.hypot(cx, cy); hair(hx + q, hy + j, 0.74 - j / ry * 0.20 - d * d * 0.30 + (F.n1(Math.round(an * 13) * 2.3 + f.seed % 50) - 0.5) * 0.30 + Math.exp(-Math.pow((rr - rx * 0.75) / 5, 2)) * 0.12); } }
+    function puff(cx, cy, rx, ry, n, part) { b.part = part || 10; var q = F.rng(f.seed % 613 + n), L = [], j; for (j = 0; j < n; j++) { var a = q() * 6.283, d = Math.sqrt(q()); L.push([cx + Math.cos(a) * d * rx, cy + Math.sin(a) * d * ry, d]); } F.ell(b, cx, cy, rx, ry, HA[1]); L.sort(function (m, n) { return n[2] - m[2]; }); L.forEach(function (c) { var R = 3.6 + q() * 1.6, bs = 0.60 - (c[1] - cy) / ry * 0.18; for (var j = -5; j <= 5; j++) for (var i = -5; i <= 5; i++) { var d = (i * i + j * j) / R / R; if (d <= 1) hair(c[0] + i, c[1] + j, bs - (i + j) / R * 0.17 - d * 0.22); } }); }
+    if (curl) { if (st === 'curly') puff(58, 220, 25, 14, 70, 9); puff(hx - 4, hy - 1, st === 'afro' ? 35 : 30, st === 'afro' ? 32 : 27, 170); }
+    else {
+      if (long) {
+        var wv = st === 'wavy' ? 5 : 0; mass([[hx - 3, hy + 4, 20], [hx - 7, hy + 20, 18], [hx - 3 + wv, hy + 33, 13], [hx + 12 - wv, hy + 43, 7], [hx + 30, hy + 45, 1.5]]);
+        for (i = 0; i < 3; i++) lock([[hx - 14 + i * 9, hy + 18, 6], [hx - 18 + i * 12 - wv, hy + 33, 4.6], [hx - 10 + i * 15 + wv, hy + 44 + (i % 2) * 2, 1.2]], i, 9);
+      }
+      if (st === 'bob') mass([[hx, hy + 6, 19], [hx + 6, hy + 16, 15], [hx + 14, hy + 24, 7], [hx + 20, hy + 27, 2]]);
+      mass([[hx - 1, hy - 1, 23], [hx + 7, hy + 1, 20], [hx + 15, hy + 5, 13], [hx + 21, hy + 8, 6]]); skull(25, 23);
+      if (st === 'braids') for (i = 0; i < 8; i++) { var q = F.spline([[hx - 12 + i * 4, hy + 12, 3.2], [hx - 14 + i * 4.2, hy + 27, 3.2], [hx - 4 + i * 4.6, hy + 40 - i * 0.6, 3], [hx + 14 + i * 3.4, hy + 47 - i * 1.5, 2.2]], 14); for (var z = 0; z < q.length; z++) { b.part = 11 + i; F.ell(b, q[z][0], q[z][1], q[z][2], q[z][2] * 0.8, [HA[0], HA[0], HA[1], HA[2], HA[3], HA[4]]); b.on(q[z][0] - 2, q[z][1] + 1.6, HA[0]); b.on(q[z][0] + 2, q[z][1] + 1.6, HA[0]); } }
+      if (st === 'pony') { lock([[hx - 2, hy + 4, 5], [hx - 6, hy + 20, 9], [hx - 2, hy + 34, 8], [hx + 14, hy + 44, 2]], 3, 12); lock([[hx + 1, hy + 6, 4], [hx + 3, hy + 22, 7], [hx + 10, hy + 34, 5], [hx + 26, hy + 41, 1.4]], 5, 12); b.part = 13; F.ell(b, hx - 2, hy + 4, 5, 3.4, T); }
+      function knot(cx, cy, R) { b.part = 14; for (var j = -R; j <= R; j++) for (var i = -R; i <= R; i++) { var d = (i * i + j * j) / R / R; if (d > 1) continue; var a = Math.atan2(j, i), rr = Math.sqrt(d); hair(cx + i, cy + j, 0.80 - j / R * 0.18 - d * 0.20 + Math.sin(rr * 9 - a * 2) * 0.2); } }
+      if (st === 'bun' || st === 'updo') knot(hx - 22, hy - 11, 13); if (st === 'buns2') { knot(hx - 21, hy - 16, 10); knot(hx - 24, hy + 9, 10); }
+    }
+    if (st !== 'afro') { b.part = 15; F.ell(b, hx + 21, hy - 9, 3.6, 5, S, { bias: 0.04 }); F.ell(b, hx + 20.5, hy - 9, 1.2, 2.6, S[1]); b.s(hx + 23, hy - 5, 0xf4d890); b.s(hx + 23, hy - 4, 0xf4d890); }
+    b.finish();
+    BEDCV = b.canvas(BEDCV || undefined); g.drawImage(BEDCV, 0, 0);
+    for (y = 0; y < 5; y++) for (x = 96; x < hem(base + 2 + y) - 1; x++) { g.fillStyle = 'rgba(70,52,104,' + (0.42 - y * 0.08) + ')'; if (b.g(x, base + 2 + y) === -1) g.fillRect(x, base + 2 + y, 1, 1); }   // where she meets the mattress
+    g.fillStyle = 'rgba(255,220,160,0.10)'; for (i = 0; i < 60; i++) g.fillRect(150 - i, 148 + i * 2, 70, 2);   // sun across the bed
   }
   function mount(host, o) {
     o = o || {}; if (!o.her || !o.her.f) return null;
