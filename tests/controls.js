@@ -115,7 +115,8 @@ for (const press of [true, false]) {
     const us = five(n), them = five(n + 7); us[0].isMe = true;
     let seed = n + 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const m = new Match({ us, them, coach: Coach, qlen: 180, mc: true, rnd, onEvent() {} }), me = m.me, s = m.teams[me.team].s, hx = s * 12.4;
-    for (let i = 0; i < 24000 && !(m.phase === 'live' && m.off && m.off.team === me.team && m.off.stage === 'action' && m.ball.st === 'held' && m.ball.holder === me && !me.act); i++) m.tick(DT);
+    // (v89: ... and the ball is settled in his hands with a man on him, me.hd.gd: the same catch with nobody near yet is the free dribble, which is not what this checks)
+    for (let i = 0; i < 24000 && !(m.phase === 'live' && m.off && m.off.team === me.team && m.off.stage === 'action' && m.ball.st === 'held' && m.ball.holder === me && !me.act && me.hd && me.hd.gd && !me.hd.free); i++) m.tick(DT);
     if (m.ball.holder !== me || m.phase !== 'live') continue;
     const rim = () => Math.hypot(me.x - hx, me.z), clear = () => m.teams[1 - me.team].p.forEach((d, i) => { d.x = hx - s * (9 + i); d.z = 6; d.vx = d.vz = 0; });
     me.x = hx - s * 8.5; me.z = 0; me.vx = me.vz = 0; clear();

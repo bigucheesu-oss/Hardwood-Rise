@@ -1644,6 +1644,7 @@
   // position on the perimeter, I DEF the same inside, Steal is seeing when the ball is there to be taken, Block is the
   // swat. How fast they slide and recover is their legs (speed), not a rating. They only ever see what the handler has
   // already done: where he has been (a reaction time ago), which hand the ball is in, what he did the last few times.
+  var FIRST_STEP = 0.45;   // v89: seconds of push-off a 95+ P DEF gets when his man drives (the driver's own burst is 0.3)
   MP._defense = function (D, O, dt) {
     var m = this, b = m.ball, H = b.holder, ohx = O.s * HX;
     var driver = H && H.drive ? H : null, helper = null;
@@ -1695,6 +1696,16 @@
         if (gd.poss !== m.possN) { gd.poss = m.possN; gd.reaches = 0; }
         gd.last = m.time;
         var bitten = !!(d.bite && d.bite.on), asp = hyp(a.vx, a.vz), hopping = !!(a.act && a.act.type === 'stepb');
+        // v89 (Shine: "off the check I was able to just immediately dribble around a 99 to the basket"): the first step.
+        // A drive leaves with a burst; the man guarding it stood still and gave up a step every time, whatever his rating.
+        // A defender in his stance pushes off too, once he has seen the drive go (his reaction time), for as long as his
+        // P DEF says (nothing at 50, the full first step at 95). Not when he is fooled: bitten on a fake, wrong-footed,
+        // stunned or hung on a screen, he is late like before. So a plain drive at a good defender goes nowhere and a
+        // move still beats him.
+        if (a.drive && gd.push !== a.drive && a.drive.t >= d.react) {
+          gd.push = a.drive;
+          if (pd > 0 && !bitten && !(d.biteRec > 0) && !(d.stun > 0) && !(d.hung > 0)) d.burst = Math.max(d.burst || 0, FIRST_STEP * pd);
+        }
         // a hop back: until he recognises it (P DEF) his feet are still where the last dribble left them
         if (hopping && m.time < (d.hopSee || 0)) { setT(d, d.x + d.vx * 0.1, d.z + d.vz * 0.1, 'run'); d.lookAt = a; d.faceLook = true; return; }
         var hop = hopping;

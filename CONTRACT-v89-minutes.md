@@ -74,3 +74,19 @@ player playing it for 48 minutes, 240 minutes total, when one's off the other's 
 - In the lab you are on offense every possession ("start me with the ball if I'm testing their defence"):
   `new Match({ street: { first: 0, only: 0 } })`. `street.only` = the team that gets the ball whatever ended the
   possession (make, miss, strip, foul, out, shot clock); `_stTake` redirects and the feed says "Your ball again."
+
+## The defender's first step (match.js `FIRST_STEP`, in `_defense`, on the ball)
+Shine, from the lab: "99 does cut you off good, but off the check I was able to just immediately dribble around them to the basket."
+- Why: a drive leaves with a burst (acceleration x1.7 for 0.3 s). The man guarding it started from a standstill at plain
+  acceleration and trailed his man's delayed position, so he gave up a step to any drive, whatever his rating.
+- Rule: when his man's drive starts and he has seen it (after his reaction time), a defender who is set pushes off too:
+  `d.burst = FIRST_STEP (0.45 s) x pd`, pd = (P DEF - 50) / 45, 0 to 1. Nothing at 50, the whole first step at 95+.
+  Not when he is fooled or held: bitten on a fake, recovering from one, stunned, hung on a screen. So a plain drive at
+  a good defender goes nowhere and a move still beats him. Same rule for every defender, computer drives included.
+- Measured (a bot that takes the check and goes straight round him; mirror opponents; scored %):
+  league guards 40 / 55 / 65 / 75 / 85 / 92 / 99 P DEF: 75 / 69 / 66 / 60 / 42 / 36 / 29 (was 75 / 69 / 62 at 40 / 70 / 99).
+  The 8 best guards (92 handle): 88 / 85 / 61 / 42 at 40 / 70 / 85 / 99. Guards generated 4 summers ahead: 66 / 61 / 26.
+- Full 5v5 games (24, computer on everyone): points a team 62.9 -> 61.5, FG% 52.8 -> 50.9, layups made 15.8 -> 12.0,
+  jumpers made 4.1 -> 7.1, fouls 11.4 -> 9.7. The computer drives into a set defender less and pulls up more.
+- tests/controls.js: the finishing trials now wait until the ball is settled with a man on him (`me.hd.gd`). Two of the
+  ten used to start on a fresh catch with nobody near, which is the free dribble (a stick, never a drive).
