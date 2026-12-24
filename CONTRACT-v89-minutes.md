@@ -64,3 +64,9 @@ player playing it for 48 minutes, 240 minutes total, when one's off the other's 
   and 6 minute quarters, with the computer on your player and with a bot taking the stick at random moments. A starter
   and his backup cover the whole game, you never come off, the starters close a close game, the minutes follow the plan
   and the career box score is the floor time.
+
+## 1V1 LAB (ui.js `labPick`, `pdTest`; Shine: "give me something so I can 1v1 a guy at the park with 99 P DEF and 70, like a 1v1 lab")
+- A button under Exhibition on the Today tab. It asks for the opponent's Perimeter Defence (99 / 85 / 70 / 40) and starts
+  a park game to 11 against your mirror: your ratings, position and size, a teammate's face, only `perD` changed.
+- `startStreet({ mate, tag, note })`: `mate` is a made-up opponent instead of a teammate id, `tag` replaces his OVR on
+  the intro card, `note` replaces the trash-talk line. No `done` callback, so nothing touches the career.

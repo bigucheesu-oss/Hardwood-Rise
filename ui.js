@@ -2365,7 +2365,7 @@ window.HR = window.HR || {};
   function startStreet(o) {
     o = o || {};
     const S_ = window.HR.Scene, M_ = window.HR.Match, P = state && state.player, mt = myTeam();
-    const mate = mt && (mt.roster || []).find(x => x.id === o.pid);
+    const mate = o.mate || (mt && (mt.roster || []).find(x => x.id === o.pid));   // v89: o.mate = a made-up opponent (the P DEF test)
     if (!S_ || !S_.startMatch || !M_ || !P || !mate) return false;
     streetCSS();
     const street = l => (window.HR.Designer && window.HR.Designer.street) ? window.HR.Designer.street(l) : Object.assign({}, l, { casual: true });
@@ -2393,9 +2393,9 @@ window.HR = window.HR || {};
     const ov = document.createElement('div'); ov.className = 'st-in';
     const mOvr = Math.round(sim('ovr', P) || 0);
     ov.innerHTML = `<small>1V1 AT THE PARK</small>
-      <div class="vs"><div><img src="${portraitURL(P.look, myKit())}" alt=""><b>YOU</b><i>${mOvr} OVR</i></div><em>VS</em><div><img src="${portraitURL(mate.look, kitOf(mt, mate.number))}" alt=""><b>${esc(String(first).toUpperCase())}</b><i>${g.street.ovr ? g.street.ovr + ' OVR' : esc(mate.pos || '')}</i></div></div>
+      <div class="vs"><div><img src="${portraitURL(P.look, myKit())}" alt=""><b>YOU</b><i>${mOvr} OVR</i></div><em>VS</em><div><img src="${portraitURL(mate.look, kitOf(mt, mate.number))}" alt=""><b>${esc(String(first).toUpperCase())}</b><i>${o.tag ? esc(o.tag) : g.street.ovr ? g.street.ovr + ' OVR' : esc(mate.pos || '')}</i></div></div>
       <div class="rules"><span>FIRST TO ${to}</span><span>1s AND 2s</span><span>MAKE IT, TAKE IT</span><span>MISS, LOSE IT</span><span>CHECK UP TOP</span></div>
-      <p>${esc(first)} talked a lot of trash on the way over. Half the neighbourhood followed you here to see if he can back it up.</p>
+      <p>${o.note ? esc(o.note) : esc(first) + ' talked a lot of trash on the way over. Half the neighbourhood followed you here to see if he can back it up.'}</p>
       <button class="btn big gold" data-st="go">CHECK IT UP</button>`;
     app.appendChild(ov);
     Snd.play('cheer'); music('crowd');
@@ -2407,6 +2407,22 @@ window.HR = window.HR || {};
     };
     ov.querySelector('[data-st="go"]').addEventListener('click', () => { Snd.play('tap'); go(); });
     return true;
+  }
+  // v89 (Shine: "give me something so I can 1v1 a guy at the park with 99 P DEF and 70 ... like a 1v1 lab"): the
+  // 1V1 LAB button on the Today tab. A park game against your own
+  // mirror. He has your ratings, your position and your size, so the only thing that changes between the two buttons
+  // is his Perimeter Defence. Nothing about it touches the career (no energy, no day, no chemistry).
+  function labPick() {
+    modal({ title: '1V1 LAB', cls: 'lab-pick', body: 'A park game to 11 against your mirror: your ratings, your position, your size. Pick his Perimeter Defence and feel the difference. Nothing here counts for your career.',
+      buttons: [{ label: '99 P DEF', value: 99, cls: 'gold' }, { label: '85 P DEF', value: 85 }, { label: '70 P DEF', value: 70 }, { label: '40 P DEF', value: 40 }, { label: 'BACK', value: 0 }] })
+      .then(pd => { if (pd && !pdTest(pd)) toast('The lab needs the 3D court (WebGL)', 'bad'); });
+  }
+  function pdTest(pd) {
+    const P = state && state.player, mt = myTeam(); if (!P || !mt) return false;
+    const face = (mt.roster || []).filter(x => x.look && typeof x.look === 'object')[0], body = P.look || {};
+    const look = Object.assign({}, face ? face.look : body, { heightIn: body.heightIn, weightLb: body.weightLb, wingspanIn: body.wingspanIn });
+    const mate = { id: 'pd' + pd, name: 'Mirror ' + pd, last: 'Mirror', pos: P.position, number: pd, look, attrs: Object.assign({}, P.attrs, { perD: pd }) };
+    return startStreet({ pid: mate.id, mate, to: 11, tag: pd + ' P DEF', note: 'He is you: your ratings, your position, your size. Only his Perimeter Defence is different, a ' + pd + '.' });
   }
   function finishStreet(g, quit) {
     if (!g || g.ended) return;
@@ -2765,7 +2781,8 @@ window.HR = window.HR || {};
       ${twCard()}
       ${enCard('today')}
       <div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${news}</span><span>${news}</span></div></div></div>
-      ${ng ? `<button class="btn wide exh-hub" data-act="exh"><span>EXHIBITION</span><small>WATCH ANY TWO TEAMS</small></button>` : ''}`;
+      ${ng ? `<button class="btn wide exh-hub" data-act="exh"><span>EXHIBITION</span><small>WATCH ANY TWO TEAMS</small></button>` : ''}
+      <button class="btn wide exh-hub lab-hub" data-act="lab"><span>1V1 LAB</span><small>PARK GAME VS YOUR MIRROR · PICK HIS P DEF</small></button>`;
   }
   function tabPlayer() {
     const p = state.player, lv = sim('level', state) || { level: 1, xp: 0, next: 1 }, o = Math.round(sim('ovr', p) || 0);
@@ -5296,6 +5313,7 @@ window.HR = window.HR || {};
     },
     lv: (a, b, e) => { if (a === 'shoot' && e && e.detail !== 0) return; liveCmd(String(a || '')); },
     exh: () => goExh(),
+    lab: () => labPick(),
     // v66 commissioner mode
     cmDraft: () => cmDraft(), cmPick: (a, b) => cmPick(b.closest('.cm-draft'), a),
     cmGo: () => goCommish(), cmExit: () => exitCm(), cmSim: a => cmSim(a), cmStop: () => { if (cmRun) cmRun.stop = true; },

@@ -4068,3 +4068,8 @@ body.mode-game.tp-on { --stage-h: 100%; }
 
 /* the pixel font runs "fi" and "ft" together into something that reads like an A, everywhere in the game */
 * { font-variant-ligatures: none !important; }
+/* v89: the 1V1 LAB button (under Exhibition on the Today tab) */
+.btn.lab-hub { margin-top: 10px; }
+.modal.lab-pick .m-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.modal.lab-pick .m-btns .btn { min-height: 44px; }
+.modal.lab-pick .m-btns .btn:last-child { grid-column: 1 / -1; }
