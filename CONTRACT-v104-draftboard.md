@@ -18,3 +18,7 @@
 
 ## Tests
 `tests/college.js` (board from night one, one at a time, how often), `tests/college-ui.js` (board, players page, generational card).
+
+## v105: game length
+A college game is `GAME_MIN` 40 minutes (two 20-minute halves), overtime `OT_MIN` 5. `boxMins` hands out whole minutes that add up to
+exactly 200 a team, plus 25 for each overtime. About 68 possessions a team. The screens read the length from `Co.GAME_MIN`.

@@ -61,6 +61,11 @@ const one = C.pl.map(k => [k.id, k.r]); night(st); C = st.col; const ix = X.inde
       while (c.w < Co.STEPS) { X.step(q, c); assert(c.mock.length === 60); } X.close(q, c); const cls = Co.draftClass(q, 84); Co.drafted(q, cls.slice(0, 60).map((r, i) => ({ pid: r.id, pick: i + 1, round: i < 30 ? 1 : 2 }))); q.season++; Co.newYear(q); assert.equal(c.mock.length, 60, 'and again on the first night of the next season'); c.mock.forEach(id => assert(St.person(q, id).k)); } }
   near(new Set(kids.map(k => k.id)).size / classes, 0.02, 0.3, 'generational players a year'); kids.forEach(k => { assert(k.o >= 69); const r = St.report(st, k); assert(/generation/.test(r) === X.genOn(k)); }); }
 
+// ---- v105: a college game is 40 minutes: every team's box score adds up to 200, and to 25 more for each overtime
+{ const q = S.cmNew({ seed: 40 + seed }), c = Co.tick(q); while (c.w < 6) X.step(q, c); assert.equal(Co.GAME_MIN, 40);
+  for (let u = 0; u < 64; u++) for (const ot of [0, 1, 3]) { const m = X.boxMins(X.lineup(c, u).m, ot); assert.equal(m.reduce((a, b) => a + b, 0), 200 + 25 * ot); assert(Math.max(...m) <= 40 + 5 * ot && Math.min(...m) >= 0); }
+  const gp = c.sc.reduce((a, s) => a + s.w + s.l, 0), min = c.pl.reduce((a, k) => a + k.S[2], 0); assert.equal((min - gp * 200) % 25, 0); near(min / gp, 200, 206, 'minutes a team a game'); }
+
 // ---- a save from before v103: picked up at any time of the year, nothing about the pros changes
 const strip = q => { const r = copy(q); delete r.col; r.league.teams.forEach(t => t.roster.forEach(p => { delete p.col; })); (r.fo && r.fo.pool || []).forEach(p => { delete p.col; }); return r; }, core = q => JSON.stringify(q.league.teams.map(t => t.roster.map(p => [p.id, p.name, p.ovr, p.pot, p.age, p.attrs, p.contract])));
 for (const stop of ['start', 'mid', 'playoffs', 'offseason']) {

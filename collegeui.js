@@ -68,7 +68,7 @@
   };
   P.stand = () => {
     const c = C(), my = F.conf, conf = i => `${sec(D.CONFS[i].name.toUpperCase(), D.TIERS[D.CONFS[i].tier].toUpperCase())}<div class="card flush"><table class="tbl stand cg-tbl"><thead><tr><th>#</th><th class="l">SCHOOL</th><th>CONF</th><th>ALL</th></tr></thead><tbody>${X.standings(c, i).map((r, n) => `<tr data-cg="school:${r.u}"><td class="n">${n + 1}</td><td class="l tm">${logo(r.u, 'sm')}<b>${esc(L(r.u).short)}</b>${rk(r.u)}</td><td class="n">${r.cw}-${r.cl}</td><td>${r.w}-${r.l}</td></tr>`).join('')}</tbody></table></div>`;
-    return chips('conf', [[null, 'ALL']].concat(D.CONFS.map((q, i) => [i, q.short])), my) + (my == null ? D.CONFS.map((q, i) => conf(i)).join('') : conf(my)) + '<p class="dim sm center">Everybody plays 14 conference games and 16 others. The conference tournament winner goes to the national tournament.</p>';
+    return chips('conf', [[null, 'ALL']].concat(D.CONFS.map((q, i) => [i, q.short])), my) + (my == null ? D.CONFS.map((q, i) => conf(i)).join('') : conf(my)) + `<p class="dim sm center">Games are ${Co.GAME_MIN} minutes, two ${Co.GAME_MIN / 2}-minute halves. Everybody plays 14 conference games and 16 others. The conference tournament winner goes to the national tournament.</p>`;
   };
   const chips = (key, a, cur) => `<div class="cg-chips">${a.map(x => `<button class="${x[0] === cur ? 'on' : ''}" data-cg="set:${key}:${x[0] == null ? '' : x[0]}">${esc(x[1])}</button>`).join('')}</div>`;
   P.bracket = () => {
@@ -92,7 +92,7 @@
   const STATS = [['pts', 'POINTS'], ['reb', 'REBOUNDS'], ['ast', 'ASSISTS'], ['stl', 'STEALS'], ['blk', 'BLOCKS'], ['fg', 'FG%'], ['tp', '3P%']];
   P.stats = () => {
     const a = St.leaders(st(), F.stat, 25), lab = STATS.filter(x => x[0] === F.stat)[0][1];
-    return chips('stat', STATS, F.stat) + sec('NATIONAL LEADERS · ' + lab) + (a.length ? `<div class="card flush cg-list">${a.map((r, i) => prow(r.k, { lead: i + 1, val: `<b>${f1(r[F.stat])}</b><small>${r.gp} GP</small>` })).join('')}</div>` : none('No games played yet.'));
+    return chips('stat', STATS, F.stat) + sec('NATIONAL LEADERS · ' + lab, Co.GAME_MIN + '-MIN GAMES') + (a.length ? `<div class="card flush cg-list">${a.map((r, i) => prow(r.k, { lead: i + 1, val: `<b>${f1(r[F.stat])}</b><small>${r.gp} GP</small>` })).join('')}</div>` : none('No games played yet.'));
   };
   function recruitRow(k) {
     const lean = k.cm == null ? St.leaning(st(), k) : null, hs = D.HIGH[k.hs];
@@ -191,7 +191,7 @@
     const s = st(), c = C(), Q = St.person(s, id); if (!Q) return none('That player has left the record books.');
     const col = Q.col, k = Q.k, u = Q.u, cl = u >= 0 ? L(u) : null, look = Q.look || { skin: 2, hair: 'buzz', hairColor: '#1a1a1a', heightIn: 78, weightLb: 210, wingspanIn: 82 }, hs = col && col.hs >= 0 ? D.HIGH[col.hs] : null;
     const sub = Q.kind === 'hs' ? `High school senior · ${Q.pos}` : Q.kind === 'col' ? `#${Q.no} · ${Q.pos} · ${Co.CLS[k.y]}` : Q.kind === 'pro' ? `${Q.pos} · ${Q.team ? esc(Q.team.city + ' ' + Q.team.name) : 'Free agent'}` : `${Q.pos}${Q.pro ? ' · Retired from the pros' : ' · College legend'}`;
-    const r = k && k.y ? St.row(s, k) : null, strip = r && r.gp ? `<div class="st-strip"><div class="st-sh"><span>${St.yr(c.s)} SEASON</span><small>${r.gp} GP</small></div><div class="st-cells">${[['PPG', r.pts], ['RPG', r.reb], ['APG', r.ast], ['FG%', r.fg], ['3P%', r.tp], ['MPG', r.min]].map(x => `<div><b>${f1(x[1])}</b><small>${x[0]}</small></div>`).join('')}</div></div>` : '';
+    const r = k && k.y ? St.row(s, k) : null, strip = r && r.gp ? `<div class="st-strip"><div class="st-sh"><span>${St.yr(c.s)} SEASON</span><small>${r.gp} GP · ${Co.GAME_MIN}-MIN GAMES</small></div><div class="st-cells">${[['PPG', r.pts], ['RPG', r.reb], ['APG', r.ast], ['FG%', r.fg], ['3P%', r.tp], ['MPG', r.min]].map(x => `<div><b>${f1(x[1])}</b><small>${x[0]}</small></div>`).join('')}</div></div>` : '';
     const pick = k && k.y ? (c.mock || []).indexOf(k.id) : -1, dr = k && k.y && (pick >= 0 || k.s2 >= 7) ? St.draftReport(s, k) : null, dc = k && (c.dec || []).filter(d => d[0] === k.id)[0];
     const hl = col && col.hl, ho = col ? St.honours(col) : [], tie = St.ties(s, Q), tl = St.timeline(s, Q), lean = k && !k.y && k.cm == null ? St.leaning(s, k) : null;
     return `<div class="cg-top pp" style="--tc:${cl ? cl.primary : '#4a4580'};--t2:${cl ? cl.secondary : '#f4f1ff'}">${U.pfImg(look, kit(u, Q.no), 'big')}<div><small>${sub}</small><h2>${esc(Q.name)}</h2>${k ? gen(k) : ''}${cl ? `<button class="cg-sl" data-cg="school:${u}">${logo(u, 'xs')}${esc(Q.kind === 'hs' ? 'Committed to ' + cl.short : cl.name)}</button>` : Q.kind === 'hs' ? '<b>Uncommitted</b>' : ''}</div></div>

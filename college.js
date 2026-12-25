@@ -414,6 +414,8 @@
     m.set(k, x); return x;
   }
   // the rotation: the coach trusts ability first, then experience and reputation; five positions, then the best of the bench
+  // a college game is 40 minutes (two 20-minute halves), so a team shares 200; overtime is 5 more, so 25 more to share
+  var GAME_MIN = 40, OT_MIN = 5;
   var MINS = [32.5, 31.5, 30, 28.5, 26, 20, 15, 10, 6.5];
   function lineup(C, u) {
     var x = rt(C); x.lu = x.lu || {}; var key = C.w; if (x.lu[u] && x.lu[u].k === key) return x.lu[u].v;
@@ -426,14 +428,20 @@
     st5.sort(function (a, b) { return v(b) - v(a); });
     for (var t = 0; t < 2; t++) if (left.length && v(left[0]) > v(st5[4]) + 4 && Math.abs(PI[left[0].p] - PI[st5[4].p]) <= 2) { var o = st5[4]; st5[4] = left.shift(); left.push(o); st5.sort(function (a, b) { return v(b) - v(a); }); left.sort(function (a, b) { return v(b) - v(a); }); }
     var rot = st5.concat(left).slice(0, 9), m = rot.map(function (k, i) { return MINS[i] * (1 + clamp((v(k) - v(rot[0])) * 0.006, -0.12, 0.05)); }), s = 0, w = 0; m.forEach(function (q) { s += q; });
-    m = m.map(function (q) { return q * 200 / s; });
+    m = m.map(function (q) { return q * GAME_MIN * 5 / s; });
     var R = { p: rot, m: m, d: 0, ps: 0, rb: 0 };
-    rot.forEach(function (k, i) { var r = rate(C, k); w = m[i] / 200; R.d += r.d * w; R.ps += r.pass * w; R.rb += Math.log(r.reb) * w; });
+    rot.forEach(function (k, i) { var r = rate(C, k); w = m[i] / (GAME_MIN * 5); R.d += r.d * w; R.ps += r.pass * w; R.rb += Math.log(r.reb) * w; });
     x.lu[u] = { k: key, v: R }; return R;
   }
   function cum(L, f) { var a = [], t = 0; for (var i = 0; i < L.p.length; i++) { t += f(i); a.push(t); } return a; }
   function draw(C, a) { var r = rnd(C) * a[a.length - 1]; for (var i = 0; i < a.length; i++) if (r < a[i]) return i; return a.length - 1; }
 
+  // whole minutes for the box score that add up to exactly the length of the game
+  function boxMins(m, ot) {
+    var len = GAME_MIN + OT_MIN * ot, f = m.map(function (q) { return Math.min(len, q * len / GAME_MIN); }), out = f.map(Math.floor), left = len * 5; out.forEach(function (q) { left -= q; });
+    f.map(function (q, i) { return i; }).sort(function (a, b) { return (f[b] - out[b]) - (f[a] - out[a]) || a - b; }).forEach(function (i) { if (left > 0 && out[i] < len) { out[i]++; left--; } });
+    return out;
+  }
   // one game, possession by possession. neu: neutral floor. Returns [home, away] points.
   function play(st, C, h, a, neu, kind) {
     var T = [h, a], LU = [lineup(C, h), lineup(C, a)], box = [], pace = 68.5 + gauss(C) * 3, X = [], e, i;
@@ -473,8 +481,8 @@
     };
     run(n); while (sc[0] === sc[1] && ot < 6) { ot++; run(9); } if (sc[0] === sc[1]) sc[chance(C, 0.5) ? 0 : 1]++;
     var x = rt(C), post = kind > 0;
-    for (e = 0; e < 2; e++) for (i = 0; i < LU[e].p.length; i++) {
-      var k = LU[e].p[i], z = box[e][i], S = k.S, mn = Math.round(LU[e].m[i] * (1 + ot * 0.1)), g2 = gameScore(z), el = x.rank[T[1 - e]] <= 25;
+    for (e = 0; e < 2; e++) for (var bm = boxMins(LU[e].m, ot), i = 0; i < LU[e].p.length; i++) {
+      var k = LU[e].p[i], z = box[e][i], S = k.S, mn = bm[i], g2 = gameScore(z), el = x.rank[T[1 - e]] <= 25;
       S[0]++; if (i < 5) S[1]++; S[2] += mn; S[3] += z[0]; S[4] += z[1]; S[5] += z[2]; S[6] += z[3]; S[7] += z[4]; S[8] += z[5]; S[9] += z[6]; S[10] += z[7]; S[11] += z[8]; S[12] += z[9]; S[13] += z[10]; S[14] += z[11];
       S[15] = r1(S[15] + g2); S[16] = Math.round(S[16] + g2 * g2); if (el) { S[17]++; S[18] = r1(S[18] + g2); } if (z[0] > S[19]) S[19] = z[0];
       if (post) { k.pt = k.pt || [0, 0]; k.pt[0]++; k.pt[1] = r1(k.pt[1] + g2 + (sc[e] > sc[1 - e] ? 3 : 0)); }
@@ -1174,7 +1182,8 @@
 
   var College = { D: D, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, drafted: drafted, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; return C ? past(st, C, p) : null; },
     STEPS: STEPS, REG: REG, CT: CT, CLS: CLS, CLS_S: CLS_S, NT_NAMES: NT_NAMES, REGIONS: REGIONS, AWARD: AWARD, WHY_TR: WHY_TR, REC: REC, STYLES: STYLES, KEYS: KEYS, PI: PI, LN: LN,
-    _: { rosters: rosters, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
+    GAME_MIN: GAME_MIN, OT_MIN: OT_MIN,
+    _: { rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
       genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.College = College; }
   if (typeof module !== 'undefined' && module.exports) module.exports = College;
