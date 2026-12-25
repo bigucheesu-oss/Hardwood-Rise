@@ -9,7 +9,7 @@ window.HR = window.HR || {};
   function soon() { return new Promise(function (r) { setTimeout(r, 40); }); }
   function noop() {}
   if (!T || !T.WebGLRenderer) {
-    Scene.init = Scene.setScene = Scene.update = Scene.setPose = Scene.setFocus = Scene.setCamMode = Scene.onCue = Scene.stopMatch = Scene.pauseMatch = Scene.matchEvent = Scene.setMatchSpeed = Scene.setSimView = Scene.sleep = Scene.cine = Scene.simView = Scene.simMark = Scene.courtside = Scene.crowd = Scene.fx = Scene.marker = noop; Scene.simQuad = Scene.camBasis = Scene.project = Scene.car = Scene.grab = function () { return null; };
+    Scene.init = Scene.setScene = Scene.update = Scene.setPose = Scene.setFocus = Scene.setCamMode = Scene.onCue = Scene.stopMatch = Scene.pauseMatch = Scene.matchEvent = Scene.setMatchSpeed = Scene.setSimView = Scene.sleep = Scene.cine = Scene.outfits = Scene.simView = Scene.simMark = Scene.courtside = Scene.crowd = Scene.fx = Scene.marker = noop; Scene.simQuad = Scene.camBasis = Scene.project = Scene.car = Scene.grab = function () { return null; };
     Scene.startMatch = function () { return false; };
     Scene.getCamMode = function () { return 'behind'; };
     Scene.playAction = soon;
@@ -1814,7 +1814,7 @@ window.HR = window.HR || {};
   function buildArena() {
     var rm = newRoom('arena', 0x07060f, 0x120e26, 16, 42);
     rm.fov = 40; rm.hfov = 56; rm.sway = 0; rm.reflect = true; rm.camK = 3.2; rm.flash = 0;
-    var team = opts.team || DEF.team, opp = opts.opp || DEF.opp, kit = opts.kit || DEF.kit;
+    var team = opts.host || opts.team || DEF.team, opp = opts.opp || DEF.opp, kit = opts.kit || DEF.kit;   // v98 host: whose building it is, when it isn't yours (the floor, the lights, the banners)
     var okit = opts.oppKit || { primary: opp.primary, secondary: opp.secondary, number: 0 };
     var CG = opts.college && opts.college.home && opts.college.away ? opts.college : null;   // v18: a college championship crowd
     rm.fanSets = []; rm.fanSigns = []; rm.fanFlags = []; rm.crowdCtl = { t: 0, hype: 0.6, hs: 0.6, burst: 0, rate: 1 };
@@ -1923,7 +1923,7 @@ window.HR = window.HR || {};
     var hc = opts.coach && opts.coach.look && typeof opts.coach.look === 'object' ? opts.coach.look : null;   // your coach on the home bench when known
     new Actor(rm, figSrc('coach', hc || 9), { x: -3.5, z: -8.6, emissive: '#2a2640', noFlip: true, look: hc });
     rm.ref = new Actor(rm, figSrc('ref', 1), { x: 0, z: -7.9, noFlip: true });
-    if (!CG) courtRows(rm, team, kit, okit);   // v47 the benches and the courtside rows
+    if (!CG) courtRows(rm, opts.team || DEF.team, kit, okit);   // v47 the benches and the courtside rows
     // players: exact lineups (session.lineups) when given, npc() fallback per missing slot.
     // us[0] = YOU; them[i] is matched to us[i] by position (formation() puts them[i] on us[i]).
     rm.us = []; rm.them = [];
@@ -2159,6 +2159,7 @@ window.HR = window.HR || {};
   function matchCam(rm, snap) {
     if (rm.match.contest) { contestCam(rm, rm.match, snap); return; }   // v65
     var M = rm.match, mb = M.ball, ph = M.phase, h = mb.holder || (mb.shot && mb.shot.by) || (mb.pass && mb.pass.to) || null;
+    if (M.warm && M.me) h = M.me;   // v98 the shootaround: everybody has a ball, the camera is on you
     if (rm.practice && M.street && ph === 'final') { var q0 = M.me || M.teams[0].p[0]; setCam(rm, q0.x, 1.1, q0.z, 4.6, 0.9, Math.atan2(5 - q0.x, -q0.z * 0.6 + 0.8), snap); rm.camK = 1.3; return; }   // v77
     if ((rm.street || rm.practice) && M.street) {   // v48: at the check the camera is behind the man with the ball coming; at the end it finds the winner
       if (ph === 'check' && M.off) h = M.teams[M.off.team].p[0];
@@ -2699,7 +2700,11 @@ window.HR = window.HR || {};
   }
   function updateCamera(dt) {
     var rm = room;
-    if (rm.cine) { var ci = rm.cine; setCam(rm, ci.x, ci.y, ci.z, ci.d, ci.h, ci.yaw, ci.snap); ci.snap = false; rm.camK = ci.k || 3; }   // v18: a directed shot (the tutorial flashback)
+    if (rm.cine) {   // v18: a directed shot (the tutorial flashback)
+      var ci = rm.cine, cm = ci.run && rm.match && rm.match.me, cx = 0, cz = 0;
+      if (cm) { if (!ci.m0) ci.m0 = { x: cm.x, z: cm.z }; cx = cm.x - ci.m0.x; cz = cm.z - ci.m0.z; }   // v98 run: it keeps up with you (the walk out of the tunnel turning into the game's camera)
+      setCam(rm, ci.x + cx, ci.y, ci.z + cz, ci.d, ci.h, ci.yaw, ci.snap); ci.snap = false; rm.camK = ci.k || 3;
+    }
     else if (rm.name === 'arena' && (rm.camMode === 'behind' || rm.sideFollow || rm.match) && rm.ball) followGoal(rm);
     var c = rm.cam, g = rm.goal, k = 1 - Math.exp(-dt * rm.camK);
     if (rm.match && !rm.cine && dt < 0.5) {
@@ -2717,6 +2722,7 @@ window.HR = window.HR || {};
     // v50 MyCareer play: the controls cover the bottom of the full-screen court, so the picture is lifted to keep the
     // play in the open part of the screen
     var vs = rm.match && rm.match.mc ? 0.06 : 0;
+    if (rm.match && rm.match.warm) { rm.vsK = rm.cine && rm.cine.run ? 0 : Math.min(1, (rm.vsK == null ? 1 : rm.vsK) + dt * 1.4); vs *= rm.vsK * rm.vsK * (3 - 2 * rm.vsK); } else rm.vsK = null;   // v98 eased in, coming out of the tunnel
     if (vs !== rm._vs) { rm._vs = vs; var vz2 = R.getSize(new T.Vector2()); if (vs) cam.setViewOffset(vz2.x, vz2.y, 0, Math.round(vz2.y * vs), vz2.x, vz2.y); else cam.clearViewOffset(); }
     rm.camYaw = Math.atan2(px - c.x, pz - c.z);
     rm.camDir.set(Math.sin(rm.camYaw), 0, Math.cos(rm.camYaw));
@@ -2802,6 +2808,7 @@ window.HR = window.HR || {};
   Scene.setScene = function (name, o) {
     mergeOpts(o);
     opts.college = (o && o.college) || null;   // v18: only the scene that asks for it gets the college crowd
+    opts.host = (o && o.host) || null;         // v98: an away game is on their floor
     opts.gym = (o && o.gym) || null;           // v19: likewise the old school gym
     opts.street = (o && o.street) || null;     // v48: and the street court
     opts.practice = (o && o.practice) || null; // v77: the practice gym
@@ -2813,7 +2820,7 @@ window.HR = window.HR || {};
   function envKey() {
     try {
       var n = room && room.name;
-      return JSON.stringify([opts.team, opts.opp, opts.oppKit, opts.kit && opts.kit.primary, opts.kit && opts.kit.secondary,
+      return JSON.stringify([opts.team, opts.host, opts.opp, opts.oppKit, opts.kit && opts.kit.primary, opts.kit && opts.kit.secondary,
         n === 'arena' ? opts.lineups : null, n === 'locker' ? [opts.teammates, opts.coach] : null]);
     } catch (e) { return String(Math.random()); }
   }
@@ -2910,10 +2917,11 @@ window.HR = window.HR || {};
     var mid = function (p, q) { var v = pv.get(p); if (al >= 1 || !v || Math.abs(v.x - p.x) + Math.abs(v.z - p.z) + Math.abs(v.y - (p.y || 0)) > 1.2) { q.x = p.x; q.y = p.y || 0; q.z = p.z; } else { q.x = lerp(v.x, p.x, al); q.y = lerp(v.y, p.y || 0, al); q.z = lerp(v.z, p.z, al); } return q; };
     if (!rm.matchPaused) {
       try {
-        for (i = 0; i < n; i++) { if (i === n - 1) { (M.all || []).forEach(keep); (M.refs || []).forEach(keep); keep(M.ball); } M.tick(step); }
+        for (i = 0; i < n; i++) { if (i === n - 1) { (M.all || []).forEach(keep); (M.refs || []).forEach(keep); keep(M.ball); if (rm.wd) rm.wd.balls.forEach(function (w) { keep(w.b); }); } M.tick(step); }
       } catch (e) { if (!rm.matchErr) { rm.matchErr = true; if (window.console) console.warn('HR.Match tick', e); } }
     } else { rm.mAhead = 0; al = 1; }
     rm.mBall = mid(M.ball, rm.mBall || {});
+    if (rm.wd) rm.wd.balls.forEach(function (w) { mid(w.b, w.at); });
     (rm.mMap || []).forEach(function (pr) {
       var p = pr[0], a = pr[1], D = a.drv || (a.drv = {});
       mid(p, D); D.vx = p.vx; D.vz = p.vz; D.fx = p.fx; D.fz = p.fz; D.pose = p.pose; D.frame = p.frame;
@@ -2957,13 +2965,14 @@ window.HR = window.HR || {};
       rm.us.concat(rm.them).forEach(function (a) { if (mapped.indexOf(a) < 0) a.hidden = true; });
       try { contestDress(rm, M); } catch (e) { if (window.console) console.warn('HR.Scene contest', e); }
     } else contestClear(rm);
+    warmDress(rm, M);
     matchStep(rm, 0.0001);
     followGoal(rm, true);
     return true;
   };
   Scene.stopMatch = function () {
     if (!room) return;
-    room.match = null;
+    room.match = null; warmClear(room);
     (room.mMap || []).forEach(function (pr) { pr[1].drv = null; pr[1].stop(); });
     (room.refMap || []).forEach(function (pr) { pr[1].drv = null; pr[1].stop(); });
     room.mMap = null; room.refMap = null;
@@ -2979,6 +2988,45 @@ window.HR = window.HR || {};
       var pl = np.pl || {}, look = pl.look && typeof pl.look === 'object' ? pl.look : null;
       a.entry = pl; a.setSrc(look ? playerSrc(look, kitFor(a.kitBase || DEF.kit, pl.number)) : npcSrc(300 + old.i * 13, kitFor(a.kitBase || DEF.kit, pl.number)), look);
     });
+  };
+  // ------------------------------------------------------------------ v98 the shootaround: a ball for everybody
+  // The match has the balls (M.warmBalls()); each one is drawn like the game's own, and not at all while the man who has it
+  // is in a pose with the ball painted in. The officials aren't out yet.
+  function warmClear(rm) {
+    var W = rm && rm.wd; if (!W) return; rm.wd = null;
+    W.balls.forEach(function (w) { [w.m, w.r].forEach(function (o) { rm.scene.remove(o); var i = rm.bbs.indexOf(o); if (i >= 0) rm.bbs.splice(i, 1); }); rm.scene.remove(w.sh); });
+    [rm.ref, rm.ref2].forEach(function (a) { if (a) a.hidden = false; });
+  }
+  function warmDress(rm, M) {
+    warmClear(rm); if (!M.warm) return;
+    var bm = rm.ball.mesh, W = rm.wd = { balls: M.warmBalls().map(function (b) {
+      var m = add(rm, new T.Mesh(bm.geometry, bm.material)), r = add(rm, new T.Mesh(bm.geometry, bm.material)); rm.bbs.push(m, r); m.userData.spin = Math.random() * 6;
+      return { b: b, at: {}, m: m, r: r, sh: blob(rm, 0.45) };
+    }) };
+    [rm.ref, rm.ref2].forEach(function (a) { if (a) a.hidden = true; });
+    if (rm.wdTick) return; rm.wdTick = true;
+    rm.tickers.push(function (dt) {
+      W = rm.wd; var C = rm.match; if (!W || !C) return;
+      W.balls.forEach(function (w) {
+        var H = w.b.holder, on = !(H && C.ballInSprite(H) && spritesOK()), y = Math.max(BR, w.at.y), k = clamp(1 - y * 0.12, 0.3, 1);
+        w.m.visible = w.r.visible = w.sh.visible = on; if (!on) return;
+        w.m.userData.spin += dt * (w.b.st === 'shot' ? 12 : w.b.st === 'loose' ? 6 : 0); w.r.userData.spin = -w.m.userData.spin;
+        w.m.position.set(w.at.x, y, w.at.z); w.r.position.set(w.at.x, -y, w.at.z); w.sh.position.set(w.at.x, 0.016, w.at.z); w.sh.scale.set(0.45 * k, 1, 0.45 * k);
+      });
+    });
+  }
+  // what the ten men are wearing: outfits(fn) puts fn(look, 'us' | 'them', number) on each of them, outfits(null) puts the
+  // uniforms back
+  Scene.outfits = function (fn) {
+    var rm = room; if (!rm || rm.name !== 'arena' || !rm.us) return false;
+    ['us', 'them'].forEach(function (side) {
+      rm[side].forEach(function (a) {
+        var S0 = a.src0; if (!fn) { if (S0) { a.src0 = null; a.setSrc(S0[0], S0[1]); } return; }
+        S0 = S0 || (a.src0 = [a.src, a.look]); var kit = S0[0].kit, l = S0[1]; if (!l || !kit) { a.src0 = null; return; }
+        var q = fn(l, side, kit.number); a.setSrc(playerSrc(q, kit), q);
+      });
+    });
+    return true;
   };
   // The three-point contest (contest.js): the racks round the arc, the money balls, the balls in the air, the camera
   function moneyBallCanvas(bc) {
@@ -3205,6 +3253,7 @@ window.HR = window.HR || {};
     if (rm.practice) {   // v77 a quiet gym: the net and the rim, a cut back to the top between reps
       if (type === 'repstart' && o.mode !== 'spot') { fade = Math.max(fade, 0.85); followGoal(rm, true); updateCamera(1); return; }
     }
+    if (type === 'warmnet') { var hw = rm.hoops[side(o.team)]; if (hw) { if (o.make) hw.swT = now; if (!o.make || o.kind === 'dunk') { hw.wbT = now; hw.wbA = o.kind === 'dunk' ? 0.3 : 0.08; } } return; }   // v98 somebody else's shot
     if (type === 'score') {
       var h = rm.hoops[side(o.team)]; if (h) { h.swT = now; }
       if (o.poster) { if (h) { h.wbT = now; h.wbA = 0.6; } shake(rm, 0.95); flash(rm, 1); if (rm.crowdCtl) rm.crowdCtl.burst = Math.max(rm.crowdCtl.burst, 2.5); }   // v59 the poster rocks the building

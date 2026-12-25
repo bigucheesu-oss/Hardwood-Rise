@@ -5830,6 +5830,190 @@
     p.gs = p.fq && p.fq.st === 0 ? p.fq.s : 0;
   };
 
+  // ------------------------------------------------------------------ v98 (Shine): THE SHOOTAROUND
+  // "when i go from the tunnel to the court when im shooting around the camera should just pan and become the regular
+  // gameplay but as a shoot around ... it should just be the same as like a game or practice but shooting around with your
+  // team". new Match({ us, them, mc: true, warm: { T: seconds, from: { x, z } | null } }): the game's own floor, players,
+  // controls, finishes and shot meter with nobody guarding anybody. Your team has the basket you run out at (-HX), the
+  // other team has the far one. Everybody shoots with his own ball (p.wb) from where his ratings say he shoots, except
+  // one big man at your rim: he boards for you and throws it back out. PASS to a teammate and he shoots it.
+  //   Nothing is counted: no score, no stats, no grade, no fire, no fouls, no clocks.
+  // How the other balls work: everything in this file that touches the ball reads m.ball, so while one of those players is
+  // being moved, posed or shot, m.ball IS his ball (wuWith). They play by exactly the rules you do.
+  //   m.warm: { left, made, shots, on } for the board; 'warmnet' = one of the other balls went up, 'warmend' = time.
+  function wuBall() { return { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, st: 'dead', holder: null, last: null, pass: null, shot: null }; }
+  function wuWith(m, p, fn) { var b = m.ball, q = m._wuP; m.ball = p.wb; m._wuP = p; try { return fn(); } finally { m.ball = b; m._wuP = q; } }
+  function wuOwn(m, p) { return !!(m.warm && p.wb && !m._wuP && !(m.ball.holder === p && p.wb.holder !== p)); }   // is it his own ball he is playing with right now
+  function wuHold(b, p) { b.holder = p; b.st = 'held'; b.last = p; b.shot = b.pass = null; b.x = p.x; b.z = p.z; p.wuH = 0; p.dribT = 1; }
+  // where a loose ball comes down (off the floor too: they go and get it), and going there
+  var WU_X = BASE + 1.1, WU_Z = SIDE + 0.9;
+  function wuWhere(b) {
+    var y = 1.5, t = b.y > y || b.vy > 0 ? Math.max(0, (b.vy + Math.sqrt(Math.max(0, b.vy * b.vy + 19.6 * (b.y - y)))) / 9.8) : 0.12, x = clamp(b.x + b.vx * t, -WU_X, WU_X), z = clamp(b.z + b.vz * t, -WU_Z, WU_Z);
+    return { x: x, z: z, out: Math.abs(x) > BASE - 0.3 || Math.abs(z) > SIDE - 0.3 };
+  }
+  function wuGo(p, L) { p.oob = L.out || Math.abs(p.x) > BASE - 0.3 || Math.abs(p.z) > SIDE - 0.3; setT(p, L.x, L.z, hyp(L.x - p.x, L.z - p.z) > 3 ? 'run' : 'jog'); }
+  var wuSet0 = MP._setupJump;
+  MP._setupJump = function () {
+    var m = this, c = m.cfg.warm; if (!c) return wuSet0.call(m);
+    var us = m.teams[0], th = m.teams[1], me = m.me, W = m.warm = { left: c.T || 45, made: 0, shots: 0, streak: 0, on: false, over: false, feed: null };
+    us.s = -1; th.s = 1; m.refs = null; m.clock = 99999; m.phase = 'live'; m.pt = 0;
+    m._newPoss(0, 'check'); m.off.stage = 'action'; m.off.iso = true; m.off.screen = m.off.cutter = null; m.clockOn = m.shotOn = false; m.shot = 24;
+    // the feeder: whoever on your side rebounds best for his size
+    us.p.forEach(function (p) { if (p !== me && (!W.feed || g(p.a, 'reb') + p.hIn > g(W.feed.a, 'reb') + W.feed.hIn)) W.feed = p; });
+    m.all.forEach(function (p) {
+      p.def = false; p.post = false; p.spot = null; p.lookAt = null;
+      if (p === me || p === W.feed) return;
+      p.wb = wuBall(); m._wuPick(p); p.x = p.wu.x; p.z = p.wu.z; setT(p, p.x, p.z, 'walk'); m._wuFace(p); wuHold(p.wb, p); p.wuH = 1; p.wu.at = m.R() * 2.4;
+    });
+    var F = W.feed; if (F) { F.x = -HX + 1.5; F.z = 0.9; setT(F, F.x, F.z, 'walk'); }
+    if (me) {
+      var a = c.from; me.x = a ? a.x : -HX + 6.4; me.z = a ? a.z : 1.6; W.spot = { x: -HX + 6.4, z: a ? clamp(a.z, -2.6, 2.6) : 1.6 };
+      if (a) { me.fx = 1; me.fz = 0; me.vx = a.v || 0; me.oob = true; } else { me.fx = -1; me.fz = 0; }
+      setT(me, W.spot.x, W.spot.z, 'run');
+    }
+    if (F) { m.ball.holder = F; m.ball.st = 'held'; m.ball.last = F; } else if (me) { m.ball.holder = me; m.ball.st = 'held'; m.ball.last = me; }
+  };
+  MP._wuFace = function (p) { var hx = this.teams[p.team].s * HX, f = unit2(hx - p.x, -p.z); p.fx = f[0]; p.fz = f[1]; };
+  // where he shoots from next, and what: his ratings weigh the arc, the mid-range and the rim against each other
+  MP._wuPick = function (p) {
+    var m = this, s = m.teams[p.team].s, a = p.a, me = m.me, w3 = Math.max(0, g(a, 'three') - 48) * 1.15, w2 = Math.max(0, g(a, 'mid') - 45) * 0.8, w1 = 14 + Math.max(0, Math.max(g(a, 'layup'), p.canDunk ? g(a, 'dunk') : 0) - 55) * 0.5;
+    var r = m.R() * (w3 + w2 + w1), k = r < w3 ? 'three' : r < w3 + w2 ? 'mid' : 'rim', best = null, bv = -1, i, n, an, d, x, z, v;
+    for (i = 0; i < 9; i++) {
+      an = (m.R() - 0.5) * (k === 'three' ? 2.7 : 2.3); d = k === 'three' ? 7.6 + m.R() * 0.4 : k === 'mid' ? 4.2 + m.R() * 1.8 : 7.4 + m.R() * 1.2;
+      x = s * (HX - Math.cos(an) * d); z = Math.sin(an) * d; if (Math.abs(z) > SIDE - 0.5) { z = (z < 0 ? -1 : 1) * (SIDE - 0.5); if (k === 'three') x = s * (HX - 2.2 * m.R()); }
+      v = 9; for (n = 0; n < m.all.length; n++) { var q = m.all[n]; if (q === p) continue; v = Math.min(v, hyp((q.wu ? q.wu.x : q.x) - x, (q.wu ? q.wu.z : q.z) - z), hyp(q.x - x, q.z - z)); }
+      if (me && me.team === p.team) v = Math.min(v, hyp(me.x - x, me.z - z) * 0.8);                       // he leaves you room
+      if (v > bv) { bv = v; best = [x, z]; }
+      if (v > 2.6) break;
+    }
+    p.wu = { k: k, st: 'go', x: best[0], z: best[1], t: 0, at: 0.35 + m.R() * (m.R() < 0.3 ? 2.6 : 0.9) };
+  };
+  MP._wuKind = function (p, d) { var a = p.a; return p.canDunk && g(a, 'dunk') >= 58 && this.R() < 0.3 + (g(a, 'dunk') - 58) / 60 ? 'dunk' : d < 5 ? 'layup' : 'jumper'; };
+  // one of the others, with his own ball
+  MP._wuTick = function (p, dt) {
+    var m = this, U = p.wu, b = p.wb, hx = m.teams[p.team].s * HX, rim = { x: hx, z: 0 }, has = b.holder === p, d;
+    U.t += dt; p.faceLook = false;
+    if (m.ball.holder === p) {   // yours: he puts his own down and shoots it
+      if (p.act) return;
+      if (has) { b.holder = null; b.st = 'loose'; b.vx = -p.fx * 0.8 + p.fz; b.vz = -p.fz * 0.8 - p.fx; b.vy = 0; }
+      p.lookAt = rim; p.faceLook = true; setT(p, p.x, p.z, 'walk');
+      if (p.hold > 0.45) { d = dHoop(p, hx); var kd = d < 2.4 ? m._wuKind(p, d) : 'jumper'; p.src = 'catch'; m._shoot(p, m._shotEV(p, 0.3, kd === 'jumper' ? undefined : kd), kd); }
+      return;
+    }
+    if (m.ball.st === 'pass' && m.ball.pass && m.ball.pass.to === p) { if (!p.act) { setT(p, p.x, p.z, 'walk'); p.lookAt = m.ball.pass.from; p.faceLook = true; } return; }
+    if (p.act) return;
+    if (!has) {   // it's bouncing somewhere: he runs it down
+      if (b.st === 'shot') { p.lookAt = rim; p.faceLook = true; if (U.st !== 'up') { U.st = 'up'; U.t = 0; } if (U.t > 0.25 && dHoop(p, hx) > 2.6) setT(p, lerp(p.x, hx, 0.4), p.z * 0.7, 'jog'); return; }
+      var L = wuWhere(b); U.st = 'get'; p.lookAt = b; wuGo(p, L); return;
+    }
+    if (U.st !== 'go' && U.st !== 'set' && U.st !== 'in') { m._wuPick(p); U = p.wu; }
+    d = dHoop(p, hx);
+    p.oob = Math.abs(p.x) > BASE - 0.3 || Math.abs(p.z) > SIDE - 0.3;   // (he went off the floor after it: back on)
+    if (U.st === 'go') { p.lookAt = rim; setT(p, U.x, U.z, 'jog'); if (hyp(p.x - U.x, p.z - U.z) < 0.45 || U.t > 7) { U.st = 'set'; U.t = 0; } return; }
+    if (U.st === 'set') {
+      p.lookAt = rim; p.faceLook = true; setT(p, p.x, p.z, 'walk'); if (U.t < U.at || !m.warm.on && p.team === 0 && U.t < U.at + 0.6) return;
+      if (U.k === 'rim') { U.st = 'in'; U.t = 0; return; }
+      wuWith(m, p, function () { p.src = 'set'; m._shoot(p, m._shotEV(p, 0.2), 'jumper'); }); U.st = 'up'; U.t = 0; return;
+    }
+    // at the rim
+    setT(p, hx, 0, 'run'); p.lookAt = rim;
+    if (d < 4.4 || U.t > 3) { U.st = 'up'; U.t = 0; wuWith(m, p, function () { var k = m._wuKind(p, d); p.src = 'drive'; m._shoot(p, m._shotEV(p, 0, k), k); }); }
+  };
+  // the man under your basket: the ball comes down, he gets it, you get it
+  MP._wuFeed = function (F) {
+    var m = this, b = m.ball, me = m.me, hx = m.teams[0].s * HX, s = m.teams[0].s;
+    if (F.act) return;
+    if (b.holder === F) {
+      F.lookAt = me; F.faceLook = true; setT(F, F.x, F.z, 'walk');
+      if (me && !me.act && F.hold > 0.3 && (m.warm.on || dHoop(me, hx) > 3.2) && hyp(me.x - F.x, me.z - F.z) < 19) m._passTo(F, me, 'feed');
+      return;
+    }
+    F.lookAt = b; F.faceLook = true;
+    if (b.st === 'loose') { var L = wuWhere(b); if (!me || me.act || L.out || hyp(L.x - me.x, L.z - me.z) > 0.8 * hyp(L.x - F.x, L.z - F.z)) { wuGo(F, L); return; } }
+    F.oob = Math.abs(F.x) > BASE - 0.3 || Math.abs(F.z) > SIDE - 0.3;
+    setT(F, hx - s * 1.5, clamp((b.holder || b).z * 0.25, -1.1, 1.1) || 0.9, 'jog');
+  };
+  var wuLive0 = MP._liveTick;
+  MP._liveTick = function (dt) {
+    var m = this, W = m.warm; if (!W) return wuLive0.call(m, dt);
+    var me = m.me, H = m.ball.holder, hx = m.teams[0].s * HX;
+    m.off.t += dt; m.off.stage = 'action'; m.shot = 24;
+    if (me) {
+      if (!W.on) {   // running out of the tunnel (yours the moment your thumb goes down)
+        if (me.oob && Math.abs(me.x) < BASE - 0.4 && Math.abs(me.z) < SIDE - 0.4) me.oob = false;
+        if (!me.oob && (m.mc && m.mc.st.on) || H === me || hyp(me.x - W.spot.x, me.z - W.spot.z) < 0.6) W.on = true;
+        else { setT(me, W.spot.x, W.spot.z, 'run'); if (dHoop(me, hx) < 3.4 && me.x < W.spot.x) setT(me, W.spot.x, (W.spot.z < 0 ? -1 : 1) * 3, 'run'); me.lookAt = null; }
+      } else if (H !== me && !me.act) { me.lookAt = H || m.ball; me.faceLook = hyp(me.vx, me.vz) < 1.4; }
+      if (H === me && !m.autoMe) m._hdlTick(m.teams[0], m.teams[1], me, dt);
+      else if (H === me && !me.act) { me.lookAt = { x: hx, z: 0 }; setT(me, me.x, me.z, 'walk'); if (me.hold > 0.7) { me.src = 'set'; m._shoot(me, m._shotEV(me, 0.2), 'jumper'); } }
+    }
+    if (W.feed) m._wuFeed(W.feed);
+    m.all.forEach(function (p) { if (p.wb) m._wuTick(p, dt); });
+    if (W.on && !W.over) {
+      W.left -= dt; var air = me && (me.act && me.act.type === 'shot' || m.ball.st === 'shot' && m.ball.last === me);
+      if (W.left <= 0 && (!air || W.left < -3)) { W.over = true; m._ev('warmend', { made: W.made, shots: W.shots }); }
+    }
+  };
+  // his own ball is the ball while he is being moved, posed and shot
+  ['_move', '_act', '_anim'].forEach(function (k) {
+    var f = MP[k];
+    MP[k] = function (p, dt) {
+      var m = this; if (!wuOwn(m, p)) return f.call(m, p, dt);
+      if (k === '_anim') { p.wuH = p.wb.holder === p ? (p.wuH || 0) + dt : 0; p.hold = p.wuH; if (p.wb.holder === p && !p.act) p.dribT = 1; }
+      return wuWith(m, p, function () { return f.call(m, p, dt); });
+    };
+  });
+  // the balls. Held, passed and shot they are the game's; on the floor they just bounce till somebody who wants one has it
+  var wuBall0 = MP._ballTick;
+  MP._ballTick = function (dt) {
+    var m = this; if (!m.warm) return wuBall0.call(m, dt);
+    m._wuBall(dt); m.all.forEach(function (p) { if (p.wb) wuWith(m, p, function () { m._wuBall(dt); }); });
+  };
+  MP._wuBall = function (dt) {
+    var m = this, b = m.ball, own = m._wuP, W = m.warm;
+    if (b.st !== 'loose' && b.st !== 'dead' && b.st !== 'free') { wuBall0.call(m, dt); return; }
+    b.vy -= 9.8 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+    if (b.y < 0.12) { b.y = 0.12; b.vy = Math.abs(b.vy) * 0.62; b.vx *= 0.86; b.vz *= 0.86; if (b.vy < 0.6) { b.vy = 0; b.vx *= 1 - dt * 1.2; b.vz *= 1 - dt * 1.2; } }
+    if (Math.abs(b.x) > WU_X) { b.x = b.x < 0 ? -WU_X : WU_X; b.vx *= -0.5; } if (Math.abs(b.z) > WU_Z) { b.z = b.z < 0 ? -WU_Z : WU_Z; b.vz *= -0.5; }
+    var got = null, bd = 0.85, L = own ? [own] : [m.me, W.feed];
+    L.forEach(function (p) { if (!p || p.act || p.stun > 0) return; var d = hyp(p.x - b.x, p.z - b.z); if (d < bd && b.y < p.h + 0.3 && (b.vy <= 0.5 || b.y < 1.3)) { bd = d; got = p; } });
+    if (!got) return;
+    if (b.y > 1.6) got.act = { type: 'pose', pose: 'reach', t: 0, T: 0.32, frame: 1 };
+    b.shot = b.pass = null; b.holder = got; b.st = 'held'; b.last = got; b.vx = b.vy = b.vz = 0; got.hold = 0; got.dribT = own ? 1 : 0; got.wuH = 0;
+    if (!own && got.isMe) m._ev('warmgot', {});
+  };
+  var wuLand0 = MP._shotLands;
+  MP._shotLands = function () {
+    var m = this, W = m.warm; if (!W) return wuLand0.call(m);
+    var b = m.ball, S = b.shot, p = S.by, s = m.teams[p.team].s, hx = s * HX, mine = p.isMe && !m._wuP;
+    b.shot = null; b.shotUp = false; b.st = 'loose'; m.lastPass = null;
+    if (mine) { W.shots++; if (S.make) { W.made++; W.streak++; } else W.streak = 0; }
+    if (S.make) { b.x = hx; b.y = RIM - 0.4; b.z = 0; b.vx = -s * (0.3 + m.R() * 0.7); b.vy = -1; b.vz = (m.R() - 0.5) * 0.9; }
+    else { var an = (m.R() - 0.5) * 2.4 + (s > 0 ? Math.PI : 0), v = (S.three ? 1.8 : 1.2) + m.R() * 1.6; b.x = hx - s * 0.25; b.y = RIM + 0.1; b.z = (m.R() - 0.5) * 0.4; b.vx = Math.cos(an) * v; b.vz = Math.sin(an) * v; b.vy = 2.2 + m.R() * 1.4; }
+    if (m._wuP) m._ev('warmnet', { team: p.team, make: S.make, kind: S.kind });
+    else m._ev(S.make ? 'score' : 'miss', { team: p.team, pts: S.three ? 3 : 2, who: p.name, kind: S.kind, fin: S.fin || null, three: S.three, me: p.isMe, streak: W.streak });
+  };
+  // a man already with a ball in his hands gives yours a second look: only the hang on the rim is worth telling anybody about
+  var wuEv0 = MP._ev;
+  MP._ev = function (type, o) {
+    if (this.warm && ((this._wuP && type !== 'warmnet' && type !== 'hang') || type === 'feed' || type === 'iso' || type === 'call')) return;
+    return wuEv0.call(this, type, o);
+  };
+  // none of it counts
+  ['_tg', '_fireAdd', '_foul', '_violation', '_inbound', '_offFoul', '_steal', '_lane3Tick'].forEach(function (k) { var f = MP[k]; if (f) MP[k] = function () { if (this.warm) return; return f.apply(this, arguments); }; });
+  var wuStill0 = MP._still; MP._still = function (p) { return this.warm ? (p === this.warm.feed && this.ball.holder !== p ? 'ready' : 'idle') : wuStill0.call(this, p); };
+  var wuGuide0 = MP.playGuide; MP.playGuide = function () { return this.warm ? null : wuGuide0.call(this); };
+  // who you can throw it to: the shooters (the feeder only ever gives it back)
+  var wuTg0 = MP.passTargets, wuBest0 = MP.bestPass;
+  MP.passTargets = function () { var m = this, L = wuTg0.call(m); return m.warm ? L.filter(function (t) { return m.teams[0].p[t.i] !== m.warm.feed; }) : L; };
+  MP.bestPass = function () {
+    var m = this, me = m.me; if (!m.warm) return wuBest0.call(m); if (!me || m.ball.holder !== me) return -1;
+    var b = -1, bv = 1e9; m.teams[0].p.forEach(function (p, i) { if (p === me || p === m.warm.feed || p.oob) return; var v = hyp(p.x - me.x, p.z - me.z) + (p.act ? 4 : 0) + (p.wb && p.wb.holder !== p ? 3 : 0); if (v < bv) { bv = v; b = i; } });
+    return b;
+  };
+  // the other balls, for whoever draws them
+  MP.warmBalls = function () { return this.warm ? this.all.filter(function (p) { return p.wb; }).map(function (p) { return p.wb; }) : []; };
+
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
   HR.Match = Match;
   if (typeof module !== 'undefined' && module.exports) module.exports = Match;

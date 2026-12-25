@@ -3213,7 +3213,7 @@ window.HR = window.HR || {};
     G = { s, speed: store.get('hr_speed') === '2' ? 2 : 1, skip: false, ended: false, paused: false, feed: [], lv0: (sim('level', state) || {}).level, sp0: state.player.skillPoints, a0: archSnap(state.player) };
     G.skipP = new Promise(r => { G.skipR = r; });
     setMode('game');
-    const o = { look: state.player.look, kit: myKit(), oppKit: kitOf(s.opp), team: s.my, opp: s.opp };
+    const o = { look: state.player.look, kit: myKit(), oppKit: kitOf(s.opp), team: s.my, opp: s.opp, host: s.home ? undefined : s.opp };   // v98 on the road it's their floor, the one you walked in on
     if (s.lineups && Array.isArray(s.lineups.us) && Array.isArray(s.lineups.them)) o.lineups = s.lineups;
     scene('setCamMode', camMode());
     scene('onCue', (type, c) => onCourtCue(G, type, c));
@@ -3240,8 +3240,97 @@ window.HR = window.HR || {};
     try {
       window.HR.Pregame.run(Object.assign({ app, Snd, my: s.my, opp: s.opp, home: !!s.home, playoff: !!s.playoff, label: s.playoff ? String(s.label || 'Playoffs') : 'Game ' + (nx.week || 1), seed: nx.week || 1,
         me: { id: 'me', look: p.look, name: p.name, number: p.number, pos: p.position, fame: p.fame }, us: (lu.us || []).map(x => x.isMe ? Object.assign({}, x, { id: 'me', number: p.number, pos: p.position, look: p.look }) : x),
-        roster: side(s.my.id).filter(x => x.id !== 'me' && x.id !== p.id), themRoster: side(s.opp.id), kit: myKit(), oppKit: kitOf(s.opp) }, extra || {})).then(end, end);
+        roster: side(s.my.id).filter(x => x.id !== 'me' && x.id !== p.id), themRoster: side(s.opp.id), kit: myKit(), oppKit: kitOf(s.opp), court: warmCourt(g) }, extra || {})).then(end, end);
     } catch (e) { console.warn('HR.Pregame', e); end('ok'); }
+  }
+  // ------------------------------------------------------------------ v98 (Shine): THE SHOOTAROUND IS THE GAME
+  // "when i go from the tunnel to the court when im shooting around the camera should just pan and become the regular
+  // gameplay but as a shoot around ... the same as like a game or practice but shooting around with your team". The pregame
+  // (pregame.js) runs you out of the tunnel and hands over here: tonight's own floor, HR.Match's shootaround mode
+  // (cfg.warm), the MyCareer controls and shot meter, everybody in warm-ups. The camera starts exactly where the
+  // pregame's was, over your shoulder, and swings round into its usual place behind you. SKIP, TIP-OFF or a minute later
+  // the pregame has the screen again and the uniforms are back on.
+  const WARM_T = 60;
+  function warmCourt(g) {
+    let w = null, back = null, ready = false;
+    const dress = () => {
+      if (ready) return; ready = true;
+      try { scene('outfits', (look, side, n) => HR.Pregame.shirt(look, side === 'us' ? g.s.my : g.s.opp, n)); } catch (e) { console.warn('shootaround', e); }
+    };
+    return {
+      prep() { dress(); scene('sleep', false); setTimeout(() => { if (!w && G === g) scene('sleep', true); }, 120); },   // the arena draws itself once while the screen is dark, so it's ready
+      go(at, done) {
+        if (G !== g || g.ended) return false;
+        dress(); back = done;
+        w = G = { s: g.s, warm: { T: WARM_T, from: at ? { x: at.x, z: at.z, v: at.v } : null }, speed: 1, ended: false, paused: false, feed: [], done: how => { if (back) { const f = back; back = null; f(how); } } };
+        w.skipP = new Promise(r => { w.skipR = r; });
+        streetCSS(); pracCSS(); warmCSS(); scene('sleep', false);
+        if (!startLive(w)) { G = g; w = null; return false; }
+        if (at) { scene('cine', Object.assign({ k: 30, snap: true, near: 0, run: true }, at.cam)); const w_ = w; setTimeout(() => { if (G === w_ && !w_.ended) scene('cine', null); }, 380); }
+        return true;
+      },
+      stop() {
+        if (w) { w.ended = true; cancelAnimationFrame(w.raf); clearTimeout(w.cueT); if (G === w) G = g; w = null; scene('stopMatch'); scene('cine', null); $$('.bigtxt, .catch', app).forEach(e => e.remove()); ui.innerHTML = ''; }
+        if (ready) { ready = false; scene('outfits', null); }
+        scene('sleep', true);
+      }
+    };
+  }
+  function warmDone(g, how) {
+    if (g.ended) return; if (g.dp && g.dp.down) dzUp(null);
+    g.ended = true; cancelAnimationFrame(g.raf); closeLiveMeter(g); try { shUp(null); } catch (e) { /* no thumb down */ }
+    g.done(how);
+  }
+  function warmCSS() {
+    if (document.getElementById('wu-css')) return;
+    const c = document.createElement('style'); c.id = 'wu-css';
+    c.textContent = [
+      '.sb.warm{display:flex;align-items:center;gap:10px;grid-template-columns:none;padding-left:12px;padding-right:12px}.sb.warm .wu-n{flex:1 1 auto;min-width:0}.sb.warm .wu-n b{display:block;font:10px/1.3 var(--hd);color:#fff}.sb.warm .wu-n span{display:block;font:7px/1.3 var(--hd);color:#ffd23f;margin-top:3px;white-space:nowrap}.sb.warm .wu-t{font:14px/1 var(--hd);color:#ffd23f}.sb.warm .wu-t.low{color:#ff5a4e}',
+      '.wu-go{position:absolute;right:calc(8px + var(--sar,0px));top:calc(var(--sat,0px) + 62px);z-index:6;display:flex;flex-direction:column;gap:6px;align-items:flex-end}.wu-go button{font:700 10px "Press Start 2P",monospace;color:#fff;background:#0a0b12cc;border:2px solid #ffffff55;border-radius:9px;padding:10px 11px;touch-action:manipulation}.wu-go button.g{border-color:#ffd23f;color:#ffd23f}.wu-go button:active{transform:scale(.95)}'
+    ].join('\n');
+    document.head.appendChild(c);
+  }
+  function renderWarm(g) {
+    show(`<div class="sb live mc warm"><div class="wu-n"><b>SHOOTAROUND</b><span id="wu-c">0 FOR 0</span></div><b class="wu-t" id="wu-t">1:00</b><div class="shotclk off" id="shotclk"></div></div>
+      <button class="mc-pz" data-act="pause" aria-label="Pause"><i></i><i></i></button>
+      <div class="wu-go"><button data-act="warmOut" data-arg="next">SKIP</button><button class="g" data-act="warmOut" data-arg="tip">TIP-OFF</button></div>
+      <div class="bhc" id="bhc" style="display:none"></div><div class="pflash" id="pflash"></div><div class="cue" id="cue"></div><div class="smeter" id="smeter"></div>
+      <div class="mc-feed" id="feed"></div><div class="mc-bub" id="mc-bub"></div><div class="mc-gd" id="mc-gd"></div>
+      <div class="gpanel live mc handling" id="gpl"><div class="dz" id="dz">
+        <div class="dz-l"><div class="dz-mv" id="dz-mv"></div>
+          <div class="dcirc stick" id="dcirc"><canvas id="dz-tr" width="200" height="200"></canvas><i class="dc-mid"></i><i class="dc-knob" id="dc-knob"></i><b class="dc-a u">MOVE</b><b class="dc-a l"></b><b class="dc-a r"></b><b class="dc-a d"></b></div>
+          <div class="dz-tip" id="dz-tip"></div></div>
+        <div class="dz-r mc-r" id="dz-r"></div></div></div>
+      <div class="sheet" id="sheet"></div>`, 'game mcg');
+    g.dzMode = 'stick'; g.dzKey = null; g.tgL = '';
+  }
+  function warmHud(g) {
+    const W = g.M.warm, c = $('#wu-c', ui), t = $('#wu-t', ui); if (!W || !c || !t) return;
+    const a = `${W.made} FOR ${W.shots}`, s = Math.max(0, Math.ceil(W.left)), b = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    if (c.textContent !== a) c.textContent = a; if (t.textContent !== b) { t.textContent = b; t.classList.toggle('low', s <= 5); }
+  }
+  function warmEvent(g, t, o) {
+    if (t === 'warmend') { Snd.play('buzzer'); bigText('TIME', 'gold result', 900); setTimeout(() => { if (G === g) warmDone(g, 'next'); }, 700); return; }
+    if (t === 'score') {
+      Snd.play('swish'); if (o.me) bigText(o.kind === 'dunk' ? 'SLAM!' : o.streak >= 3 ? o.streak + ' IN A ROW!' : o.three ? 'SPLASH!' : 'BUCKET!', 'gold result', 900);
+      if (o.me && (o.kind === 'dunk' || o.three)) scene('crowd', { burst: 0.35 }); return;
+    }
+    if (t === 'miss') { Snd.play('tap'); return; }
+    if (t === 'call4ball' || t === 'covered') return;
+    mcEvent(g, t, o);
+  }
+  function warmPause(g) {
+    if (g.paused) return;
+    g.paused = true; scene('pauseMatch', true); shUp(null); closeLiveMeter(g); if (g.dp && g.dp.down) dzUp(null);
+    const open = () => modal({ title: 'PAUSED', cls: 'mc-pause', body: 'Shootaround. None of it counts.', cancel: false,
+      buttons: [{ label: 'RESUME', value: 'r', cls: 'teal' }, { label: 'CAMERA: ' + (camMode() === 'behind' ? 'BEHIND' : 'SIDELINE'), value: 'cam' }, { label: 'SOUND: ' + (Snd.muted ? 'OFF' : 'ON'), value: 'snd' }, { label: 'TO THE INTROS', value: 'next' }, { label: 'STRAIGHT TO TIP-OFF', value: 'tip', cls: 'coral' }] })
+      .then(v => {
+        if (G !== g || g.ended) return;
+        if (v === 'cam') { ACT.cam(); open(); return; } if (v === 'snd') { ACT.mute(); open(); return; }
+        if (v === 'next' || v === 'tip') { warmDone(g, v); return; }
+        g.paused = false; g.lastT = performance.now(); scene('pauseMatch', false);
+      });
+    open();
   }
   // ------------------------------------------------------------------ v11 LIVE GAME (Shine: no sim, a real game)
   // Jump ball, running game clock, 24-second shot clock, every possession played out on the floor. You control your
@@ -3250,7 +3339,7 @@ window.HR = window.HR || {};
   const QLENS = [2, 3, 5, 8, 12];
   const qlenMin = () => { const v = +store.get('hr_qlen'); return QLENS.indexOf(v) >= 0 ? v : 3; };
   // v85 (Shine): the season settings. A career game goes by st.rules (quarter length, moments or full game) once they're set
-  const careerG = g => !!(g && !g.exh && !g.tut && !g.street && !g.allstar && !g.attend && !g.prac && state && !isCm());
+  const careerG = g => !!(g && !g.exh && !g.tut && !g.street && !g.allstar && !g.attend && !g.prac && !g.warm && state && !isCm());
   const rulesOf = () => (state && simQ('rules', state)) || null;
   const gameQ = g => { const r = careerG(g) && rulesOf(); return r ? r.qlen : qlenMin(); };
   const momentsOn = g => { const r = careerG(g) && rulesOf(); return !!(r && r.play === 'moments' && window.HR.Moments && window.HR.Scene && HR.Scene.simView); };
@@ -3264,10 +3353,11 @@ window.HR = window.HR || {};
     try {
       g.mom = momentsOn(g);   // v85 play by moments: the game sims and calls you in
       g.mc = g.mom ? true : g.allstar ? !!g.mine : !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too; v65: you in the All-Star Game)
+      if (g.warm) { g.mom = false; g.mc = true; }   // v98 the shootaround
       if (g.prac) g.mc = true;   // v77 practice is always the MyCareer controls
-      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: gameQ(g) * 60, moments: !!g.mom, street: g.street ? { to: g.street.to, prac: g.street.prac, first: g.street.only, only: g.street.only } : undefined, mc: g.mc, onEvent: (t, o) => liveEvent(g, t, o),
+      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: gameQ(g) * 60, moments: !!g.mom, street: g.street ? { to: g.street.to, prac: g.street.prac, first: g.street.only, only: g.street.only } : undefined, mc: g.mc, warm: g.warm || undefined, onEvent: (t, o) => liveEvent(g, t, o),
         allstar: !!g.allstar, bench: g.allstar ? s.bench : undefined,
-        rot: g.allstar || g.exh || g.tut || g.street || g.prac ? undefined : s.liveRot });   // v89 line changes: the backups play their minutes
+        rot: g.allstar || g.exh || g.tut || g.street || g.prac || g.warm ? undefined : s.liveRot });   // v89 line changes: the backups play their minutes
     } catch (e) { console.warn('HR.Match', e); return false; }
     if (g.tut && g.tut.prep) g.tut.prep(M);   // v18: the tutorial flashback puts the game where the memory starts
     if (!scene('startMatch', M)) return false;
@@ -3284,6 +3374,7 @@ window.HR = window.HR || {};
   }
   const mmss = t => { t = Math.max(0, t); if (t < 60) return (Math.ceil(t * 10) / 10).toFixed(1); const c = Math.ceil(t); return Math.floor(c / 60) + ':' + String(c % 60).padStart(2, '0'); };
   function renderLive(g) {
+    if (g.warm) { renderWarm(g); return; }
     if (g.street) { renderStreet(g); return; }
     if (g.mc) { renderMC(g); return; }
     const s = g.s, my = s.my, op = s.opp, p = (state && state.player) || {}, lu = s.lineups || {};
@@ -3381,6 +3472,10 @@ window.HR = window.HR || {};
       : `${b('post', 'POST UP', 'xs xp')}${b('btb', 'BEHIND BACK', 'xs xs2')}`;
     if (side === 'catch') return `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>SHOOT</b><small>ON THE CATCH</small></button>`;   // v67
     if (g.prac && g.street.prac.mode === 'spot') return side === 'ball' ? `<button class="mcb main gold" data-act="lv" data-arg="shoot"><b>SHOOT</b><small>HOLD · LET GO</small></button>` : '';
+    if (g.warm) {   // v98 the shootaround: your shot, your moves, and the man you want to throw it to
+      if (side === 'ball' || side === 'drive' || side === 'ballp') return `${shoot}${b('pass', 'PASS', 'sec teal', 'HE SHOOTS IT')}${moves}`;
+      return `${b('call', 'CALL', 'main teal', 'BALL!')}`;
+    }
     if (g.street) {   // v54 one on one: nobody to pass to or screen for
       if (side === 'ball' || side === 'drive' || side === 'ballp') return shoot + moves;
       if (side === 'def') return `${b('block', 'BLOCK', 'main coral', 'HANDS UP')}${b('steal', 'STEAL', 'sec', 'BALL SIDE')}`;
@@ -3439,7 +3534,7 @@ window.HR = window.HR || {};
         const mv = $('#dz-mv', ui), lab = dp.down && r > 0.88 ? 'SPRINT' : '';
         if (mv && mv.dataset.k !== lab) { mv.dataset.k = lab; mv.textContent = lab; mv.className = 'dz-mv' + (lab ? ' on drv' : ''); }
         const tip = $('#dz-tip', ui), n = +store.get('hr_mctip') || 0;
-        const t = g.prac ? (g.prac.res.length < 3 ? g.prac.d.key.toUpperCase() : '') : n < 8 ? (free ? 'OPEN: MOVE FREELY' : st === 'def' ? 'GUARD YOUR MAN · LET GO = AUTO-GUARD' : st === 'off' ? 'MOVE TO GET OPEN · EDGE = SPRINT' : '') : st === 'def' && (+store.get('hr_v56tip') || 0) < 6 ? 'NEW: STEAL GLOWS WHEN THE BALL IS ON YOUR SIDE' : '';
+        const t = g.warm ? (g.M.warm.shots < 2 ? (side === 'off' ? 'MOVE TO A SPOT' : 'HOLD SHOOT, LET GO IN THE GREEN') : '') : g.prac ? (g.prac.res.length < 3 ? g.prac.d.key.toUpperCase() : '') : n < 8 ? (free ? 'OPEN: MOVE FREELY' : st === 'def' ? 'GUARD YOUR MAN · LET GO = AUTO-GUARD' : st === 'off' ? 'MOVE TO GET OPEN · EDGE = SPRINT' : '') : st === 'def' && (+store.get('hr_v56tip') || 0) < 6 ? 'NEW: STEAL GLOWS WHEN THE BALL IS ON YOUR SIDE' : '';
         if (tip && tip.textContent !== t) tip.textContent = t;
       }
     }
@@ -3963,6 +4058,7 @@ window.HR = window.HR || {};
     } else g.dzKey = null;
     const key = dzOn ? 'dz' : st + (st === 'def' ? (M.user.tight ? 't' : '') : '') + (st === 'sim' ? v.phase : '');
     if (g.padKey !== key) { g.padKey = key; const pd = $('#pad', ui); if (pd) pd.innerHTML = dzOn ? '' : padHTML(g, st); }
+    if (g.warm) warmHud(g);
     if (!g.tut && M.time - (g.lineT || 0) > 0.5) { g.lineT = M.time; if (M.me) setLine(M.me.line); }
     const bh = M.phase === 'live' || M.phase === 'inbound' ? (M.ball.holder || (M.ball.shot && M.ball.shot.by) || null) : M.phase === 'ft' && M.ftS ? M.ftS.by : null;
     if (bh !== g.bh && !g.tut) { g.bh = bh; handlerCard(g, bh); }
@@ -4104,6 +4200,7 @@ window.HR = window.HR || {};
       try { if (g.tut.event) g.tut.event(t, o || {}); } catch (e) { console.warn('tutorial event', e); }
       return;
     }
+    if (g.warm) { warmEvent(g, t, o || {}); return; }
     if (g.prac) { if (pracEvent(g, t, o || {})) return; }
     else if (g.street) {   // v48 the 1v1's own calls
       if (t === 'end') { finishStreet(g); return; }
@@ -5369,6 +5466,7 @@ window.HR = window.HR || {};
     rules: () => rulesModal(false),
     momBack: () => { const g = G; if (g && g.mom && g.momLive && !g.paused) momOut(g, true); },
     exhDone: () => leaveExh(),
+    warmOut: a => { if (G && G.warm) { Snd.play('tap'); warmDone(G, a === 'tip' ? 'tip' : 'next'); } },
     // v65 All-Star weekend
     asC: () => { if (asDue()) startContest(); }, asG: () => { const V = asView(); if (V && V.contest && !V.game) startASGame(); },
     asCSim: () => { simQ('allStarContestSim', state); save(); Snd.play('coin'); isCm() ? cmRefresh() : refreshHub(); },
@@ -5392,6 +5490,7 @@ window.HR = window.HR || {};
         return;
       }
       if (g.prac) { pracPause(g); return; }
+      if (g.warm) { warmPause(g); return; }
       if (g.street) {   // v48 the 1v1: walking off is a forfeit
         if (g.paused) return;
         g.paused = true; scene('pauseMatch', true); shUp(null); closeLiveMeter(g);
