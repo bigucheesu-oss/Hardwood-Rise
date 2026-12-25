@@ -246,7 +246,7 @@
     return `<button class="btn wide cg-bb" data-act="college" data-arg="mock"><span>${St.year(c.s)} DRAFT BOARD</span><small>${done ? 'SEE THE RESULTS' : k ? 'NO. 1: ' + esc(X.name(k)) + ' · ' + esc(L(k.u).short) : ''}</small></button>`;
   }
   function hubCard(s) {   // the door in the hub, with the day's headline
-    if (!Co.tick(s)) return ''; const c = s.col, n = c.news.find(x => !/^COMMITMENT/.test(x.t)) || c.news[0]; return `<button class="card cg-door" data-act="college"><span class="cg-dt"><b>COLLEGE BASKETBALL</b><small>${esc(St.year(c.s) + ' · ' + St.status(c))}</small></span>${n ? `<span class="cg-dn">${n.u != null ? logo(n.u, 'sm') : ''}<em>${esc(n.t)}</em></span>` : ''}</button>${boardBtn(s)}`;
+    if (!Co.tick(s)) return ''; const c = s.col, n = c.news.find(x => !/^COMMITMENT|^STUNNER: No\. \d+ recruit/.test(x.t)) || c.news[0]; return `<button class="card cg-door" data-act="college"><span class="cg-dt"><b>COLLEGE BASKETBALL</b><small>${esc(St.year(c.s) + ' · ' + St.status(c))}</small></span>${n ? `<span class="cg-dn">${n.u != null ? logo(n.u, 'sm') : ''}<em>${esc(n.t)}</em></span>` : ''}</button>${boardBtn(s)}`;
   }
   // on a pro's card: where he came from
   function proCard(p) {
