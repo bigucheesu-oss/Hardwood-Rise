@@ -405,7 +405,8 @@ window.HR = window.HR || {};
     else if (str) { var sd = this.strideTex(D); if (sd) { tx = sd.t; fl = sd.fl; this.pose = p + (this.view === 's' ? '@s' : this.isBack ? '@b' : ''); } }   // v91
     if (this.mat.map !== tx) { this.mat.map = tx; this.mat.emissiveMap = tx; }
     var im = tx.image, sw = ((im && im.width) || 38) * this.px, sh = ((im && im.height) || 64) * this.px;
-    this.mesh.position.set(this.x + cd.x * this.near, this.y, this.z + cd.z * this.near);   // v91 a long step: the back foot really is that much nearer the camera this.mesh.scale.set(fl * sw, sh, 1);
+    this.mesh.position.set(this.x + cd.x * this.near, this.y, this.z + cd.z * this.near);   // v91 a long step: the back foot really is that much nearer the camera
+    this.mesh.scale.set(fl * sw, sh, 1);
     this.shadow.position.set(this.x, 0.015, this.z);
     var k = clamp(1 - this.y * 0.3, 0.4, 1), bs = this.w * 0.72 * k; this.shadow.scale.set(bs, 1, bs);
     if (this.refl) { this.refl.position.set(this.x + cd.x * this.near, -this.y, this.z + cd.z * this.near); this.refl.scale.set(fl * sw, -sh, 1); }
