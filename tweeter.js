@@ -2615,13 +2615,13 @@
     }
     if (e.k === 'draft') {
       var dm = /^#(\d+) (.+?)(?: \(from the (.+?)\))?: (.+?) \((\w+), (\d+) OVR(?:, POT \d+)?\)/.exec(e.txt); if (!dm || !A) return;   // v84: the log line carries the ceiling too
-      var pick = +dm[1], dn = dm[4], pos = dm[5], dov = +dm[6], dp = findP(C, e.pid), age = dp ? dp.age : 20, Y = yearOf(st.season) + 1;
-      if (pick <= 5) post(C, 'league', 'news', fill('With the {nth} pick in the {Y} Hardwood League Draft, the {C} {T} select {P}.', { nth: ord(pick), Y: Y, C: A.city, T: A.name, P: dn }), o({ dd: pick * 9, k: 'official', ab: ['p:' + e.pid, 't:' + A.id], g: ['#Draft'], dr: { pick: pick, n: dn, tid: A.id, pos: pos }, mag: 2 - pick * 0.15 }));
+      var pick = +dm[1], dn = dm[4], pos = dm[5], dov = +dm[6], dp = findP(C, e.pid), age = dp ? dp.age : 20, Y = yearOf(st.season) + 1, sch = dp && dp.col && dp.col.L && dp.col.L.length && mod('College', './college.js') ? mod('College', './college.js').D.LIST[dp.col.L[dp.col.L.length - 1][1]] : null, from = sch ? sch.name : '';
+      if (pick <= 5) post(C, 'league', 'news', fill('With the {nth} pick in the {Y} Hardwood League Draft, the {C} {T} select {P}{from}.', { nth: ord(pick), Y: Y, C: A.city, T: A.name, P: dn, from: from ? ' from ' + from : '' }), o({ dd: pick * 9, k: 'official', ab: ['p:' + e.pid, 't:' + A.id], g: ['#Draft'], dr: { pick: pick, n: dn, tid: A.id, pos: pos }, mag: 2 - pick * 0.15 }));
       if (pick <= 12 || (dp && dp.flag === 'question' && pick <= 20)) {
         var gr = clamp(Math.round((dov - 52) / 3 + (22 - age) * 0.6 - pick * 0.25 + C.R.int(-1, 1)), 0, 8), G = ['D', 'C-', 'C', 'C+', 'B-', 'B', 'B+', 'A-', 'A'][gr];
         if (dp && dp.flag === 'question') G = 'D+';
         post(C, 'maven', 'ana', line(C, 'maven', dp && dp.flag === 'question' ? ['{T} take {P} at #{n}: {G}. I\'m sure they see something. I don\'t. Reach of the night.', '#{n} {T}: {P}. {G}. I had him in the second round of my mock and I stand by it.']
-          : ['{T} take {P} at #{n}: {G}. {pos}, {age} years old. {why}', 'Pick #{n}: {P} to the {T}. Grade: {G}. {why}'], { T: A.name, P: dn, n: pick, G: G, pos: posWord(pos), age: age, why: gr >= 6 ? 'Best player on my board at this spot. Steal.' : gr >= 4 ? 'Solid. Fits what they need.' : 'Upside play. Bold. Possibly too bold.' }),
+          : ['{T} take {P} at #{n}: {G}. {pos}, {age} years old{out}. {why}', 'Pick #{n}: {P} to the {T}. Grade: {G}. {why}'], { T: A.name, P: dn, n: pick, G: G, pos: posWord(pos), age: age, out: from ? ', out of ' + sch.short : '', why: gr >= 6 ? 'Best player on my board at this spot. Steal.' : gr >= 4 ? 'Solid. Fits what they need.' : 'Upside play. Bold. Possibly too bold.' }),
           o({ rx: { k: 'draftgrade', g: [G === 'D+' || gr < 4 ? 'lo' : gr >= 6 ? 'hi' : 'mid'] }, dd: pick * 9 + 4, k: 'take', ab: ['p:' + e.pid, 't:' + A.id], g: ['#Draft'] }));
       }
       if (pick <= 14 && C.R.chance(0.65)) post(C, 't:' + A.id, 'news', fill('Welcome to {C}, {P}! 🧢 #{tag}Draft', { C: A.city, P: dn, tag: clean(A.name) }), o({ rx: 't_welcome', dd: pick * 9 + 6, k: 'team', ab: ['p:' + e.pid, 't:' + A.id], g: ['#Draft'] }));
@@ -2769,6 +2769,9 @@
       } else if ((m = /^UNSIGNED: (.+?) \((\d+) OVR\) finds no deal and heads overseas/.exec(tx))) {
         post(C, 'wire', 'news', fill('{P} did not sign with a Hardwood League team and will play overseas next season.', { P: m[1] }), { k: 'final' });
         if (C.R.chance(0.5)) post(C, 'tripp', 'ana', fill('{P} going overseas is a power move. new league new him. i would also leave if this league kept asking me questions', { P: sur(m[1]) }), { dt: 60, k: 'take' });
+      } else if ((m = /^COLLEGE: ([A-Z .]+): (.+)$/.exec(tx))) {   // v103: the biggest stories of the college season
+        var ck = m[1], by = /CHAMPIONS|AWARDS|RECORD|SELECTION|CINDERELLA/.test(ck) ? 'htv' : /MOCK|STAYING|DECLARES|RISER/.test(ck) ? 'maven' : /PORTAL|TRANSFER|STEPPING|COMMIT/.test(ck) ? 'kaplan' : 'wire';
+        post(C, by, by === 'maven' ? 'ana' : 'news', (/CHAMPIONS/.test(ck) ? '🏆 ' : /CINDERELLA/.test(ck) ? '✨ ' : '') + (/CHAMPIONS|AWARDS|CINDERELLA/.test(ck) ? ck + ': ' : '') + m[2], { rx: '-', dt: C.R.int(5, 180), k: by === 'maven' ? 'take' : 'final', g: ['#CollegeHoops'], mag: /CHAMPIONS/.test(ck) ? 2.2 : 1.1 });
       } else if ((m = /^APRON PENALTY: The (.+?)' pick drops (.+?) for a payroll above/.exec(tx))) {
         post(C, 'eli', 'ana', fill('The {T} pick drops {d} because of the second apron. Payroll has consequences. Fun! (For me.) 📊', { T: m[1], d: m[2] }), { rx: '-', k: 'take', g: ['#Draft'] });
       }

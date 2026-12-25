@@ -1000,7 +1000,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         var need = {}; H.POSITIONS.forEach(function (ps) { need[ps] = 0; }); C.list.forEach(function (x) { need[x.pos] = (need[x.pos] || 0) + 1; });
         var pos = H.POSITIONS.slice().sort(function (a, b) { return need[a] - need[b]; })[0];
         var r = H.genFringe(st, t, pos);
-        r.exp = clamp(r.age - 21, 0, 10);
+        r.exp = clamp(r.age - 21, 0, 10); if (CO()) { r.draft = { s: st.season - r.exp, pick: 0 }; r.undrafted = 1; r.col = CO().past(st, r); }   // v103: he came from somewhere too
         addToTeam(st, t, r); setContract(st, r, t.id, MIN_SAL, ri(st, 1, 2));
         logMove(st, 'sign', 'The ' + t.name + ' sign ' + r.name + ' (' + pos + ') to a minimum deal', [t.id], { pid: r.id, amt: MIN_SAL });
       }
@@ -1146,7 +1146,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       });
     } else { rows = L.rows; n = L.n; }
     var D = F.lastDraft, top = !live && D && D.s === L.s ? D.picks.filter(function (d) { return d.board === 1; })[0] : null;
-    return { live: live, season: live ? S : L.s, rows: rows, n: n, groups: LOT, seen: !live && !!L.seen, prize: top ? { name: top.name, pos: top.pos, pot: top.pot, age: top.age } : null };
+    return { live: live, season: live ? S : L.s, rows: rows, n: n, groups: LOT, seen: !live && !!L.seen, prize: top ? { name: top.name, pos: top.pos, from: top.from || null, h: top.h, s2: top.s2, age: top.age } : null };
   }
   function lotterySeen(st) { var L = fo(st).lottery; if (L) L.seen = 1; }
   // v63 (Shine): two rounds, 60 picks. Every class is generated around potential (pot, the ceiling the scouts project):
@@ -1154,33 +1154,40 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // each GM reads it his own way (his scouts' noise, his Risk) and drafts for his team (needs, an elite starter already
   // signed at the spot, contending or rebuilding). All of it is rules on ratings, never on names, so it keeps working
   // with the generated players of every future season.
-  var DRAFT_ROUNDS = 2, DRAFT_EXTRA = 14;
+  var DRAFT_ROUNDS = 2, DRAFT_EXTRA = 24;
+  // v103 (Shine): the class is the college game (college.js): the underclassmen who declared and the seniors on the scouts'
+  // lists. A prospect carries `pc`, the ceiling the scouts agree on, and `now`, how good they think he is. His real POT is
+  // the same number he was born with, but no front office sees it before he is a pro.
   function draftClass(st, n) {
-    var u = R(st), stars = u < 0.07 ? 0 : u < 0.5 ? 1 : u < 0.86 ? 2 : 3, pots = [], cls = [], i;
-    for (i = 0; i < stars; i++) pots.push(Math.min(99, 90 + Math.abs(gauss(st)) * 1.6 + R(st) * 1.5 + (chance(st, 0.06) ? 3 : 0)));   // franchise talents
-    var rest = n - stars;
-    for (i = 0; i < rest; i++) pots.push(clamp(87 - 31 * Math.pow(i / Math.max(1, rest - 1), 0.6) + gauss(st) * 1.8, 50, 89.4));
-    pots.forEach(function (pot) {
-      var top = pot >= 86, age = top ? (chance(st, 0.6) ? 19 : 20) : ri(st, 19, 22);
-      var gap = { 19: 18.5, 20: 15.5, 21: 12, 22: 8.5 }[age] + gauss(st) * 2.2;
-      var r = H.genProspect(st, H.POSITIONS[ri(st, 0, 4)], Math.round(clamp(pot - gap, 50, 78)), age, pot);
-      r.exp = 0;
-      var cmp = (r.traits && r.traits.composure) || 50;
-      r.flag = age <= 19 && r.pot - r.ovr >= 20 ? 'raw' : cmp <= 34 ? 'question' : age >= 22 ? 'polished' : null;
-      cls.push(r);
-    });
-    // the consensus big board (no team, no scout noise), for the broadcast and the reach / steal labels
+    var Co = CO(), cls = Co ? Co.draftClass(st, n) : [];
+    cls.forEach(function (r) { r.exp = 0; });
+    return rankBoard(cls);
+  }
+  function rankBoard(cls) {   // the consensus big board (no team, no scout noise), for the broadcast and the reach / steal labels
     cls.sort(function (a, b) { return boardValue(b) - boardValue(a); });
     cls.forEach(function (r, k) { r.board = k + 1; });
     return cls;
   }
+  function CO() { return (typeof window !== 'undefined' && window.HR && window.HR.College) || nodeCo(); }
+  var _co; function nodeCo() { if (_co === undefined) { try { _co = require('./college.js'); } catch (e) { _co = null; } } return _co; }
+  // what a front office believes in, whoever is available. It never changes for a GM.
+  var PHIL = [
+    { id: 'tools', name: 'Length and athletes', f: function (r) { return (r.tl || 0) * 0.55; } },
+    { id: 'skill', name: 'Skill and decisions', f: function (r) { return r.eff ? clamp((r.eff - 54) * 0.14, -1.6, 1.6) - clamp((r.tov - 13) * 0.16, -1.2, 1.4) : 0; } },
+    { id: 'prod', name: 'College production', f: function (r) { return r.pf ? clamp((r.pf - 3.6) * 0.95, -2, 1.8) : 0; } },
+    { id: 'def', name: 'Defense first', f: function (r) { var a = r.attrs; return clamp((Math.max(a.perD, a.intD) * 0.65 + Math.min(a.perD, a.intD) * 0.35 - r.ovr + 2) * 0.13, -1.8, 2.2); } },
+    { id: 'ready', name: 'Ready-made players', f: function (r) { return clamp((r.age - 20.3) * 0.9, -1.4, 1.8); } },
+    { id: 'name', name: 'Pedigree', f: function (r) { return r.col ? clamp((r.col.h / 2 - 3.6) * 0.75, -2, 1.3) : 0; } }
+  ];
+  function philOf(g) { return PHIL[hash('phil' + g.id + g.name) % PHIL.length]; }
   // a prospect's talent in OVR points: today's rating next to the ceiling, and a star premium (a real shot at a 90+
   // player is the prize of any draft). w = how much the ceiling counts; risk = the GM's appetite for it.
   function talentValue(ovr, pot, w, risk) {
     var star = Math.max(0, pot - 85);
     return ovr * (1 - w) + pot * w + Math.pow(star, 1.5) * 0.36 * (0.75 + risk * 0.5) - Math.max(0, pot - ovr - 12) * (0.5 - risk) * 0.3;
   }
-  function boardValue(r) { return talentValue(r.ovr, r.pot || r.ovr, 0.55, 0.5); }
+  function pcOf(r) { return r.pc || r.pot || r.ovr; }
+  function boardValue(r) { return talentValue(r.now || r.ovr, pcOf(r), 0.55, 0.5); }
   // what each position looks like to this team: the starter (young players with a ceiling count for part of it), the
   // depth, and an elite starter locked in (85+, 30 or younger, signed past next season)
   function posNeeds(st, t) {
@@ -1205,9 +1212,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // this GM's number for this prospect on this team (OVR points; need is worth a few, a franchise talent a lot more)
   function draftValue(st, t, C, need, r) {
     var g = t.gm, risk = a100(g.risk);
-    var potG = (r.pot || r.ovr) + gmNoise(g, r) * (1 + risk * 1.2);   // his scouts' read on the ceiling
+    var potG = pcOf(r) + gmNoise(g, r) * (1 + risk * 1.2);   // his scouts' read on the ceiling
     var w = clamp(0.5 + (risk - 0.5) * 0.5 + (C.strat === 'contend' ? -0.12 : C.strat === 'rebuild' ? 0.08 : 0), 0.2, 0.85);
-    var v = talentValue(r.ovr, potG, w, risk) + gmNoise(g, { id: 'tst' + r.id }) * (0.3 + risk * 0.8);   // and his own taste
+    var v = talentValue(r.now || r.ovr, potG, w, risk) + gmNoise(g, { id: 'tst' + r.id }) * (0.3 + risk * 0.8) + philOf(g).f(r);   // his own taste, and what he believes wins
     if (r.flag === 'question') v += risk > 0.6 ? 1 : -2.5;   // the controversial pick
     if (r.flag === 'raw') v += (risk - 0.5) * 3;
     if (r.flag === 'polished') v += (0.5 - risk) * 1.5 + (C.strat === 'contend' ? 1 : 0);
@@ -1219,6 +1226,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var ids = lot.concat(finalTable(st).reverse().map(function (r) { return r.team.id; }).filter(function (id) { return lot.indexOf(id) < 0; }));
     return ids.map(function (id, i) { return { pick: n + i + 1, orig: id, owner: id, moved: 0, round: 2 }; });
   }
+  function fromTxt(r, pre) { var Co = CO(), L = r.col && r.col.L, u = L && L.length ? L[L.length - 1] : null; return u && Co ? pre + (Co.CLS_S[u[2]] || '') + ' ' + Co.D.LIST[u[1]].short : ''; }
   function draft(st) {
     var F = fo(st), S = st.season, order = draftOrder(st);
     order.forEach(function (o) { o.round = 1; });
@@ -1226,14 +1234,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     lotteryNews(st);
     var cls = draftClass(st, order.length + DRAFT_EXTRA);
     if (F.adds && F.adds.length) {   // v66: prospects the commissioner added join the class and the big board
-      cls = cls.concat(F.adds.filter(function (r) { return r && r.attrs; })); F.adds = [];
-      cls.sort(function (a, b) { return boardValue(b) - boardValue(a); });
-      cls.forEach(function (r, k) { r.board = k + 1; });
+      cls = rankBoard(cls.concat(F.adds.filter(function (r) { return r && r.attrs; }))); F.adds = [];
     }
-    var stars = cls.filter(function (r) { return r.pot >= 90; });
+    var stars = cls.filter(function (r) { return pcOf(r) >= 88; }).sort(function (a, b) { return a.board - b.board; }).slice(0, 4);
     F.lastDraft = { s: S, picks: [], stars: stars.length };
-    if (stars.length) H.addNews(st, 'DRAFT CLASS: The scouts see ' + (stars.length === 1 ? 'one franchise talent' : stars.length + ' franchise talents') + ' this year: ' +
-      stars.map(function (r) { return r.name + ' (' + r.pos + ', ' + r.age + ', POT ' + r.pot + ')'; }).join(', '));
+    if (stars.length) H.addNews(st, 'DRAFT CLASS: The scouts see ' + (stars.length === 1 ? 'one possible franchise player' : stars.length + ' possible franchise players') + ' this year: ' +
+      stars.map(function (r) { return r.name + ' (' + r.pos + fromTxt(r, ', ') + ')'; }).join(', '));
     else H.addNews(st, 'DRAFT CLASS: No sure-fire franchise player in this class, the scouts say. Plenty of starters and role players');
     order.forEach(function (slot) {
       var t = H.team(st, slot.owner); if (!t || !cls.length) return;
@@ -1251,14 +1257,18 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var c = setContract(st, best, t.id, rookieScale(slot.pick), r1 ? 4 : 2, { rookie: true });
       if (!r1) c.ng = 1;
       best.draft = { s: S, pick: slot.pick, team: t.id, round: slot.round };
-      F.lastDraft.picks.push({ pick: slot.pick, round: slot.round, tid: t.id, orig: slot.orig, pid: best.id, name: best.name, pos: best.pos, ovr: best.ovr, pot: best.pot, age: best.age, board: best.board, flag: best.flag || null, why: why, moved: slot.moved });
+      F.lastDraft.picks.push({ pick: slot.pick, round: slot.round, tid: t.id, orig: slot.orig, pid: best.id, name: best.name, pos: best.pos, ovr: best.ovr, pot: best.pot, age: best.age, board: best.board, flag: best.flag || null, why: why, moved: slot.moved, h: best.col ? best.col.h : null, s2: best.col ? best.col.s2 : null, from: fromTxt(best, '').trim() || null, u: best.col && best.col.L.length ? best.col.L[best.col.L.length - 1][1] : null });
       var trd = slot.owner !== slot.orig ? ' (from the ' + tn(st, slot.orig) + ')' : '';
-      if (slot.pick <= 5 || best.pot >= 90 || best.flag === 'question' && slot.pick <= 15) H.addNews(st, 'DRAFT: With the #' + slot.pick + ' pick' + trd + ', the ' + t.name + ' select ' + best.name + ' (' + best.pos + ', ' + best.age + ', POT ' + best.pot +
+      if (slot.pick <= 5 || pcOf(best) >= 88 || best.flag === 'question' && slot.pick <= 15) H.addNews(st, 'DRAFT: With the #' + slot.pick + ' pick' + trd + ', the ' + t.name + ' select ' + best.name + ' (' + best.pos + ', ' + best.age + fromTxt(best, ', ') +
         (best.flag === 'question' ? ', a controversial pick' : best.flag === 'raw' ? ', a raw teenager' : '') + (why === 'need' ? ', filling a need' : best.board + 5 < slot.pick ? ', a steal at #' + slot.pick : '') + ')');
       logMove(st, 'draft', '#' + slot.pick + ' ' + t.name + trd + ': ' + best.name + ' (' + best.pos + ', ' + best.ovr + ' OVR, POT ' + best.pot + ')' + (slot.moved ? ' · pick moved by the apron' : ''), [t.id], { pid: best.id });
     });
-    cls.filter(function (r) { return r.ovr >= 58 || r.pot >= 72; }).slice(0, 8).forEach(function (r) { r.undrafted = 1; F.pool.push(r); });   // undrafted free agents
-    cls.forEach(function (r) { if (r._cm && F.pool.indexOf(r) < 0) { r.undrafted = 1; F.pool.push(r); } });   // v66: and every commissioner prospect nobody took
+    cls.forEach(function (r) { r.undrafted = 1; r.draft = { s: S, pick: 0 }; F.pool.push(r); });   // nobody called their names: free agents, like every veteran on the market
+    var Co = CO();
+    if (Co) {
+      Co.drafted(st, F.lastDraft.picks);                       // the college summer: transfers, the last recruits, coaches
+      Co.comeBack(st).forEach(function (r) { F.pool.push(r); });   // undrafted in the last three years, better now, trying again
+    }
     order.forEach(function (slot) { if (slot.moved) { var t = H.team(st, slot.orig); H.addNews(st, 'APRON PENALTY: The ' + t.name + "' pick drops " + (slot.moved === 'end' ? 'to the end of the round' : '10 spots') + ' for a payroll above $205M'); } });
     delete F.picks[S];
     ensurePicks(st, S + 1); ensurePicks(st, S + 2);
@@ -1536,6 +1546,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var left = F.pool.filter(function (p) { return keep.indexOf(p) < 0; });
     var gone = left.filter(function (p) { return p.ovr >= 74; }).slice(0, 3);
     gone.forEach(function (p) { H.addNews(st, 'UNSIGNED: ' + p.name + ' (' + p.ovr + ' OVR) finds no deal and heads overseas'); });
+    var Co = CO(); if (Co) left = left.filter(function (p) { return !Co.overseas(st, p); });   // v103: undrafted kids keep playing and get another look next summer
     if (H.leaveLeague) left.forEach(function (p) { H.leaveLeague(st, p, null, 'overseas'); });   // v37: their Tweeter accounts stay
     F.pool = keep;
     st.league.teams.forEach(function (t) {
@@ -1556,7 +1567,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (r.trades >= 6) tags.push('Always dealing');
     var mine = t.id === st.player.teamId;
     return { id: g.id, name: g.name, look: g.look, age: g.age, risk: g.risk, ego: g.ego, biz: g.biz, rep: g.rep, repWord: g.rep >= 75 ? 'Elite' : g.rep >= 60 ? 'Respected' : g.rep >= 40 ? 'Average' : g.rep >= 25 ? 'Shaky' : 'On the hot seat',
-      type: T.name, typeDesc: T.d, traits: gmTraitText(g), tags: tags.slice(0, 3), seasons: st.season - g.hired + (st.phase === 'offseason' ? 1 : 0), rec: r,
+      type: T.name, typeDesc: T.d, drafts: philOf(g).name, traits: gmTraitText(g), tags: tags.slice(0, 3), seasons: st.season - g.hired + (st.phase === 'offseason' ? 1 : 0), rec: r,
       rel: mine ? relV(st, 'gm') : null, relWord: mine ? relWord(relV(st, 'gm')) : null };
   }
   function financeView(st, teamId) {

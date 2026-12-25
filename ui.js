@@ -275,6 +275,7 @@ window.HR = window.HR || {};
   }
   const ballURL = () => toURL('ball', () => sprite('ball'), () => mkCanvas(10, 10, g => { g.fillStyle = '#111'; g.fillRect(1, 1, 8, 8); g.fillStyle = '#d9893b'; g.fillRect(2, 2, 6, 6); }));
   const glyph = (name, color, cls) => `<img class="ico glyph ${cls || ''}" src="${bmp(name, color || '#f4f1ff')}" alt="">`;
+  const Cg = () => (window.HR && window.HR.CollegeUI) || null;   // v103: the college section
   const starB = () => `<img class="bdg star" src="${bmp('star', '#ffd23f')}" alt="star" title="Team star">`;
   const crownB = () => `<img class="bdg crown" src="${bmp('crown', '#ffd23f')}" alt="superstar" title="Superstar">`;
 
@@ -466,6 +467,7 @@ window.HR = window.HR || {};
         </div>
         ${cmEd ? cmDecline(x.raw) : ''}
         ${retired ? '' : honorsHTML(x, t) + pcFront(x)}
+        ${collegeBlock(x)}
         <div class="pc-orig">${originChip(x.raw.origin)}${traitsHTML(x.raw, x.isMe)}</div>
         ${amHTML ? `<div class="arch-mini t${x.arch.tier || 0}">${amHTML}</div>` : ''}
         <div class="pc-attrs">${attrBars(x)}</div>
@@ -567,6 +569,15 @@ window.HR = window.HR || {};
         ${side(B.us, tU, 'us')}${side(B.them, tT, 'them')}</div>
         <p class="st-hint">S = starter. Tap a player for their card.</p>` });
   }
+  // v103: where he came from: high school, college, the years there. The button opens his whole story.
+  function collegeBlock(x) {
+    if (x.isMe || !Cg() || !x.raw.col) return '';
+    const h = Cg().proCard(x.raw); return h + (x.raw.col.pro ? '' : `<button class="btn wide" data-act="collegeOf" data-arg="${esc(x.raw.id)}">HIS COLLEGE YEARS</button>`);
+  }
+  function openCollege(page, arg) {
+    if (!Cg()) return; $$('.modal-bg', app).forEach(m => m.remove());
+    if (!Cg().open(page, arg)) toast('No college season in this save yet', '');
+  }
   // open a player card from an id (box scores, leaders)
   function openCardById(id) {
     if (!id || !state) return;
@@ -576,6 +587,7 @@ window.HR = window.HR || {};
     }
     const r = window.HR.Hall && window.HR.Hall.find(state, id);
     if (r && r.hof) { openPlayerCard({ p: r, team: teamById(r.tid) }); return; }
+    if (Cg() && window.HR.CollegeStory.person(state, id)) { openCollege('person', id); return; }   // v103: retired, but his college years are on file
     toast('That player has left the league', 'bad');
   }
   function stView(a, b) {
@@ -838,7 +850,7 @@ window.HR = window.HR || {};
         <span class="tag gold co-style">${esc(g.type)}</span>
         <p class="co-desc">“${esc(g.typeDesc)}”</p>
         ${gmBars(g)}
-        <div class="gm-rep"><small>REPUTATION</small><b>${esc(g.repWord)}</b>${g.tags.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>
+        ${g.drafts ? `<div class="gm-rep"><small>DRAFTS FOR</small><b>${esc(g.drafts)}</b></div>` : ''}<div class="gm-rep"><small>REPUTATION</small><b>${esc(g.repWord)}</b>${g.tags.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>
         ${mine && g.rel != null ? relMeter('YOU', g.rel, g.relWord) : ''}
       </div></div>`;
   }
@@ -2736,6 +2748,7 @@ window.HR = window.HR || {};
   function weekCard() {   // v88 which day it is, and what's coming
     try { const w = ODm().weekHTML(); return w ? `<div class="card od-gd"><div class="od-top"><b class="od-wd">${window.HR.Days.weekday(state)}</b><span class="tag gold">GAME DAY</span></div>${w}</div>` : ''; } catch (e) { console.warn('week', e); return ''; }
   }
+  const colCard = () => { try { return Cg() ? Cg().hubCard(state) : ''; } catch (e) { console.error('college', e); return ''; } };
   function tabToday() {
     const p = state.player, ng = sim('nextGame', state), my = myTeam(), R = records();
     if (Sim().seasonReady(state)) return '<button class="btn big gold wide" data-act="endSeason">END SEASON?</button>';
@@ -2779,7 +2792,7 @@ window.HR = window.HR || {};
     if (ng && offOn()) {   // v46: an off day
       let od = '';
       try { od = ODm().todayHTML(); } catch (e) { console.error('offday', e); od = ''; }
-      if (od) return `${od}${extCard()}${dynCard()}${twCard()}${enCard('today')}
+      if (od) return `${od}${extCard()}${dynCard()}${colCard()}${twCard()}${enCard('today')}
       <div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${news}</span><span>${news}</span></div></div></div>
       ${matchup}${results}`;
     }
@@ -2790,6 +2803,7 @@ window.HR = window.HR || {};
       ${ng ? extCard() : ''}
       ${results}${matchup}
       ${ng ? dynCard() : ''}
+      ${colCard()}
       ${twCard()}
       ${enCard('today')}
       <div class="ticker"><span class="tk-lab">NEWS</span><div class="tk-win"><div class="tk-run"><span>${news}</span><span>${news}</span></div></div></div>
@@ -2848,7 +2862,7 @@ window.HR = window.HR || {};
   }
   function tabLeague() {
     const ph = { regular: 'REGULAR SEASON', playoffs: 'PLAYOFFS', offseason: 'OFFSEASON' }[state.phase] || '';
-    const sub = `<div class="subtabs ${FOc() ? 'four' : 'three'}"><button class="btn sm ${leagueSub === 'standings' ? 'on' : ''}" data-act="lsub" data-arg="standings">STANDINGS</button><button class="btn sm ${leagueSub === 'stars' ? 'on' : ''}" data-act="lsub" data-arg="stars">${glyph('crown', leagueSub === 'stars' ? '#14122b' : '#ffd23f')} STARS</button>${FOc() ? `<button class="btn sm ${leagueSub === 'moves' ? 'on' : ''}" data-act="lsub" data-arg="moves">MOVES</button>` : ''}<button class="btn sm ${leagueSub === 'history' ? 'on' : ''}" data-act="lsub" data-arg="history">HISTORY</button></div>`;
+    const sub = `${colCard()}<div class="subtabs ${FOc() ? 'four' : 'three'}"><button class="btn sm ${leagueSub === 'standings' ? 'on' : ''}" data-act="lsub" data-arg="standings">STANDINGS</button><button class="btn sm ${leagueSub === 'stars' ? 'on' : ''}" data-act="lsub" data-arg="stars">${glyph('crown', leagueSub === 'stars' ? '#14122b' : '#ffd23f')} STARS</button>${FOc() ? `<button class="btn sm ${leagueSub === 'moves' ? 'on' : ''}" data-act="lsub" data-arg="moves">MOVES</button>` : ''}<button class="btn sm ${leagueSub === 'history' ? 'on' : ''}" data-act="lsub" data-arg="history">HISTORY</button></div>`;
     if (leagueSub === 'moves' && FOc()) {
       const L = simQ('leagueFinance', state) || [], mv = simQ('foMoves', state, 80) || [], F = FOc();
       return `${sub}<div class="sec">PAYROLLS · CAP ${$M(F.CAP)} · APRONS ${$M(F.APRON1)} / ${$M(F.APRON2)}</div>
@@ -5307,7 +5321,7 @@ window.HR = window.HR || {};
     }
     const mkt = v.market.length ? `<div class="sec">TOP FREE AGENTS</div><div class="card fo-fa">${v.market.map(p => `<div class="fa-row"><b>${esc(p.name)}</b><small>${esc(p.pos)} · ${p.ovr} OVR · ${p.age}</small><span>${p.top ? `${p.offers} offer${p.offers === 1 ? '' : 's'} · best ${esc((teamById(p.top.tid) || {}).abbr || '')} ${$M(p.top.amt)}×${p.top.yrs}` : 'no offers'}</span></div>`).join('')}</div>` : '';
     // v63: two rounds, 60 picks, with each prospect's potential (POT) and why his team took him
-    const drRow = d => `<div class="fa-row ${d.tid === state.player.teamId ? 'me' : ''}"><b>#${d.pick}${d.round === 2 ? ' R2' : ''} ${esc((teamById(d.tid) || {}).abbr || '')}</b><small>${esc(d.name)} · ${esc(d.pos)} · ${d.ovr} OVR${d.pot ? ` · POT ${d.pot}` : ''} · ${d.age}</small><span>${[d.pot >= 90 ? 'franchise talent' : '', d.why === 'need' ? 'filled a need' : d.why === 'steal' ? `a steal (#${d.board} on the board)` : d.why === 'reach' ? `a reach (#${d.board} on the board)` : '', d.flag === 'question' ? 'controversial pick' : d.flag === 'raw' ? 'raw teenager' : d.flag === 'polished' ? 'ready now' : '', d.moved ? 'moved back by the apron' : ''].filter(Boolean).join(' · ')}</span></div>`;
+    const drRow = d => `<div class="fa-row ${d.tid === state.player.teamId ? 'me' : ''}"><b>#${d.pick}${d.round === 2 ? ' R2' : ''} ${esc((teamById(d.tid) || {}).abbr || '')}</b><small>${d.u != null && Cg() ? Cg().logo(d.u, 'xs') + ' ' : ''}${esc(d.name)} · ${esc(d.pos)}${d.from ? ` · ${esc(d.from)}` : ''}<em>${d.ovr} OVR${d.pot ? ` · POT ${d.pot}` : ''} · AGE ${d.age}</em></small><span>${[d.pot >= 90 ? 'franchise talent' : '', d.why === 'need' ? 'filled a need' : d.why === 'steal' ? `a steal (#${d.board} on the board)` : d.why === 'reach' ? `a reach (#${d.board} on the board)` : '', d.flag === 'question' ? 'controversial pick' : d.flag === 'raw' ? 'raw teenager' : d.flag === 'polished' ? 'ready now' : '', d.moved ? 'moved back by the apron' : ''].filter(Boolean).join(' · ')}</span></div>`;
     const drTop = v.draft.filter(d => d.pick <= 5 || d.pot >= 90 || d.tid === state.player.teamId);
     const dr = v.draft.length ? `<div class="sec">THE DRAFT${v.draft.length > 30 ? ' · 2 ROUNDS' : ''}</div><div class="card fo-fa">${drTop.map(drRow).join('')}${v.draft.length > drTop.length ? `<details class="dr-all"><summary>ALL ${v.draft.length} PICKS</summary>${v.draft.map(drRow).join('')}</details>` : ''}</div>` : '';
     const mineMv = v.moves.filter(e => (e.t || []).indexOf(state.player.teamId) >= 0);
@@ -5440,7 +5454,7 @@ window.HR = window.HR || {};
     tab: a => { if (a === tab) { const b = $('#hub-body', ui); if (b) b.scrollTop = 0; return; } tab = a; renderTab(); },
     lsub: a => { if (a === leagueSub) return; leagueSub = a; if (isCm()) cmBody(); else renderTab(); },
     pcard: a => openPlayerCard(REG.get(a)),
-    pcid: a => openCardById(a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
+    pcid: a => openCardById(a), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
     origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(),
     guide: () => openGuide(),
     teamm: a => openTeam(a),
@@ -5579,6 +5593,8 @@ window.HR = window.HR || {};
   async function boot() {
     app = $('#app'); ui = $('#ui');
     if (!app || !ui) return;
+    if (Cg()) Cg().bind({ state: () => state, app, esc, ht, logo, pfImg, kitOf, glyphURL: bmp, teamById, find: id => { const f = simQ('cmFind', state, id); return f && f.p; }, openCard: id => openCardById(id), tap: () => Snd.play('tap'), sleep: on => { if (state && state.phase !== 'offseason' && !G) scene('sleep', !!on); },
+      pickOrder: () => { const v = simQ('foLottery', state); return v && v.rows ? v.rows.slice().sort((a, b) => (v.live ? a.seed - b.seed : a.pick - b.pick)).map(r => teamById(r.own)) : null; } });
     if (ODm()) {   // v46 the off-day screens borrow the hub's helpers
       try {
         ODm().init({ st: () => state, save, refreshHub: () => { if ($('#hub-body', ui)) refreshHub(); }, renderTop: () => renderTop(), toast, modal, Snd, logo, teamById, myTeam, sim: (f, ...a) => simQ(f, ...a), records,
@@ -5838,7 +5854,7 @@ window.HR = window.HR || {};
     const news = (state.news || []).slice(0, 14).map(n => `<li>${esc(n.text)}</li>`).join('');
     return `${main}
       ${ready ? '' : `<div class="cm-sims two">${b('s1', 'SIM 1 SEASON')}${b('s5', 'SIM 5 SEASONS')}</div>`}
-      ${leagueDeskCard()}${board}
+      ${colCard()}${leagueDeskCard()}${board}
       <div class="sec">NEWS</div><div class="card cm-news"><ul>${news || '<li>Nothing yet.</li>'}</ul></div>
       <button class="btn danger wide" data-act="cmNew">NEW LEAGUE</button>`;
   }
@@ -5858,7 +5874,7 @@ window.HR = window.HR || {};
       box.innerHTML = picks.map((d, i) => {
         const t = teamById(d.tid);
         return (i && picks[i - 1].round === d.round ? '' : `<div class="sec">ROUND ${d.round}</div>`) +
-          `<button class="cm-pick-row" data-act="cmPick" data-arg="${i}"><b>#${d.pick}</b>${logo(t, 'xs')}<span>${esc(d.name)}<small>${esc(t.abbr)} · ${esc(d.pos)} · ${d.ovr} OVR · ${d.pot} POT</small></span></button>`;
+          `<button class="cm-pick-row" data-act="cmPick" data-arg="${i}"><b>#${d.pick}</b>${logo(t, 'xs')}<span>${esc(d.name)}<small>${esc(t.abbr)} · ${esc(d.pos)}${d.from ? ` · ${esc(d.from)}` : ''} · ${d.ovr} OVR · ${d.pot} POT</small></span></button>`;
       }).join('');
     } else {
       const i = +index, d = picks[i], t = teamById(d.tid), orig = teamById(d.orig);
@@ -5869,6 +5885,7 @@ window.HR = window.HR || {};
           <div>${logo(t, 'xs')} ${esc(t.city)} ${esc(t.name)}${orig && orig.id !== t.id ? ' via ' + esc(orig.abbr) : ''}</div>
           ${face}<strong>${esc(d.name)}</strong>
           <div>${esc(d.pos)} · Age ${d.age}</div>
+          ${d.from && Cg() ? `<div class="dr-from">${d.u != null ? Cg().logo(d.u, 'xs') : ''}${esc(d.from)}</div>${d.s2 != null ? `<div>${Cg().stars(d.s2)}</div>` : ''}` : ''}
           <b>${d.ovr} OVR &nbsp; ${d.pot} POT</b>
         </div>
         <div class="row2">${button(i ? i - 1 : picks.length - 1, i ? 'PREVIOUS' : 'LAST PICK')}${button(i + 1 < picks.length ? i + 1 : 'all', i + 1 < picks.length ? 'NEXT PICK' : 'FINISH', 'gold')}</div>

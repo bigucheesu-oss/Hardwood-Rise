@@ -16,6 +16,12 @@
     if (nodeTw === undefined) { try { nodeTw = require('./tweeter.js'); } catch (e) { nodeTw = null; } }
     return nodeTw;
   }
+  var nodeCo;
+  function CO() {   // v103: the college game
+    if (isBrowser) return (window.HR && window.HR.College) || null;
+    if (nodeCo === undefined) { try { nodeCo = require('./college.js'); } catch (e) { nodeCo = null; } }
+    return nodeCo;
+  }
   function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { var x = (seed >>> 0) || 1; return function () { x = (x + 0x6D2B79F5) >>> 0; var t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function copy(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
@@ -110,7 +116,8 @@
   // called by sim.js when a player retires, and by the front office when an unsigned free agent leaves for overseas
   function leave(st, p, t, why) {
     if (!st || !p || !p.id || p.id === 'me') return null;
-    var L = mem(st);
+    var L = mem(st), Co = CO();
+    if (Co) Co.proLeft(st, p, why);   // v103: his college years stay in the archive
     for (var i = 0; i < L.ret.length; i++) if (L.ret[i].id === p.id) return L.ret[i];
     var h = honors(p), pts = points(h), tw = TW(), keep = pts > 0 || p.star || p.superstar || !tw || !tw.hasAcct || tw.hasAcct(p);
     if (!keep) return null;

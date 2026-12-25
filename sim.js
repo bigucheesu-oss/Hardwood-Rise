@@ -1182,6 +1182,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
     SUPERSTARS.forEach(function (x) { s[x.first + ' ' + x.last] = 1; });
     if (st.player && !st._officialBuild) s[st.player.name] = 1;
+    if (st.col) st.col.pl.concat(st.col.hs).forEach(function (k) { s[k.pop ? k[1] + ' ' + k[2] : k.f + ' ' + k.l] = 1; });   // v103: nobody in the pros shares a name with a college player
     return s;
   }
   function claimName(st, full) { st.league._names = st.league._names || buildNameSet(st); st.league._names[full] = 1; }
@@ -1335,7 +1336,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var OM = OriginMod(), origin = OM ? OM.roll(function () { return rnd(st); }) : 'normal';   // contract v8
     ATTR_KEYS.forEach(function (k) { caps[k] = Math.min(spec99(k) ? 99 : target >= 88 ? 98 : 97, capWithOrigin(look, k, pos, origin)); });
     // the flavour tilts the talents; if the profile does not read as that family, tilt a little harder
-    var a = null, first = null, maxE = o.name ? 3.01 : 2.01;
+    var a = null, first = null, maxE = o.name ? 3.01 : o.quick ? 1.01 : 2.01;
     for (var emph = 1; emph <= maxE; emph += 0.5) {
       var plan = talentPlan(st, pos, fl, spike, emph), cand = solveTalents(plan, caps, pos, target);
       delete cand._g;
@@ -1446,6 +1447,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function MoneyMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Money) || nodeMoney; }
   var nodeHall = null;   // v37: the Hall of Fame + retired players (hall.js)
   try { if (typeof window === 'undefined' && typeof require === 'function') nodeHall = require('./hall.js'); } catch (e) { nodeHall = null; }
+  var nodeCol = null;   // v103: the college game (college.js), where every draft prospect comes from
+  try { if (typeof window === 'undefined' && typeof require === 'function') nodeCol = require('./college.js'); } catch (e) { nodeCol = null; }
+  function ColMod() { return (typeof window !== 'undefined' && window.HR && window.HR.College) || nodeCol; }
   function HallMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Hall) || nodeHall; }
   function leaveLeague(st, p, t, why) { var Hl = HallMod(); if (!Hl) return null; try { return Hl.leave(st, p, t, why); } catch (e) { if (typeof console !== 'undefined') console.warn('hall', e); return null; } }
   function findRetired(st, id) { var Hl = HallMod(); return Hl ? Hl.find(st, id) : null; }
@@ -3929,6 +3933,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return nodeDyn || null;
   }
   function deskUpdate(st) {
+    var Co = ColMod(); if (Co) Co.tick(st);   // v103: the college season moves with the pro calendar
     try {
       var desk = DynMod();
       if (desk && desk.updateLeague) desk.updateLeague(st, Sim);
@@ -4973,6 +4978,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     refreshArchetype(st);
     seasonHighFlyers(st);   // v62: the league's high-flyer guards are a standing rule, not this season's five
+    var Co = ColMod(); if (Co) Co.newYear(st);   // v103: a new school year
     // keep numbers stable for players already on the roster, only fix clashes with yours
     st.league.teams.forEach(function (t) { t.w = 0; t.l = 0; t.roster.forEach(function (r) { r._fixedNum = true; }); });
     if (FOx && st.fo) {
@@ -5040,11 +5046,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
   }
-  function genProspect(st, pos, o, age, pot) {
+  function genProspect(st, pos, o, age, pot, quick) {
     if (!pot) return genPlayer(st, { pos: pos, ovr: clamp(o, 48, 80), age: age, maxOvr: NON_SUPER_MAX }, {});
     var want = clamp(Math.round(pot), 50, 99), p = null;
     for (var k = 0; k < (want >= 88 ? 10 : 1) && !(p && p.ovr >= want); k++) {   // a frame that can carry a star's ceiling
-      var q = genPlayer(st, { pos: pos, ovr: want, age: age }, {});
+      var q = genPlayer(st, { pos: pos, ovr: want, age: age, quick: quick }, {});
       if (!p || q.ovr > p.ovr) p = q;
     }
     p.pot = p.ovr; p.peak = copy(p.attrs);
@@ -5060,7 +5066,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var F = FOMod();
     if (F) F.bind({ rnd: rnd, seasonPace: seasonPace, team: team, myTeam: myTeam, ovr: ovr, addNews: addNews, standings: standings, confOf: confOf, refreshTeam: refreshTeam,
       seasonAvg: seasonAvg, myHonors: myHonors, legendChase: legendChase, makeCoach: makeCoach, POSITIONS: POSITIONS, ageLeague: ageLeague,
-      findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genProspect: genProspect, genFringe: genFringe, leaveLeague: leaveLeague });
+      findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genFringe: genFringe, leaveLeague: leaveLeague });
+    var Co = ColMod();   // v103
+    if (Co) Co.bind({ genProspect: genProspect, growTo: growTo, ovrFor: ovrFor, setArch: setArch, makeTraits: makeTraits, addNews: addNews, yearOf: yearOf, fmtHeight: fmtHeight, LAST: LAST,
+      names: function (st) { return (st.league._names = st.league._names || buildNameSet(st)); },
+      agePro: function (st, p) { agePlayer(st, { name: '', roster: [] }, p, null); } });
   })();
   function foCall(name, saves) {
     return function (st, a, b, c, d) {
