@@ -2542,6 +2542,150 @@ function gait(look, kit, q, view) {
   gmap.set(key, c); return c;
 }
 
+// ---------------------------------------------------------------- v94 finishing (Shine: "go from the drive to him in momentum
+// taking the two steps and a medium scooping the ball into the basket or even off the glass")
+// A finish used to be four drawings (a squat, a jump). Now it is one movement worked out from the body, like the drive it comes
+// out of: he picks the ball up on the run, takes his last steps on the same legs, goes up off the inside foot with the other
+// knee driving, and the arm carries the ball to wherever this finish lets it go. The engine gives the moment:
+//   st   0 on the floor   1 going up (r 0..1, 1 = the ball leaves his hand)   2 after it (r 0..1, 1 = he lands)
+//        3 hanging on the rim (r = how far his legs have swung)              4 the landing (r 0..1, back up out of it)
+//   ph   where he is in his steps: his own right foot lands at 0 (as the stride)      s   0..1 how far the ball has come up into his hands
+//   hand 1 finishes with his right, -1 his left            two   up off both feet (under the rim, no run-up)
+//   k    which finish (FIN below)         lean -1..1 toward his own right (the euro step)
+// The arms, in arm lengths from their own shoulder: forward, up, out. s: the hand that finishes, g: the other one. t is the
+// time going up; past 1 it is the way down. b: where the ball is (0 the finishing hand, 1 between both hands).
+const FIN = {
+  layup: { s: [[0, 0.5, -0.12, -0.1], [0.45, 0.42, 0.55, 0], [1, 0.36, 0.98, 0], [1.35, 0.42, 0.9, 0.05], [1.7, 0.45, 0.35, 0.15], [2, 0.3, -0.45, 0.32]], g: [[0, 0.5, -0.12, -0.25], [0.5, 0.5, 0.3, 0.1], [1, 0.45, 0.05, 0.3], [2, 0.3, -0.45, 0.35]], b: 0.55, face: 'focus' },
+  scoop: { s: [[0, 0.35, -0.7, 0.15], [0.4, 0.8, -0.4, 0.2], [0.75, 0.95, 0.15, 0.15], [1, 0.8, 0.62, 0.1], [1.35, 0.55, 0.88, 0.1], [1.7, 0.45, 0.35, 0.2], [2, 0.3, -0.45, 0.32]], g: [[0, 0.45, -0.45, 0], [0.4, 0.55, 0.05, 0.25], [1, 0.4, 0.1, 0.4], [2, 0.25, -0.5, 0.4]], b: 0.3, palm: 1, face: 'focus' },
+  revlay: { s: [[0, 0.45, -0.3, -0.05], [0.45, 0.45, 0.45, 0], [0.8, 0.1, 0.95, 0], [1, -0.22, 0.98, 0], [1.35, -0.4, 0.85, 0.05], [1.7, 0.1, 0.35, 0.2], [2, 0.25, -0.45, 0.32]], g: [[0, 0.45, -0.3, -0.2], [0.5, 0.5, 0.2, 0.15], [1, 0.4, -0.1, 0.35], [2, 0.3, -0.45, 0.35]], b: 0.5, hd: -1, face: 'focus' },
+  hook: { s: [[0, 0.3, -0.3, 0.1], [0.45, 0.05, 0.1, 0.8], [0.8, 0, 0.75, 0.55], [1, 0.1, 1, 0.05], [1.35, 0.3, 0.9, -0.1], [1.7, 0.4, 0.35, 0.1], [2, 0.3, -0.45, 0.32]], g: [[0, 0.45, -0.2, 0], [0.5, 0.45, 0.25, 0.3], [1, 0.4, 0.1, 0.45], [2, 0.25, -0.5, 0.35]], b: 0.35, face: 'focus' },
+  // dunks: the ball gets up over the rim and is put down through it
+  dunk: { s: [[0, 0.45, -0.1, -0.1], [0.5, -0.05, 0.9, 0.15], [0.8, 0.1, 1, 0.05], [1, 0.42, 0.95, 0]], g: [[0, 0.45, -0.1, -0.2], [0.4, 0.5, 0.45, 0.15], [1, 0.4, 0.1, 0.5]], b: 0.4 },
+  dunk2: { both: 1, s: [[0, 0.45, -0.1, -0.15], [0.55, 0.05, 0.95, -0.1], [0.8, 0, 1, -0.1], [1, 0.42, 0.93, -0.12]], b: 1 },
+  dunkweak: { both: 1, s: [[0, 0.45, -0.1, -0.15], [0.55, 0.3, 0.8, -0.12], [1, 0.42, 0.95, -0.12]], b: 1 },
+  tomahawk: { s: [[0, 0.4, -0.2, -0.05], [0.35, 0.1, 0.6, 0.25], [0.65, -0.55, 0.75, 0.25], [0.85, -0.2, 1, 0.1], [1, 0.45, 0.93, 0]], g: [[0, 0.45, -0.2, -0.2], [0.35, 0.6, 0.35, 0.2], [1, 0.45, 0, 0.55]], b: 0.25 },
+  windmill: { s: [[0, 0.45, -0.3, 0], [0.25, 0.15, -0.9, 0.15], [0.45, -0.7, -0.45, 0.3], [0.65, -0.75, 0.4, 0.3], [0.85, -0.2, 1, 0.1], [1, 0.45, 0.93, 0]], g: [[0, 0.45, -0.25, -0.15], [0.3, 0.6, 0.1, 0.3], [1, 0.4, 0.05, 0.6]], b: 0.2 },
+  dunkrev: { both: 1, s: [[0, 0.45, -0.1, -0.15], [0.45, 0.35, 0.75, -0.1], [0.75, 0, 1, -0.1], [1, -0.4, 0.92, -0.12]], b: 1, hd: -2 },
+  poster: { s: [[0, 0.4, -0.15, -0.05], [0.35, 0, 0.8, 0.25], [0.7, -0.4, 0.92, 0.2], [0.88, 0, 1, 0.05], [1, 0.45, 0.95, 0]], g: [[0, 0.45, -0.15, -0.2], [0.35, 0.7, 0.2, 0.2], [1, 0.75, 0.05, 0.25]], b: 0.25, knee: 1 }
+};
+FIN.euro = FIN.layup;
+const DUNKS = { dunk: 1, dunk2: 1, dunkweak: 1, tomahawk: 1, windmill: 1, dunkrev: 1, poster: 1 };
+function along(T, t) {
+  let i = 0; while (i < T.length - 1 && T[i + 1][0] <= t) i++;
+  const a = T[i], b = T[Math.min(i + 1, T.length - 1)], d = b[0] - a[0], u = d > 0 ? clamp((t - a[0]) / d, 0, 1) : 0, k = u * (0.35 + 0.65 * u * (3 - 2 * u));
+  return [1, 2, 3].map(j => lerpN(a[j], b[j], Math.min(1, k + (u >= 1 ? 1 : 0))));
+}
+// a leg folded to put its foot f ahead of the hip and dn below it
+function legTo(D, f, dn) {
+  const mx = D.legLen - 0.3, d = Math.hypot(f, dn); if (d > mx) { f *= mx / d; dn *= mx / d; }
+  const k = ik([0, 0], [f, dn], D.thighLen, D.shinLen, 1, 1); return { f, dn, kf: k[0], kd: k[1] };
+}
+const legMix = (D, a, b, u) => legTo(D, lerpN(a.f, b.f, u), lerpN(a.dn, b.dn, u));
+// the body at that moment, in the plane he is travelling in: everything both views need
+function finBody(D, q) {
+  const F = FIN[q.k] || FIN.layup, dunk = !!DUNKS[q.k], si = q.hand < 0 ? 1 : 0, gi = 1 - si, r = q.r || 0, Lg = D.legLen, st = q.st, two = !!q.two;
+  const B = { c: 0, tl: 0, lean: 0, hd: F.hd && st > 0 ? F.hd : 0, legs: [], arms: [], ball: null, si, gi, face: F.face || (r > 0.75 || st > 1 ? 'open' : 'focus') };
+  const wide = two ? 0.06 * Lg : 0;
+  if (st === 0) {
+    if (two) {      // no run-up: down on both feet, the ball in tight
+      const d = Math.sin(Math.PI * clamp(r, 0, 1) * 0.6) ; B.c = 1 + 3.6 * d; B.lean = 2; B.tl = 1.4 * d;
+      B.legs = [legTo(D, wide, Lg - B.c), legTo(D, -wide, Lg - B.c)];
+    } else {
+      const step = Math.cos(q.ph * 2 * TAU); B.c = 3 + step * 0.9 - 0.8 * q.s; B.lean = 5 - 2.4 * q.s; B.tl = 1;
+      B.legs = [0, 1].map(i => legAt(D, q.ph + (i ? 0.5 : 0), 1, Lg - B.c));
+    }
+  } else {
+    // off the floor: the foot he went up off trails and straightens, the other knee drives up; then both come down under him
+    const ph = (q.hand < 0 ? 0.5 : 0) + 0.88, T0 = two ? legTo(D, -wide, Lg - 1) : legAt(D, ph + (gi ? 0.5 : 0), 1, Lg - 1), K0 = two ? legTo(D, wide, Lg - 1) : legAt(D, ph + (si ? 0.5 : 0), 1, Lg - 1);
+    const u = st === 1 ? sstep(0, 0.4, r) : 1, w = st === 2 ? sstep(0.25, 1, r) : st >= 3 ? 1 : 0;
+    const kn = two ? 0.12 : F.knee ? 0.5 : dunk ? 0.4 : 0.36, kd = two ? 0.86 : F.knee ? 0.36 : dunk ? 0.52 : 0.5;
+    let T1 = dunk ? legTo(D, -0.34 * Lg, 0.76 * Lg) : legTo(D, -0.2 * Lg, 0.96 * Lg), K1 = legTo(D, kn * Lg * 0.9, kd * Lg);
+    let T = legMix(D, T0, T1, u), K = legMix(D, K0, K1, u);
+    if (st === 2) { T = legMix(D, T1, legTo(D, -0.05 * Lg, Lg), w); K = legMix(D, K1, legTo(D, 0.16 * Lg, 0.97 * Lg), w); }
+    if (st === 3) { const sw = r * Lg; T = legTo(D, sw * 0.55 - 0.08 * Lg, 0.9 * Lg); K = legTo(D, sw * 0.62 + 0.1 * Lg, 0.8 * Lg); }   // on the rim: his legs carry on under it and come back
+    if (st === 4) { const d = Math.sin(Math.PI * clamp(0.25 + 0.75 * r, 0, 1)); B.c = 4 * d; B.lean = 3 * d; B.tl = d; T = legTo(D, -0.1 * Lg, Lg - B.c); K = legTo(D, 0.2 * Lg, Lg - B.c); }
+    else { B.c = st === 1 ? lerpN(1, -1, u) : st === 2 ? lerpN(-1, 0, w) : -1; B.lean = st === 1 ? lerpN(2.6, dunk ? -0.6 : 0, u) + (dunk ? 3.2 * sstep(0.8, 1, r) : 0) : st === 2 ? (dunk ? 2.6 * (1 - w) : 0) + w : lerpN(1.5, -3, clamp(r + 0.3, 0, 1)); }
+    B.legs[si] = K; B.legs[gi] = T;
+  }
+  // the arms
+  const t = st === 1 ? r : st === 2 ? 1 + r : st === 3 ? 1 : st === 4 ? 2 : 0, S0 = along(F.s, 0), G0 = F.both ? S0 : along(F.g, 0);
+  let S, G;
+  if (st === 0) {   // off the last dribble into both hands, across the front of him (away from anybody reaching) and up on the side he finishes
+    const s = two ? 1 : q.s, H0 = [0.45, -0.75, 0.32], M = [0.52, -0.5, -0.22], u = sstep(0, 0.45, s), w = sstep(0.45, 1, s);
+    S = [0, 1, 2].map(j => lerpN(lerpN(H0[j], M[j], u), S0[j], w));
+    G = [0, 1, 2].map(j => lerpN(lerpN([0.1, -0.7, 0.35][j], [0.52, -0.5, -0.05][j], u), G0[j], w));
+    B.ball = { b: lerpN(0.1, F.b, u) };
+  } else {
+    S = along(F.s, dunk ? Math.min(t, 1) : t); G = F.both ? S.slice() : along(F.g, dunk ? Math.min(t, 1) : t);
+    if (st === 1) B.ball = { b: F.b * (F.both ? 1 : 1 - sstep(0.15, 0.6, r)) };
+    if (dunk && (st === 2 || st === 4)) { const w = st === 4 ? 1 : sstep(0.05, 0.8, r), dn = [0.28, -0.5, 0.34]; S = S.map((v, j) => lerpN(v, dn[j], w)); G = G.map((v, j) => lerpN(v, dn[j], w)); }
+    if (st === 3) { S = [q.k === 'dunkrev' ? -0.3 : 0.4, 1, F.both ? -0.05 : 0]; G = F.both ? S.slice() : [0.3, 0.2 - 0.3 * r, 0.45]; }
+  }
+  // reaching all the way up: the shoulder comes up with the arm, so the hand gets to where the engine has it (his height off the floor)
+  B.rise = st === 0 || st === 4 ? 0 : st === 1 ? sstep(0.35, 0.95, r) : st === 2 ? 1 - sstep(0, 0.6, r) : 1;
+  B.arms[si] = S; B.arms[gi] = G; B.up = 0;
+  return B;
+}
+// how long his arm is when it is stretched right up: the hand gets to the top line of his picture (as tall as he is listed)
+function finArm(D, B) { const full = D.shY + 0.5 + D.armW / 2 - 1 - TOP - 1; return lerpN(D.armLen, Math.max(D.armLen, full), B.rise); }
+function finP(q) {
+  return (D, bk) => {
+    const back = !!bk, ud = back ? 1 : -1, n = Math.hypot(q.dx, q.dy) || 1, dx = q.dx / n, dy = q.dy / n, ady = Math.abs(dy), B = finBody(D, q), A = D.armLen = finArm(D, B);
+    const L = q.lean || 0, base = 0.5 * D.legLen * ady * TILT, oy = Math.round(B.c - base), tl = Math.round(B.tl + ady * Math.max(0, B.lean) * 0.22), x = Math.round(-dx * B.lean - L * 7), hxs = Math.round(-dx * 0.6 - L * 3);
+    const P = { c: oy, tl, hd: Math.round(B.hd + ady * Math.max(0, B.lean) * 0.3), x, hx: hxs, hdx: Math.round(-dx * Math.max(0, B.lean) * 0.3 - L * 1.5), f: B.face, fx: [0, 0], lift: [0, 0], kp: [null, null], sole: [0, 0], tilt: L * 0.11, near: base / TILT };
+    B.legs.forEach((g, i) => {
+      const s = i ? 1 : -1, hipX = CX + hxs + s * D.hx, up = v => v * dy * TILT * ud, sp = q.two || q.st > 1 ? D.hx * 0.7 : 1.4 + D.wx * 0.25;
+      const ax = CX - g.f * dx + s * sp * ady + s * 0.6, ay = D.hipY + oy + g.dn - up(g.f);
+      P.fx[i] = s * (ax - hipX); P.lift[i] = Math.max(0, D.ankleY - ay);
+      P.kp[i] = [lerpN(0, ax - hipX, 0.42) - (g.kf - g.f * 0.47) * dx, g.kd - up(g.kf)];
+      P.sole[i] = back && dy > 0.45 && g.f < -0.3 * D.legLen ? 1 : 0;
+    });
+    const away = i => B.legs[i].f * dy * ud; P.lo = away(0) >= away(1) ? [0, 1] : [1, 0];
+    const shY = D.shY + oy + tl + 0.5 + D.armW / 2, hand = B.arms.map((a, i) => {
+      const s = i ? 1 : -1; return [CX + x + s * D.sx + s * a[2] * A - a[0] * A * dx, shY - a[1] * A - a[0] * A * dy * TILT * ud];
+    });
+    P.h = hand.map((h, i) => ({ p: h, l: B.arms[i][1] > 0.75 ? (B.ball && !back ? 'f' : 'm') : B.arms[i][0] * dy > 0.1 || ady < 0.5 ? 'f' : B.arms[i][0] * dy < -0.25 ? 'b' : 'm', fs: 1.08 }));
+    if (B.ball) {
+      const S = hand[B.si], G = hand[B.gi], up = sstep(-0.35, 0.35, B.arms[B.si][1]), k = B.ball.b * 0.5, bx = lerpN(S[0], G[0], k), by = lerpN(S[1], G[1], k);
+      P.ball = { ab: [clamp(Math.round(bx), 5, W - 5), clamp(Math.round(by - (FIN[q.k] && FIN[q.k].palm ? 4 : lerpN(-2.5, 4.5, up))), 5, D.H - 5)], dep: B.arms[B.si][0] < -0.3 && B.arms[B.si][1] < 0.7 ? -1 : 0 };
+      if (B.ball.b >= 0.5) { const w = Math.abs(S[0] - P.ball.ab[0]); P.h.forEach((h, i) => { const s = i ? 1 : -1; if (w < 5) h.p[0] = lerpN(h.p[0], P.ball.ab[0] + s * 4, Math.min(1, B.ball.b)); }); }
+    }
+    return P;
+  };
+}
+// the same in profile, going screen-right
+function finS(q) {
+  return (D) => {
+    const B = finBody(D, q), A = D.armLen = finArm(D, B), oy = Math.round(B.c), lean = Math.round(B.lean), tl = Math.round(B.tl), ord = [q.near ? 1 - B.si : B.si, q.near ? B.si : 1 - B.si];   // [far, near]; near: the finishing hand is on the camera's side
+    const shY = D.shY + oy + tl + 0.5 + D.armW / 2, cx = 26, side = a => [a[0], -a[1]];
+    const P = { cx, c: oy, lean, tl, hd: B.hd < 0 ? 0 : 1, hdx: B.lean > 2 ? 1 : 0, ft: ord.map(i => [B.legs[i].f, D.ankleY - (D.hipY + oy + B.legs[i].dn)]), kp: ord.map(i => [B.legs[i].kf, B.legs[i].kd]), ah: ord.map(i => side(B.arms[i])) };
+    if (B.ball) {
+      const S = B.arms[B.si], G = B.arms[B.gi], k = B.ball.b * 0.5, up = sstep(-0.35, 0.35, S[1]);
+      P.ball = { at: [lean + lerpN(S[0], G[0], k) * A + (up < 0.5 ? 1 : 0), shY - lerpN(S[1], G[1], k) * A - (FIN[q.k] && FIN[q.k].palm ? 4 : lerpN(-2.5, 4.5, up))], far: q.near ? 0 : 1 };
+    }
+    return P;
+  };
+}
+const FQ = 10;
+function finish(look, kit, q, view) {
+  let pre = look && typeof look === 'object' ? hpre.get(look) : null, L, K;
+  if (!pre || pre.kit !== kit) { L = normLook(look); K = normKit(kit); pre = { kit, L, K, key: JSON.stringify([L, K]) }; if (look && typeof look === 'object') hpre.set(look, pre); }
+  L = pre.L; K = pre.K;
+  const side = view === 's', back = view === 'b', st = q.st | 0, an = side ? 0 : Math.round(Math.atan2(q.dx, q.dy) / (Math.PI / 12));
+  const Q = { k: FIN[q.k] ? q.k : 'layup', st, hand: q.hand < 0 ? -1 : 1, two: q.two ? 1 : 0, near: q.near ? 1 : 0, ph: st ? 0 : md(Math.floor(md(q.ph || 0, 1) * SQ), SQ) / SQ, s: st ? 0 : Math.round(clamp(q.s || 0, 0, 1) * 8) / 8,
+    r: st === 3 ? Math.round(clamp(q.r, -1, 1) * 6) / 6 : Math.round(clamp(q.r || 0, 0, 1) * FQ) / FQ, lean: side ? 0 : Math.round(clamp(q.lean || 0, -1, 1) * 5) / 5, dx: Math.sin(an * Math.PI / 12), dy: Math.cos(an * Math.PI / 12) };
+  const key = pre.key + 'F' + view + [Q.k, st, Q.hand, Q.two, Q.ph, Q.s, Q.r].join() + (side ? ',' + Q.near : ',' + an + ',' + Q.lean);
+  let c = hcache.get(key);
+  if (c) { hcache.delete(key); hcache.set(key, c); return c; }
+  W = 56; CX = 28; TOP = 16;
+  try { const fit = fitFor(L, K); c = toCanvas(side ? personSide(L, fit, finS(Q), {}) : person(L, fit, finP(Q), back ? { back: true } : null)); c.near = side ? 0 : NEAR; }
+  catch (e) { if (typeof console !== 'undefined') console.warn('HR.Sprites.finish', e); c = null; }
+  finally { W = 40; CX = 20; TOP = 0; }
+  if (!c) return null;
+  if (hcache.size > 700) hcache.delete(hcache.keys().next().value);
+  hcache.set(key, c); return c;
+}
+
 // v11.5 the refs: a referee who walks, runs, blows the whistle and handles the ball like a player does.
 // pose: any player pose (idle/walk/run...), plus 'whistle' (fist up), 'shots1'..'shots3' (fingers up for the free throws),
 // 'carry' (ball held at the chest: the ball itself is drawn by the game) and 'give' (arms out, handing it over). '@b' = from behind.
@@ -3719,7 +3863,7 @@ function workout(look, kit, kind, frame) {
 }
 
 HR.Sprites = {
-  stride, gait, gaitLen, gaitStat, officialLook, W, SKINS, HAIRS, HAIR_COLORS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
+  stride, finish, gait, gaitLen, gaitStat, officialLook, W, SKINS, HAIRS, HAIR_COLORS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
   heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
   ICONS: Object.keys(ICONS)
 };
