@@ -47,3 +47,12 @@ Before: a 40 point strength edge backed a man down 9% faster than an even matchu
   (a landed bump moves the defender 90%), a defender walking into him is stopped where he is, and a man reaching or off
   balance still counts as a body in the way. Inside the body: 0% of frames, passed through: 0 of 30, at every strength.
 - Backing down is slower for it, m/s at gaps -28 / -14 / 0 / 14 / 28: 0.00 / 0.05 / 0.20 / 0.35 / 0.73 (was 0.07 .. 1.08).
+
+## v90.3 finishes leave the hand at the rim (match.js, last block: `FIN_BEHIND`, `FIN_EXT`, `FIN_AIR`)
+- Shine: "often dudes are laying up or dunking from behind the backboard or mad far away". Over 1,000 computer finishes: 61
+  left the hand behind the backboard and 93 from too far (dunks past 1.35 m, layups past 1.9 m). Now 0 and 0.
+- A finish started more than 1.5 m out or behind the board takes the steps to the front of the rim first (up to 0.5 s),
+  and covers the last of it in the air (up to 6 m/s toward the rim).
+- Nobody drifts further behind the backboard during a finish. A drive does not start a finish from behind the board.
+- Stood up by a defender short of the rim (dunk 1.6 m, layup 2.1 m): it becomes a pull-up jumper, not a finish from there.
+- 24 full games on rosters six summers ahead: rim attempts a team 23.6 -> 22.0, points 46.0 -> 44.4.

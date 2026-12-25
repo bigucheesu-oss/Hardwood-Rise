@@ -1036,7 +1036,7 @@
       // v26 (Shine: drive and kick-out if not open <-> drive and take the contested finish): his "when help comes" slider
       if (open && open !== H && m._laneClear(H, open) && m.R() < (0.35 + (g(H.a, 'pass') - 50) / 100 + (open === dr.pnr ? 0.2 : 0)) * tm(H, 'finish', 1.65, 0.3) * tm(H, 'share', 0.85, 1.2)) { H.drive = null; m._passTo(H, open, 'kick'); return; }
     }
-    if (dh < (H.canDunk && g(H.a, 'dunk') >= 60 ? 2.3 : 2.0)) {
+    if (dh < (H.canDunk && g(H.a, 'dunk') >= 60 ? 2.3 : 2.0) && T.s * (H.x - hx) < 0.3) {   // v90.3 not from behind the backboard: he comes back round to the front first
       H.drive = null;
       // v11.8 a big standing right there at the rim: dump it off / kick it to whoever's open instead of forcing it
       var fe = m._shotEV(H, 0);
@@ -2668,7 +2668,7 @@
     if (dr.hit && dr.t - dr.hitT > 0.5) dr.hit = false;
     setT(H, clamp(H.x + dir[0] * 3, -BASE + 0.4, BASE - 0.4), clamp(H.z + dir[1] * 3, -SIDE + 0.4, SIDE - 0.4), 'sprint');
     // at the rim: finish (your meter rides the jump as always)
-    if (dh < (H.canDunk && g(H.a, 'dunk') >= 60 ? 2.3 : 2.0) && cf > 0.2) {
+    if (dh < (H.canDunk && g(H.a, 'dunk') >= 60 ? 2.3 : 2.0) && cf > 0.2 && T.s * (H.x - hx) < 0.3) {
       var help = null;
       D.p.forEach(function (d) { if (d !== m._defOf(H) && dist(d, H) < 1.6) help = d; });
       var dunk = H.canDunk && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) + 0.22 * tk(H, 'dunk') > m.R();
@@ -5340,6 +5340,59 @@
       m.lc.all.forEach(function (p) { if (!seen[p.id] && p.sec > 0) { seen[p.id] = 1; r.players.push({ id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line, sec: p.sec }); } });
     }
     return r;
+  };
+
+  // ------------------------------------------------------------------ v90.3 (Shine: "often dudes are laying up or dunking
+  // from behind the backboard or mad far away"). Measured over 1,000 finishes: 6% left the hand behind the backboard and
+  // 9% from too far (a dunk let go 2.5 m out). Three rules, for everybody:
+  //   1. a finish is let go at the rim: one started a few steps out, or behind the backboard, takes the steps to get to the
+  //      front of the rim first (up to FIN_EXT seconds more), and the last of the way is covered in the air
+  //   2. nobody drifts behind the backboard while finishing (a man backing down under the basket used to float through it)
+  //   3. stood up by a defender well short of the rim, it is not a dunk or a layup from there: he pulls up
+  var FIN_BEHIND = 0.15, FIN_EXT = 0.5, FIN_AIR = 6;
+  var c903Shoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this, r = c903Shoot.call(m, p, e, kind), A = p.act;
+    if (!A || A.type !== 'shot' || A.kind === 'jumper') return r;
+    var T = m.teams[p.team], hx = T.s * HX, dd = dHoop(p, hx), b = T.s * (p.x - hx), dunk = A.kind === 'dunk';
+    A.bMax = Math.max(FIN_BEHIND, b);
+    if (!A.far && !A.relT && (dd > 1.5 || b > FIN_BEHIND)) {
+      var t = Math.max(0, dd - (dunk ? FIN_DUNK : FIN_LAY)) / clamp(hyp(p.vx, p.vz) + 0.6, 4.5, p.top), rel0 = dunk ? 0.36 : 0.4;
+      A.relT = clamp(t, rel0, 0.62); A.gT = A.relT - 0.2; A.near = true;
+      var cd = e && e.cd; if (cd && cd.act && cd.act.type === 'contest' && cd.act.t === 0) { cd.act.jumpAt += A.relT - rel0; cd.act.T += A.relT - rel0; }
+    }
+    return r;
+  };
+  var c903Act = MP._act;
+  MP._act = function (p, dt) {
+    var m = this, A = p.act, fin = A && A.type === 'shot' && A.kind !== 'jumper' && !A.rel, T, hx, d, b;
+    if (fin) {
+      T = m.teams[p.team]; hx = T.s * HX; d = dHoop(p, hx); b = T.s * (p.x - hx);
+      var dunk = A.kind === 'dunk';
+      if (A.stuck && !A.jumped && d > (dunk ? 1.6 : 2.1)) {   // 3. stood up out there: a pull-up
+        A.kind = 'jumper'; A.pose = 'shoot'; A.far = A.near = false; A.fin = null; A.pose0 = null; A.pdir = null; A.relT = A.gT = null; A.t = 0; A.three = false;
+        p.src = 'pullup'; A.c0 = m._shotEV(p, 0).cs; setT(p, p.x, p.z, 'walk');
+        if (A.user) m._ev('meter', { kind: 'jumper' });
+        fin = false;
+      } else if (!A.jumped && !A.stuck && A.relT && (A.ext || 0) < FIN_EXT) {   // 1. the steps it takes
+        var late = b > FIN_BEHIND ? dt : A.near ? (d - (dunk ? FIN_DUNK : FIN_LAY)) / Math.max(4, hyp(p.vx, p.vz)) - (A.relT - A.t) : 0;
+        if (late > 0.02) { late = Math.min(dt, late); A.relT += late; A.gT += late; A.ext = (A.ext || 0) + late; }
+      }
+    }
+    c903Act.call(m, p, dt);
+    if (fin && p.act === A && !A.rel && !A.jumped && !A.stuck && (b > FIN_BEHIND || (A.near && d > 1.7))) { setT(p, hx - T.s * 0.5, p.z * 0.4, 'sprint'); p.going = true; }
+  };
+  var c903Move = MP._move;
+  MP._move = function (p, dt) {
+    c903Move.call(this, p, dt);
+    var A = p.act; if (!A || A.type !== 'shot' || A.kind === 'jumper' || A.bMax == null) return;
+    var T = this.teams[p.team], hx = T.s * HX, b = T.s * (p.x - hx);
+    if (b > A.bMax) { p.x = hx + T.s * A.bMax; if (p.vx * T.s > 0) p.vx = 0; b = A.bMax; }   // 2. never further behind the board than he already was
+    A.bMax = Math.max(FIN_BEHIND, Math.min(A.bMax, b));
+    if (A.jumped && !A.rel) {   // in the air he is going to the rim
+      var d = dHoop(p, hx), R = A.kind === 'dunk' ? FIN_DUNK : FIN_LAY + 0.2;
+      if (d > R) { var k = Math.min(d - R, FIN_AIR * dt) / d; p.x += (hx - p.x) * k; p.z -= p.z * k; }
+    }
   };
 
   Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
