@@ -2901,7 +2901,29 @@ window.HR = window.HR || {};
     })();
     return `${sub}${PV ? bracketHTML(PV) : ''}${seed}<div class="sec">SEASON ${state.season} · ${ph}</div>
       ${order.map(table).join('')}
+      ${lotteryHTML()}
       <p class="dim sm center">Seeds 1-6 in each conference make the playoffs. Seeds 7-10 play the play-in for the last two spots. Then it's best-of-7 all the way to the Finals. Tap a team to see its coach and roster.</p>`;
+  }
+  // v102 (Shine): the draft lottery. The table under the standings (the odds if the season ended today, or the result)
+  // and the show itself, which plays once when you walk into the front office after the season and can be watched again.
+  function lotteryHTML(last) {
+    const V = simQ('foLottery', state, last); if (!V || (V.live && !(V.rows || []).some(r => r.w + r.l >= 8))) return '';
+    const me = meTid(), P = window.HR.Lottery.pct;
+    const row = r => { const t = teamById(r.id), o = teamById(r.own) || t, d = r.seed - r.pick, mv = V.live || r.out ? '' : d > 0 ? ` <i class="up">▲${d}</i>` : d < 0 ? ` <i class="dn">▼${-d}</i>` : '';
+      return `<tr class="${r.own === me || r.id === me ? 'me' : ''}" data-act="teamm" data-arg="${esc(t.id)}"><td class="n">${V.live ? r.seed : r.pick}</td><td class="l tm">${logo(t, 'sm')}<b>${esc(t.abbr)}</b>${o.id !== t.id ? `<small>TO ${esc(o.abbr)}</small>` : ''}${mv}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.balls || '-'}</td><td class="n g">${r.out ? 'APRON' : P(r.p1)}</td>${V.live ? `<td class="n">${r.out ? '-' : P(r.p5)}</td>` : ''}</tr>`; };
+    const bans = V.live ? V.rows.filter(r => r.no1 || r.no5).map(r => `The ${esc(teamById(r.id).name)} pick can't ${r.no5 ? 'land in the top five after two years in a row there' : 'be #1 two years in a row'}. `).join('') : '';
+    return `<div class="sec">DRAFT LOTTERY · ${V.live ? 'ODDS TODAY' : yr(V.season) + 1}</div>
+      <div class="card flush"><table class="tbl stand lt-tbl"><thead><tr><th>${V.live ? '#' : 'PICK'}</th><th class="l">TEAM</th><th>W-L</th><th>BALLS</th><th>#1</th>${V.live ? '<th>TOP 5</th>' : ''}</tr></thead><tbody>${V.rows.map(row).join('')}</tbody></table></div>
+      ${V.live ? '' : `<button class="btn wide teal" data-act="lotShow" data-arg="${last ? 'last' : ''}">WATCH THE LOTTERY</button>`}
+      <p class="dim sm center">${bans}Every lottery pick is drawn. The 3 worst records get 2 balls each and can't fall past #12, the other teams that miss the play-in get 3, the 9 and 10 seeds get 2, and the teams that lose the 7-8 play-in games get 1. A payroll above ${$M(FOc().APRON1)} means no balls.</p>`;
+  }
+  async function lotteryShow(last, label) {
+    const V = simQ('foLottery', state, last); if (!V || V.live || !window.HR.Lottery) return;
+    scene('sleep', true);
+    try { await window.HR.Lottery.play({ view: V, me: meTid(), year: yr(V.season) + 1, teamById, logo, Snd, reduced: reduced || dbgFast, app, doneLabel: label || 'DONE' }); }
+    catch (e) { console.error('lottery', e); }
+    scene('sleep', false);
+    if (!V.seen) sim('foLotterySeen', state);
   }
   // v64: the playoff bracket. Play-in, then each conference's rounds, then the Finals. Your matchup is highlighted.
   function bracketHTML(PV) {
@@ -5235,6 +5257,8 @@ window.HR = window.HR || {};
     let v = null;
     try { v = sim('foOpen', state); } catch (e) { console.error(e); }
     if (!v) { renderOffers(); return; }
+    const lot = simQ('foLottery', state);
+    if (lot && !lot.live && !lot.seen && !offCache.lot) { offCache.lot = 1; lotteryShow(false, 'TO THE FRONT OFFICE').then(renderOffice); return; }   // v102: the lottery first
     const notes = (sim('foNotices', state) || []);
     offCache.notes = (offCache.notes || []).concat(notes);
     const my = myTeam(), mine = v.mine, open = mine.fa && !mine.signed, last = v.stage === 'fa' && v.day >= v.days;
@@ -5294,7 +5318,7 @@ window.HR = window.HR || {};
         ${body}
         ${open ? '' : `${relCard()}${financeCard(my, false)}`}
         ${mineMv.length ? `<div class="sec">${esc(my.name.toUpperCase())} MOVES</div><div class="card mv-list">${movesList(mineMv, 12)}</div>` : ''}
-        ${mkt}${dr}
+        ${mkt}${lotteryHTML()}${dr}
         <div class="sec">AROUND THE LEAGUE</div><div class="card mv-list">${movesList(v.moves, 30) || '<p class="dim center">Quiet so far.</p>'}</div>
         <button class="btn wide" data-act="summary">BACK TO SUMMARY</button>
       </div>`, 'office');
@@ -5449,7 +5473,7 @@ window.HR = window.HR || {};
     exh: () => goExh(),
     lab: () => labPick(),
     // v66 commissioner mode
-    cmDraft: () => cmDraft(), cmPick: (a, b) => cmPick(b.closest('.cm-draft'), a),
+    cmDraft: () => cmDraft(), lotShow: a => lotteryShow(!!a), cmPick: (a, b) => cmPick(b.closest('.cm-draft'), a),
     cmGo: () => goCommish(), cmExit: () => exitCm(), cmSim: a => cmSim(a), cmStop: () => { if (cmRun) cmRun.stop = true; },
     cmTab: a => { if (a === cmTab) { const b = $('#hub-body', ui); if (b) b.scrollTop = 0; return; } cmTab = a; cmBody(); },
     cmSub: a => { cmSub = a; cmN = 40; cmBody(); }, cmPos: a => { cmPos = a; cmN = 40; cmBody(true); }, cmMore: () => { cmN += 60; cmBody(true); },
@@ -5800,6 +5824,7 @@ window.HR = window.HR || {};
     if (S.allStarDue) main = asCard() + main;
     const draft = state.fo && state.fo.lastDraft;
     if (draft && draft.picks && draft.picks.length) main += `<button class="btn teal wide cm-draft-open" data-act="cmDraft">${yr(draft.s + 1)} DRAFT · ${draft.picks.length} PICKS</button>`;
+    if (state.fo && state.fo.lottery) main += `<button class="btn wide" data-act="lotShow" data-arg="last">${yr(state.fo.lottery.s) + 1} DRAFT LOTTERY · WATCH</button>`;
     const last = S.last;
     let board = '';
     if (last && last.allStar) board = `<div class="sec">LAST NIGHT · ALL-STAR WEEKEND</div><div class="card cm-as">${last.allStar.contest ? `<p>${glyph('star', '#ffd23f')} Three-point contest: <b>${esc(last.allStar.contest)}</b></p>` : ''}${last.allStar.mvp ? `<p>${ico('trophy', 'sm')} All-Star Game MVP: <b>${esc(last.allStar.mvp)}</b></p>` : ''}</div>`;
@@ -5912,7 +5937,7 @@ window.HR = window.HR || {};
       else if (champ) { const c = teamById(champ); if (c) toast(`${c.city} ${c.name} win the title!`, 'good'); }
       if (kind !== 'night') cmScene();
       cmRefresh();
-      if (!err && (kind === 'next' || kind === 's1') && state.season > S0.season) cmDraft();
+      if (!err && (kind === 'next' || kind === 's1') && state.season > S0.season) { const V = simQ('foLottery', state, true); if (V && !V.seen && V.season === state.season - 1) await lotteryShow(true, 'TO THE DRAFT'); cmDraft(); }
     };
     const step = () => {
       const t1 = Date.now();

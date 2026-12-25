@@ -5058,7 +5058,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function genFringe(st, t, pos) { var sn = {}; t.roster.forEach(function (q) { sn[q.last] = 1; }); return genPlayer(st, { pos: pos, ovr: ri(st, 55, 66), age: ri(st, 22, 28), maxOvr: NON_SUPER_MAX }, sn); }
   (function () {
     var F = FOMod();
-    if (F) F.bind({ rnd: rnd, seasonPace: seasonPace, team: team, myTeam: myTeam, ovr: ovr, addNews: addNews, standings: standings, refreshTeam: refreshTeam,
+    if (F) F.bind({ rnd: rnd, seasonPace: seasonPace, team: team, myTeam: myTeam, ovr: ovr, addNews: addNews, standings: standings, confOf: confOf, refreshTeam: refreshTeam,
       seasonAvg: seasonAvg, myHonors: myHonors, legendChase: legendChase, makeCoach: makeCoach, POSITIONS: POSITIONS, ageLeague: ageLeague,
       findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genProspect: genProspect, genFringe: genFringe, leaveLeague: leaveLeague });
   })();
@@ -5743,7 +5743,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v64: NBA playoffs: conferences, the play-in, best-of-7 series
     CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, seasonAvg: seasonAvg, rebPer36: rebPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
     // v24: contracts, the cap and aprons, GMs, coach + GM relationships (null without frontoffice.js)
-    FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foNotices: foCall('takeNotices', true),
+    FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foLottery: foCall('lotteryView'), foLotterySeen: foCall('lotterySeen', true), foNotices: foCall('takeNotices', true),
     extView: foCall('extensionView'), extAct: foCall('extensionAct', true), requestTrade: foCall('requestTrade', true),
     financeView: foCall('financeView'), gmView: foCall('gmView'), relView: foCall('relView'), myContract: foCall('myContractView'),
     foMoves: foCall('movesView'), leagueFinance: foCall('leagueFinance'), playerContract: foCall('playerContract'), myRole: myRole,

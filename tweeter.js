@@ -3828,7 +3828,7 @@
   function maveDay(C) {
     if (C.week < 8 || !C.R.chance(0.4)) return false;
     var rk = rankMap(C), bottom = C.st.league.teams.slice().sort(function (a, b) { return ((rk[b.id] || {}).rank || 0) - ((rk[a.id] || {}).rank || 0); }).slice(0, 3);
-    post(C, 'maven', 'ana', fill('Draft lottery watch 🔮 Bottom three right now: the {a} ({ar}), {b} ({br}) and {c} ({cr}). The {y} class is deep at the top. Tank responsibly.', { a: bottom[0].name, ar: recStr(C, bottom[0].id), b: bottom[1].name, br: recStr(C, bottom[1].id), c: bottom[2].name, cr: recStr(C, bottom[2].id), y: yearOf(C.season) + 1 }),
+    post(C, 'maven', 'ana', fill('Draft lottery watch 🔮 Bottom three right now: the {a} ({ar}), {b} ({br}) and {c} ({cr}). Two balls each if it holds. Everybody just above them gets three. Do the math before you tank for {y}.', { a: bottom[0].name, ar: recStr(C, bottom[0].id), b: bottom[1].name, br: recStr(C, bottom[1].id), c: bottom[2].name, cr: recStr(C, bottom[2].id), y: yearOf(C.season) + 1 }),
       { rx: 'lottery', k: 'take', g: ['#Draft'] });
     return true;
   }
@@ -3871,8 +3871,20 @@
     try { threads(C); } catch (e) { warn(e); }
     return commit(C).length;
   }
+  // v102: the draft lottery, from the real result (frontoffice.js)
+  function lotteryNight(C, s, at) {
+    var L = C.st.fo.lottery; if (!L || L.s !== s || !L.rows.length) return;
+    var In = L.rows.filter(function (r) { return !r.out; }), T = function (r) { return teamT(C, r.own); }, win = In[0], W = win && T(win); if (!W) return;
+    var O = teamT(C, win.id), fall = In.slice().sort(function (a, b) { return (b.pick - b.seed) - (a.pick - a.seed); })[0], jump = In.slice(0, 5).sort(function (a, b) { return (b.seed - b.pick) - (a.seed - a.pick); })[0];
+    var M = { y: yearOf(s) + 1, T: W.name, C: W.city, r: win.w + '-' + win.l, p: (win.p1 * 100).toFixed(1), O: O ? O.name : '' }, tag = 't:' + W.id;
+    post(C, 'league', 'news', fill('The {y} #1 pick belongs to the {C} {T}. 🎱\n', M) + In.slice(0, 5).map(function (r) { return r.pick + '. ' + T(r).city + ' ' + T(r).name; }).join('\n'), { at: at, rx: 'lottery', k: 'official', ab: [tag], g: ['#DraftLottery'], mag: 2 });
+    post(C, tag, 'news', fill(win.own === win.id ? 'NUMBER. ONE. PICK. 🎱🎱🎱' : 'NUMBER. ONE. PICK. 🎱 (Thank you, {O}.)', M), { at: at + 6, k: 'team', ab: [tag], g: ['#DraftLottery'], mag: 1.6 });
+    post(C, 'eli', 'ana', fill('The {T} had a {p}% chance at #1. ', M) + (jump && jump.seed - jump.pick >= 4 ? 'Biggest jump into the top five: the ' + T(jump).name + ', up ' + (jump.seed - jump.pick) + ' spots. 📊' : 'Low odds are still odds. 📊'), { at: at + 14, rx: '-', k: 'take', g: ['#DraftLottery'] });
+    if (fall && fall.pick - fall.seed >= 4 && T(fall)) post(C, 'bench', 'meme', fill('{T} fans watching the card for pick #{k} come out:', { T: T(fall).name, k: fall.pick }) + ' 🧍', { at: at + 20, rx: 'lottery', k: 'meme', ab: ['t:' + fall.own], g: ['#DraftLottery'], mag: 1.4 });
+  }
   function draftNight(C, s) {
     var at = offTime(s, 'draft');
+    try { lotteryNight(C, s, at - 2 * DAY); } catch (e) { warn(e); }
     post(C, 'league', 'news', fill('The {y} Hardwood League Draft is tonight. 🎟️', { y: yearOf(s) + 1 }), { at: at - 300, k: 'official', g: ['#Draft'], mag: 1.4 });
     post(C, 'maven', 'ana', fill('Draft night. My grades go up the second the card is turned in. Refresh accordingly. 🔮 #{y}Draft', { y: yearOf(s) + 1 }), { at: at - 120, k: 'take', g: ['#Draft'] });
   }

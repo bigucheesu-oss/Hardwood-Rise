@@ -639,7 +639,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     F.off = { s: S, stage: 'resign', day: 0, offers: {}, talk: {}, signed: [], fromTeam: st.player.teamId };
     F.pool = st.commish ? F.pool.slice() : [];   // v66: a commissioner league keeps its free agents on the market (see finishOffseason)
     F.ext = null;
-    F.snap = { s: S, pay: {} };
+    F.snap = { s: S, pay: {}, order: H.standings(st).map(function (r) { return r.team.id; }) };
     st.league.teams.forEach(function (t) { F.snap.pay[t.id] = payroll(st, t, S); });
     seasonReview(st);
     // age, develop, retire (sim.js), and one more season in the league for everybody still in it
@@ -1032,14 +1032,123 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
 
   // ------------------------------------------------------------------ the draft
+  // v102 (Shine): the draft lottery, with the NBA's current rules. 16 teams, 37 balls, and every one of the 16 picks is
+  // drawn: the 3 worst records get 2 balls each (and can fall no further than 12th), the other 7 teams that missed the
+  // play-in get 3, the 9 and 10 seeds get 2, the losers of the 7-8 play-in games get 1. A team's pick can't be #1 two
+  // years in a row or top five three years in a row (the pick carries that with it when it is traded). It reads records
+  // and seeds only, so it works for any season.
+  var LOT = [{ k: 'worst', balls: 2, floor: 12, label: '3 worst records' }, { k: 'missed', balls: 3, label: 'Missed the play-in' },
+    { k: 'nine', balls: 2, label: '9 and 10 seeds' }, { k: 'lost78', balls: 1, label: 'Lost the 7-8 game' }], LOT_WORST = 3;
+  // the final table, as it stood when the season ended (ties are broken by rating, and the summer changes ratings)
+  function finalTable(st) {
+    var T = H.standings(st), sn = fo(st).snap; if (st.phase !== 'offseason' || !sn || sn.s !== st.season || !sn.order) return T;
+    return T.sort(function (a, b) { return sn.order.indexOf(a.team.id) - sn.order.indexOf(b.team.id); });
+  }
+  // who is in it, worst record first. Before the play-in is played the 8 seeds stand in for the 7-8 losers.
+  function lotteryField(st) {
+    var table = finalTable(st), pf = st.playoff, pi = (pf && pf.pi) || {}, rows = [], worst = 0;
+    var confs = {}; table.forEach(function (r) { var c = H.confOf(r.team.id); (confs[c] = confs[c] || []).push(r.team.id); });
+    var grp = {};
+    Object.keys(confs).forEach(function (c) {
+      var ids = confs[c], g = pi[c] && pi[c].s78, lost = g && g.winner ? (g.winner === g.a ? g.b : g.a) : ids[7];
+      var seeds = g ? pf.cseeds[c] : ids.slice(0, 10), n = pi[c] && pi[c].s910;
+      grp[lost] = 3; grp[n ? n.a : ids[8]] = grp[n ? n.b : ids[9]] = 2;
+      ids.forEach(function (id) { if (seeds.indexOf(id) < 0) grp[id] = 1; });
+    });
+    table.slice().reverse().forEach(function (r) {
+      var id = r.team.id, g = grp[id]; if (g == null) return;
+      if (g === 1 && worst < LOT_WORST) { g = 0; worst++; }
+      rows.push({ id: id, g: g, w: r.w, l: r.l });
+    });
+    return rows;
+  }
+  // exact odds: P[g][k] = the chance one team of group g gets pick k+1, for a field with n[g] teams in each group
+  var lotMemo = {};
+  function lotteryOdds(n) {
+    var key = n.join(); if (lotMemo[key]) return lotMemo[key];
+    var N = n.reduce(function (a, b) { return a + b; }, 0), P = n.map(function () { return []; }), cur = {}; cur[key] = 1;
+    for (var k = 1; k <= N; k++) {
+      var next = {}; P.forEach(function (row) { row.push(0); });
+      Object.keys(cur).forEach(function (s) {
+        var left = s.split(',').map(Number), must = mustDraw(left[0], k), tot = 0;
+        LOT.forEach(function (G, g) { if (!must || g === 0) tot += left[g] * G.balls; });
+        LOT.forEach(function (G, g) {
+          if (!left[g] || (must && g)) return;
+          var pr = cur[s] * left[g] * G.balls / tot, to = left.slice(); to[g]--;
+          P[g][k - 1] += pr / n[g]; next[to.join()] = (next[to.join()] || 0) + pr;
+        });
+      });
+      cur = next;
+    }
+    return (lotMemo[key] = P);
+  }
+  // the floor: when the picks left down to 12 are only enough for the worst teams still waiting, they are next
+  function mustDraw(worstLeft, pick) { return worstLeft > 0 && LOT[0].floor - pick + 1 <= worstLeft; }
+  function fieldCounts(rows) { return LOT.map(function (G, g) { return rows.filter(function (r) { return r.g === g && !r.out; }).length; }); }
+  function lotteryBans(st) {   // from the last two lotteries: who can't pick first, and who can't pick in the top five
+    var L = (fo(st).lotHist || []).filter(function (h) { return h.s < st.season; }), a = L[L.length - 1], b = L[L.length - 2], S = st.season;
+    a = a && a.s === S - 1 ? a : null; b = b && b.s === S - 2 ? b : null;
+    return { one: a ? a.top[0] : null, five: a && b ? a.top.filter(function (id) { return b.top.indexOf(id) >= 0; }) : [] };
+  }
+  function drawLottery(st, rows) {
+    var left = rows.filter(function (r) { return !r.out; }), out = [], ban = lotteryBans(st);
+    for (var k = 1; left.length; k++) {
+      var must = mustDraw(left.filter(function (r) { return r.g === 0; }).length, k);
+      var can = left.filter(function (r) { return !(must && r.g) && !(k === 1 && r.id === ban.one) && !(k <= 5 && ban.five.indexOf(r.id) >= 0); });
+      if (!can.length) can = left;
+      var x = R(st) * can.reduce(function (s, r) { return s + LOT[r.g].balls; }, 0), i = 0;
+      while (i < can.length - 1 && (x -= LOT[can[i].g].balls) >= 0) i++;
+      can[i].pick = k; out.push(can[i]); left.splice(left.indexOf(can[i]), 1);
+    }
+    return out;
+  }
+  // The first round. A team above the second apron has no balls: its pick goes in behind the lottery, 10 spots back (or to
+  // the end of the round). Everybody outside the lottery picks after it, worst record first.
   function draftOrder(st) {
     var F = fo(st), S = st.season, P = ensurePicks(st, S), snap = F.snap || { pay: {} };
-    var table = H.standings(st).slice().reverse(), order = table.map(function (r) { return r.team.id; });
-    // aprons: second apron moves the pick back 10 spots, beyond the aprons to the end of the round
-    var pen = order.map(function (id, i) { var tr = tierOf(snap.pay[id] || 0); return { id: id, key: tr >= 3 ? 100 + i : tr === 2 ? i + APRON2_DROP + 0.5 : i, tr: tr }; });
-    pen.sort(function (a, b) { return a.key - b.key; });
-    return pen.map(function (x, i) { return { pick: i + 1, orig: x.id, owner: P[x.id] || x.id, moved: x.tr >= 2 ? (x.tr >= 3 ? 'end' : 10) : 0 }; });
+    var field = lotteryField(st), ban = lotteryBans(st), tr = function (id) { return tierOf(snap.pay[id] || 0); };
+    field.forEach(function (r, i) { r.seed = i + 1; if (tr(r.id) >= 2) r.out = 1; });
+    var odds = lotteryOdds(fieldCounts(field)), drawn = drawLottery(st, field), inIt = {};
+    drawn.forEach(function (r) { inIt[r.id] = 1; });
+    var table = finalTable(st).reverse().map(function (r) { return r.team.id; });
+    var base = field.map(function (r) { return r.id; }); base = base.concat(table.filter(function (id) { return base.indexOf(id) < 0; }));
+    var rest = base.map(function (id, i) { var k = tr(id); return { id: id, key: k >= 3 ? 100 + i : k === 2 ? i + APRON2_DROP + 0.5 : i, tr: k }; })
+      .filter(function (x) { return !inIt[x.id]; }).sort(function (a, b) { return a.key - b.key; });
+    var order = drawn.map(function (r) { return { id: r.id, tr: 0 }; }).concat(rest)
+      .map(function (x, i) { return { pick: i + 1, orig: x.id, owner: P[x.id] || x.id, moved: x.tr >= 2 ? (x.tr >= 3 ? 'end' : 10) : 0 }; });
+    var pickOf = {}; order.forEach(function (o) { pickOf[o.orig] = o.pick; });
+    F.lottery = { s: S, n: drawn.length, rows: field.map(function (r) {
+      return { id: r.id, own: P[r.id] || r.id, g: r.g, seed: r.seed, w: r.w, l: r.l, pick: pickOf[r.id], balls: r.out ? 0 : LOT[r.g].balls, p1: r.out || r.id === ban.one || ban.five.indexOf(r.id) >= 0 ? 0 : round4(odds[r.g][0]), out: r.out || 0,
+        no1: r.id === ban.one ? 1 : 0, no5: ban.five.indexOf(r.id) >= 0 ? 1 : 0 };
+    }).sort(function (a, b) { return a.pick - b.pick; }) };
+    F.lotHist = (F.lotHist || []).filter(function (h) { return h.s < S; }).slice(-2).concat({ s: S, top: drawn.slice(0, 5).map(function (r) { return r.id; }) });
+    return order;
   }
+  function round4(x) { return Math.round(x * 1e4) / 1e4; }
+  function pct1(x) { return (Math.round(x * 1000) / 10).toFixed(1) + '%'; }
+  function lotteryNews(st) {
+    var L = fo(st).lottery, win = L.rows[0], own = win && H.team(st, win.own); if (!own || win.pick !== 1) return;
+    H.addNews(st, 'DRAFT LOTTERY: The ' + own.name + ' win the #1 pick' + (win.own !== win.id ? ' (from the ' + tn(st, win.id) + ')' : '') + ' on a ' + pct1(win.p1) + ' chance. Top five: ' +
+      L.rows.slice(0, 5).map(function (r) { return r.pick + '. ' + tn(st, r.own); }).join(', '));
+  }
+  // for the screens: the odds if the season ended today, or the result (this summer's; with `last`, the latest one held)
+  function lotteryView(st, last) {
+    var F = fo(st), L = F.lottery, S = st.season, live = !(L && (last || L.s === S)), rows, n;
+    if (live && last) return null;
+    if (live) {
+      var ban = lotteryBans(st), P = ensurePicks(st, S); rows = lotteryField(st);
+      rows.forEach(function (r) { if (tierOf(payroll(st, H.team(st, r.id))) >= 2) r.out = 1; });
+      var odds = lotteryOdds(fieldCounts(rows)); n = rows.length;
+      rows = rows.map(function (r, i) {
+        var o = r.out ? null : odds[r.g], no5 = ban.five.indexOf(r.id) >= 0 ? 1 : 0, no1 = r.id === ban.one ? 1 : 0;
+        return { id: r.id, own: P[r.id] || r.id, g: r.g, seed: i + 1, w: r.w, l: r.l, balls: o ? LOT[r.g].balls : 0, out: r.out || 0, p1: o && !no1 && !no5 ? o[0] : 0, p5: o && !no5 ? o.slice(0, 5).reduce(function (a, b) { return a + b; }, 0) : 0,
+          no1: no1, no5: no5 };
+      });
+    } else { rows = L.rows; n = L.n; }
+    var D = F.lastDraft, top = !live && D && D.s === L.s ? D.picks.filter(function (d) { return d.board === 1; })[0] : null;
+    return { live: live, season: live ? S : L.s, rows: rows, n: n, groups: LOT, seen: !live && !!L.seen, prize: top ? { name: top.name, pos: top.pos, pot: top.pot, age: top.age } : null };
+  }
+  function lotterySeen(st) { var L = fo(st).lottery; if (L) L.seen = 1; }
   // v63 (Shine): two rounds, 60 picks. Every class is generated around potential (pot, the ceiling the scouts project):
   // most years one or two franchise talents (POT 90+), sometimes three, rarely none. The class is the same for everyone;
   // each GM reads it his own way (his scouts' noise, his Risk) and drafts for his team (needs, an elite starter already
@@ -1105,14 +1214,16 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var nd = need[r.pos] || { adj: 0 };
     return { v: v + nd.adj, talent: v, need: nd.adj, potG: potG };
   }
-  function draftOrder2(st, first) {   // round 2: the plain standings order, every team keeps its own second-round pick
-    var table = H.standings(st).slice().reverse(), n = first.length;
-    return table.map(function (r, i) { return { pick: n + i + 1, orig: r.team.id, owner: r.team.id, moved: 0, round: 2 }; });
+  function draftOrder2(st, first) {   // round 2: the lottery picks turned around (#1 picks last of them), then the standings; every team keeps its own
+    var n = first.length, lot = fo(st).lottery.rows.filter(function (r) { return !r.out; }).map(function (r) { return r.id; }).reverse();
+    var ids = lot.concat(finalTable(st).reverse().map(function (r) { return r.team.id; }).filter(function (id) { return lot.indexOf(id) < 0; }));
+    return ids.map(function (id, i) { return { pick: n + i + 1, orig: id, owner: id, moved: 0, round: 2 }; });
   }
   function draft(st) {
     var F = fo(st), S = st.season, order = draftOrder(st);
     order.forEach(function (o) { o.round = 1; });
     order = order.concat(draftOrder2(st, order));
+    lotteryNews(st);
     var cls = draftClass(st, order.length + DRAFT_EXTRA);
     if (F.adds && F.adds.length) {   // v66: prospects the commissioner added join the class and the big board
       cls = cls.concat(F.adds.filter(function (r) { return r && r.attrs; })); F.adds = [];
@@ -1154,10 +1265,21 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
 
   // ------------------------------------------------------------------ trades
+  // what a pick is worth before anyone knows where it lands: a team headed for the lottery is priced on its odds at every spot
+  var LOT_FIELD = [3, 7, 4, 2], slotMemo = {}, worthMemo = {};
+  function slotWorth(k) {
+    if (slotMemo[k] != null) return slotMemo[k];
+    var o = 73.5 - k * 0.42, v = 0;
+    for (var y = 0; y < 4; y++) v += (ovrValue(projOvr(o, 20, y)) - rookieScale(k)) * Math.pow(0.88, y);
+    return (slotMemo[k] = v);
+  }
+  function pickWorth(est) {
+    if (worthMemo[est] != null) return worthMemo[est];
+    var g = 0, n = 0; while (g < LOT_FIELD.length && est > (n += LOT_FIELD[g])) g++;
+    return (worthMemo[est] = g === LOT_FIELD.length ? slotWorth(est) : lotteryOdds(LOT_FIELD)[g].reduce(function (s, p, k) { return s + p * slotWorth(k + 1); }, 0));
+  }
   function pickValue(st, T, s, orig) {
-    var C = ctx(st, H.team(st, orig)), est = s > st.season + 1 ? 15 : clamp(31 - C.rank, 1, 30);
-    var o = 73.5 - est * 0.42, v = 0;
-    for (var k = 0; k < 4; k++) v += (ovrValue(projOvr(o, 20, k)) - rookieScale(est)) * Math.pow(0.88, k);
+    var est = s > st.season + 1 ? 15 : clamp(31 - ctx(st, H.team(st, orig)).rank, 1, 30), v = pickWorth(est);
     var CT = ctx(st, T);
     return Math.max(1500, v + 6000) * (CT.strat === 'rebuild' ? 1.5 : CT.strat === 'contend' ? 0.65 : 1);
   }
@@ -1510,6 +1632,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     openOffseason: openOffseason, nextDay: nextDay, finishOffseason: finishOffseason, myAct: myAct,
     extensionView: extensionView, extensionAct: extensionAct, requestTrade: requestTrade, tradeLocked: tradeLocked, seasonsWithTeam: seasonsWithTeam,
     gmView: gmView, financeView: financeView, myContractView: myContractView, relView: relView, offseasonView: offseasonView,
+    lotteryView: lotteryView, lotterySeen: lotterySeen, _lotteryOdds: lotteryOdds, _draftOrder: draftOrder, _pickWorth: pickWorth,
     takeNotices: takeNotices, movesView: movesView, playerContract: playerContract, leagueFinance: leagueFinance, fmtM: fmtM, relWord: relWord, relAdj: relAdj, offerUtility: offerUtility,
     _tradeWindow: tradeWindow, _ctxBump: bump, _addToTeam: addToTeam, _removeFromTeam: removeFromTeam, _setContract: setContract, _boardValue: boardValue, audit: function (a) { AUDIT = a; }
   };
