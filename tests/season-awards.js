@@ -18,7 +18,7 @@ function checkBallot(s) {
   assert.equal(s.player.career.seasons.at(-1).honors[6][0][0], b.ids[6][0]);
 }
 
-let s = S.cmNew({seed: 5});
+let s = S.cmNew({seed: 19});   // a league where the first team finishes in its conference's top six (re-picked when the sim's numbers move)
 assert.equal(S.endRegularSeason(s, true), false);
 for (let i = 0; i < 100 && !S.seasonReady(s); i++) S.cmNight(s, {noSave: true});
 assert(S.seasonReady(s));

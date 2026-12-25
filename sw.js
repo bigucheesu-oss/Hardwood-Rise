@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '0c2d974f3a85';
+const VERSION = 'b92e4f119ca9';
 const FILES = {
 "./": "558869089d339644",
 "index.html": "558869089d339644",
@@ -11,14 +11,14 @@ const FILES = {
 "voice.js": "4ac962d8e134aa9b",
 "cityvoice.js": "8e8243bf0560dd25",
 "tendencies.js": "1b7d865116f60e07",
-"coach.js": "bb6dafc6d4a9ac6e",
+"coach.js": "b14878c4eb598af5",
 "money.js": "655cc80a184c4167",
-"frontoffice.js": "9a09a817fc0a9a9b",
+"frontoffice.js": "16d4bff2528b015c",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "a04416618bfe7d05",
 "hall.js": "16965850fa65178e",
 "saves.js": "77901d2e7e0ba578",
-"sim.js": "f0926d65e4fb7f1e",
+"sim.js": "12fd274b90b248a1",
 "dynamite.js": "9c2daf6f4eff496b",
 "tweeter.js": "378a2f458d38cee8",
 "endorse.js": "3475de919022ed2b",
@@ -69,9 +69,12 @@ const FILES = {
 "offday.js": "e62c83d072626eb0",
 "awards.js": "562a411854ecc4b2",
 "tour.js": "27641a7e61d36c58",
-"ui.js": "6acc3a781dcdd02a",
+"backstage.js": "8a5f4e9ccedd1eb3",
+"pregame.js": "b4bd3b991c4897e6",
+"ui.js": "c2561c1550653dcb",
 "style.css": "655bb92c31873542",
 "hall.css": "d16e955dcfd96f83",
+"music/arena.mp3": "ebc129d0dcc1ac03",
 "music/chosen.mp3": "f2426b747af2d21d",
 "music/crowd_bed.mp3": "1a8560e8129673b4",
 "music/crowd_cheer.mp3": "6f1719ff6353d999",
@@ -103,6 +106,8 @@ const FILES = {
 "voice/o_chosen.mp3": "192470b968289937",
 "voice/o_liga.mp3": "6b664c701b5be800",
 "voice/o_normal.mp3": "a4c736d4a5be5461",
+"voice/pa_home.mp3": "bcb68c942675ed84",
+"voice/pa_road.mp3": "0ecb627661139bf9",
 "voice/r_c1a.mp3": "30e7018fd0485019",
 "voice/r_c1b.mp3": "fd7cbd5bb1207da4",
 "voice/r_c2.mp3": "301a7e40199576cf",
@@ -261,12 +266,7 @@ const FILES = {
 "icons/icon-1024.png": "a8b0d43157ee8875",
 "icons/icon-192.png": "d30c3104ed22cdf9",
 "icons/icon-512.png": "2ffd3f6acc271ae9",
-"manifest.webmanifest": "a6d150ba875e3db9",
-"backstage.js": "8a5f4e9ccedd1eb3",
-"pregame.js": "b4bd3b991c4897e6",
-"music/arena.mp3": "ebc129d0dcc1ac03",
-"voice/pa_home.mp3": "bcb68c942675ed84",
-"voice/pa_road.mp3": "0ecb627661139bf9"
+"manifest.webmanifest": "a6d150ba875e3db9"
 };
 const CACHE = 'hardwood-rise-' + VERSION;
 const HASH_HDR = 'x-hr-hash';
