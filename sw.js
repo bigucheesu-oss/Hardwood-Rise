@@ -2,11 +2,11 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '0fca91f7c4ab';
+const VERSION = 'b78e60305a68';
 const FILES = {
 "./": "ca7e6c186e93cde4",
 "index.html": "ca7e6c186e93cde4",
-"sprites.js": "3e22815cdb256407",
+"sprites.js": "b43225a929ef7c3c",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
 "cityvoice.js": "8e8243bf0560dd25",
@@ -24,10 +24,10 @@ const FILES = {
 "endorse.js": "3475de919022ed2b",
 "dribble.js": "c1c1eab32003c20c",
 "dribbleai.js": "7cec8a349433fab8",
-"match.js": "7742c0481da450f9",
+"match.js": "a8401739897547ca",
 "contest.js": "89b29551224017e5",
 "moments.js": "9af4d1014ff37770",
-"scene.js": "42606b86015ca8f4",
+"scene.js": "1448eee1856c1464",
 "simseason.js": "68e71d89ce02de6a",
 "tutorial.js": "fd1c77807df426bb",
 "tutorial-liga.js": "817fc1be34ff361c",

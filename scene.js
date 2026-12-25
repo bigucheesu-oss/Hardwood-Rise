@@ -383,7 +383,7 @@ window.HR = window.HR || {};
     var D = this.drv, cd = this.rm.camDir, cr = this.rm.camRight;
     this.x = this.tx = D.x; this.z = this.tz = D.z; this.y = D.y; this.vy = 0;
     var p = D.pose, f = D.frame, fx = D.fx, fz = D.fz;
-    var dot = fx * cd.x + fz * cd.z, rt = fx * cr.x + fz * cr.z, view = this.view || 'f';
+    var dot = fx * cd.x + fz * cd.z, rt = fx * cr.x + fz * cr.z, view = this.view || 'f', vw0 = view;
     // hysteresis between views so a player turning doesn't flicker
     var side = !D.noSide && sideOK(p) && Math.abs(dot) < (view === 's' ? 0.66 : 0.5);
     if (side) view = 's';
@@ -398,15 +398,17 @@ window.HR = window.HR || {};
       var pd = D.pdir, lat = pd ? (pd[0] * cr.x + pd[1] * cr.z) / (Math.hypot(pd[0], pd[1]) || 1) * 3 : D.vx * cr.x + D.vz * cr.z;
       fl = (lat >= 0 ? 1 : -1) * (view === 'b' ? -1 : 1); if (Math.abs(lat) < 0.2 && this.dflip) fl = this.dflip; this.dflip = fl;
     } else if (p === 'drivef') fl = (D.hand || 1) < 0 ? 1 : -1;   // drawn with the ball in his left hand
-    this.pose = key; this.frame = f;
+    var str = STRIDE_N[p] && !(p === 'dribrun' && D.acting); if (str) view = this.view = vw0;   // v91 strideTex picks its own view
+    this.pose = key; this.frame = f; this.near = 0;
     var tx = p === 'handle' ? (this.handleTex(D.hdl, view === 'b') || this.tex(view === 'b' ? 'dribble@b' : 'dribble', 0)) : this.tex(key, f, fl < 0 && view !== 's');   // v18.1: mirrored frames keep a readable number
     if (p === 'handle') fl = 1;
+    else if (str) { var sd = this.strideTex(D); if (sd) { tx = sd.t; fl = sd.fl; this.pose = p + (this.view === 's' ? '@s' : this.isBack ? '@b' : ''); } }   // v91
     if (this.mat.map !== tx) { this.mat.map = tx; this.mat.emissiveMap = tx; }
     var im = tx.image, sw = ((im && im.width) || 38) * this.px, sh = ((im && im.height) || 64) * this.px;
-    this.mesh.position.set(this.x, this.y, this.z); this.mesh.scale.set(fl * sw, sh, 1);
+    this.mesh.position.set(this.x + cd.x * this.near, this.y, this.z + cd.z * this.near);   // v91 a long step: the back foot really is that much nearer the camera this.mesh.scale.set(fl * sw, sh, 1);
     this.shadow.position.set(this.x, 0.015, this.z);
     var k = clamp(1 - this.y * 0.3, 0.4, 1), bs = this.w * 0.72 * k; this.shadow.scale.set(bs, 1, bs);
-    if (this.refl) { this.refl.position.set(this.x, -this.y, this.z); this.refl.scale.set(fl * sw, -sh, 1); }
+    if (this.refl) { this.refl.position.set(this.x + cd.x * this.near, -this.y, this.z + cd.z * this.near); this.refl.scale.set(fl * sw, -sh, 1); }
     if (this.badge) { this.badge.position.set(this.x, this.y + this.h + 0.2 + Math.sin(now * 3 + this.t) * 0.03, this.z); this.badge.visible = this.mesh.visible; }
   };
   // v13 (Shine's dribble circle): the live handle. The engine gives the lean and the ball as numbers in screen terms
@@ -426,13 +428,41 @@ window.HR = window.HR || {};
         if (Math.abs(bl) > 0.08) this.hbs = bl > 0 ? 1 : -1;
         if (Math.abs(q.bl) > 0.3 && Math.abs(bl) < 0.34) bl = (this.hbs || 1) * 0.34;
         Q = q = { lat: m00 * q.lat + m01 * q.fwd, fwd: m10 * q.lat + m11 * q.fwd, hl: m00 * q.hl + m01 * q.fwd * 0.7, bl: bl, bf: m10 * q.bl + m11 * q.bf,
-          bh: q.bh, dep: q.dep, low: q.low, rise: q.rise, snap: q.snap, push: q.push, st: q.st, sv: q.sv };
+          bh: q.bh, dep: q.dep, low: q.low, rise: q.rise, snap: q.snap, push: q.push, st: q.st, sv: q.sv, go: q.go, dx: m00 * q.dx + m01 * q.dy, dy: m10 * q.dx + m11 * q.dy };
       }
     }
     // seen from the front his right is on the left of the screen, and "up the screen" is behind him
-    if (!back) Q = { lat: -q.lat, fwd: -q.fwd, hl: -q.hl, bl: -q.bl, bf: -q.bf, bh: q.bh, dep: q.dep, low: q.low, rise: q.rise, snap: q.snap, push: q.push, st: q.st, sv: q.sv };
+    if (!back) Q = { lat: -q.lat, fwd: -q.fwd, hl: -q.hl, bl: -q.bl, bf: -q.bf, bh: q.bh, dep: q.dep, low: q.low, rise: q.rise, snap: q.snap, push: q.push, st: q.st, sv: q.sv, go: q.go, dx: -q.dx, dy: -q.dy };
     try { c = s.handle(src.look, src.kit, Q, back); } catch (e) { c = null; }
+    return this.dynTex(c);
+  };
+  // v91 (Shine): a man on the drive is drawn striding the way he is really going, tipped into his turn, from wherever the
+  // camera is. The engine gives the step, the way he's going and the lean; HR.Sprites.stride draws that body.
+  var STRIDE_N = { drive: 6, drivef: 8, dribrun: 8 };   // the run up the floor with the ball too (but not a spin move, which turns on the spot)
+  Actor.prototype.strideTex = function (D) {
+    var s = S(), src = this.src, n = STRIDE_N[D.pose], cd = this.rm.camDir, cr = this.rm.camRight, c = null;
+    if (!s || typeof s.stride !== 'function' || !src || !src.look) return null;
+    var v = D.pdir, gx = v ? v[0] : D.vx, gz = v ? v[1] : D.vz, gl = Math.hypot(gx, gz); if (gl < 0.3) { gx = D.fx; gz = D.fz; gl = Math.hypot(gx, gz) || 1; }
+    gx /= gl; gz /= gl;
+    var rt = gx * cr.x + gz * cr.z, dot = gx * cd.x + gz * cd.z, view = this.view;     // the way he is GOING picks the view
+    if (view !== 'f' && view !== 'b' && view !== 's') view = 'f';
+    if (!D.noSide && Math.abs(dot) < (view === 's' ? 0.5 : 0.34)) view = 's';
+    else if (view === 's' || Math.abs(dot) > 0.2) view = dot < 0 ? 'b' : 'f';
+    this.view = view; this.isBack = view === 'b';
+    // the picture he is on: the engine's own step when it is driving the pose, else the frame it asked for
+    var ph = D.phase != null ? ((D.phase % 1) + 1) % 1 : -1; if (Math.floor(ph * n) !== D.frame) ph = ((D.frame || 0) + 0.5) / n;
+    var hand = (D.out || D.hand || 1) < 0 ? -1 : 1, q = { ph: ph, hand: hand, amp: v || !D.vx ? 1 : clamp(0.55 + Math.hypot(D.vx, D.vz) * 0.1, 0.7, 1) }, fl = 1;
+    if (view === 's') { fl = rt >= 0 ? 1 : -1; q.dx = 1; q.dy = 0; q.far = hand * fl < 0; }
+    else {
+      // own right is the screen's right from behind, its left from in front; the lean tips him toward the right of his line
+      var k = view === 'b' ? 1 : -1; q.dx = rt * k; q.dy = Math.abs(dot); q.lean = (D.lean || 0) * Math.abs(dot);
+    }
+    try { c = s.stride(src.look, src.kit, q, view); } catch (e) { c = null; }
+    var t = this.dynTex(c); return t ? { t: t, fl: fl } : null;
+  };
+  Actor.prototype.dynTex = function (c) {
     if (!c || !c.width) return null;
+    this.near = (c.near || 0) * this.px;
     var d = this.dyn;
     if (!d || d.cv.width !== c.width || d.cv.height !== c.height) {
       if (d) d.tex.dispose();
@@ -2800,7 +2830,7 @@ window.HR = window.HR || {};
       var p = pr[0], a = pr[1], D = a.drv || (a.drv = {});
       mid(p, D); D.vx = p.vx; D.vz = p.vz; D.fx = p.fx; D.fz = p.fz; D.pose = p.pose; D.frame = p.frame;
       var A = p.act; if (A && A.lat) { D.lx = A.lat[0]; D.lz = A.lat[1]; }
-      D.pdir = p.pdir || null; D.hand = p.hand || 1; D.hdl = p.pose === 'handle' ? p.hdl : null;
+      D.pdir = p.pdir || null; D.hand = p.hand || 1; D.out = p.out || D.hand; D.phase = p.phase; D.acting = !!(p.act || p.co); D.lean = p.lean || 0; D.hdl = p.pose === 'handle' ? p.hdl : null;
       D.noSide = !!p.noSide; a.hidden = !!p.hidden;   // v19: a player the scene is told not to draw, or never to draw in profile
     });
     (rm.refMap || []).forEach(function (pr) {

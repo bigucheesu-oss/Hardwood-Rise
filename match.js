@@ -212,11 +212,35 @@
     }
   };
   function wt(m, p) { return (p.anchor ? 0.25 : m.ball.holder === p ? (p.drive ? 0.8 : 0.45) : p.guardBall ? 0.6 : 1) * (p.push || 1); }
+  // v91 (Shine): the ball rides in the outside hand on a drive: the lead side when he is going across, away from the man
+  // who is on his hip when he is going at the rim. Picked once, as the stride starts
+  // (or when he switches hands). Only how he is drawn: p.hand, which the game plays by, is left alone.
+  MP._outside = function (p, fx, fz, sp) {
+    var rt = sp > 0.1 ? (p.vz * fx - p.vx * fz) / sp : 0, d = this._defOf ? this._defOf(p) : null, k = 0;   // rt: toward his own right (facing the rim)
+    if (Math.abs(rt) > 0.45) k = rt;
+    else if (d) { var ox = d.x - p.x, oz = d.z - p.z, o = oz * fx - ox * fz; if (hyp(ox, oz) < 1.6 && Math.abs(o) > 0.25) k = -o; }
+    if (k) p.out = k > 0 ? 1 : -1; else if (!p.out) p.out = p.hd && p.hd.I && p.hd.I.side < 0 ? -1 : 1;
+  };
+  // v91 how far his whole body is tipped, -1..1 toward the right of the way he is going: into the turn (the harder he is
+  // turning at speed, the more), and into a man who is on his hip
+  MP._leanTick = function (p, dt, sp) {
+    var want = 0;
+    if (sp > 1.5 && p.lvx != null && dt > 0) {
+      var ax = (p.vx - p.lvx) / dt, az = (p.vz - p.lvz) / dt;
+      want = clamp((az * p.vx - ax * p.vz) / sp / 9, -1, 1);
+      var d = this.ball.holder === p && this._defOf ? this._defOf(p) : null;
+      if (d) { var ox = d.x - p.x, oz = d.z - p.z, dd = hyp(ox, oz), o = (oz * p.vx - ox * p.vz) / sp / (dd || 1); if (dd < 0.95 && Math.abs(o) > 0.5) want += (o > 0 ? 0.35 : -0.35) * clamp((0.95 - dd) / 0.3, 0, 1); }
+    }
+    p.lvx = p.vx; p.lvz = p.vz;
+    p.lean = (p.lean || 0) + (clamp(want, -1, 1) - (p.lean || 0)) * (1 - Math.exp(-dt / 0.13));
+  };
   MP._anim = function (p, dt) {
     var sp = hyp(p.vx, p.vz), pose, hasB = this.ball.holder === p;
+    this._leanTick(p, dt, sp);
     if (p.stun > 0) { p.pose = 'stumble'; p.t += dt; p.frame = Math.floor(p.t * 4) % 2; return; }
     p.pdir = null;
-    if (!hasB) p.hand = 0;
+    if (!hasB) p.hand = p.out = 0;
+    if (p.hand !== p.outH) { if (p.hand) p.out = p.hand; p.outH = p.hand; }
     if (p.act && p.act.pose) { p.pose = p.act.pose; p.frame = p.act.frame || 0; p.pdir = p.act.pdir || null; return; }
     if (p.scr && sp < 0.5) { p.pose = 'screen'; p.t += dt; p.frame = Math.floor(p.t * 2) % 2; return; }
     if (hasB) {
@@ -230,7 +254,7 @@
       else if (this._hdlOn(p) && p.hdl && pose !== 'triple') {
         var udr = p.drive && (p.drive.user || p.drive.ai) && (p.wasH ? p.drive.t > 0.2 && sp > 2.6 : sp > 1.5);   // once striding, stay striding
         if (!udr) { p.pose = 'handle'; p.frame = 0; p.wasH = true; return; }
-        if (p.wasH) { p.wasH = false; p.phase = 0; }
+        if (p.wasH) { p.wasH = false; p.phase = p.hd ? p.hd.st : 0; }   // v91 the legs carry on round: no reset between the handle and the stride
       }
       // v11.2 attacking: low and leaning into it. Sideways (relative to the rim) it's the lunge-dribble, at the rim the low push
       var hx = this.teams[p.team].s * HX, rx = hx - p.x, rz = -p.z, rl = hyp(rx, rz) || 1;
@@ -239,7 +263,8 @@
         // v18.1: the stride he started the drive in is the stride he keeps unless his line really changes (no pop between views)
         pose = side > sp * (p.pose === 'drive' ? 0.46 : p.pose === 'drivef' ? 0.78 : 0.62) ? 'drive' : 'drivef';
         if (pose === 'drive') p.pdir = [p.vx, p.vz];
-      }
+        if (p.pose !== 'drive' && p.pose !== 'drivef') this._outside(p, rx / rl, rz / rl, sp);
+      } else if (pose === 'dribrun' && !p.out) this._outside(p, rx / rl, rz / rl, sp);
     }
     else if (p.guardBall && sp < 4.4) {
       var lat = p.fx * p.vz - p.fz * p.vx;
@@ -2254,7 +2279,7 @@
     var m = this, hd = H.hd, I = hd.I, B = hd.B, sp = hyp(H.vx, H.vz), dr = H.drive;
     var on = I.st === 'in', q = H.hdl || (H.hdl = {});
     hd.snap *= Math.exp(-dt * 7); hd.push = Math.max(0, hd.push - dt * 3.2); hd.rise = Math.max(0, hd.rise - dt * 2.6);
-    hd.st = (hd.st + sp * dt / 0.95) % 1; hd.sv += (clamp(sp / 1.6, 0, 1) - hd.sv) * (1 - Math.exp(-dt * 10));
+    hd.go = clamp((sp - 1.1) / 1.9, 0, 1); hd.st = (hd.st + sp * dt / lerp(0.95, STRIDE.drivef, hd.go)) % 1;   // v91 go: how much of a run his legs are in hd.sv += (clamp(sp / 1.6, 0, 1) - hd.sv) * (1 - Math.exp(-dt * 10));
     var lat = hd.lat, fwd = hd.fwd, tb, tf;
     if (dr) {                 // the launch: everything goes with the first step
       var dx = dr.dir[0] * B.rx + dr.dir[1] * B.rz, dy = dr.dir[0] * B.fx + dr.dir[1] * B.fz, k = 1 - Math.exp(-dt * 16);
@@ -2278,6 +2303,7 @@
     if (m.time > hd.depT) hd.dep = 1;
     q.lat = lat; q.fwd = fwd; q.hl = hd.hl; q.bl = hd.bl; q.bf = hd.bf; q.bh = bh; q.dep = hd.dep; q.low = hd.low; q.rise = hd.rise;
     q.snap = Math.min(1, hd.snap); q.push = hd.push; q.st = hd.st; q.sv = hd.sv; q.side = I.side;
+    q.go = hd.go; if (sp > 0.4) { q.dx = (H.vx * B.rx + H.vz * B.rz) / sp; q.dy = (H.vx * B.fx + H.vz * B.fz) / sp; } else if (q.dx == null) { q.dx = 0; q.dy = 1; }
     // whose right and forward these numbers are in: null = already the screen's (yours); the scene turns the others
     q.B = hd.user ? null : B;
     return q;
