@@ -14,8 +14,9 @@ the dark. `pregame.js` is all of it.
   particular team or man, so generated players and later seasons work the same.
 - `love` (how the building feels about you) comes from home or away and fame: it decides the hands over the rail, the
   cheers or boos, how much staff daps you up.
-- The announcer is `voice/pa/*.mp3`: `n0..n99` at home, `f0..f99` flat on the road, the positions, and `t_<nickname>` for
-  each team. A new team nickname needs a clip; without one he simply leaves the name out.
+- The announcer is `voice/pa_home.mp3` and `voice/pa_road.mp3`: many short clips end to end, cut apart by the lengths in
+  `PA` (pregame.js). `n0..n99` at home, `f0..f99` flat on the road, the positions, and `t_<nickname>` for each team. A new
+  team nickname needs a clip; without one he leaves the name out. The clips and `papack.py` are in the shared voice-src.
 - `music/arena.mp3` loops from 0.5 s for 13.7143 s and is heard through the walls until you reach the floor.
 - `sprites.js`: `actor8` (any pose, any clothes, front/side/back/seated, something in the hand), `gait` options `five` (an
   arm out for a hand) and `item`; a warm-up's `casual.back` is the number on it.
