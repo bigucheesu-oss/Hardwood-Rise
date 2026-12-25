@@ -1146,7 +1146,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       });
     } else { rows = L.rows; n = L.n; }
     var D = F.lastDraft, top = !live && D && D.s === L.s ? D.picks.filter(function (d) { return d.board === 1; })[0] : null;
-    return { live: live, season: live ? S : L.s, rows: rows, n: n, groups: LOT, seen: !live && !!L.seen, prize: top ? { name: top.name, pos: top.pos, from: top.from || null, h: top.h, s2: top.s2, age: top.age } : null };
+    return { live: live, season: live ? S : L.s, rows: rows, n: n, groups: LOT, seen: !live && !!L.seen, prize: top ? { name: top.name, pos: top.pos, from: top.from || null, h: top.h, s2: top.s2, age: top.age, gen: top.gen } : null };
   }
   function lotterySeen(st) { var L = fo(st).lottery; if (L) L.seen = 1; }
   // v63 (Shine): two rounds, 60 picks. Every class is generated around potential (pot, the ceiling the scouts project):
@@ -1257,8 +1257,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var c = setContract(st, best, t.id, rookieScale(slot.pick), r1 ? 4 : 2, { rookie: true });
       if (!r1) c.ng = 1;
       best.draft = { s: S, pick: slot.pick, team: t.id, round: slot.round };
-      F.lastDraft.picks.push({ pick: slot.pick, round: slot.round, tid: t.id, orig: slot.orig, pid: best.id, name: best.name, pos: best.pos, ovr: best.ovr, pot: best.pot, age: best.age, board: best.board, flag: best.flag || null, why: why, moved: slot.moved, h: best.col ? best.col.h : null, s2: best.col ? best.col.s2 : null, from: fromTxt(best, '').trim() || null, u: best.col && best.col.L.length ? best.col.L[best.col.L.length - 1][1] : null });
+      F.lastDraft.picks.push({ pick: slot.pick, round: slot.round, tid: t.id, orig: slot.orig, pid: best.id, name: best.name, pos: best.pos, ovr: best.ovr, pot: best.pot, age: best.age, board: best.board, flag: best.flag || null, why: why, moved: slot.moved, h: best.col ? best.col.h : null, s2: best.col ? best.col.s2 : null, from: fromTxt(best, '').trim() || null, gen: best.col && best.col.gen === 1 ? 1 : undefined, u: best.col && best.col.L.length ? best.col.L[best.col.L.length - 1][1] : null });
       var trd = slot.owner !== slot.orig ? ' (from the ' + tn(st, slot.orig) + ')' : '';
+      if (best.col && best.col.gen === 1) H.addNews(st, 'FACE OF THE LEAGUE: The ' + t.name + ' take generational prospect ' + best.name + ' at #' + slot.pick + trd + '. The scouts expect him to change the league');
       if (slot.pick <= 5 || pcOf(best) >= 88 || best.flag === 'question' && slot.pick <= 15) H.addNews(st, 'DRAFT: With the #' + slot.pick + ' pick' + trd + ', the ' + t.name + ' select ' + best.name + ' (' + best.pos + ', ' + best.age + fromTxt(best, ', ') +
         (best.flag === 'question' ? ', a controversial pick' : best.flag === 'raw' ? ', a raw teenager' : '') + (why === 'need' ? ', filling a need' : best.board + 5 < slot.pick ? ', a steal at #' + slot.pick : '') + ')');
       logMove(st, 'draft', '#' + slot.pick + ' ' + t.name + trd + ': ' + best.name + ' (' + best.pos + ', ' + best.ovr + ' OVR, POT ' + best.pot + ')' + (slot.moved ? ' · pick moved by the apron' : ''), [t.id], { pid: best.id });

@@ -61,7 +61,7 @@
   function town(ct) { return !ct ? '' : ct[0] < 0 ? D.ABROAD[ct[1]][0] + ', ' + D.ABROAD[ct[1]][1] : D.STATES[ct[0]][5][ct[1]] === D.STATES[ct[0]][1] ? D.STATES[ct[0]][1] : D.STATES[ct[0]][5][ct[1]] + ', ' + D.STATES[ct[0]][1]; }
 
   // the save keeps every player as a plain list in this order (no field names a thousand times over)
-  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt'];
+  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen'];   // saved by position: add to the end
   function pack(k) { var a = FLD.map(function (n) { var v = k[n]; return v === undefined ? null : n === 'S' && !v[0] ? 0 : v; }); while (a.length && a[a.length - 1] === null) a.pop(); return a; }
   function unpack(a) { var k = {}; for (var i = 0; i < a.length; i++) if (a[i] !== null) k[FLD[i]] = a[i]; if (k.S === 0) k.S = blank(); return k; }
   function packed() { var o = {}; for (var n in this) if (n !== 'toJSON' && n !== '_quiet') o[n] = n === 'pl' || n === 'hs' ? this[n].map(pack) : this[n]; o.pk = 1; return o; }
@@ -106,7 +106,7 @@
   // one year older: he closes part of the gap to his own ceiling. Minutes, coaching, work ethic and luck decide how much.
   // A few are slow: their bodies or their heads catch up in the pros, years later. Nobody can see it, and it is why a star is
   // sometimes picked fortieth. (Read from his id, so it is the same all his life.)
-  function slow(k) { var u = u01(k.id + 'slow'); return u < 0.13 ? 0.12 + u * 3 : u < 0.2 ? 0.7 : 1; }
+  function slow(k) { if (k.gen) return 1; var u = u01(k.id + 'slow'); return u < 0.13 ? 0.12 + u * 3 : u < 0.2 ? 0.7 : 1; }
   function grow(C, k, dev, played) {
     var a0 = clamp(k.a, 17, 23), base = 1 - GAP[a0 + 1] / GAP[a0], gap = k.T - k.o;
     k.a++;
@@ -165,7 +165,7 @@
   // what the recruiting services see: ability today, a nose for upside (not a good one), the platform he plays on, and luck
   function hsPerceived(C, k) {
     var big = k.ct[0] >= 0 ? D.STATES[k.ct[0]][4] : 5;
-    return k.o + (k.T - potFrom(k.o, 17)) * 0.13 + tools(k) * 0.35 + (D.HIGH[k.hs][3] ? 1.3 : 0) + (big >= 6 ? 0.5 : big <= 1 ? -1.6 : 0) + gauss(C) * 3;
+    return k.o + (k.T - potFrom(k.o, 17)) * 0.13 + tools(k) * 0.35 + (D.HIGH[k.hs][3] ? 1.3 : 0) + (big >= 6 ? 0.5 : big <= 1 ? -1.6 : 0) + gauss(C) * 3 + (k.gen ? 30 : 0);
   }
   // half stars by standing in the class, nudged by how strong the class is
   var HS_CUT = [[10, 0.055], [9, 0.135], [8, 0.29], [7, 0.465], [6, 0.61], [5, 0.735], [4, 0.84], [3, 0.905], [2, 0.955]];
@@ -196,8 +196,21 @@
     if (k.a >= 17 && k.hr > 90 && chance(C, 0.1)) ha.late = 1;                // only started playing late
     k.ha = ha;
   }
-  function makeClass(st, C, n) {
-    var cls = classPots(C, n).map(function (pot) {
+  // Once in a while (about one class in eight) a player comes along whom everybody can see: far ahead of his age, built for the
+  // position, the No. 1 recruit in the country from the first day. Four times in five the ceiling is as high as it looks.
+  // `gen`: 1 while the country believes it, 2 once his college seasons have cooled the talk. Never two at a time.
+  var GEN_ODDS = 0.12;
+  function genOn(k) { return k.gen === 1; }
+  function makeClass(st, C, n, older) {
+    var G = !older && !C.pl.concat(C.hs).some(genOn) && chance(C, GEN_ODDS), pots = classPots(C, n);
+    if (G) { pots.sort(function (a, b) { return b - a; }); pots[0] = chance(C, 0.8) ? 96 + rnd(C) * 3 : 86 + rnd(C) * 6; }
+    var cls = pots.map(function (pot, i) {
+      if (G && i === 0) {
+        var ps = POS[ri(C, 0, 4)], o = 70 + ri(C, 0, 3), g = null, q;
+        for (var t = 0; t < 10 && (!g || g.T < Math.round(pot) - 1); t++) { q = makeKid(st, C, ps, Math.round(pot), 17, o); if (!g || q.T > g.T) g = q; }   // a body that can carry a ceiling like this
+        g.gen = 1; g.X = pot >= 95 ? ri(C, 2, 4) : -ri(C, 0, 2);
+        var up = ri(C, 1, 2); g.lk[6] = Math.min(88, g.lk[6] + up); g.lk[2] = Math.min(g.lk[6] + 9, g.lk[2] + up + 2); return g;
+      }
       var pos = POS[ri(C, 0, 4)], early = gauss(C), late0 = 0, late = chance(C, 0.055) ? 14 + rnd(C) * 9 : chance(C, 0.08) ? 5 + rnd(C) * 7 : chance(C, 0.1) ? -5 - rnd(C) * 5 : 0;   // a few nobody has noticed yet, some bloom late, some early
       if (slow({ id: 'k' + C.nid }) < 0.6) late0 = 6 + rnd(C) * 7;
       var o = clamp(pot - gapAt(17, pot) - early * 4 - late - late0, 34, Math.min(pot - 4, 71));
@@ -244,10 +257,10 @@
   function nilIdx(v) { return clamp(Math.log(Math.max(60, v) / 100) / Math.log(150) * 100, 0, 100); }
   function standard(C, u) { return clamp(0.15 + pullOf(C, u) * 4.45, 0.8, 4.6); }   // the stars this program is used to
   var MV = [3, 5, 8, 15, 30, 60, 120, 220, 420, 750, 1400];   // NIL value ($K a year) by half star
-  function recruitValue(k) { return MV[k.h] * (k.hr <= 25 ? 1 + (26 - k.hr) * 0.045 : 1); }
+  function recruitValue(k) { return MV[k.h] * (genOn(k) ? 1.7 : 1) * (k.hr <= 25 ? 1 + (26 - k.hr) * 0.045 : 1); }
   function playerValue(k) {   // a returning player or a transfer: his reputation now, and what he just did
     var i = clamp(Math.round(k.r * 2), 0, 10), S = lastLine(k), pp = S ? S.pts / Math.max(1, S.gp) : 0;
-    return MV[i] * (0.85 + clamp(pp / 20, 0, 1.2) * 0.8);
+    return MV[i] * (genOn(k) ? 1.7 : 1) * (0.85 + clamp(pp / 20, 0, 1.2) * 0.8);
   }
   function lastLine(k) {   // this season's (or his last season's) line as an object
     var S = k.S && k.S[0] ? k.S : null; if (S) return tot(S);
@@ -258,11 +271,20 @@
   function lineObj(l) { var o = {}; LN.forEach(function (n, i) { o[n] = l[i] || 0; }); return o; }
   function lineOf(C, k) { var S = k.S; return [C.s, k.u, k.y].concat([0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(function (i) { return S[i]; })); }
 
+  // the board before there is anything to watch: last season's names, the freshmen and what the scouts already know
+  function opening(C) { if (C.ph === 'season' && !C.mock.length && C.pl.length) C.mock = mockDraft(C); }
+  function genWatch(st, C) {
+    C.hs.concat(C.pl).filter(genOn).forEach(function (k) {
+      if (!k.y) news(st, C, 'GENERATIONAL: ' + name(k) + ', a ' + H.fmtHeight(ht(k)) + ' ' + k.p + ' from ' + town(k.ct) + ', is being called the best prospect in a generation. He picks a college this season.', { k: 'gen', id: k.id, big: 1 });
+      else news(st, C, 'GENERATIONAL: ' + name(k) + ' ' + (k.y === 1 ? 'opens his freshman season' : 'is back') + ' at ' + L_(k.u).name + '. Pro scouts already see the next face of the league.', { k: 'gen', id: k.id, u: k.u, big: 1 });
+    });
+  }
+
   // ------------------------------------------------------------------ a new world
   function ensure(st) {
     if (!H || !st || !st.league) return null;
     var C = st.col;
-    if (C && C.v === MODEL) { wake(C); catchUp(st, C); return C; }
+    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); return C; }
     var S = st.season || 1, done = st.phase === 'offseason' && st.fo && st.fo.lastDraft && st.fo.lastDraft.s === S;   // an older save past its draft gets next season's world
     C = st.col = { v: MODEL, rng: hash('college:' + (st.player && st.player.name || '') + ':' + (st.rng >>> 0) + ':' + S), nid: 1, s: done ? S + 1 : S, s0: done ? S + 1 : S, w: 0, ph: 'season',
       sc: [], pl: [], hs: [], out: [], news: [], hist: [], rec: {}, ar: {}, sch: [], gm: [], por: [], mock: [], tr: null };
@@ -277,8 +299,9 @@
     seniors(st, C);
     startSeason(st, C, true);
     if (done) C.wait = 1;            // it tips off with the next pro season
+    genWatch(st, C);
     delete C._quiet;
-    catchUp(st, C);
+    catchUp(st, C); opening(C);
     return C;
   }
   // four years of classes that have already chosen: the best of the older ones are gone to the pros
@@ -286,7 +309,7 @@
     var need = C.sc.map(function () { return ROSTER; }), have = C.sc.map(function () { return [0, 0, 0, 0, 0]; });
     for (var y = 1; y <= 4; y++) {
       var S1 = C.s; C.s = S1 - y;                                // he picked a school y years ago
-      var cls = makeClass(st, C, [0, 238, 226, 218, 212][y]);
+      var cls = makeClass(st, C, [0, 238, 226, 218, 212][y], y > 1);
       for (var i = 1; i < y; i++) cls.forEach(function (k) { grow(C, k, 0.5, 16); });
       cls.forEach(function (k) { k.a = 17 + y + (k.a > 17 + y - 1 ? 1 : 0); });
       cls = cls.filter(function (k) {
@@ -343,7 +366,7 @@
   // ------------------------------------------------------------------ the schedule
   // 16 games outside the conference (two of them in midseason), then 14 inside it, everybody twice.
   function startSeason(st, C, first) {
-    C.w = 0; C.ph = 'season'; C.gm = []; C.tr = null; C.por = []; C.mock = []; C.ct = null; C.awd = null; C.dec = [];
+    C.w = 0; C.ph = 'season'; C.gm = []; C.tr = null; C.por = []; C.mock = []; C.mk0 = null; C.ct = null; C.awd = null; C.dec = [];
     var x = rt(C); x.pow = null; dirty(C);
     C.sc.forEach(function (s) { s.w = s.l = s.cw = s.cl2 = 0; s.rk = 0; s.sk = 0; });
     C.pl.forEach(function (k) { if (!k.S) k.S = blank(); });
@@ -455,8 +478,9 @@
       S[0]++; if (i < 5) S[1]++; S[2] += mn; S[3] += z[0]; S[4] += z[1]; S[5] += z[2]; S[6] += z[3]; S[7] += z[4]; S[8] += z[5]; S[9] += z[6]; S[10] += z[7]; S[11] += z[8]; S[12] += z[9]; S[13] += z[10]; S[14] += z[11];
       S[15] = r1(S[15] + g2); S[16] = Math.round(S[16] + g2 * g2); if (el) { S[17]++; S[18] = r1(S[18] + g2); } if (z[0] > S[19]) S[19] = z[0];
       if (post) { k.pt = k.pt || [0, 0]; k.pt[0]++; k.pt[1] = r1(k.pt[1] + g2 + (sc[e] > sc[1 - e] ? 3 : 0)); }
+      if (g2 > (x.wk ? x.wk.g : 15)) x.wk = { g: g2, k: k, z: z, o: T[1 - e] };
       if (z[0] >= 25) gameRecord(st, C, k, z, T[1 - e]);
-      if (k.a < 30 && rnd(C) < 0.0032) { k.inj = C.w + ri(C, 3, 13); if (k.s2 >= 8) news(st, C, 'INJURY: ' + name(k) + ' (' + L_(k.u).short + ') is out for about ' + Math.max(1, Math.round((k.inj - C.w) / 3)) + ' week' + (k.inj - C.w > 4 ? 's' : '') + '.', { k: 'inj', id: k.id, u: k.u }); }
+      if (k.a < 30 && rnd(C) < 0.0032) { k.inj = C.w + ri(C, 3, 13); if (k.s2 >= 9 || C.mock.indexOf(k.id) >= 0 && C.mock.indexOf(k.id) < 14) news(st, C, 'INJURY: ' + name(k) + ' (' + L_(k.u).short + ') is out for about ' + Math.max(1, Math.round((k.inj - C.w) / 3)) + ' week' + (k.inj - C.w > 4 ? 's' : '') + '.', { k: 'inj', id: k.id, u: k.u }); }
     }
     return [sc[0], sc[1], ot];
   }
@@ -496,7 +520,7 @@
   function form(C, k) {
     var S = k.S; if (!S || S[0] < 4) return null;
     var gp = S[0], g = S[15] / gp, mp = S[2] / gp, z = level(C, k.u), s = C.sc[k.u], w = s.w + s.l ? s.w / (s.w + s.l) : 0.5, sd = Math.sqrt(Math.max(0, S[16] / gp - g * g));
-    var v = 1.22 + (g - 7.5) * 0.32 + z * (z > 0 ? 0.68 : 0.6) + (rate(C, k).d - 53) * 0.028 * clamp(mp / 30, 0, 1.1) + (w - 0.5) * 0.7 + (sd > 7 ? -0.12 : sd < 4.5 && g > 9 ? 0.12 : 0) + (S[17] >= 3 ? clamp(S[18] / S[17] - g, -4, 4) * 0.05 : 0) + (k.y === 1 ? 0.2 : k.y === 4 ? -0.08 : 0);
+    var v = 1.22 + (g - 7.5) * 0.32 + z * (z > 0 ? 0.68 : 0.48) + (rate(C, k).d - 53) * 0.028 * clamp(mp / 30, 0, 1.1) + (w - 0.5) * 0.7 + (sd > 7 ? -0.12 : sd < 4.5 && g > 9 ? 0.12 : 0) + (S[17] >= 3 ? clamp(S[18] / S[17] - g, -4, 4) * 0.05 : 0) + (k.y === 1 ? 0.2 : k.y === 4 ? -0.08 : 0);
     if (mp >= 26 && z > 0.6) v += 0.15;   // a starter in a real league
     return { v: clamp(v, 0, 5.3), w: clamp(mp / 20, 0.6, 1) * clamp(gp / 12, 0.4, 1), g: g, z: z };
   }
@@ -505,6 +529,7 @@
     C.pl.forEach(function (k) {
       var f = form(C, k); if (!f || k.inj > C.w) return;
       k.r = clamp(Math.round((k.r + (f.v - k.r) * (f.v > k.r ? 0.128 : 0.092) * f.w) * 1000) / 1000, 0, 5);
+      if (genOn(k) && k.r < 4.1) { k.gen = 2; news(st, C, 'HYPE COOLS: ' + name(k) + ' (' + L_(k.u).short + ') was called the best prospect in a generation. ' + line(k) + ' has the scouts asking questions.', { k: 'gen', id: k.id, u: k.u, big: 1 }); }
       var was = k.s2, now = k.r * 2;
       if (Math.abs(now - was) > 0.72) { k.s2 = clamp(Math.round(now), 0, 10); if (k.s2 > was && k.h <= 5 && k.s2 >= 8 && was < 8) news(st, C, 'BREAKOUT: ' + name(k) + ', a ' + starTxt(k.h) + ' recruit out of ' + D.HIGH[k.hs][0] + ', is now one of the best players in the country at ' + L_(k.u).short + ' (' + line(k) + ').', { k: 'star', id: k.id, u: k.u, big: k.h <= 4 }); }
     });
@@ -533,8 +558,9 @@
     var base = potFrom(clamp(now, 38, 80), a), t = tools(k);
     var c = base * 0.6 + (k.T + k.X * 0.3) * 0.27 + (57 + k.h * 2.9) * 0.13 + t * 0.62 + adj * 0.35 + n * 0.55;
     if (a >= 23) c -= 0.8;
+    if (genOn(k)) c = Math.max(c, 94.5);   // everybody has seen it, and everybody says it
     c = clamp(c, 45, 96.5);
-    var v = now * 0.42 + c * 0.58 + Math.pow(Math.max(0, c - 84), 1.4) * 0.35;
+    var v = now * 0.42 + c * 0.58 + Math.pow(Math.max(0, c - 84), 1.4) * 0.35 + (genOn(k) ? 4 : 0);
     return (x.stock[k.id] = { now: now, c: Math.round(c * 10) / 10, v: v, t: t, adj: adj, tov: tov, eff: eff, form: f });
   }
   function stockRaw(k) { return potFrom(k.o, k.a) * 0.6 + k.T * 0.4; }   // before there are any games to watch
@@ -628,9 +654,10 @@
     k.of = [best.o].concat(of.filter(function (o) { return o !== best.o; }).slice(0, 4)).map(function (o) { return [o[0], o[1], o[2]]; });
     var T = NY[u], i = PI[k.p]; T.n++; T.c[i]++; T.b[i].push(k.o); T.pay += k.nl;
     var why = whyHere(C, k, u, best.o[1], val); k.why = why.k;
-    if (k.hr <= 40) {
+    if (k.hr <= 12 || k.h >= 7 && tier(C, u) < 2) {   // the rest are on the recruiting pages
       var beat = k.of.slice(1, 3).map(function (o) { return L_(o[0]).short; }), t = tier(C, u), nm = name(k), hs = D.HIGH[k.hs][0], big = k.h >= 9 && t < 2 || k.hr <= 3;
-      var tx = k.h >= 9 && t < 2 && L_(u).state === k.ct[0] ? 'STUNNER: No. ' + k.hr + ' recruit ' + nm + ' shocks the nation and stays home with ' + L_(u).name + (beat.length ? ' over ' + beat.join(' and ') : '') + '.'
+      var tx = genOn(k) ? 'GENERATIONAL: ' + nm + ', the best prospect in a generation, chooses ' + L_(u).name + (beat.length ? ' over ' + beat.join(' and ') : '') + '.'
+        : k.h >= 9 && t < 2 && L_(u).state === k.ct[0] ? 'STUNNER: No. ' + k.hr + ' recruit ' + nm + ' shocks the nation and stays home with ' + L_(u).name + (beat.length ? ' over ' + beat.join(' and ') : '') + '.'
         : k.h >= 9 && t < 2 ? 'STUNNER: No. ' + k.hr + ' recruit ' + nm + ' picks ' + D.TIERS[t].toLowerCase() + ' ' + L_(u).name + (beat.length ? ' over ' + beat.join(' and ') : '') + '.'
         : 'COMMITMENT: ' + starTxt(k.h) + ' ' + k.p + ' ' + nm + ' of ' + hs + ' (No. ' + k.hr + ') chooses ' + L_(u).name + (beat.length ? ' over ' + beat.join(' and ') : '') + '.';
       news(st, C, tx + (why.t ? ' ' + why.t : ''), { k: 'commit', id: k.id, u: u, big: big });
@@ -685,17 +712,17 @@
   }
   function tick(st) { try { return ensure(st); } catch (e) { if (typeof console !== 'undefined') console.warn('college', e); if (!isBrowser) throw e; return null; } }
   function step(st, C) {
-    var i, x = rt(C), g = [], w = C.w; pow(C);
+    var i, x = rt(C), g = [], w = C.w; pow(C); x.wk = null;
     if (w < REG) {
       var R = C.sch[w];
       for (i = 0; i < R.length; i += 2) game(st, C, g, R[i], R[i + 1], false, 0);
-      C.gm.push(g);
+      C.gm.push(g); weekStar(st, C, x.wk);
     } else if (w < REG + CT) confTourney(st, C, w - REG);
     else national(st, C, w - REG - CT);
     C.w++;
     power(C); x.stock = null;
     if (C.w <= REG && C.w % 5 === 0 || C.w === REG + CT || C.w === STEPS) { moveStars(st, C); power(C); }   // the caches are always what this very week says, so a reloaded save plays on the same
-    if (C.w >= 12 && C.w % 6 === 0 || C.w === REG || C.w === STEPS) mockNews(st, C);
+    if (C.w <= REG && C.w % 3 === 0 || C.w === REG || C.w === STEPS) mockNews(st, C);
     if (C.w === 8 || C.w === 16 || C.w === 24) numberOne(st, C);
     wave(st, C);
     x.byhs = null;
@@ -711,12 +738,17 @@
     }
     return hw ? h : a;
   }
+  // the best single performance of the round, told once
+  function weekStar(st, C, b) {
+    if (!b || C.w % 2) return; var k = b.k, z = b.z, n = z[0] + ' points' + (z[1] >= 7 ? ', ' + z[1] + ' rebounds' : '') + (z[2] >= 6 ? ', ' + z[2] + ' assists' : '') + (z[4] >= 4 ? ', ' + z[4] + ' blocks' : ''), i = n.lastIndexOf(', '); if (i > 0) n = n.slice(0, i) + ' and' + n.slice(i + 1);
+    news(st, C, 'STAR OF THE NIGHT: ' + name(k) + ' (' + CLS[k.y] + ', ' + L_(k.u).short + ') has ' + n + ' against ' + L_(b.o).short + '.', { k: 'game', id: k.id, u: k.u });
+  }
   function numberOne(st, C) { var u = ranks(C)[0], s = C.sc[u], t = topMan(C, u); if (C.n1 === u) return; C.n1 = u; news(st, C, 'NEW NO. 1: ' + L_(u).name + ' (' + s.w + '-' + s.l + ') takes over the top spot' + (t ? ' behind ' + name(t) + ' (' + line(t) + ')' : '') + '.', { k: 'rank', u: u }); }
   function topMan(C, u) { return rosters(C)[u].slice().sort(function (a, b) { return (b.S[0] ? b.S[15] / b.S[0] : 0) - (a.S[0] ? a.S[15] / a.S[0] : 0); })[0]; }
   function mockNews(st, C) {
-    rt(C).stock = null; var old = C.mock || [], m = C.mock = mockDraft(C), ix = index(C); rt(C).next = null;
+    rt(C).stock = null; var old = C.mock || [], m = C.mock = mockDraft(C); C.mk0 = old; var ix = index(C); rt(C).next = null;
     var top = ix[m[0]]; if (top && m[0] !== old[0]) news(st, C, 'MOCK DRAFT: ' + name(top) + ' (' + CLS[top.y] + ', ' + L_(top.u).short + ') is the new projected No. 1 pick.', { k: 'mock', id: top.id, u: top.u });
-    m.slice(0, 14).forEach(function (id, i) { var k = ix[id]; if (k.h <= 4 && !k.rise) { k.rise = 1; news(st, C, 'RISER: ' + (k.h ? 'Former ' + starTxt(k.h) : 'Former unranked') + ' recruit ' + name(k) + ' (' + L_(k.u).short + ') has played his way into the lottery conversation, projected No. ' + (i + 1) + '.', { k: 'mock', id: k.id, u: k.u, big: k.h <= 2 }); } });
+    m.slice(0, 14).forEach(function (id, i) { var k = ix[id]; if (k.h <= 4 && !k.rise && C.w >= 6 && old.slice(0, 14).indexOf(id) < 0) { k.rise = 1; news(st, C, 'RISER: ' + (k.h ? 'Former ' + starTxt(k.h) : 'Former unranked') + ' recruit ' + name(k) + ' (' + L_(k.u).short + ') has played his way into the lottery conversation, projected No. ' + (i + 1) + '.', { k: 'mock', id: k.id, u: k.u, big: k.h <= 2 }); } });
   }
   // conference tournaments: eight teams, three nights, the winner is in the national tournament
   function confTourney(st, C, r) {
@@ -807,7 +839,7 @@
     C.hist.push({ s: C.s, ch: T.ch, ru: T.ru, sc: T.sc, ff: T.r[3].filter(function (v, i) { return i % 4 < 2; }), aw: C.awd, top: ord.slice(0, 10), sd: T.sd[T.ch] });
     if (C.hist.length > 80) C.hist.shift();
     news(st, C, 'AWARDS: ' + name(poy) + ' (' + L_(poy.u).short + ', ' + line(poy) + ') is the National Player of the Year' + (fr === poy ? ' as a freshman' : '. ' + (fr ? name(fr) + ' (' + L_(fr.u).short + ') is the Freshman of the Year' : '')) + '.', { k: 'award', id: poy.id, u: poy.u, big: 1 });
-    C.ph = 'closed'; rt(C).stock = null; C.mock = mockDraft(C); rt(C).next = null;
+    C.ph = 'closed'; rt(C).stock = null; C.mk0 = C.mock; C.mock = mockDraft(C); rt(C).next = null;
     declare(st, C); portal(st, C); dirty(C);
   }
   // stay or go. He weighs where he would be picked against what he has here and who he is.
@@ -824,7 +856,8 @@
       if (k.lv === 'P') return;
       if (chance(C, sig(base))) {
         k.lv = 'D'; k.pj = pj; k.ev.push([C.s, 'D', pj]); C.dec.push([k.id, 1, pj]);
-        if (pj <= 12 || k.h >= 10 && k.y === 1 && pj <= 45) news(st, C, 'DECLARES: ' + name(k) + ' (' + CLS[k.y] + ', ' + L_(k.u).short + ') enters the draft' + (pj <= 14 ? ', projected No. ' + pj : hope ? ' after a season below the hype' : '') + '.', { k: 'dec', id: k.id, u: k.u });
+        if (genOn(k)) news(st, C, 'GENERATIONAL: ' + name(k) + ' enters the draft after ' + (k.y === 1 ? 'one season' : k.y + ' seasons') + ' at ' + L_(k.u).name + '. Every front office in the league wants that No. 1 pick.', { k: 'gen', id: k.id, u: k.u, big: 1 });
+        else if (pj <= 12 || k.h >= 10 && k.y === 1 && pj <= 45) news(st, C, 'DECLARES: ' + name(k) + ' (' + CLS[k.y] + ', ' + L_(k.u).short + ') enters the draft' + (pj <= 14 ? ', projected No. ' + pj : hope ? ' after a season below the hype' : '') + '.', { k: 'dec', id: k.id, u: k.u });
       } else {
         room++; k.ev.push([C.s, 'R', pj]); C.dec.push([k.id, 0, pj]);
         if (pj <= 14) news(st, C, 'STAYING: ' + (pj <= 3 ? 'Projected No. ' + pj + ' pick ' : '') + name(k) + ' turns down the draft and returns to ' + L_(k.u).name + ' for ' + (k.y === 3 ? 'a senior season' : 'another year') + (pj > 3 ? ' (projected No. ' + pj + ')' : '') + '.', { k: 'dec', id: k.id, u: k.u, big: pj <= 3 });
@@ -910,7 +943,7 @@
   function colOf(C, k, fin) {
     var o = { h: k.h, hr: k.hr || 0, hs: k.hs, ct: k.ct, s2: k.s2, hl: k.hl, ha: k.ha, L: (k.L || []).slice(), aw: k.aw.slice(), ev: k.ev.slice(), e: C.s };
     if (k.S && k.u >= 0 && (C.ph !== 'season' || fin)) o.L.push(lineOf(C, k));   // a season on the bench counts: gp 0
-    if (k.fm) o.fm = k.fm; if (k.gr) o.gr = k.gr; if (k.of && k.of.length) o.of = k.of.slice(0, 4).map(function (q) { return q[0]; });
+    if (k.gen) o.gen = k.gen; if (k.fm) o.fm = k.fm; if (k.gr) o.gr = k.gr; if (k.of && k.of.length) o.of = k.of.slice(0, 4).map(function (q) { return q[0]; });
     var m = mates(C, k).filter(function (q) { return q.d <= 1 && (q.k.h >= 6 || k.h >= 6); }).sort(function (a, b) { return b.k.h - a.k.h; }).slice(0, 3).map(function (q) { return [q.k.id, name(q.k), q.k.p, q.k.h]; });
     if (m.length) o.m = m;
     return o;
@@ -1081,8 +1114,10 @@
     dirty(C); rosters(C).forEach(function (R) { if (R.length > ROSTER) { R.sort(function (a, b) { return b.o - a.o; }).slice(ROSTER).forEach(function (k) { out.push(k); k.u = -1; }); } });
     C.pl = C.pl.filter(function (k) { return k.u >= 0 && out.indexOf(k) < 0; });
     C.s = st.season; C.out = []; dirty(C);
-    fillRosters(st, C); seniorsReset(C); startSeason(st, C); seniors(st, C);
-    var t = C.hs[0]; news(st, C, 'HIGH SCHOOL WATCH: ' + name(t) + ', a ' + H.fmtHeight(ht(t)) + ' ' + t.p + ' from ' + town(t.ct) + ', opens the year as the No. 1 recruit in the country.', { k: 'commit', id: t.id });
+    fillRosters(st, C); seniorsReset(C); startSeason(st, C); seniors(st, C); opening(C);
+    var t = C.hs[0]; if (!genOn(t)) news(st, C, 'HIGH SCHOOL WATCH: ' + name(t) + ', a ' + H.fmtHeight(ht(t)) + ' ' + t.p + ' from ' + town(t.ct) + ', opens the year as the No. 1 recruit in the country.', { k: 'commit', id: t.id });
+    var o = index(C)[C.mock[0]]; if (o && !genOn(o)) news(st, C, 'DRAFT BOARD: ' + name(o) + ' (' + CLS[o.y] + ', ' + L_(o.u).short + ') opens the season as the projected No. 1 pick.', { k: 'mock', id: o.id, u: o.u });
+    genWatch(st, C);
     return C;
   }
   function seniorsReset(C) { C.hs = []; C.cr = null; }
@@ -1140,7 +1175,7 @@
   var College = { D: D, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, drafted: drafted, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; return C ? past(st, C, p) : null; },
     STEPS: STEPS, REG: REG, CT: CT, CLS: CLS, CLS_S: CLS_S, NT_NAMES: NT_NAMES, REGIONS: REGIONS, AWARD: AWARD, WHY_TR: WHY_TR, REC: REC, STYLES: STYLES, KEYS: KEYS, PI: PI, LN: LN,
     _: { rosters: rosters, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
-      classRanks: classRanks, standard: standard, tools: tools, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
+      genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.College = College; }
   if (typeof module !== 'undefined' && module.exports) module.exports = College;
 })();

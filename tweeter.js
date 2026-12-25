@@ -2769,9 +2769,11 @@
       } else if ((m = /^UNSIGNED: (.+?) \((\d+) OVR\) finds no deal and heads overseas/.exec(tx))) {
         post(C, 'wire', 'news', fill('{P} did not sign with a Hardwood League team and will play overseas next season.', { P: m[1] }), { k: 'final' });
         if (C.R.chance(0.5)) post(C, 'tripp', 'ana', fill('{P} going overseas is a power move. new league new him. i would also leave if this league kept asking me questions', { P: sur(m[1]) }), { dt: 60, k: 'take' });
+      } else if ((m = /^FACE OF THE LEAGUE: (.+)$/.exec(tx))) {
+        post(C, 'dyn', 'news', '🚨 ' + m[1] + '. 🚨', { rx: '-', dt: 12, k: 'breaking', bk: 1, g: ['#Draft'], mag: 2.4 });
       } else if ((m = /^COLLEGE: ([A-Z .]+): (.+)$/.exec(tx))) {   // v103: the biggest stories of the college season
-        var ck = m[1], by = /CHAMPIONS|AWARDS|RECORD|SELECTION|CINDERELLA/.test(ck) ? 'htv' : /MOCK|STAYING|DECLARES|RISER/.test(ck) ? 'maven' : /PORTAL|TRANSFER|STEPPING|COMMIT/.test(ck) ? 'kaplan' : 'wire';
-        post(C, by, by === 'maven' ? 'ana' : 'news', (/CHAMPIONS/.test(ck) ? '🏆 ' : /CINDERELLA/.test(ck) ? '✨ ' : '') + (/CHAMPIONS|AWARDS|CINDERELLA/.test(ck) ? ck + ': ' : '') + m[2], { rx: '-', dt: C.R.int(5, 180), k: by === 'maven' ? 'take' : 'final', g: ['#CollegeHoops'], mag: /CHAMPIONS/.test(ck) ? 2.2 : 1.1 });
+        var ck = m[1], by = /CHAMPIONS|AWARDS|GENERATIONAL|RECORD|SELECTION|CINDERELLA/.test(ck) ? 'htv' : /MOCK|BOARD|STAYING|DECLARES|RISER|HYPE/.test(ck) ? 'maven' : /PORTAL|TRANSFER|STEPPING|COMMIT/.test(ck) ? 'kaplan' : 'wire';
+        post(C, by, by === 'maven' ? 'ana' : 'news', (/CHAMPIONS/.test(ck) ? '🏆 ' : /GENERATIONAL/.test(ck) ? '🚨 ' : /CINDERELLA/.test(ck) ? '✨ ' : '') + (/CHAMPIONS|AWARDS|CINDERELLA/.test(ck) ? ck + ': ' : '') + m[2], { rx: '-', dt: C.R.int(5, 180), k: by === 'maven' ? 'take' : 'final', g: ['#CollegeHoops'], mag: /CHAMPIONS|GENERATIONAL/.test(ck) ? 2.2 : 1.1 });
       } else if ((m = /^APRON PENALTY: The (.+?)' pick drops (.+?) for a payroll above/.exec(tx))) {
         post(C, 'eli', 'ana', fill('The {T} pick drops {d} because of the second apron. Payroll has consequences. Fun! (For me.) 📊', { T: m[1], d: m[2] }), { rx: '-', k: 'take', g: ['#Draft'] });
       }

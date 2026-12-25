@@ -52,6 +52,7 @@
     var C = st.col, S = skills(k), top = S.filter(function (s) { return s.w >= 0.5; }).slice(0, 3), low = S.filter(function (s) { return s.w >= 0.8; }).slice(-2).reverse(), T = [], ho = honoursHS(k.ha, k), comp = k.tr[0], b = bodyWord(k), good = top.filter(function (s) { return s.z > 0.2; });
     if (!good.length) good = top.slice(0, 1);
     var kn = good.slice(0, 2).map(function (s) { return skillWord(s, k.id); }); if (comp >= 60) kn.push('composure under pressure'); else if (k.tr[1] >= 64) kn.push('nonstop motor'); else if (good[2]) kn.push(skillWord(good[2], k.id));
+    if (X.genOn(k)) T.push('Scouts call him the best prospect in a generation, the kind who changes a franchise the day he arrives.');
     var who = ho.length && !/^his|^a /.test(ho[0]) ? an(ho[0]) : an(of(['confident', 'talented', 'hard-nosed', 'smooth', 'competitive'], k.id + 'w') + ' ' + POSW[k.p]);
     T.push(who + ' known for his ' + list(kn) + '.');
     if (ho.length && /^his/.test(ho[0])) T.push('He leaves high school as ' + ho[0] + '.'); else if (k.ha && k.ha.late) T.push('He only took up the game a few years ago and is still catching up to his own body.');
@@ -79,14 +80,14 @@
   }
   // the report the pro teams read before the draft
   function draftReport(st, k) {
-    var C = st.col, s = X.scout(C, k), S = k.S && k.S[0] ? X.tot(k.S) : null, a = X.dec(k.A), plus = [], minus = [], f = s.form, sk = skills(k);
+    var C = st.col, s = X.scout(C, k), S = k.S && k.S[0] >= 4 ? X.tot(k.S) : null, a = X.dec(k.A), plus = [], minus = [], f = s.form, sk = skills(k);
     if (s.t >= 1.4) plus.push('Size, length and athletic ability that translate'); if (Math.min(a.perD, a.intD) >= k.o - 6 || k.p === 'SF' && a.perD >= k.o + 2) plus.push('Can defend several positions');
     sk.slice(0, 2).forEach(function (q) { if (q.z > 0.6) plus.push(cap(skillWord(q, k.id))); });
     if (S && s.eff >= 0.585) plus.push('Efficient scorer (' + r1(s.eff * 100) + '% true shooting)'); if (S && s.tov && s.tov <= 0.105) plus.push('Takes care of the ball'); if (f && f.z >= 0.7 && f.v >= 3.8) plus.push('Produces against top competition');
     if (S && S.eg >= 3 && S.esc / S.eg > f.g + 1.5) plus.push('Plays his best against ranked teams'); if (k.a <= 18) plus.push('Very young, with years to grow'); else if (k.y === 4) plus.push('Mature and ready to help now'); if (k.tr[0] >= 62) plus.push('Calm in big moments');
     if (s.t <= -1.4) minus.push('Average tools for the pro game'); if (S && s.eff && s.eff < 0.51) minus.push('Inefficient (' + r1(s.eff * 100) + '% true shooting)'); if (S && s.tov >= 0.17) minus.push('Turnover prone'); if (f && f.z <= -0.6) minus.push('Has not faced much elite competition');
     if (k.y >= 3) minus.push('Older than most lottery prospects'); if (k.tr[0] <= 38) minus.push('Composure is a question'); sk.slice(-2).reverse().forEach(function (q) { if (q.z < -0.5 && q.w >= 0.8) minus.push('Work to do on ' + BAD[q.k]); }); if (S && S.min / S.gp < 20) minus.push('Small college role');
-    var c = s.c, role = c >= 89 ? 'A chance to be the face of a franchise' : c >= 85 ? 'All-Star upside' : c >= 81 ? 'Could become a quality starter' : c >= 76 ? 'Looks like a rotation player' : c >= 71 ? 'Has to earn a roster spot' : 'A long shot';
+    var c = s.c, role = X.genOn(k) ? 'Generational. The projected face of the league' : c >= 89 ? 'A chance to be the face of a franchise' : c >= 85 ? 'All-Star upside' : c >= 81 ? 'Could become a quality starter' : c >= 76 ? 'Looks like a rotation player' : c >= 71 ? 'Has to earn a roster spot' : 'A long shot';
     return { plus: plus.slice(0, 4), minus: minus.slice(0, 3), role: role };
   }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -181,7 +182,7 @@
   }
   // the mock draft: this year's board with the teams that hold the picks today
   function mock(st, order) {
-    var C = st.col, ix = X.index(C); return (C.mock || []).map(function (id, i) { var k = ix[id]; return k ? { pick: i + 1, team: order && order[i % order.length] || null, k: k, id: id, row: row(st, k) } : null; }).filter(Boolean);
+    var C = st.col, ix = X.index(C); return (C.mock || []).map(function (id, i) { var k = ix[id]; return k ? { pick: i + 1, mv: C.mk0 && C.mk0.length ? (C.mk0.indexOf(id) < 0 ? null : C.mk0.indexOf(id) - i) : 0, team: order && order[i % order.length] || null, k: k, id: id, row: row(st, k) } : null; }).filter(Boolean);
   }
   // where a recruit is leaning, with the programs still talking to him
   function leaning(st, k) {

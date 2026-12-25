@@ -4,8 +4,8 @@
 (function () {
   'use strict';
   const Co = window.HR.College, St = window.HR.CollegeStory, D = Co.D, X = Co._;
-  let U = null, el = null, stack = [], F = { conf: null, stat: 'pts', rec: 'top', sch: 'all', reg: 0, hist: 'champs', port: 'in' }, onShut = null;
-  const PAGES = [['home', 'HOME'], ['top', 'TOP 25'], ['stand', 'STANDINGS'], ['bracket', 'BRACKET'], ['stats', 'STATS'], ['recruits', 'RECRUITS'], ['portal', 'PORTAL'], ['mock', 'MOCK DRAFT'], ['schools', 'SCHOOLS'], ['history', 'HISTORY']];
+  let U = null, el = null, stack = [], F = { conf: null, stat: 'pts', rec: 'top', sch: 'all', reg: 0, hist: 'champs', yr: 'all', pos: 'all' }, onShut = null;
+  const PAGES = [['home', 'HOME'], ['mock', 'DRAFT BOARD'], ['players', 'PLAYERS'], ['top', 'TOP 25'], ['stand', 'STANDINGS'], ['bracket', 'BRACKET'], ['stats', 'STATS'], ['recruits', 'RECRUITS'], ['portal', 'PORTAL'], ['schools', 'SCHOOLS'], ['history', 'HISTORY']];
   const esc = s => U.esc(s), st = () => U.state(), C = () => st().col;
   const f1 = v => v == null ? '–' : (+v).toFixed(1);
   const L = u => D.LIST[u], sc = u => C().sc[u];
@@ -19,6 +19,8 @@
   const money = v => '$' + X.fmtK(v);
   // the star rating: five stars, halves included, and a word when there are none
   const stars = (s2, cls) => `<span class="cgs ${cls || ''}" role="img" aria-label="${esc(X.starTxt(s2))}">${s2 ? [1, 2, 3, 4, 5].map(i => `<i class="${s2 >= i * 2 ? 'f' : s2 === i * 2 - 1 ? 'h' : ''}"></i>`).join('') : '<b>UNRANKED</b>'}</span>`;
+  const genTag = '<span class="cg-gen">GENERATIONAL</span>', gen = k => X.genOn(k) ? genTag : '';
+  const joins = c => 'JOINS IN ' + St.year(c.s) + '-' + String(St.year(c.s) + 1).slice(2);   // this year's seniors play college ball next season
   const btn = (go, lab, cls) => `<button class="btn ${cls || ''}" data-cg="${go}">${lab}</button>`;
   const sec = (t, r) => `<div class="sec">${t}${r ? `<span class="r">${r}</span>` : ''}</div>`;
   const none = t => `<div class="card dim center">${t}</div>`;
@@ -27,7 +29,7 @@
   function prow(k, o) {
     o = o || {}; const u = o.u != null ? o.u : k.y ? k.u : k.cm != null ? k.cm : -1, r = St.row(st(), k);
     return `<button class="cg-p" data-cg="person:${esc(k.id)}">${o.lead != null ? `<span class="cg-n">${o.lead}</span>` : ''}${U.pfImg(X.decLook(k.lk), kit(u, k.no), 'sm')}
-      <span class="cg-pm"><b>${esc(X.name(k))}</b>${stars(o.hs ? k.h : k.s2)}<small>${o.sub || `${logo(u, 'xs')}${esc(u >= 0 ? L(u).short : '')} · ${k.p} · ${Co.CLS_S[k.y]}`}</small></span>
+      <span class="cg-pm"><b>${esc(X.name(k))}</b>${gen(k)}${stars(o.hs ? k.h : k.s2)}<small>${o.sub || `${logo(u, 'xs')}${esc(u >= 0 ? L(u).short : '')} · ${k.p} · ${Co.CLS_S[k.y]}`}</small></span>
       <span class="cg-pv">${o.val || (r.gp ? `<b>${f1(r.pts)}</b><small>${f1(r.reb)} R · ${f1(r.ast)} A</small>` : '')}</span></button>`;
   }
   function newsItem(n) {
@@ -46,9 +48,13 @@
     const alma = mu == null ? '' : `${sec('YOUR SCHOOL')}<button class="card cg-alma" data-cg="school:${mu}" style="--tc:${L(mu).primary}">${logo(mu, 'lg')}<span><b>${esc(L(mu).name)}</b><small>${rec(mu)}${X.rankOf(c, mu) <= 25 ? ' · No. ' + X.rankOf(c, mu) + ' in the country' : ''} · ${esc(D.CONFS[sc(mu).c].name)}</small></span></button>`;
     const race = St.race(st(), 5), aw = c.awd;
     const poy = aw ? awardCard(aw, c.s) : race.length ? sec('PLAYER OF THE YEAR RACE') + `<div class="card flush cg-list">${race.map((r, i) => prow(r.k, { lead: i + 1 })).join('')}</div>` : '';
-    const top = c.hs.filter(k => k.cm == null).slice(0, 5);
-    return hero + alma + sec('HEADLINES') + newsList(c.news, 12) + poy
-      + (top.length ? sec('BEST RECRUITS STILL DECIDING') + `<div class="card flush cg-list">${top.map(k => recruitRow(k)).join('')}</div>` + btn('go:recruits', 'ALL RECRUITS', 'wide') : '');
+    const top = c.hs.slice(0, 3), M = St.mock(st(), U.pickOrder ? U.pickOrder() : null), G = c.pl.concat(c.hs).filter(X.genOn)[0];
+    // the players in college now come first; next year's recruits wait at the bottom
+    const face = G ? `<button class="card cg-hero cg-face" data-cg="person:${esc(G.id)}" style="--tc:#8a6a12">${U.pfImg(X.decLook(G.lk), kit(G.y ? G.u : G.cm != null ? G.cm : -1, G.no), 'big')}<span><small>GENERATIONAL PROSPECT</small><b>${esc(X.name(G))}</b><em>${G.y ? `${Co.CLS[G.y]}, ${esc(L(G.u).short)}` : G.cm != null ? 'High school senior, going to ' + esc(L(G.cm).short) : 'High school senior, still choosing a school'}. The projected face of the league.</em></span></button>` : '';
+    const board = M.length && !(st().fo && st().fo.lastDraft && st().fo.lastDraft.s === c.s && c.ph !== 'season') ? sec('TOP DRAFT PROSPECTS', 'IN COLLEGE NOW') + `<div class="card flush cg-list">${M.slice(0, 10).map(m => prow(m.k, { lead: m.pick })).join('')}</div>` + btn('go:mock', 'FULL DRAFT BOARD', 'wide gold') : '';
+    const names = c.pl.slice().sort((a, b) => b.r - a.r).slice(0, 5);
+    return face + hero + alma + board + (poy || sec('BIGGEST NAMES IN COLLEGE') + `<div class="card flush cg-list">${names.map(k => prow(k)).join('')}</div>`) + btn('go:players', 'ALL COLLEGE PLAYERS', 'wide') + sec('HEADLINES') + newsList(c.news, 12)
+      + (top.length ? sec('NEXT YEAR\'S RECRUITS', joins(c)) + `<div class="card flush cg-list">${top.map(k => recruitRow(k)).join('')}</div>` + btn('go:recruits', 'NEXT YEAR\'S RECRUITS', 'wide') : '');
   };
   function awardCard(aw, s) {
     const one = (k, r) => r ? `<button class="cg-aw" data-cg="person:${esc(r[0])}"><small>${esc(Co.AWARD[k])}</small><b>${esc(r[1])}</b><em>${logo(r[2], 'xs')}${esc(L(r[2]).short)}${r[3] ? ' · ' + Co.CLS_S[r[3]] : ''}</em></button>` : '';
@@ -100,7 +106,7 @@
       return tabs + sec(next + ' RECRUITING CLASSES') + (R.length ? `<div class="card flush"><table class="tbl stand cg-tbl"><thead><tr><th>#</th><th class="l">SCHOOL</th><th><i class="cg-s1">5</i></th><th><i class="cg-s1">4</i></th><th>ALL</th><th>PTS</th></tr></thead><tbody>${R.map((x, i) => `<tr data-cg="school:${x.u}"><td class="n">${i + 1}</td><td class="l tm">${logo(x.u, 'sm')}<b>${esc(L(x.u).short)}</b></td><td class="n">${x.five || '–'}</td><td>${x.four || '–'}</td><td>${x.n + (x.tr || 0)}</td><td class="n">${x.v}</td></tr>`).join('')}</tbody></table></div><p class="dim sm center">ALL counts recruits and transfers. 4 stars includes four and a half.</p>` : none('Nobody has committed yet.'));
     }
     let a = c.hs; if (F.rec === 'open') a = a.filter(k => k.cm == null); if (F.rec === 'done') a = a.filter(k => k.cm != null);
-    return tabs + sec(next + ' HIGH SCHOOL CLASS', a.length + ' PLAYERS') + (a.length ? `<div class="card flush cg-list">${a.slice(0, 100).map(recruitRow).join('')}</div>` : none(c.ph === 'summer' ? 'This class has signed. The next one arrives with the new season.' : 'Nobody here yet.'));
+    return tabs + sec('CLASS OF ' + next, joins(c)) + (F.rec === 'top' ? '<p class="dim sm">High school seniors. They choose a college during this season and start playing next season.</p>' : '') + (a.length ? `<div class="card flush cg-list">${a.slice(0, 100).map(recruitRow).join('')}</div>` : none(c.ph === 'summer' ? 'This class has signed. The next one arrives with the new season.' : 'Nobody here yet.'));
   };
   P.portal = () => {
     const c = C(), ix = X.index(c), a = (c.por || []).map(p => ({ p, k: ix[p.id] })).filter(x => x.k).sort((x, y) => y.p.s2 - x.p.s2 || y.k.r - x.k.r);
@@ -110,15 +116,20 @@
   P.mock = () => {
     const c = C(), LD = st().fo && st().fo.lastDraft;
     if (LD && LD.s === c.s && c.ph !== 'season' && LD.picks.length) {   // the draft itself, once it has happened
-      const pk = d => { const t = U.teamById(d.tid), q = U.find(d.pid); return `<button class="cg-p" data-cg="person:${esc(d.pid)}"><span class="cg-n">${d.pick}</span>${t ? U.logo(t, 'sm') : ''}${q ? U.pfImg(q.look, U.kitOf(t, q.number), 'sm') : ''}<span class="cg-pm"><b>${esc(d.name)}</b>${d.s2 != null ? stars(d.s2) : ''}<small>${d.u != null ? logo(d.u, 'xs') : ''}${esc(d.from || (d.u === null ? 'International' : ''))}${d.from || d.u === null ? ' · ' : ''}${esc(d.pos)}</small></span><span class="cg-pv"><b>${t ? esc(t.abbr) : ''}</b></span></button>`; };
+      const pk = d => { const t = U.teamById(d.tid), q = U.find(d.pid); return `<button class="cg-p" data-cg="person:${esc(d.pid)}"><span class="cg-n">${d.pick}</span>${t ? U.logo(t, 'sm') : ''}${q ? U.pfImg(q.look, U.kitOf(t, q.number), 'sm') : ''}<span class="cg-pm"><b>${esc(d.name)}</b>${d.gen ? genTag : ''}${d.s2 != null ? stars(d.s2) : ''}<small>${d.u != null ? logo(d.u, 'xs') : ''}${esc(d.from || (d.u === null ? 'International' : ''))}${d.from || d.u === null ? ' · ' : ''}${esc(d.pos)}</small></span><span class="cg-pv"><b>${t ? esc(t.abbr) : ''}</b></span></button>`; };
       return sec(St.year(c.s) + ' DRAFT', 'RESULTS') + `<div class="card flush cg-list">${LD.picks.map(pk).join('')}</div>`;
     }
     const M = St.mock(st(), U.pickOrder ? U.pickOrder() : null), dec = {}; (c.dec || []).forEach(d => { dec[d[0]] = d; });
-    const back = (c.dec || []).filter(d => !d[1] && d[2] <= 40).map(d => ({ d, k: X.index(c)[d[0]] })).filter(x => x.k).sort((a, b) => a.d[2] - b.d[2]).slice(0, 10);
-    const row = m => { const r = St.draftReport(st(), m.k); return `<button class="cg-p cg-mk" data-cg="person:${esc(m.id)}"><span class="cg-n">${m.pick}</span>${m.team ? U.logo(m.team, 'sm') : ''}${U.pfImg(X.decLook(m.k.lk), kit(m.k.u, m.k.no), 'sm')}<span class="cg-pm"><b>${esc(X.name(m.k))}</b>${stars(m.k.s2)}<small>${logo(m.k.u, 'xs')}${esc(L(m.k.u).short)} · ${m.k.p} · ${Co.CLS_S[m.k.y]} · ${U.ht(X.ht(m.k))}</small>${m.pick <= 14 ? `<em>${esc(r.role)}</em>` : ''}</span></button>`; };
-    if (!M.length) return none(c.ph === 'summer' ? 'The draft is over. The next mock draft arrives in the middle of the new season.' : 'The first mock draft comes out after a dozen games.');
-    return sec(St.year(c.s) + ' MOCK DRAFT', c.ph === 'closed' ? 'FINAL' : 'IF IT WERE TODAY') + `<div class="card flush cg-list">${M.slice(0, 30).map(row).join('')}</div>` + (M.length > 30 ? sec('SECOND ROUND') + `<div class="card flush cg-list">${M.slice(30).map(row).join('')}</div>` : '')
-      + (back.length ? sec('GOING BACK TO SCHOOL') + `<div class="card flush cg-list">${back.map(x => prow(x.k, { val: `<b>#${x.d[2]}</b><small>PROJECTED</small>` })).join('')}</div>` : '') + '<p class="dim sm center">This is what scouts think. They have been wrong before.</p>';
+    const n0 = c.w < 3 && c.ph === 'season', back = (c.dec || []).filter(d => !d[1] && d[2] <= 40).map(d => ({ d, k: X.index(c)[d[0]] })).filter(x => x.k).sort((a, b) => a.d[2] - b.d[2]).slice(0, 10);
+    const row = m => { const r = St.draftReport(st(), m.k); return `<button class="cg-p cg-mk" data-cg="person:${esc(m.id)}"><span class="cg-n">${m.pick}</span>${m.team ? U.logo(m.team, 'sm') : ''}${U.pfImg(X.decLook(m.k.lk), kit(m.k.u, m.k.no), 'sm')}<span class="cg-pm"><b>${esc(X.name(m.k))}</b>${gen(m.k)}${stars(m.k.s2)}<small>${logo(m.k.u, 'xs')}${esc(L(m.k.u).short)} · ${m.k.p} · ${Co.CLS_S[m.k.y]} · ${U.ht(X.ht(m.k))}</small>${m.pick <= 14 ? `<em>${esc(r.role)}</em>` : ''}</span><span class="cg-pv">${m.row.gp ? `<b>${f1(m.row.pts)}</b><small>PPG</small>` : ''}${m.mv == null ? '<small class="in">NEW</small>' : m.mv ? `<small class="${m.mv > 0 ? 'up' : 'dn'}">${m.mv > 0 ? '▲' : '▼'}${Math.abs(m.mv)}</small>` : ''}</span></button>`; };
+    if (!M.length) return none('The draft is over. The next board goes up when the new season tips off.');
+    return sec(St.year(c.s) + ' DRAFT BOARD', c.ph === 'closed' ? 'FINAL' : n0 ? 'PRESEASON' : 'IF IT WERE TODAY') + `<div class="card flush cg-list">${M.slice(0, 30).map(row).join('')}</div>` + (M.length > 30 ? sec('SECOND ROUND') + `<div class="card flush cg-list">${M.slice(30).map(row).join('')}</div>` : '')
+      + (back.length ? sec('GOING BACK TO SCHOOL') + `<div class="card flush cg-list">${back.map(x => prow(x.k, { val: `<b>#${x.d[2]}</b><small>PROJECTED</small>` })).join('')}</div>` : '') + '<p class="dim sm center">This is what scouts think. They have been wrong before. The board moves all season. Tap a player for his profile.</p>';
+  };
+  P.players = () => {   // everybody in college now, best reputation first
+    const c = C(), a = c.pl.filter(k => (F.yr === 'all' || k.y === +F.yr) && (F.pos === 'all' || k.p === F.pos)).sort((x, y) => y.r - x.r || y.S[15] - x.S[15]), pick = {}; (c.mock || []).forEach((id, i) => { pick[id] = i + 1; });
+    return chips('yr', [['all', 'ALL YEARS'], ['1', 'FRESHMEN'], ['2', 'SOPHOMORES'], ['3', 'JUNIORS'], ['4', 'SENIORS']], F.yr) + chips('pos', [['all', 'ALL'], ['PG', 'PG'], ['SG', 'SG'], ['SF', 'SF'], ['PF', 'PF'], ['C', 'C']], F.pos)
+      + sec('PLAYERS IN COLLEGE NOW', a.length > 100 ? 'TOP 100 OF ' + a.length : a.length + ' PLAYERS') + `<div class="card flush cg-list">${a.slice(0, 100).map((k, i) => prow(k, { lead: i + 1, sub: `${logo(k.u, 'xs')}${esc(L(k.u).short)} · ${k.p} · ${Co.CLS_S[k.y]}${pick[k.id] ? ` <i class="cg-pj">DRAFT #${pick[k.id]}</i>` : ''}` })).join('')}</div>`;
   };
   P.schools = () => {
     const c = C(), a = D.LIST.map(s => s.i).filter(u => F.sch === 'all' || X.tier(c, u) === +F.sch).sort((x, y) => sc(y).pr - sc(x).pr);
@@ -183,7 +194,7 @@
     const r = k && k.y ? St.row(s, k) : null, strip = r && r.gp ? `<div class="st-strip"><div class="st-sh"><span>${St.yr(c.s)} SEASON</span><small>${r.gp} GP</small></div><div class="st-cells">${[['PPG', r.pts], ['RPG', r.reb], ['APG', r.ast], ['FG%', r.fg], ['3P%', r.tp], ['MPG', r.min]].map(x => `<div><b>${f1(x[1])}</b><small>${x[0]}</small></div>`).join('')}</div></div>` : '';
     const pick = k && k.y ? (c.mock || []).indexOf(k.id) : -1, dr = k && k.y && (pick >= 0 || k.s2 >= 7) ? St.draftReport(s, k) : null, dc = k && (c.dec || []).filter(d => d[0] === k.id)[0];
     const hl = col && col.hl, ho = col ? St.honours(col) : [], tie = St.ties(s, Q), tl = St.timeline(s, Q), lean = k && !k.y && k.cm == null ? St.leaning(s, k) : null;
-    return `<div class="cg-top pp" style="--tc:${cl ? cl.primary : '#4a4580'};--t2:${cl ? cl.secondary : '#f4f1ff'}">${U.pfImg(look, kit(u, Q.no), 'big')}<div><small>${sub}</small><h2>${esc(Q.name)}</h2>${cl ? `<button class="cg-sl" data-cg="school:${u}">${logo(u, 'xs')}${esc(Q.kind === 'hs' ? 'Committed to ' + cl.short : cl.name)}</button>` : Q.kind === 'hs' ? '<b>Uncommitted</b>' : ''}</div></div>
+    return `<div class="cg-top pp" style="--tc:${cl ? cl.primary : '#4a4580'};--t2:${cl ? cl.secondary : '#f4f1ff'}">${U.pfImg(look, kit(u, Q.no), 'big')}<div><small>${sub}</small><h2>${esc(Q.name)}</h2>${k ? gen(k) : ''}${cl ? `<button class="cg-sl" data-cg="school:${u}">${logo(u, 'xs')}${esc(Q.kind === 'hs' ? 'Committed to ' + cl.short : cl.name)}</button>` : Q.kind === 'hs' ? '<b>Uncommitted</b>' : ''}</div></div>
       ${col && !col.pro ? `<div class="card cg-sr">${Q.kind === 'col' ? `<div><small>RATING TODAY</small>${stars(k.s2, 'lg')}</div>` : col.L.length ? `<div><small>FINAL COLLEGE RATING</small>${stars(col.s2, 'lg')}</div>` : ''}<div><small>OUT OF HIGH SCHOOL</small>${stars(col.h, 'lg')}${col.hr ? `<em>No. ${col.hr} in the country</em>` : ''}</div></div>` : ''}
       <div class="card cg-now four"><div><b>${U.ht(look.heightIn)}</b><small>HEIGHT</small></div><div><b>${look.weightLb}</b><small>LB</small></div><div><b>${U.ht(look.wingspanIn)}</b><small>WINGSPAN</small></div><div><b>${Q.age || '–'}</b><small>AGE</small></div></div>
       ${strip}${k ? sec('SCOUTING REPORT') + `<div class="card cg-rep">${esc(St.report(s, k))}</div>` : ''}
@@ -230,15 +241,19 @@
   function close() { if (!el) return; const e = el; el = null; stack = []; e.classList.add('out'); setTimeout(() => e.remove(), 140); if (U.sleep) U.sleep(false); if (onShut) onShut(); }
 
   // small pieces the rest of the game shows
+  function boardBtn(s) {   // the draft board, one tap from the hub all year
+    const c = s.col, done = s.fo && s.fo.lastDraft && s.fo.lastDraft.s === c.s && c.ph !== 'season', k = !done && c.mock && X.index(c)[c.mock[0]];
+    return `<button class="btn wide cg-bb" data-act="college" data-arg="mock"><span>${St.year(c.s)} DRAFT BOARD</span><small>${done ? 'SEE THE RESULTS' : k ? 'NO. 1: ' + esc(X.name(k)) + ' · ' + esc(L(k.u).short) : ''}</small></button>`;
+  }
   function hubCard(s) {   // the door in the hub, with the day's headline
-    if (!Co.tick(s)) return ''; const c = s.col, n = c.news[0]; return `<button class="card cg-door" data-act="college"><span class="cg-dt"><b>COLLEGE BASKETBALL</b><small>${esc(St.year(c.s) + ' · ' + St.status(c))}</small></span>${n ? `<span class="cg-dn">${n.u != null ? logo(n.u, 'sm') : ''}<em>${esc(n.t)}</em></span>` : ''}</button>`;
+    if (!Co.tick(s)) return ''; const c = s.col, n = c.news.find(x => !/^COMMITMENT/.test(x.t)) || c.news[0]; return `<button class="card cg-door" data-act="college"><span class="cg-dt"><b>COLLEGE BASKETBALL</b><small>${esc(St.year(c.s) + ' · ' + St.status(c))}</small></span>${n ? `<span class="cg-dn">${n.u != null ? logo(n.u, 'sm') : ''}<em>${esc(n.t)}</em></span>` : ''}</button>${boardBtn(s)}`;
   }
   // on a pro's card: where he came from
   function proCard(p) {
     const col = p && p.col; if (!col) return ''; if (col.pro) return `<div class="cg-pc"><div class="sec">BEFORE THE PROS</div><p>Turned professional overseas at sixteen, in ${esc(X.town(col.ct))}. He never played college ball.</p></div>`;
     const u = X.lastSchool(col), hs = D.HIGH[col.hs], us = []; col.L.forEach(l => { if (us.indexOf(l[1]) < 0) us.push(l[1]); }); const a = St.lines(col).filter(x => x.gp), b = a[a.length - 1], h = St.honours(col).filter(x => x.c !== 'FF').slice(0, 2);
-    return `<div class="cg-pc"><div class="sec">BEFORE THE PROS</div><div class="cg-pcr">${logo(u, 'lg')}<div><b>${us.map(x => esc(L(x).name)).join(', ')}</b><small>${esc(X.town(col.ct))} · ${esc(hs ? hs[0] : '')}</small><small class="s">${stars(col.h)}<i>out of high school</i></small>${b ? `<small>${f1(b.pts)} pts · ${f1(b.reb)} reb · ${f1(b.ast)} ast in his last college season</small>` : ''}${h.length ? `<small class="g">${h.map(x => (x.n > 1 ? x.n + '× ' : '') + esc(x.name)).join(' · ')}</small>` : ''}</div></div></div>`;
+    return `<div class="cg-pc"><div class="sec">BEFORE THE PROS</div><div class="cg-pcr">${logo(u, 'lg')}<div><b>${us.map(x => esc(L(x).name)).join(', ')}</b><small>${esc(X.town(col.ct))} · ${esc(hs ? hs[0] : '')}</small><small class="s">${stars(col.h)}<i>out of high school</i></small>${b ? `<small>${f1(b.pts)} pts · ${f1(b.reb)} reb · ${f1(b.ast)} ast in his last college season</small>` : ''}${col.gen === 1 ? '<small class="g">Came in as a generational prospect</small>' : ''}${h.length ? `<small class="g">${h.map(x => (x.n > 1 ? x.n + '× ' : '') + esc(x.name)).join(' · ')}</small>` : ''}</div></div></div>`;
   }
 
-  window.HR.CollegeUI = { bind: h => { U = h; const r = document.documentElement.style; r.setProperty('--star', `url(${U.glyphURL('star', '#ffd23f')})`); r.setProperty('--star0', `url(${U.glyphURL('star', '#3d3870')})`); }, open, close, back, isOpen: () => !!el, refresh: () => { if (el) render(true); }, hubCard, proCard, stars, logo, onClose: f => { onShut = f; }, act };
+  window.HR.CollegeUI = { bind: h => { U = h; const r = document.documentElement.style; r.setProperty('--star', `url(${U.glyphURL('star', '#ffd23f')})`); r.setProperty('--star0', `url(${U.glyphURL('star', '#3d3870')})`); }, open, close, back, genTag, isOpen: () => !!el, refresh: () => { if (el) render(true); }, hubCard, proCard, stars, logo, onClose: f => { onShut = f; }, act };
 })();

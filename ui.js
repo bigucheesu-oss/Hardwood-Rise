@@ -5881,7 +5881,7 @@ window.HR = window.HR || {};
       const player = simQ('cmFind', state, d.pid);
       const face = player && player.p.look ? `<img class="cm-rookie" alt="" src="${portraitURL(player.p.look, kitOf(t, player.p.number))}">` : logo(t);
       box.innerHTML = `<div class="cm-selection" style="--tc:${t.primary}">
-          <small>ROUND ${d.round} · PICK #${d.pick}</small>
+          <small>ROUND ${d.round} · PICK #${d.pick}</small>${d.gen && Cg() ? Cg().genTag : ''}
           <div>${logo(t, 'xs')} ${esc(t.city)} ${esc(t.name)}${orig && orig.id !== t.id ? ' via ' + esc(orig.abbr) : ''}</div>
           ${face}<strong>${esc(d.name)}</strong>
           <div>${esc(d.pos)} · Age ${d.age}</div>
