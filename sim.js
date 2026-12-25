@@ -3006,7 +3006,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var pFT = 0.075 + Math.max(0, a.layup - 65) * 0.001 + (mix && mix.rim ? mix.rim * 0.02 : 0), pTov = clamp(0.06 - (a.dribble + a.pass - 120) * 0.0004, 0.025, 0.09);
     var p3 = mix ? clamp((mix.three || 0) + cs.three * 0.5, 0, 0.95) : clamp(0.31 + (a.three - 65) * 0.009 - (a.inside - 65) * 0.003 + cs.three, 0.03, 0.62);
     if (tv) p3 = clamp(p3 + 0.08 * tv, 0, 0.95);
-    var r = rnd(st), pts = 0, kind, shotK = null;
+    var r = rnd(st), pts = 0, kind, shotK = null, myBlk = false;
     if (r < pFT) {
       var pf = clamp(0.56 + (a.ft - 50) * 0.007, 0.45, 0.95);
       pts = (chance(st, pf) ? 1 : 0) + (chance(st, pf) ? 1 : 0); kind = 'ft' + pts;
@@ -3030,7 +3030,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         else if (canDunk(sh) && chance(st, clamp((a.dunk - 45) / 60 + (call && (call.id === 'roll' || call.id === 'putback' || call.id === 'cut') ? 0.2 : 0), 0.08, 0.85))) kind = 'dunk';
         else if (!call && a.inside > a.layup + 3 && (sh.pos === 'PF' || sh.pos === 'C')) kind = 'post';
         else kind = 'lay';
-      } else kind = rim && dp && chance(st, clamp((da.block - 40) / 120, 0.05, 0.45)) ? 'block' : 'miss2';
+      } else {
+        // v106: your blocks in the plays around you follow the rule everybody's do (blkRate): a part of the twos they take
+        // while you are on the floor. A block is a miss, so it comes out of their misses and the score stays what it was.
+        // (BLK_PBP: these plays hold a few more twos than a box score does, and your big moments add blocks of their own)
+        myBlk = side === 'them' && !this.sat && chance(st, clamp(BLK_PBP * blkRate(this.me) * (this.meMin || 0) / 48 / Math.max(0.1, 1 - pr - q), 0, 1));
+        kind = myBlk || (rim && dp && chance(st, clamp((da.block - 40) / 120, 0.05, 0.45))) ? 'block' : 'miss2';
+      }
     } else kind = 'tov';
     // contract v8 hustle: the offence saves loose balls and crashes the glass; the defence's hustle fights it
     var offL = this.lu[side].filter(Boolean), defL = this.lu[side === 'us' ? 'them' : 'us'].filter(Boolean);
@@ -3086,7 +3092,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
           this.myLine.reb++; text += pick(st, MY_REB);
         } else if (side === 'them' && kind === 'tov' && chance(st, 0.1 + ma.steal / 600)) {
           this.myLine.stl++; text = fill(pick(st, ['you pick {ps} pocket', 'you jump the passing lane and steal it from {p}', 'you poke it away from {p}']), { p: pn, ps: poss(pn) });
-        } else if (side === 'them' && kind === 'block' && chance(st, 0.15 + ma.block / 400)) {
+        } else if (myBlk) {
           this.myLine.blk++; text = fill(pick(st, ['you swat {p} into the stands', 'you pin {ps} layup on the glass']), { p: pn, ps: poss(pn) });
         }
       }
@@ -3662,7 +3668,15 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // comes second: its floor general (or a star who runs the offense) has the ball more.
   var AST_K = 2.6;
   function astPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.pass) || 50) / 60, AST_K); }
-  var POS_BK = { PG: 0.35, SG: 0.5, SF: 1, PF: 1.45, C: 2 };
+  // Blocks (v106, Shine: "a 99 block should be around the 3's, 3.4's, with height having a slight role"). A man's blocks
+  // are his own, not a cut of a fixed team total: of the two-pointers the other team takes while he is on the floor, a 99
+  // Block gets a hand on BLK_99 of them, and it falls away steeply below that (BLK_K). His height moves it a little
+  // (BLK_H an inch around BLK_H0, 6'10"), and so does how often he leaves his feet (the block tendency). Not his
+  // position, his role or his other ratings: a team with a shot-blocker simply blocks more shots.
+  var BLK_99 = 0.091, BLK_K = 3.6, BLK_H = 0.012, BLK_H0 = 82, BLK_TWOS = 45, BLK_PBP = 0.8;
+  function blkHeight(p) { var h = +(p.look && p.look.heightIn) || BLK_H0; return clamp(1 + (h - BLK_H0) * BLK_H, 0.88, 1.08); }
+  function blkRate(p) { return BLK_99 * Math.pow(Math.max(25, (p.attrs && p.attrs.block) || 50) / 99, BLK_K) * blkHeight(p) * tMul(p, 'block', 0.8, 1.1); }
+  function blkPer36(p) { return blkRate(p) * BLK_TWOS * 0.75; }   // against a team that takes the usual number of twos
   function zline() { var a = []; for (var i = 0; i < NSK; i++) a.push(0); return a; }
   // unknown fields (old saves) stay null: they never mix with known numbers
   function addLine(acc, l) { for (var i = 0; i < NSK; i++) acc[i] = acc[i] == null || l[i] == null ? null : acc[i] + l[i]; return acc; }
@@ -3768,13 +3782,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var drebN = Math.max(0, Math.round((oppMiss - O.orebN) * 0.95 + (O.sum.ftx == null ? 4 : O.sum.ftx) * 0.45 + gauss(st) * 1.5));   // ftx: missed free throws, about half of them live
     var orebN = B.orebN, tovN = B.tovN;
     var stlN = Math.max(0, Math.round(O.tovN * 0.56 + gauss(st) * 1.2));
-    var blkN = Math.max(0, Math.round((O.sum.fga - O.sum.tpa) * 0.088 + gauss(st) * 1.2));
     var astN = Math.max(0, Math.round(B.sum.fgm * 0.63 + gauss(st) * 2.5));
     if (my) {   // yours came from the game itself
       var mr = M.reb || 0, mo = Math.min(mr, Math.round(mr * 0.22 + (rnd(st) < 0.3 ? 1 : 0) * (mr > 0 ? 1 : 0)));
       my.oreb = mo; my.dreb = mr - mo; my.ast = M.ast || 0; my.stl = M.stl || 0; my.blk = M.blk || 0;
       my.tov = Math.max(0, Math.round((my.fga + my.fta * 0.44) * 0.1 + gauss(st) * 0.8));
-      orebN -= mo; drebN -= my.dreb; astN -= my.ast; stlN -= my.stl; blkN -= my.blk; tovN -= my.tov;
+      orebN -= mo; drebN -= my.dreb; astN -= my.ast; stlN -= my.stl; tovN -= my.tov;
     }
     var pw = function (v, k) { return Math.pow(Math.max(25, v || 50) / 60, k); };
     var glass = function (L) { return L.min * rebPull(L.pl); };
@@ -3788,7 +3801,16 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var role = function (x) { return plan && plan.roles ? plan.roles[x.id] : null; };
     // v9.2: ball hawks are the steal (steal + perimeter D) and block (block + interior D) leaders; stoppers and anchors more so
     scatter(st, others, stlN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.steal, 1.9) * pw(x.attrs.perD, 0.8) * (role(x) === 'stopper' ? 1.3 : 1) * (hust(x) / 50) * tMul(x, 'steal', 0.6, 1.45) * tMul(x, 'lanes', 0.8, 1.2); }, 'stl');
-    scatter(st, others, blkN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.block, 2.8) * pw(x.attrs.intD, 0.8) * POS_BK[apos(x)] * (role(x) === 'anchor' ? 1.4 : 1) * tMul(x, 'block', 0.55, 1.45); }, 'blk');
+    // blocks: every man against the twos taken while he was out there (see blkRate); never more than the twos they missed
+    var twos = O.sum.fga - O.sum.tpa, floorMin = 0, miss2 = twos, blkN = my ? my.blk : 0;
+    lines.forEach(function (L) { floorMin += L.min / 5; });
+    if (O.lines) O.lines.forEach(function (L) { miss2 -= L.fgm - L.tpm; }); else miss2 = Math.round(twos * 0.45);   // (a generated past season has no opponent lines)
+    others.forEach(function (L) { L.blk = floorMin > 0 ? binom(st, Math.round(twos * Math.min(1, L.min / floorMin)), blkRate(L.pl)) : 0; blkN += L.blk; });
+    for (var top = null; blkN > Math.max(0, miss2); blkN--) {
+      top = others.reduce(function (a, L) { return !a || L.blk > a.blk ? L : a; }, null);
+      if (!top || top.blk <= 0) break;
+      top.blk--;
+    }
     scatter(st, others, tovN, function (L) { var x = L.pl; return mm(L) * (0.4 + L.fga / 12) * pw(120 - (x.attrs.dribble || 60), 0.8) * tMul(x, 'contested', 0.9, 1.12) * tMul(x, 'chain', 0.92, 1.1); }, 'tov');
     B.lines.forEach(function (L) { L.reb = L.oreb + L.dreb; });
   }
@@ -5751,7 +5773,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v21 (Dynamite): the night's slate, fixed ahead of time, and a few read-only helpers for the studio show
     weekSlate: weekSlate, playSlateGame: playSlateGame,
     // v64: NBA playoffs: conferences, the play-in, best-of-7 series
-    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, seasonAvg: seasonAvg, rebPer36: rebPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
+    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, seasonAvg: seasonAvg, rebPer36: rebPer36, blkPer36: blkPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
     // v24: contracts, the cap and aprons, GMs, coach + GM relationships (null without frontoffice.js)
     FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foLottery: foCall('lotteryView'), foLotterySeen: foCall('lotterySeen', true), foNotices: foCall('takeNotices', true),
     extView: foCall('extensionView'), extAct: foCall('extensionAct', true), requestTrade: foCall('requestTrade', true),
