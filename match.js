@@ -23,12 +23,12 @@
   var HX = 12.4, BASE = 14, SIDE = 7.5, R3 = 7.24, C3Z = 6.6, RIM = 3.05, FTD = 4.2;
   var POS_H = { PG: 74.5, SG: 77, SF: 79, PF: 81, C: 83.8 };
   // frames per animation (must match sprites.js POSES)
-  var NF = { idle: 4, walk: 8, run: 8, sprint: 8, slide: 4, stance: 2, dribble: 4, dribwalk: 8, dribrun: 8, signal: 4, sizeup: 6,
+  var NF = { idle: 4, ready: 2, help: 2, walk: 8, run: 8, sprint: 8, slide: 4, stance: 2, dribble: 4, dribwalk: 8, dribrun: 8, signal: 4, sizeup: 6,
     triple: 2, post: 4, fade: 4, screen: 2, cross: 4, drive: 6, drivef: 8, hesi: 4, stepback: 4, shoot: 4, layup: 4, dunk: 4, dunkweak: 4, pass: 2, reach: 2, swipe: 3, stumble: 2, fall: 6, getup: 4, celebrate: 4, defend: 2, handle: 1 };
   // v58 (Shine): how contested a shot was, in words
   function contestLabel(c) { return c < 0.06 ? 'WIDE OPEN' : c < 0.16 ? 'OPEN' : c < 0.28 ? 'SLIGHTLY CONTESTED' : c < 0.45 ? 'CONTESTED' : c < 0.7 ? 'HEAVILY CONTESTED' : 'SMOTHERED'; }
   var TIGHT = 0.45;   // v11.8 a contest this heavy (a hand right there) is no shot unless the clock says so
-  var STRIDE = { walk: 1.55, dribwalk: 1.5, run: 2.3, dribrun: 2.2, drive: 1.9, drivef: 2.4, sprint: 3.0, slide: 1.0 };
+  var STRIDE = { walk: 1.1, dribwalk: 1.5, run: 2.3, dribrun: 2.2, drive: 2.4, drivef: 2.45, sprint: 3.0, slide: 0.95 };
   var BALL_IN_SPRITE = { dribble: 1, dribwalk: 1, dribrun: 1, signal: 1, sizeup: 1, triple: 1, post: 1, cross: 1, drive: 1, drivef: 1, hesi: 1, stepback: 1, shoot: 1, fade: 1, layup: 1, dunk: 1, dunkweak: 1, pass: 1, handle: 1 };
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -148,13 +148,25 @@
     // v11.2 (Shine: "the floor feels like ice"): feet plant. Players brake hard, cut on a plant instead of drifting round
     // in an arc, and don't creep: a tiny adjustment is a step or nothing, never a glide.
     var dx = p.tx - p.x, dz = p.tz - p.z, d = hyp(dx, dz), dec = p.accel * 2.6, sp = hyp(p.vx, p.vz);
+    // v93 (Shine: "sliding all over the place"): a man off the ball moves when there is somewhere to go, not for every inch his
+    // spot shifts; he slows down into it over a couple of steps; and squared up to the ball he can only shuffle. To cover ground he
+    // turns his hips and runs.
+    var free = this._offFeet(p), go0 = 0.22, end0 = 0.05, mine = p.isMe && this.mc && !this.autoMe;   // mine: your thumb runs him. Nothing here slows him down, he only turns to run
+    if (mine) { p.hips = free && this._hips(p, 0, sp); free = false; }
+    if (free && p.def && this.phase === 'live') {   // a help defender reads the floor and drifts to his new spot, he doesn't snap to it
+      if (!(this.time - p.aimT < 0.1)) { p.aimX = p.tx; p.aimZ = p.tz; }
+      var ka = 1 - Math.exp(-dt / 0.14); p.aimT = this.time; p.aimX += (p.tx - p.aimX) * ka; p.aimZ += (p.tz - p.aimZ) * ka;
+      dx = p.aimX - p.x; dz = p.aimZ - p.z; d = hyp(dx, dz);
+    }
+    if (free) { go0 = p.def ? 0.5 : 0.34; end0 = 0.1; dec = p.accel * (p.def ? 2.1 : 1.7); p.hips = this._hips(p, d, sp); if (!p.hips) maxS = Math.min(maxS, p.def ? SHUF_D : SHUF_O); } else if (!mine) p.hips = false;
     // v67: once he has started a step he takes it. (The start line used to move with his speed, so a player standing on it
     // started, stopped and started again many times a second: that was the twitching feet.)
-    if (p.going ? d < 0.05 : d >= 0.22) p.going = !p.going;
+    if (p.going ? d < end0 : d >= go0) p.going = !p.going;
     if (live) p.going = true;
     var want = (live ? d < 0.02 : !p.going) ? 0 : Math.min(maxS, Math.sqrt(2 * dec * Math.max(0, d - (live ? 0.01 : 0.03))));
     if (!live && want > 0 && want < 0.9 && sp < 0.3) want = 0.9;            // start with a real step
     var wx = d > 1e-4 ? dx / d * want : 0, wz = d > 1e-4 ? dz / d * want : 0;
+    if (want > 0.5 && !planted && p.y <= 0) { var ar = this._around(p, wx, wz, want, d); if (ar) { wx = ar[0]; wz = ar[1]; } }   // v93 he runs round people
     var dvx = wx - p.vx, dvz = wz - p.vz, dv = hyp(dvx, dvz);
     var cosT = sp > 0.5 && want > 0.1 ? (p.vx * wx + p.vz * wz) / (sp * want) : 1;
     // speeding up is limited by acceleration; stopping, and changing direction (a plant), by the much stronger braking
@@ -171,7 +183,8 @@
     sp = hyp(p.vx, p.vz);
     var fx = 0, fz = 0;
     if ((p.pose === 'drive' || p.pose === 'cross') && this.ball.holder === p) { fx = this.teams[p.team].s * HX - p.x; fz = -p.z; }
-    else if (p.lookAt && !(sp > 3.2 && !p.faceLook)) { fx = p.lookAt.x - p.x; fz = p.lookAt.z - p.z; }
+    else if (p.hips || (p.guardBall && this.ball.holder !== p && !p.act && this._hips(p, d, sp))) { fx = p.vx; fz = p.vz; }   // v93 running: his body goes the way he is going, his eyes stay on the ball
+    else if (p.lookAt && (free || !(sp > 3.2 && !p.faceLook))) { fx = p.lookAt.x - p.x; fz = p.lookAt.z - p.z; }
     else if (sp > 0.35) { fx = p.vx; fz = p.vz; }
     var fl = hyp(fx, fz);
     if (fl > 1e-3) {
@@ -198,20 +211,75 @@
     if (dt > 0) { var e = 1 - Math.exp(-Math.min(dt, 0.25) / EYE); V.ox += (ox - V.ox) * e; V.oz += (oz - V.oz) * e; V.t = m.time; }
     return { x: sx + V.ox, z: sz + V.oz };
   };
-  // players don't walk through each other: screens and boxing out come from this
+  // v93 everybody's feet ---------------------------------------------------------------------------------------------------
+  // is he a man moving about without the ball (not in the middle of a shot, a reach, a screen)
+  var SHUF_D = 3.5, SHUF_O = 2.5;   // the fastest he goes sideways, facing the ball: in a stance, and standing up
+  MP._offFeet = function (p) { return this.ball.holder !== p && !p.guardBall && !p.act && !(p.stun > 0) && !(p.hung > 0) && !p.contest; };
+  // has he turned to run (true), or is he still squared up to what he is watching. d: how far he has to go
+  MP._hips = function (p, d, sp) {
+    var was = !!p.hipsOn, on, lk = p.lookAt;
+    if (p.guardBall && this.ball.holder !== p) on = sp > (was ? 3.7 : 4.5);          // on the ball he slides as long as he can
+    else if (!lk) on = true;
+    else on = p.def ? d > (was ? 1.0 : 2.0) || sp > (was ? 2.6 : 3.7) : d > (was ? 0.6 : 1.3) || sp > (was ? 1.7 : 2.7);
+    return (p.hipsOn = on);
+  };
+  // Nobody walks through anybody. Two halves: everybody sees who he is about to run into and goes round him (_around), and
+  // bodies are solid when they do meet (_separate).
+  var BODY = 0.68, TOUCH = 0.54, SEE = 1.0;   // how close two men pass; how close a man with the ball and his defender get; how far ahead he looks (s)
+  // two men who are supposed to come together: a defender and the ball, a screener and the man he screens, a post player and
+  // the man behind him, a box-out
+  MP._meant = function (p, q) {
+    var H = this.ball.holder, S = this.off && this.off.screen;
+    if (p.guardBall && q === H) return true;
+    if (S && S.by === p && !S.set && H && q === this._defOf(H)) return true;
+    if (p.team !== q.team && (q === this._defOf(p) || p === this._defOf(q)) && (p.post || q.post || this.ball.st === 'shot' || this.ball.st === 'loose')) return true;
+    return p.team !== q.team && q === H && !!H.drive;                                 // the help steps into the drive
+  };
+  MP._around = function (p, wx, wz, want, d) {
+    var m = this, H = m.ball.holder;
+    if (p === H && (p.drive || p.hd && p.footT === m.time)) return null;                // the man working the ball picks his own way
+    if (m.mc && p === m.me && !m.autoMe && m.mc.st && m.mc.st.on) return null;           // your thumb does
+    if (p.anchor || p.oob) return null;
+    var ux = wx / want, uz = wz / want, L = m.all, best = 0, i;
+    for (i = 0; i < L.length; i++) {
+      var q = L[i]; if (q === p || q.y > 0.5) continue;
+      var rx = q.x - p.x, rz = q.z - p.z, r = hyp(rx, rz); if (r > 7 || r < 1e-3) continue;
+      var rvx = wx - q.vx, rvz = wz - q.vz, vv = rvx * rvx + rvz * rvz; if (vv < 0.4) continue;
+      var t = (rx * rvx + rz * rvz) / vv; if (t <= 0 || t > SEE || want * t > d + 0.2) continue;   // not coming together, too far off, or he stops short of him
+      var cx = rx - rvx * t, cz = rz - rvz * t, c = hyp(cx, cz), R = BODY + (q === H ? 0.3 : 0.14);
+      if (c >= R || m._meant(p, q)) continue;
+      var lat = ux * cz - uz * cx, s = Math.abs(lat) > 0.1 ? (lat > 0 ? -1 : 1) : (p.avT > m.time ? p.avS : 1);   // the side he isn't on; dead ahead, both of them go to their own right
+      p.avS = s; p.avT = m.time + 0.4;
+      var v = s * Math.min(want * 0.85, (R - c) / Math.max(t, 0.12) * (hyp(q.vx, q.vz) > 1 && q !== H ? 0.65 : 1));
+      if (Math.abs(v) > Math.abs(best)) best = v;
+    }
+    if (!best) return null;
+    var f = Math.sqrt(Math.max(0, want * want - best * best));
+    return [ux * f - uz * best, uz * f + ux * best];
+  };
   MP._separate = function () {
-    var L = this.all, i, j;
-    for (i = 0; i < L.length; i++) for (j = i + 1; j < L.length; j++) {
-      var a = L[i], b = L[j], dx = b.x - a.x, dz = b.z - a.z, d = hyp(dx, dz), min = 0.52;
-      if (d < min && d > 1e-4) {
-        var push = Math.min(0.012, (min - d) * 0.5), ux = dx / d, uz = dz / d;
-        // the ball handler and a set screener hold their ground better
-        var wa = wt(this, a), wb = wt(this, b), t = wa + wb;
-        a.x -= ux * push * 2 * wa / t; a.z -= uz * push * 2 * wa / t; b.x += ux * push * 2 * wb / t; b.z += uz * push * 2 * wb / t;
+    var m = this, L = m.all, H = m.ball.holder, i, j, k, board = m.ball.st === 'shot' || m.ball.st === 'loose';
+    for (k = 0; k < 2; k++) for (i = 0; i < L.length; i++) for (j = i + 1; j < L.length; j++) {
+      var a = L[i], b = L[j], dx = b.x - a.x, dz = b.z - a.z; if (dx > 0.7 || dx < -0.7 || dz > 0.7 || dz < -0.7) continue;
+      if (Math.abs(a.y - b.y) > 0.8 || down(a) || down(b)) continue;                     // over him, or he is on the floor
+      var d = hyp(dx, dz), air = a.y > 0.05 || b.y > 0.05, ball = a === H || b === H || shooting(a) || shooting(b);
+      var min = air ? 0.46 : ball ? TOUCH : board ? 0.58 : BODY;
+      if (d >= min) continue;
+      if (d < 1e-3) { dx = 0.01; dz = i % 2 ? 0.01 : -0.01; d = hyp(dx, dz); }
+      var ux = dx / d, uz = dz / d, wa = wt(m, a), wb = wt(m, b), t = wa + wb, over = Math.min(0.07, (min - d) * (ball ? 0.35 : 0.5));
+      a.x -= ux * over * wa / t; a.z -= uz * over * wa / t; b.x += ux * over * wb / t; b.z += uz * over * wb / t;
+      // and they stop pushing into each other: only what they had going past each other is left
+      var vn = (b.vx - a.vx) * ux + (b.vz - a.vz) * uz;
+      if (vn < 0 && !air && k === 0) {
+        vn *= ball ? 0.5 : 1;
+        if (!a.plant) { a.vx += ux * vn * wa / t; a.vz += uz * vn * wa / t; }
+        if (!b.plant) { b.vx -= ux * vn * wb / t; b.vz -= uz * vn * wb / t; }
       }
     }
   };
-  function wt(m, p) { return (p.anchor ? 0.25 : m.ball.holder === p ? (p.drive ? 0.8 : 0.45) : p.guardBall ? 0.6 : 1) * (p.push || 1); }
+  function down(p) { return !!(p.act && p.act.type === 'ankle' && p.act.kind === 'fall'); }
+  function shooting(p) { return !!(p.act && p.act.type === 'shot'); }
+  function wt(m, p) { return (p.anchor ? 0.2 : shooting(p) ? 0.3 : m.ball.holder === p ? (p.drive ? 0.7 : 0.4) : p.guardBall ? 0.6 : 1) * (p.push || 1); }
   // v91 (Shine): the ball rides in the outside hand on a drive: the lead side when he is going across, away from the man
   // who is on his hip when he is going at the rim. Picked once, as the stride starts
   // (or when he switches hands). Only how he is drawn: p.hand, which the game plays by, is left alone.
@@ -233,6 +301,14 @@
     }
     p.lvx = p.vx; p.lvz = p.vz;
     p.lean = (p.lean || 0) + (clamp(want, -1, 1) - (p.lean || 0)) * (1 - Math.exp(-dt / 0.13));
+  };
+  // v93 how a man without the ball stands: knees bent and hands out for a pass while the play is on, one arm at his man and one at
+  // the ball in help, down in a real stance only when he's on the ball or boxing out, and just standing when nothing's on
+  var STILL = { idle: 1, stance: 1, ready: 1, help: 1 };
+  MP._still = function (p) {
+    var o = this.off, on = this.phase === 'live' && o && !this.street && (o.stage === 'set' || o.stage === 'action');
+    if (p.def) return on && !p.guardBall && (this.ball.st === 'held' || this.ball.st === 'pass') ? 'help' : 'stance';
+    return on ? 'ready' : 'idle';
   };
   MP._anim = function (p, dt) {
     var sp = hyp(p.vx, p.vz), pose, hasB = this.ball.holder === p;
@@ -266,18 +342,18 @@
         if (p.pose !== 'drive' && p.pose !== 'drivef') this._outside(p, rx / rl, rz / rl, sp);
       } else if (pose === 'dribrun' && !p.out) this._outside(p, rx / rl, rz / rl, sp);
     }
-    else if (p.guardBall && sp < 4.4) {
+    else if (p.guardBall && !p.hipsOn) {
       var lat = p.fx * p.vz - p.fz * p.vx;
       pose = sp < (p.pose === 'stance' ? 0.5 : 0.25) ? 'stance' : Math.abs(lat) > sp * (p.pose === 'slide' ? 0.3 : p.pose === 'run' ? 0.72 : 0.55) ? 'slide' : 'run';   // v18.1: a slide stays a slide (no one-frame run in the middle of it)
-    } else pose = sp < (p.pose === 'stance' || p.pose === 'idle' ? 0.3 : 0.1) ? (p.def ? 'stance' : 'idle') : sp < (p.pose === 'run' || p.pose === 'sprint' ? 2.0 : 2.5) ? 'walk' : sp < (p.pose === 'sprint' ? 4.6 : 5.2) ? 'run' : 'sprint';   // v67 slack between the gears
+    } else pose = sp < (STILL[p.pose] ? 0.3 : 0.1) ? this._still(p) : sp < (p.pose === 'run' || p.pose === 'sprint' ? 2.0 : 2.5) ? 'walk' : sp < (p.pose === 'sprint' ? 4.6 : 5.2) ? 'run' : 'sprint';   // v67 slack between the gears
     // v67 a pose he would only hold for a frame or two isn't shown: between two steps his feet don't snap together, and
     // from the size-up he goes straight into the handle
-    if (pose !== p.pose && (((pose === 'idle' || pose === 'stance') && (p.pose === 'walk' || p.pose === 'run' || p.pose === 'slide')) || (pose === 'dribble' && p.pose === 'sizeup'))) {
+    if (pose !== p.pose && ((STILL[pose] && (p.pose === 'walk' || p.pose === 'run' || p.pose === 'slide')) || (pose === 'dribble' && p.pose === 'sizeup'))) {
       p.poseT = (p.poseT || 0) + dt; if (p.poseT < 0.09) pose = p.pose;
     } else p.poseT = 0;
     var n = NF[pose] || 4;
     if (STRIDE[pose]) { p.phase += sp * dt / STRIDE[pose]; p.frame = Math.floor(p.phase * n) % n; }
-    else { p.t += dt; p.frame = Math.floor(p.t * (pose === 'dribble' || pose === 'triple' ? 5 : pose === 'stance' ? 2 : 3.5)) % n; }
+    else { p.t += dt; p.frame = Math.floor(p.t * (pose === 'dribble' || pose === 'triple' ? 5 : pose === 'stance' || pose === 'ready' || pose === 'help' ? 2 : 3.5)) % n; }
     p.pose = pose;
   };
 
@@ -426,7 +502,12 @@
     var others = T.p.filter(function (p) { return p !== eng; });
     var role = function (p) { return plan && plan.roles ? plan.roles[p.id] : null; };
     // bigs first: rim runners in the dunker spots, post scorers on the blocks, hubs at the elbow, poppers outside
-    others.filter(function (p) { return p.big; }).forEach(function (p) {
+    // v93 one big lives down there. A second one steps out to where he can shoot it, or to the elbow, so there is a lane to drive
+    // and the paint isn't four men deep (the better inside man stays)
+    var inn = 0;
+    others.filter(function (p) { return p.big; }).sort(function (a, b) { return tv(b, 'post') + g(b.a, 'inside') - g(b.a, 'three') - tv(a, 'post') - g(a.a, 'inside') + g(a.a, 'three'); }).forEach(function (p) {
+      if (inn && g(p.a, 'three') < 72) { take(p, g(p.a, 'three') >= 58 ? ['rwing', 'lwing', 'rslot', 'lslot', 'relbow', 'lelbow'] : ['relbow', 'lelbow', 'rdunk', 'ldunk']); return; }
+      inn++;
       var r = role(p);
       var pt = tv(p, 'post');
       if ((r === 'popper' || (g(p.a, 'three') >= 72)) && !(pt >= 70 && m.R() < 0.5)) take(p, ['lslot', 'rslot', 'lwing', 'rwing']);
@@ -607,8 +688,10 @@
       // v26: whether he goes to the glass is his "crashes the glass" tendency (decided once per shot, then he commits)
       if (p.crashFor !== b.shot) { p.crashFor = b.shot; p.crashOn = p.tn ? m.R() < clamp((tv(p, 'crash') - 18) / 55 + (T.plan && T.plan.crash > 0.6 ? 0.2 : 0), 0.03, 0.97) : null; }
       var crash = p.crashOn != null ? p.crashOn : (p.big || trait(p.pl, 'hustle') > 62 || T.plan && T.plan.crash > 0.6 && p.i % 2);
-      if (crash && !p.isGuard) setT(p, hx - T.s * (1.4 + m.R() * 0.8), (p.z > 0 ? 1 : -1) * (0.8 + m.R()), 'run');
-      else setT(p, lerp(p.x, -hx * 0.3, 0.6), p.z * 0.6, 'jog');
+      // v93 he picks his spot once, when the ball goes up, and goes there (it used to be a new spot sixty times a second)
+      if (p.crashAt !== b.shot) { p.crashAt = b.shot; p.crashX = 1.4 + m.R() * 0.8; p.crashZ = (p.z > 0 ? 1 : -1) * (0.8 + m.R()); p.backX = lerp(p.x, -hx * 0.3, 0.6); p.backZ = p.z * 0.6; }
+      if (crash && !p.isGuard) setT(p, hx - T.s * p.crashX, p.crashZ, 'run');
+      else setT(p, p.backX, p.backZ, 'jog');
       return;
     }
     if (off.stage === 'advance' || off.stage === 'push') {
@@ -712,6 +795,7 @@
     if (me.three) mev += 0.07 * tk(H, 'shoot3') * (open3 ? 1 : 0.3) * (1 - 0.6 * sl0); else if (me.d > 2.6) mev += 0.07 * tk(H, 'shootMid') * (me.c < 0.16 ? 1 : 0.4);
     // given room by a man sagging off him: a shooter takes it
     if (me.three && wide && g(H.a, 'three') >= 75 && mev > -1) mev += (0.1 + 0.04 * Math.max(0, tk(H, 'shoot3'))) * (1 - 0.5 * sl0);
+    if (me.three && wide && H.hold < 0.8 && g(H.a, 'three') >= 66 && mev > -1) mev += 0.14;   // v93 it came to him open with his feet set: that is the shot they were looking for
     // shot diet: a non-shooter doesn't hunt threes, the play's target looks for his own, a willing passer for others
     if (me.three) mev -= Math.max(0, 72 - g(H.a, 'three')) * 0.012;
     // v11.2 shot discipline (Shine): a good shooter doesn't just walk it up, pause and launch. A three off his own dribble,
@@ -797,6 +881,30 @@
     if (H.hold > 2.4 && best && swapped(best) < 3 && m.R() < 0.6 * tm(H, 'share', 0.7, 1.3)) { m._passTo(H, best, 'pass'); return; }
     if (H.hold > 1.5 && m.R() < 0.4 && !(m._isoLead && m._isoLead(H))) { var o = T.p.filter(function (p) { return p !== H && !p.act && m._laneClear(H, p) && dist(H, p) < 9 && swapped(p) < 2 && !(p === H.from && m.time - H.fromT < 5); }); if (o.length) { m._passTo(H, o[Math.floor(m.R() * o.length)], 'pass'); return; } }
   };
+  // v93 how far the nearest defender will be from him when a pass from H gets there
+  MP._roomAt = function (p, H) {
+    var r = 9, t = dist(p, H) / 14 + 0.1, D = this._opp(p).p, i;
+    for (i = 0; i < D.length; i++) { var o = D[i]; if (o.stun > 0) continue; r = Math.min(r, hyp(o.x + clamp(o.vx, -3, 3) * 0.2 - p.x, o.z + clamp(o.vz, -3, 3) * 0.2 - p.z) - (this._manOf(o) === p ? t * 2.4 : t * 1.2)); }
+    return r;
+  };
+  // v93 drive and kick: the help has come to him, so somebody is alone out there. A computer driver looks once
+  MP._kickOut = function (T, D, H) {
+    var m = this, hx = T.s * HX, dr = H.drive, dh = dHoop(H, hx), d0 = m._defOf(H);
+    if (!dr || dr.t < 0.35 || dh > 6.5 || (dr.mode && dr.mode !== 'full') || (H.isMe && !m.autoMe)) return false;
+    var n = 0; D.p.forEach(function (d) { if (d.stun <= 0 && dHoop(d, hx) < dh + 0.3 && dist(d, H) < 2.3) n += d === d0 ? 0.5 : 1; });
+    if (n < 1 || (dr.kickN || 0) >= n) return false;
+    dr.kickN = n;
+    var best = null, bw = 0;
+    T.p.forEach(function (q) {
+      if (q === H || q.act || !m._laneClear(H, q)) return;
+      var e = m._shotEV(q, 0.25); if (!e.three || g(q.a, 'three') < 64) return;
+      var w = (m._roomAt(q, H) - 1.6) * (0.5 + (g(q.a, 'three') - 64) / 40);
+      if (w > bw) { bw = w; best = q; }
+    });
+    if (!best) return false;
+    if (m.R() > clamp(0.25 + (g(H.a, 'pass') - 55) / 80 + bw * 0.12 + (n - 1) * 0.15, 0.1, 0.9) * tm(H, 'finish', 1.4, 0.4) * tm(H, 'share', 0.8, 1.25)) return false;
+    H.drive = null; m._passTo(H, best, 'kick'); return true;
+  };
   MP._bestPass = function (T, H) {
     var m = this, off = m.off, best = null, bev = -1, raw = null, rev = -1;
     T.p.forEach(function (p) {
@@ -807,6 +915,9 @@
         (off.rollTo === p && m.time < off.rollUntil && !(m._beaten(H, m._defOf(H), T.s * HX) && m._driveLane(H, T.s * HX)) ? 0.22 : 0);
       if (p.post) e = Math.max(e, 0.95 + (g(p.a, 'inside') - 70) / 100);
       if (pe.three && pe.c < 0.1 && g(p.a, 'three') >= 74) e += 0.1 + (pe.c < 0.05 ? 0.06 : 0);   // v58 the open shooter gets it
+      // v93 open is how much room he will have when it gets there, not that nobody is touching him now: the man with the most
+      // floor around him gets the swing, the skip or the kick, and he has time to shoot it
+      if (pe.three && g(p.a, 'three') >= 66) e += clamp((m._roomAt(p, H) - 1.9) * 0.16, 0, 0.3) * clamp((g(p.a, 'three') - 56) / 24, 0.3, 1.1);
       // v15.1 (Shine): the man who just passed it looks open because his defender relaxed the moment he gave it up. That
       // isn't an open shot, it's the same look they just turned down: straight back is worth less, and less again each
       // time these two swap it. (Not you when you call for it.)
@@ -998,12 +1109,12 @@
         var SBq = H.seqB;
         if (CP.t.hnd > 0.4 && m.shot > 7 && SBq.n < CP.chain && SBq.drives <= CP.maxDrives && dh > 3.4 && m.R() < (0.2 + 0.5 * CP.t.hnd) * tm(H, 'driveSnatch', 0.3, 1.6)) { m._aiHop(H, [0, -1], 'snatch', dr.end === 'mid' ? 'mid' : null); return; }
       }
-      if (wd < 0.62 && !dr.hit && !inWay && dr.brush !== wall.d) {
+      if (wd < 0.68 && !dr.hit && !inWay && dr.brush !== wall.d) {
         dr.brush = wall.d; H.vx *= 0.86; H.vz *= 0.86;
         // quick hands get a swipe at it as he goes by (never you: that's your STEAL button)
         if (!(wall.d.isMe && !m.autoMe) && wall.d.stun <= 0 && m.R() < (0.012 + 0.07 * m._guard(wall.d).st) * clamp(1.3 - (g(H.a, 'dribble') - 50) / 60, 0.5, 1.3) * tm(wall.d, 'steal', 0.5, 1.4)) { m._steal(wall.d, H); return; }
       }
-      if (wd < 0.62 && !dr.hit && inWay) {                 // contact
+      if (wd < 0.68 && !dr.hit && inWay) {                 // contact
         dr.hit = true;
         var sp = hyp(wall.d.vx, wall.d.vz);
         var WG = m._guard(wall.d);
@@ -1012,7 +1123,7 @@
         H.vx *= 0.35 + sEdge; H.vz *= 0.35 + sEdge;
         if (sp < 1.0 && m.R() < 0.03) { m._offFoul(H, wall.d); return; }          // he was set: charge
         if (sp >= 1.4 && m.R() < 0.14) { m._foul(wall.d, H, m.fouls[wall.d.team] >= 4 ? 2 : 0); return; }   // still moving: blocking foul
-        if (m.R() < (0.045 + Math.max(0, 70 - g(H.a, 'dribble')) * 0.002) * (1 - sEdge) * (0.6 + 1.3 * WG.st)) { m._steal(wall.d, H); return; }   // stripped in traffic (quick hands do it more)
+        if (m.R() < (0.06 + Math.max(0, 70 - g(H.a, 'dribble')) * 0.002) * (1 - sEdge) * (0.6 + 1.3 * WG.st)) { m._steal(wall.d, H); return; }   // stripped in traffic (quick hands do it more)
         // v61 he was going at the help on purpose: up through him from here
         if (dr.atkHelp === wall.d && dh < 3.8 && m.ball.holder === H) {
           var yam2 = H.canDunk && g(H.a, 'dunk') >= 58 && dh < 3.1 && m._guardDunk(H, (g(H.a, 'dunk') - 45) / 50 + 0.25 * tk(H, 'poster')) > m.R();
@@ -1198,13 +1309,13 @@
     if (e.cd && e.cd.act && e.cd.act.type === 'contest' && e.cd.y > 0.2 && dist(e.cd, p) < 1.5) {
       // v14: the Block rating is the swat itself (timing and reach); being a good positional defender doesn't make you one
       var bkr = g(e.cd.a, 'block') / 70;
-      var pb = (e.cd.isMe && m.mc && !m.autoMe ? 1.35 : 1) * (e.d < 2.2 ? 0.155 : e.d < 4.2 ? 0.06 : 0.035) * e.prox * bkr * bkr * clamp(1 + (e.cd.h - p.h) * 2, 0.5, 1.6) * (e.trail ? 0.55 : 1) * (e.cd.biteRec > 0 ? 0.6 : 1) * tm(e.cd, 'block', 0.4, 1.55);
+      var pb = (e.cd.isMe && m.mc && !m.autoMe ? 1.35 : 1) * (e.d < 2.2 ? 0.21 : e.d < 4.2 ? 0.075 : 0.035) * e.prox * bkr * bkr * clamp(1 + (e.cd.h - p.h) * 2, 0.5, 1.6) * (e.trail ? 0.55 : 1) * (e.cd.biteRec > 0 ? 0.6 : 1) * tm(e.cd, 'block', 0.4, 1.55);
       if (m.R() < pb) blk = e.cd;
     }
     var make = !blk && m.R() < pr;
     if (p.isMe) m._pressShot(p, make, e, A.kind);
     // fouls: contact on drives, now and then on jumpers
-    var foul = !blk && e.cd && dist(e.cd, p) < 1.4 && m.R() < (e.d < 2.4 ? 0.2 : 0.025) * (0.6 + e.c) * (e.d < 2.4 ? tm(e.cd, 'block', 0.7, 1.35) : 1);   // v26: a shot-blocker fouls more
+    var foul = !blk && e.cd && dist(e.cd, p) < 1.4 && m.R() < (e.d < 2.4 ? 0.24 : 0.025) * (0.6 + e.c) * (e.d < 2.4 ? tm(e.cd, 'block', 0.7, 1.35) : 1);   // v26: a shot-blocker fouls more
     var bx = m.ball;
     bx.holder = null; bx.st = 'shot'; bx.last = p;
     bx.x = p.x + p.fx * 0.2; bx.z = p.z + p.fz * 0.2; bx.y = p.h + 0.25 + p.y;
@@ -1482,7 +1593,7 @@
         var t = segT(o.x, o.z, a.x, a.z, lx, lz);
         var lr = 0.7 + 0.15 * Math.max(0, tk(o, 'lanes'));                                         // v26: he jumps it from further away
         if (t.d < lr && t.t > 0.15 && t.t < 0.92 && !B.pass.pick) {
-          var pp = 0.27 * Math.pow(g(o.a, 'steal') / 70, 2) * (1 - t.d / lr) * clamp(1.4 - g(a.a, 'pass') / 100, 0.4, 1) * tm(o, 'lanes', 0.5, 1.4);   // v14: reading the lane is the Steal rating
+          var pp = 0.5 * Math.pow(g(o.a, 'steal') / 70, 2) * (1 - t.d / lr) * clamp(1.4 - g(a.a, 'pass') / 100, 0.4, 1) * tm(o, 'lanes', 0.5, 1.4);   // v14: reading the lane is the Steal rating
           if (m.R() < pp) B.pass.pick = o;
         }
       });
@@ -1791,6 +1902,8 @@
           }
         }
         setT(d, tx, tz, a.drive || hop || asp > 3 ? 'sprint' : reach > pick ? 'jog' : 'run');
+        // v93 the closeout: he runs at a shooter and then chops his feet to get there under control. He can't arrive flat out and stop dead
+        if (!a.drive && !hop && !gd.beat && asp < 3) { var co = hyp(tx - d.x, tz - d.z); if (co > 0.5) d.capV = 1.3 + 1.4 * co; }
         d.lookAt = a; d.faceLook = true;
         // 7. the ball itself. He reaches when he sees it there to be taken (Steal is how well he sees that and times it):
         // a crossover right in front of him, a loose handle, a man too close with it, the same dribble again and again
@@ -1806,7 +1919,7 @@
         // he is from the ball and while it's still being walked up; he only denies a shooter in the clutch (or a sniper
         // one pass away once the play is on)
         var B = H || b, dB = dist(a, B), walkUp = m.off && (m.off.stage === 'advance' || m.off.stage === 'set'), s3 = g(a.a, 'three');
-        var t = clamp(0.2 + dB / 36, 0.2, 0.48) * (s3 >= 70 && dHoop(a, hx) > 6.5 ? 0.62 : 1) * tm(d, 'help', 0.75, 1.25);
+        var t = clamp(0.2 + dB / 36, 0.2, 0.48) * (s3 >= 70 && dHoop(a, hx) > 6.5 ? lerp(0.62, 1.05, clamp((dB - 5.5) / 5, 0, 1)) : 1) * tm(d, 'help', 0.75, 1.25);   // v93 two passes away he is a help defender: a foot in the paint, and a real closeout to run if it swings
         if (walkUp && !m._clutch() && dB > 7) t = Math.max(t, 0.32);   // loaded up toward the paint while the ball is far
         var qx = lerp(sn.x, hx, t), qz = lerp(sn.z, 0, t);
         var ql = 0.12 + 0.07 * Math.max(0, tk(d, 'lanes'));                       // v26: a lane-jumper cheats toward the ball
@@ -1862,7 +1975,7 @@
   MP._gamble = function (d, a, opp) {
     var m = this, G = m._guard(d), gd = d.gd, base = (g(d.a, 'steal') - g(a.a, 'dribble')), ps;
     if (opp == null) ps = clamp(0.2 + base / 100, 0.04, 0.5) * clamp(0.3 + m._stealOpp(d, a) * 0.95, 0.4, 1.5);     // your STEAL button: your timing is the read
-    else ps = clamp((0.19 + base / 125) * (0.35 + opp), 0.03, 0.5);
+    else ps = clamp((0.215 + base / 125) * (0.35 + opp), 0.03, 0.5);
     d.act = { type: 'pose', pose: 'reach', t: 0, T: 0.35, frame: 0 };
     if (m.R() < ps) { m._steal(d, a); return true; }
     var n = gd && gd.poss === m.possN ? gd.reaches : 0;
@@ -1902,6 +2015,8 @@
     if (H) {
       b.st = 'held';
       b.x = H.x + H.fx * 0.25; b.z = H.z + H.fz * 0.25; b.y = H.y + (H.pose === 'dribble' || H.pose === 'dribwalk' || H.pose === 'dribrun' ? 0.6 : 1.0);
+      // v93 a man who came down with it while his arms were up has it up there in his hands, then brings it in
+      if (H.act && H.act.pose === 'reach') { H.reachT = (H.reachT || 0) + dt; b.x = H.x + H.fx * 0.12; b.z = H.z + H.fz * 0.12; b.y = H.y + (H.h || 2) * 1.12; if (H.reachT > 0.2 && H.y <= 0.02 && H.act.type === 'contest') H.act = null; } else H.reachT = 0;
       if (H.pose === 'handle' && H.hdl && H.hd) { var Q = H.hdl, PB = H.hd.B; b.x = H.x + (PB.rx * Q.bl + PB.fx * Q.bf) * 0.5; b.z = H.z + (PB.rz * Q.bl + PB.fz * Q.bf) * 0.5; b.y = 0.14 + Q.bh * 0.7; }
       return;
     }
@@ -3465,6 +3580,7 @@
       else if (hp && dr.t > 0.35 && H.hd && dHoop(H, T.s * HX) > 3 && m.R() < dt * 0.7 * clamp((g(H.a, 'dribble') - 62) / 28, 0, 1) * tm(H, 'btb', 0.15, 2.4)) { m._aiBtb(T, H, hp); return; }
     }
     var hit0 = dr && dr.hit;
+    if (dr && m.ball.holder === H && !H.act && !m.street && m._kickOut(T, D, H)) return;
     c55D.call(this, T, D, H, dt);
     if (dr && dr.hit && !hit0) {
       var f = m._toRim(H); H.vx -= f[0] * 0.8; H.vz -= f[1] * 0.8;
@@ -3892,7 +4008,7 @@
         if (bs !== A.side) { m._reachTeach(d, a, A); return; }
         var base = g(d.a, 'steal') - g(a.a, 'dribble'), ps;
         if (A.opp == null) ps = clamp(0.2 + base / 100, 0.04, 0.5) * clamp(0.3 + m._stealOpp(d, a) * 0.95, 0.4, 1.5);   // yours: your timing is the read
-        else ps = clamp((0.19 + base / 125) * (0.35 + A.opp), 0.03, 0.5);
+        else ps = clamp((0.215 + base / 125) * (0.35 + A.opp), 0.03, 0.5);
         ps = Math.min(0.85, ps * 1.15);   // right side, right arm: a cleaner swipe than the old blind reach
         if (m.R() < ps) { m._steal(d, a); return; }
         var n = gd && gd.poss === m.possN ? gd.reaches : 0;
@@ -3992,7 +4108,7 @@
       sv.push([o.x, o.z]);
       var dd = dist(o, H); if (dd < 0.7 || dd > 6 || o.stun > 0 || (o.act && o.act.type === 'ankle')) return;
       var ux = (H.x - o.x) / dd, uz = (H.z - o.z) / dd, vx = o.vx || 0, vz = o.vz || 0, vt = vx * ux + vz * uz;
-      var T = 0.45, rc = Math.min(T, o.react || 0.2), top = o.top || 7;
+      var T = 0.45, rc = Math.min(T, o.react || 0.2), top = Math.min(o.top || 7, 1.3 + 1.4 * Math.max(0, dd - 1));   // v93 he closes out under control
       // he keeps going his way until he sees it go up, then sprints at the shooter
       var close = Math.max(0, vt) * rc + Math.min(top, (Math.max(0, vt) + top) / 2) * (T - rc) * 0.6;
       close = Math.min(close, Math.max(0, dd - 0.6));
@@ -4270,6 +4386,24 @@
     var G = m._guard(best);
     if (m.R() < clamp(0.25 + 0.45 * G.id + 0.2 * tk(best, 'help') - (bd - 2) * 0.12, 0.08, 0.8)) { best.tagOn = hm; best.tagT = m.time + 1.3; }
   };
+  // v93 two help defenders never stand in the same place: each shades back toward his own man, so the help covers the floor
+  // instead of making a wall of shoulders
+  var c92Def = MP._defense;
+  MP._defense = function (D, O, dt) {
+    c92Def.call(this, D, O, dt);
+    var m = this, H = m.ball.holder, L = D.p, i, j; if (m.street || !H || H.team !== O.t || m.phase !== 'live') return;
+    for (i = 0; i < L.length; i++) for (j = i + 1; j < L.length; j++) {
+      var a = L[i], b = L[j]; if (a.act || b.act || a.guardBall && b.guardBall || (a.isMe || b.isMe) && !m.autoMe) continue;
+      var dx = b.tx - a.tx, dz = b.tz - a.tz, d = hyp(dx, dz); if (d >= HELP_GAP) continue;
+      var ma = m._manOf(a), mb = m._manOf(b); if (!ma || !mb) continue;
+      var mx = mb.x - ma.x, mz = mb.z - ma.z, ml = hyp(mx, mz); if (ml < 0.8) continue;
+      mx /= ml; mz /= ml;
+      var k = (HELP_GAP - d) * (a.guardBall || b.guardBall ? 1 : 0.5);
+      if (!a.guardBall && a !== m.helpLast) { a.tx -= mx * k; a.tz -= mz * k; }
+      if (!b.guardBall && b !== m.helpLast) { b.tx += mx * k; b.tz += mz * k; }
+    }
+  };
+  var HELP_GAP = 1.5;
   var c61Def = MP._defense;
   MP._defense = function (D, O, dt) {
     c61Def.call(this, D, O, dt);

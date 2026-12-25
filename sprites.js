@@ -787,7 +787,7 @@ function rig(D, P) {
     if (!Array.isArray(hs) && !hs.p && !ball) hs = HANG;
     const A = shs[i];
     if (Array.isArray(hs)) { tx = A[0] + s * hs[0] * D.armLen; ty = A[1] + hs[1] * D.armLen; ly = hs[2] || 'm'; }
-    else if (hs.p) { tx = hs.p[0]; ty = hs.p[1]; ly = hs.l || 'm'; }   // v13: a hand placed in canvas pixels
+    else if (hs.p) { tx = hs.p[0]; ty = hs.p[1]; ly = hs.l || 'm'; if (hs.fs) len = Math.min(len, Math.max(5, Math.hypot(tx - A[0], ty - A[1]) * hs.fs)); }   // v13: a hand placed in canvas pixels. v93 fs: an arm pointing at the camera is drawn shorter (this much longer than straight)
     else { tx = ball[0] + hs.b[0]; ty = ball[1] + hs.b[1]; ly = hs.l || 'f'; }
     // keep the hand (and its outline) inside the canvas
     const hm = Math.ceil(hr + 0.5);    // drawArm centres the hand disc on the rounded hand point
@@ -1342,10 +1342,10 @@ function personBack(L, fit, P, extra, D, b, R, sk) {
   if (ballOnBody) drawBall(b, R.ball[0], R.ball[1]);
   // v11.2 leaning forward away from the camera: the head drops in front of the shoulders, so the back covers its base
   const tuck = (P.hd || 0) > 1;
-  if (tuck) { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, R.head[0], R.head[1], L, 1); }
+  if (tuck) { if (P.look) turnHead(b, R.head[0], R.head[1], L, -P.look, extra.cap); else { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, R.head[0], R.head[1], L, 1); } }
   else drawNeck(b, R, D, sk, fit);
   drawTorso(b, R, fit, sk, D, true);
-  if (!tuck) { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, R.head[0], R.head[1], L, 1); }
+  if (!tuck) { if (P.look) turnHead(b, R.head[0], R.head[1], L, -P.look, extra.cap); else { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, R.head[0], R.head[1], L, 1); } }
   if (fit.fhood && !extra.cap) drawFurHood(b, R.head[0], R.head[1], fit, true);   // v42 the hood up, from behind
   else if (L.casual && L.casual.hat && !extra.cap) drawBeanie(b, R.head[0], R.head[1], 1, L.casual);   // v44 (the back of a beanie looks like the front)
   R.arms.forEach(a => lay(a) === 'm' && drawArm(b, a, fit, sk, D));
@@ -1552,7 +1552,9 @@ function personSide(L, fit, P, extra) {
       const dx = x + 0.5 - px, dy = y + 0.5 - py, sx = Math.floor(px + dx * ca + dy * sa), sy = Math.floor(py - dx * sa + dy * ca), c = hb.g(sx, sy);
       if (c !== -1) b.s(x, y, c);
     }
-  } else drawHeadSide(b, hdX, hdY, L, { cap: extra.cap });
+  } else if (P.look > 0) { if (!extra.cap) drawHairBack(b, hdX - 1, hdY, L, 1); drawHead(b, hdX - 1, hdY, L, { s: 1, face: 'focus', cap: extra.cap }); }   // v93 toward the camera
+  else if (P.look < 0) { drawHeadBack(b, hdX - 1, hdY, L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, hdX - 1, hdY, L, 1); }
+  else drawHeadSide(b, hdX, hdY, L, { cap: extra.cap });
   if (ball && !P.ball.far) drawBall(b, ball[0], ball[1]);
   armSide(arms[1], false);
   return b;
@@ -1689,7 +1691,7 @@ function person(L, fit, P, extra) {
   NEAR = P.near || 0;
   const R = rig(D, P), sk = SK(L.skin);
   if (extra.back) return tiltBuf(personBack(L, fit, P, extra, D, b, R, sk), P.tilt, 1);
-  if (!extra.cap) drawHairBack(b, R.head[0], R.head[1], L, 1);
+  if (!extra.cap && !P.look) drawHairBack(b, R.head[0], R.head[1], L, 1);
   const bdep = P.ball && P.ball.dep;   // v13: -1 = the ball is behind his back: hidden by the body from the front
   if (R.ball && bdep < 0) drawBall(b, R.ball[0], R.ball[1]);
   drawLegs(b, R, fit, sk, D, P.lo);
@@ -1698,7 +1700,8 @@ function person(L, fit, P, extra) {
   drawTorso(b, R, fit, sk, D, false, lookVar(L));
   R.arms.forEach(a => a.ly === 'b' && drawArm(b, a, fit, sk, D, true));
   if (fit.fhood && !extra.cap) drawFurHood(b, R.head[0], R.head[1], fit);   // v42
-  drawHead(b, R.head[0], R.head[1], L, { s: 1, face: P.f, glasses: extra.glasses, cap: extra.cap });
+  if (P.look) turnHead(b, R.head[0], R.head[1], L, P.look, extra.cap);   // v93 looking over at the ball
+  else drawHead(b, R.head[0], R.head[1], L, { s: 1, face: P.f, glasses: extra.glasses, cap: extra.cap });
   if (L.casual && L.casual.hat && !extra.cap) drawBeanie(b, R.head[0], R.head[1], 1, L.casual);   // v44
   if (L.casual && L.casual.shades && !extra.glasses) drawShades(b, R.head[0], R.head[1], 1, L.casual);   // v40
   const JA = L.jewel ? jewelAnchors(L, R, D) : null;
@@ -2323,6 +2326,18 @@ function strideP(q) {
     return P;
   };
 }
+// v93 standing without the ball: ready for a pass (knees soft, hands up in front of him), and helping off the ball (wide, one
+// arm out toward each of the men he is minding)
+Object.assign(POSE, {
+  ready: [
+    { c: 2, fx: [2, 2], kn: 0.6, f: 'focus', h: [[0.0, 0.56, 'f'], [0.0, 0.56, 'f']] },
+    { c: 2, y: 1, fx: [2, 2], kn: 0.6, f: 'focus', h: [[0.02, 0.54, 'f'], [0.02, 0.54, 'f']] }
+  ],
+  help: [
+    { c: 3, fx: [4, 4], kn: 0.9, f: 'focus', h: [[0.7, 0.56], [0.5, 0.74]] },
+    { c: 3, y: 1, fx: [4, 4], kn: 0.9, f: 'focus', h: [[0.68, 0.58], [0.52, 0.7]] }
+  ]
+});
 POSE.drivef = gait8((s, c, f) => (D, back) => strideP({ ph: f / 8, dx: 0, dy: 1, hand: -1, back })(D));
 POSE.drive = [0, 1, 2, 3, 4, 5].map(f => (D, back) => strideP({ ph: f / 6, dx: -0.8, dy: 0.6, lean: -0.35, hand: -1, back })(D));
 // the same run in profile (drawn going screen-right). far: the ball is in the hand on the far side of him
@@ -2337,6 +2352,13 @@ function strideS(q) {
   };
 }
 SIDE.drivef = gait8((s, c, f) => strideS({ ph: f / 8 }));
+// v93 standing side-on (they used to be drawn from the front whichever way they faced)
+Object.assign(SIDE, {
+  idle: [0, 0, 1, 1].map(y => ({ y, lean: 0, ft: [[-1, 0], [2, 0]], ah: [[0.04, 0.97], [0.08, 0.96]] })),
+  ready: [0, 1].map(y => ({ y, c: 2, lean: 2, tl: 1, hd: 1, ft: [[-3, 0], [3, 0]], ah: [[0.46, 0.42], [0.42, 0.5]] })),
+  help: [0, 1].map(y => ({ y, c: 3, lean: 3, tl: 1, hd: 1, ft: [[-5, 0], [4, 0]], ah: [[-0.35, 0.66], [0.62, 0.42]] })),
+  stance: [0, 1].map(y => ({ y, c: 4, lean: 4, tl: 2, hd: 1, ft: [[-5, 0], [4, 0]], ah: [[0.7, 0.2 + y * 0.06], [0.6, 0.66 - y * 0.06]] }))
+});
 const HQ = [['lat', 17], ['fwd', 8], ['hl', 4], ['bl', 21], ['bf', 2], ['bh', 12], ['low', 4], ['rise', 4], ['snap', 3], ['push', 3], ['st', 12], ['sv', 2], ['go', 4], ['dx', 3], ['dy', 3]];
 const hcache = new Map(), hpre = new WeakMap();
 // the player in the live handle pose. q as above; back = seen from behind. Cached on the rounded numbers.
@@ -2379,6 +2401,147 @@ function stride(look, kit, q, view) {
   hcache.set(key, c); return c;
 }
 
+// ---------------------------------------------------------------- v93 everybody's feet (Shine: "they all look like they're ice skating")
+// Everyone without the ball (and the walk up with it) moves on the same worked-out legs as the drive: a foot lands, stays
+// where it landed while the body goes over it, and pushes off. How far one trip round the cycle carries him is worked out
+// from those legs (gaitLen), and the scene turns the legs by the ground he really covers, so a planted foot never slides.
+//   walk jog run sprint   the way he is facing          back   backpedalling, facing where he came from
+//   slide                 the defensive slide, low and wide, never crossing (Shine's stance from the pose lab)
+//   step                  the same side-step standing up: a small move to one side, still facing the ball
+// S: the share of the cycle a foot is down   f / r: how far ahead / behind the hip it is planted (leg lengths)
+// toe: how high the heel comes up before it leaves   kick: how high the foot comes through   c / b: how low he runs, and the bounce
+const GAITS = {
+  walk: { S: 0.6, f: 0.40, r: 0.46, toe: 0.10, kick: 0.09, c: 0.6, b: 0.5, tl: 0, hd: 0, arm: 0 },
+  jog: { S: 0.4, f: 0.44, r: 0.60, toe: 0.14, kick: 0.28, c: 1.6, b: 0.8, tl: 1, hd: 1, arm: 0.7 },
+  run: { S: 0.33, f: 0.50, r: 0.68, toe: 0.17, kick: 0.42, c: 2.2, b: 0.9, tl: 1, hd: 1, arm: 0.9 },
+  sprint: { S: 0.28, f: 0.54, r: 0.74, toe: 0.19, kick: 0.54, c: 2.8, b: 1.0, tl: 2, hd: 2, arm: 1.1 },
+  back: { S: 0.42, f: 0.34, r: 0.34, toe: 0.05, kick: 0.16, c: 3, b: 0.6, tl: 0, hd: 1, arm: 0 },
+  slide: { S: 0.42, w: 0.56, c: 4.5 }, step: { S: 0.46, w: 0.42, c: 1.5 }
+};
+// one leg of a gait at t (0 = the foot lands): how far ahead of the hip, how far below it, and the knee
+function legG(D, t, G, hip) {
+  t = md(t, 1); const S = G.S, Lg = D.legLen, front = G.f * Lg, rear = G.r * Lg;
+  let f, h;
+  if (t < S) { const u = t / S; f = front - (rear + front) * u; h = u > 0.6 ? (u - 0.6) / 0.4 * G.toe * Lg : 0; }
+  else { const u = (t - S) / (1 - S); f = lerpN(-rear, front, 0.5 - 0.5 * Math.cos(Math.PI * Math.pow(u, 0.85))); h = (G.toe * (1 - u) + G.kick * Math.sin(Math.PI * Math.pow(u, 0.72))) * Lg; }
+  let dn = hip - h; const d = Math.hypot(f, dn), mx = Lg - 0.3;
+  if (d > mx) { if (Math.abs(f) < mx - 1) dn = Math.sqrt(mx * mx - f * f); else { f *= mx / d; dn *= mx / d; } }   // a long step comes up on the toe; the foot stays where it is on the floor
+  const k = ik([0, 0], [f, dn], D.thighLen, D.shinLen, 1, 1);
+  return { f, dn, kf: k[0], kd: k[1], air: t >= S - 0.06, t };
+}
+// metres one trip round the cycle covers: what a foot goes back under him while it is down, over the share of the time it is down
+function gaitLen(look, g) {
+  const G = GAITS[g] || GAITS.run, h = heightIn(look || {}), leg = 15 + Math.round((h - 14 - 54) * 0.6);
+  return (G.w ? G.w : G.f + G.r) * leg / G.S * (1.98 / 64);
+}
+// the way his head is turned: -1 / 1 toward the left / right of the canvas (front and back), 1 toward the camera, -1 away (side)
+function turnHead(b, X, Y, L, way, cap) {
+  const t = new Buf(b.w, b.h), hx0 = Math.floor(b.w / 2) - 6; drawHeadSide(t, hx0, Y, L, { cap });
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const c = t.g(x, y); if (c !== -1) b.s(way > 0 ? X + 1 + x - hx0 : X + 12 - (x - hx0), y, c); }
+}
+// seen from in front or behind. dx / dy as the stride: toward his own right / the way he is facing
+function runP(q) {
+  return (D) => {
+    const G = GAITS[q.g] || GAITS.run, back = !!q.back, ud = back ? 1 : -1, bk = q.g === 'back' ? -1 : 1, n = Math.hypot(q.dx, q.dy) || 1, dx = q.dx / n * bk, dy = q.dy / n * bk, ady = Math.abs(dy);
+    const step = Math.cos(q.ph * 2 * TAU), c = G.c + step * G.b, base = 0.62 * G.r * D.legLen * ady * TILT, oy = Math.round(c - base), hipU = D.legLen - Math.max(0, c);
+    const x = Math.round(-dx * (G.arm ? 2.5 + G.tl : 0.6)), hxs = Math.round(-dx * 0.6), tl = Math.round(G.tl * (0.5 + 0.5 * ady));
+    const P = { c: oy, tl, hd: G.hd, x, hx: hxs, hdx: Math.round(-dx * G.tl), f: 'focus', look: q.look || 0, fx: [0, 0], lift: [0, 0], kp: [null, null], sole: [0, 0], near: base / TILT };
+    const legs = [0, 1].map(i => legG(D, q.ph * bk + (i ? 0.5 : 0), G, hipU));
+    legs.forEach((g, i) => {
+      const s = i ? 1 : -1, hipX = CX + hxs + s * D.hx, up = v => v * dy * TILT * ud, wide = G.arm ? 1.4 + D.wx * 0.25 : D.hx * 0.8;
+      const ax = CX - g.f * dx + s * wide * ady + s * 0.6, ay = D.hipY + oy + g.dn - up(g.f);
+      P.fx[i] = s * (ax - hipX); P.lift[i] = Math.max(0, D.ankleY - ay);
+      P.kp[i] = [lerpN(0, ax - hipX, 0.42) - (g.kf - g.f * 0.47) * dx, g.kd - up(g.kf)];
+      P.sole[i] = back && dy > 0.45 && G.arm && g.air && g.f < -1 ? 1 : 0;
+    });
+    const away = i => legs[i].f * dy * ud; P.lo = away(0) >= away(1) ? [0, 1] : [1, 0];
+    const shY = D.shY + oy + tl + 0.5 + D.armW / 2, A = D.armLen;
+    P.h = [0, 1].map(i => {
+      const s = i ? 1 : -1, shX = CX + x + s * D.sx, sw = (i ? 1 : -1) * Math.cos(q.ph * TAU), u = (sw + 1) / 2;   // sw: -1 behind him .. 1 out in front, against his own leg
+      if (q.g === 'back') return { p: [shX + s * (0.30 + 0.05 * sw) * A, shY + (0.60 + 0.06 * sw) * A], l: 'f', fs: 1.12 };                      // hands up in front of him, ready
+      if (!G.arm) return { p: [shX + s * 0.05 * A - sw * dx * 0.24 * A, shY + (0.98 - 0.07 * Math.abs(sw)) * A - sw * dy * ud * 0.1 * A], l: sw > 0.3 ? 'f' : 'm' };   // walking: they just hang and swing
+      const k = Math.min(1, G.arm);   // running: elbows in and bent, one hand up by his chest while the other goes back past his hip
+      return { p: [shX + s * lerpN(0.26, -0.10, u) * A - dx * sw * 0.42 * A, shY + lerpN(0.72, 0.66 - 0.26 * k, u) * A], l: sw > 0.05 ? 'f' : 'm', fs: 1.1 };
+    });
+    if (q.ball) {   // the walk up with it: a waist-high dribble on one side, the other arm loose
+      const hand = q.hand < 0 ? -1 : 1, bi = hand > 0 ? 0 : 1, bs = bi ? 1 : -1, bh = bounce(q.ph), floorY = D.feetY - 3 - base * 0.6, topY = Math.min(floorY - 6, shY + A * 0.72 + 4);
+      const bx = clamp(Math.round(CX + x + bs * (D.sx + 0.3 * A)), 5, W - 5), by = Math.round(lerpN(floorY, topY, bh));
+      P.ball = { ab: [bx, by], dep: 0 }; P.h[bi] = { p: [bx - bs, Math.min(by - 5, topY - 1)], l: back ? 'm' : 'f' };
+    }
+    return P;
+  };
+}
+// the same in profile, going screen-right (bk: facing screen-right, backing off to the left)
+function runS(q) {
+  return (D) => {
+    const G = GAITS[q.g] || GAITS.run, bk = q.g === 'back' ? -1 : 1, step = Math.cos(q.ph * 2 * TAU), c = G.c + step * G.b, oy = Math.round(c), hipU = D.legLen - Math.max(0, c);
+    const legs = [q.ph, q.ph + 0.5].map(t => legG(D, t * bk, G, hipU)), lean = q.g === 'walk' ? 0 : bk < 0 ? 1 : 2 + Math.round(G.tl * 1.4), tl = Math.round(G.tl * 0.6);
+    const arm = i => {
+      const sw = (i ? 1 : -1) * Math.cos(q.ph * TAU), u = (sw + 1) / 2;
+      if (bk < 0) return [0.55 + 0.05 * sw, 0.42 + (i ? 0.12 : 0) + 0.05 * sw];
+      if (!G.arm) return [0.04 + sw * 0.3, 0.95 - 0.05 * Math.abs(sw)];
+      return [0.05 + sw * 0.5 * Math.min(1, G.arm + 0.1), lerpN(0.62, 0.42, u) + (1 - Math.abs(sw)) * 0.24];
+    };
+    const P = { cx: 27, c: oy, lean, tl, hd: G.hd ? 1 : 0, hdx: G.hd ? 1 : 0, look: q.look || 0, ft: legs.map(g => [g.f, Math.max(0, D.ankleY - (D.hipY + oy + g.dn))]), kp: legs.map(g => [g.kf, g.kd]), ah: [arm(0), arm(1)] };
+    if (q.ball) {
+      const bh = bounce(q.ph), shY = D.shY + oy + tl + 0.5 + D.armW / 2, floorY = D.feetY - 3, topY = Math.min(floorY - 6, shY + D.armLen * 0.7 + 4), by = lerpN(floorY, topY, bh), hold = [0.42, clamp((Math.min(by - 5, topY - 1) - shY) / D.armLen, 0.4, 0.95)];
+      P.lean = 1; P.ah[q.far ? 0 : 1] = hold; P.ball = { at: [1 + 0.5 * D.armLen, by], far: q.far ? 1 : 0 };
+    }
+    return P;
+  };
+}
+// the slide: going screen-right. The lead foot reaches out and lands, the back foot pushes and comes up to it; they never cross
+function slideP(q) {
+  return (D) => {
+    const G = GAITS[q.g] || GAITS.slide, low = q.g === 'slide', A = G.w * D.legLen, S = G.S, foot = (t, lead) => {
+      t = md(t, 1); const u = t < S ? t / S : (t - S) / (1 - S), e = 0.5 - 0.5 * Math.cos(Math.PI * u);
+      return t < S ? [lead ? A * (1 - u) : A * u, 0] : [lead ? A * e : A * (1 - e), Math.sin(Math.PI * u) * (low ? 2.4 : 1.8)];
+    };
+    const a = foot(q.ph, 1), b = foot(q.ph + 0.5, 0), wv = Math.sin(q.ph * TAU), in0 = low ? 2 : 0;
+    const P = { c: Math.round(G.c - 0.6 * Math.cos(q.ph * 2 * TAU)), kn: low ? 1 : 0.5, f: 'focus', look: q.look || 0, x: low ? Math.round(3 + 1.6 * wv) : 1, hx: low ? 1 : 0, tl: low ? 0 : 0, fx: [Math.round(b[0] + in0), Math.round(a[0] + in0)], lift: [Math.round(b[1]), Math.round(a[1])] };
+    P.h = low ? [[0.6 + 0.05 * wv, 0.77, 'm'], [0.68 + 0.05 * wv, 0.72, 'm']] : [[0.2, 0.72, 'f'], [0.22, 0.7, 'f']];
+    return P;
+  };
+}
+// and the slide in profile: he is square to somebody at the side of the screen and going toward or away from the camera
+function slideS(q) {
+  return () => {
+    const low = q.g === 'slide', s = Math.sin(q.ph * TAU), w = low ? 6 : 3;
+    return { cx: 26, c: low ? 4 : 1, lean: low ? 4 : 1, tl: low ? 2 : 0, hd: low ? 1 : 0, look: q.look || 0, ft: [[-w + Math.round(s), Math.round(Math.max(0, s) * 2.4)], [w - 1 + Math.round(s), Math.round(Math.max(0, -s) * 2.4)]], ah: low ? [[0.72, 0.3], [0.62, 0.66]] : [[0.45, 0.6], [0.4, 0.66]] };
+  };
+}
+// Pictures are kept as plain pixels (no canvas each): ten men in motion need a lot of them. left: how many new ones may
+// still be drawn this frame; past that a man keeps the picture he had for one more frame.
+const GN = 12, gmap = new Map(), GMAX = 3000;
+const gaitStat = { made: 0, left: 1e9 };
+function gaitPre(look, kit) {
+  let pre = hpre.get(look);
+  if (!pre || pre.kit !== kit) { const ref = kit && kit.fit, L = ref ? look : normLook(look), K = ref ? kit : normKit(kit); pre = { kit, L, K, key: JSON.stringify([L, K]) }; hpre.set(look, pre); }
+  return pre;
+}
+// q: g, ph 0..1, dx / dy (from in front / behind), look, ball, hand, far. view 'f' | 'b' | 's'. Returns { w, h, img, near } or null
+function gait(look, kit, q, view) {
+  if (!look || typeof look !== 'object') return null;
+  const pre = gaitPre(look, kit), L = pre.L, K = pre.K, slid = q.g === 'slide' || q.g === 'step', side = view === 's', back = view === 'b';
+  const pi = md(Math.floor(md(q.ph, 1) * GN), GN), an = side || slid ? 0 : Math.round(Math.atan2(q.dx, Math.abs(q.dy)) / (Math.PI / 4)), lk = q.look || 0, bl = q.ball ? (side ? (q.far ? 2 : 1) : q.hand < 0 ? 2 : 1) : 0;
+  const key = pre.key + 'G' + q.g + view + pi + ',' + an + ',' + lk + ',' + bl;
+  let c = gmap.get(key);
+  if (c) { gmap.delete(key); gmap.set(key, c); return c; }
+  if (gaitStat.left <= 0) return null;
+  gaitStat.left--; gaitStat.made++;
+  const Q = { g: q.g, ph: (pi + 0.5) / GN, back, look: lk, dx: Math.sin(an * Math.PI / 4), dy: (q.g === 'back' ? -1 : 1) * Math.cos(an * Math.PI / 4), ball: bl ? 1 : 0, hand: bl === 2 ? -1 : 1, far: side && bl === 2 ? 1 : 0 };
+  W = 56; CX = 28; TOP = 4;
+  try {
+    const fit = K.fit || fitFor(L, K), b = side ? personSide(L, fit, slid ? slideS(Q) : runS(Q), {}) : person(L, fit, slid ? slideP(Q) : runP(Q), back ? { back: true } : null), d = new Uint8ClampedArray(b.w * b.h * 4);
+    for (let i = 0; i < b.a.length; i++) { const v = b.a[i]; if (v >= 0) { d[i * 4] = v >> 16 & 255; d[i * 4 + 1] = v >> 8 & 255; d[i * 4 + 2] = v & 255; d[i * 4 + 3] = 255; } }
+    c = { w: b.w, h: b.h, img: new ImageData(d, b.w, b.h), near: side || slid ? 0 : NEAR };
+  } catch (e) { if (typeof console !== 'undefined') console.warn('HR.Sprites.gait', e); c = null; }
+  finally { W = 40; CX = 20; TOP = 0; }
+  if (!c) return null;
+  if (gmap.size > GMAX) gmap.delete(gmap.keys().next().value);
+  gmap.set(key, c); return c;
+}
+
 // v11.5 the refs: a referee who walks, runs, blows the whistle and handles the ball like a player does.
 // pose: any player pose (idle/walk/run...), plus 'whistle' (fist up), 'shots1'..'shots3' (fingers up for the free throws),
 // 'carry' (ball held at the chest: the ball itself is drawn by the game) and 'give' (arms out, handing it over). '@b' = from behind.
@@ -2387,14 +2550,19 @@ const REFP = {
   carry: { h: [[0.3, 0.42, 'f'], [0.3, 0.42, 'f']] },
   give: { c: 1, h: [[0.5, 0.15, 'f'], [0.5, 0.15, 'f']] }
 };
-function official(seed, pose, frame) {
+function officialLook(seed) {
   seed = seed | 0;
-  const back = /@b$/.test(String(pose)), side = /@s$/.test(String(pose)); pose = String(pose).replace(/@[bs]$/, '');
   const r = rng(seed * 31 + 3 * 101 + 7);
   const L = randomLook(seed * 31 + 3 * 101, { heightIn: 68 + Math.floor(r() * 10) });
   L.weightLb = clamp(Math.round((165 + (L.heightIn - 68) * 4 + r() * 50) / 5) * 5, 160, 300);
   L.headband = null; L.hair = pick(r, ['buzz', 'bald', 'flat']);
   const fit = { top: 'ref', c1: '#f2f0f4', c2: '#18181e', acc: '#18181e', botC: '#1d1d24', pants: 1, sleeve: 'short', sleeveC: '#f2f0f4', shoes: '#141018', sole: hx('#1a1a1e') };
+  return { look: L, kit: { fit } };
+}
+function official(seed, pose, frame) {
+  seed = seed | 0;
+  const back = /@b$/.test(String(pose)), side = /@s$/.test(String(pose)); pose = String(pose).replace(/@[bs]$/, '');
+  const { look: L, kit: { fit } } = officialLook(seed);
   if (side && SIDE[pose]) {
     const fr = SIDE[pose], sf = ((frame | 0) % fr.length + fr.length) % fr.length, Q = Object.assign({}, fr[sf]); delete Q.ball;
     return cached('refs' + JSON.stringify([seed, pose, sf]), W, L.heightIn - 14, () => personSide(L, fit, Q, {}));
@@ -3551,7 +3719,7 @@ function workout(look, kit, kind, frame) {
 }
 
 HR.Sprites = {
-  stride, W, SKINS, HAIRS, HAIR_COLORS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
+  stride, gait, gaitLen, gaitStat, officialLook, W, SKINS, HAIRS, HAIR_COLORS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
   heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
   ICONS: Object.keys(ICONS)
 };

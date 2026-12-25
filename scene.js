@@ -170,7 +170,9 @@ window.HR = window.HR || {};
   // seedOrLook: int seed or a look object (v2 figure() accepts both)
   // v11.5 a ref who walks, runs and signals (falls back to the still figure)
   function officialSrc(seed) {
-    return function (p, f) { return sp('official', [seed, p, f]) || sp('figure', ['ref', seed]) || fbPerson({ primary: '#e8e8e8', secondary: '#222' }, { heightIn: 74 }, 'idle', 0); };
+    var f = function (p, f) { return sp('official', [seed, p, f]) || sp('figure', ['ref', seed]) || fbPerson({ primary: '#e8e8e8', secondary: '#222' }, { heightIn: 74 }, 'idle', 0); };
+    var o = S() && S().officialLook ? S().officialLook(seed) : null; if (o) { f.look = o.look; f.kit = o.kit; f.mkit = o.kit; }   // v93 he runs the floor with the same legs the players do
+    return f;
   }
   function figSrc(kind, seedOrLook) {
     var kits = { coach: { primary: '#2a2650', secondary: '#1f1c3d' }, agent: { primary: '#14122b', secondary: '#14122b' }, ref: { primary: '#e8e8e8', secondary: '#222' } };
@@ -398,10 +400,12 @@ window.HR = window.HR || {};
       var pd = D.pdir, lat = pd ? (pd[0] * cr.x + pd[1] * cr.z) / (Math.hypot(pd[0], pd[1]) || 1) * 3 : D.vx * cr.x + D.vz * cr.z;
       fl = (lat >= 0 ? 1 : -1) * (view === 'b' ? -1 : 1); if (Math.abs(lat) < 0.2 && this.dflip) fl = this.dflip; this.dflip = fl;
     } else if (p === 'drivef') fl = (D.hand || 1) < 0 ? 1 : -1;   // drawn with the ball in his left hand
-    var str = STRIDE_N[p] && !(p === 'dribrun' && D.acting); if (str) view = this.view = vw0;   // v91 strideTex picks its own view
+    var str = STRIDE_N[p] && !(p === 'dribrun' && D.acting), gt = !str && GAIT_P[p] && !D.acting; if (str || gt) view = this.view = vw0;   // v91 strideTex picks its own view (v93: so does gaitTex)
+    if (!gt) { this.gx = null; this.gg = ''; }
     this.pose = key; this.frame = f; this.near = 0;
     var tx = p === 'handle' ? (this.handleTex(D.hdl, view === 'b') || this.tex(view === 'b' ? 'dribble@b' : 'dribble', 0)) : this.tex(key, f, fl < 0 && view !== 's');   // v18.1: mirrored frames keep a readable number
     if (p === 'handle') fl = 1;
+    else if (gt) { var gd = this.gaitTex(D, dt); if (gd) { tx = gd.t; fl = gd.fl; this.pose = p + (this.view === 's' ? '@s' : this.isBack ? '@b' : ''); } }   // v93
     else if (str) { var sd = this.strideTex(D); if (sd) { tx = sd.t; fl = sd.fl; this.pose = p + (this.view === 's' ? '@s' : this.isBack ? '@b' : ''); } }   // v91
     if (this.mat.map !== tx) { this.mat.map = tx; this.mat.emissiveMap = tx; }
     var im = tx.image, sw = ((im && im.width) || 38) * this.px, sh = ((im && im.height) || 64) * this.px;
@@ -461,15 +465,71 @@ window.HR = window.HR || {};
     try { c = s.stride(src.look, src.kit, q, view); } catch (e) { c = null; }
     var t = this.dynTex(c); return t ? { t: t, fl: fl } : null;
   };
+  // v93 (Shine: "they all look like they're ice skating"): everyone without the ball, and the walk up with it, on legs that
+  // hold the floor. The step goes round by the ground he really covered since the last picture, so a foot that is down stays
+  // down. Going the way he faces he walks, jogs, runs or sprints; square to somebody and moving sideways he slides; backing
+  // off he backpedals. His head stays on the ball while his body runs.
+  var GAIT_P = { walk: 1, run: 1, sprint: 1, slide: 1, dribwalk: 1 }, GAIT_UP = [['walk', 0, 2.3], ['jog', 1.9, 4.0], ['run', 3.6, 5.7], ['sprint', 5.3, 99]];
+  Actor.prototype.gaitTex = function (D, dt) {
+    var s = S(), src = this.src, cd = this.rm.camDir, cr = this.rm.camRight;
+    if (!s || typeof s.gait !== 'function' || !src || !src.look) return null;
+    var sp = Math.hypot(D.vx, D.vz), wb = D.pose === 'dribwalk', fx = D.fx, fz = D.fz, vx = sp > 0.15 ? D.vx / sp : fx, vz = sp > 0.15 ? D.vz / sp : fz;
+    var c = fx * vx + fz * vz, g0 = this.gg, g = '', i;
+    if (D.pose === 'slide') g = c < -0.86 ? 'back' : 'slide';
+    else if (!wb && sp < 4.6 && c < (g0 === 'back' ? -0.5 : -0.64)) g = 'back';
+    else if (!wb && sp < 4.6 && c < (g0 === 'step' || g0 === 'slide' ? 0.76 : 0.6)) g = D.def ? 'slide' : 'step';
+    else { for (i = 0; i < 4; i++) if (GAIT_UP[i][0] === g0 && sp > GAIT_UP[i][1] && sp < GAIT_UP[i][2]) g = g0; if (!g) g = sp < 2.1 ? 'walk' : sp < 3.8 ? 'jog' : sp < 5.5 ? 'run' : 'sprint'; if (wb && g !== 'walk') g = 'jog'; }
+    if (g !== g0) { this.gT = (this.gT || 0) + dt; if (g0 && this.gT < 0.07) g = g0; else this.gT = 0; } else this.gT = 0;   // a gait he would only be in for a frame isn't shown
+    this.gg = g;
+    var md = this.gx == null ? 0 : Math.hypot(D.x - this.gx, D.z - this.gz); this.gx = D.x; this.gz = D.z; if (md > 0.8) md = 0;
+    if (this.gph == null) this.gph = Math.random();
+    this.gph = (this.gph + md / s.gaitLen(src.look, g)) % 1;
+    // the view: the way he is going when he runs, the way he is squared up when he slides or backs off
+    var sq = g === 'slide' || g === 'step' || g === 'back', wx = sq ? fx : vx, wz = sq ? fz : vz, rt = wx * cr.x + wz * cr.z, dot = wx * cd.x + wz * cd.z, view = this.view;
+    if (view !== 'f' && view !== 'b' && view !== 's') view = 'f';
+    if (!D.noSide && Math.abs(dot) < (view === 's' ? 0.52 : 0.36)) view = 's';
+    else if (view === 's' || Math.abs(dot) > 0.2) view = dot < 0 ? 'b' : 'f';
+    this.view = view; this.isBack = view === 'b';
+    var fl = 1, kit = src.kit, q = { g: g, ph: this.gph, dx: 0, dy: 1 };
+    if (view === 's') fl = rt >= 0 ? 1 : -1;
+    else if (g === 'slide' || g === 'step') {   // drawn going to the right of the picture
+      var lat = vx * cr.x + vz * cr.z; fl = (Math.abs(lat) < 0.15 && this.gfl ? this.gfl : lat >= 0 ? 1 : -1); this.gfl = fl; if (view === 'b') fl = -fl;
+      if (fl < 0) kit = src.mkit || (src.mkit = mirKit(src.kit));
+    } else { q.dx = rt * (view === 'b' ? 1 : -1); q.dy = Math.abs(dot); if (g === 'back') { q.dx = (vx * cr.x + vz * cr.z) * (view === 'b' ? 1 : -1); q.dy = Math.max(0.5, Math.abs(vx * cd.x + vz * cd.z)); } }
+    if (wb) { var hand = (D.out || D.hand || 1) < 0 ? -1 : 1; q.ball = 1; q.hand = hand; q.far = view === 's' && hand * fl < 0; }
+    else q.look = this.headLook(D, view, rt, dt) * (view === 's' ? 1 : fl);
+    var pc = s.gait(src.look, kit, q, view);
+    if (!pc) { if (this.gpc && this.gpv === view) { pc = this.gpc; fl = this.gpf; } else { s.gaitStat.left = 1; pc = s.gait(src.look, kit, q, view); } }   // too many new pictures this frame: the last one stands a frame longer
+    if (!pc) return null;
+    this.gpc = pc; this.gpv = view; this.gpf = fl;
+    return { t: this.dynTex(pc), fl: fl };
+  };
+  // which way his head is turned from his body, to keep his eyes on what he is watching. It takes a moment to turn, and
+  // never flicks back and forth.
+  Actor.prototype.headLook = function (D, view, rt, dt) {
+    var cur = this.hl || 0, want = 0, W = D.watch;
+    if (view !== this.hlv) { this.hlv = view; this.hl = cur = 0; this.hlT = 0.12; }
+    if (W) {
+      var cd = this.rm.camDir, cr = this.rm.camRight, x = W.x - D.x, z = W.z - D.z, l = Math.hypot(x, z);
+      if (l > 0.8) {
+        var tr = (x * cr.x + z * cr.z) / l, td = (x * cd.x + z * cd.z) / l, sd = Math.abs(td) < 0.6;
+        if (view === 's') want = sd ? (tr * rt >= 0 ? 0 : 1) : td > 0 ? 1 : -1;
+        else if (sd || (td > 0) !== (view === 'f')) want = Math.abs(tr) > 0.2 ? (tr > 0 ? 1 : -1) : cur;
+      }
+    }
+    if (want === cur) this.hlT = 0; else { this.hlT = (this.hlT || 0) + dt; if (this.hlT > 0.22) { this.hl = cur = want; this.hlT = 0; } }
+    return cur;
+  };
   Actor.prototype.dynTex = function (c) {
-    if (!c || !c.width) return null;
+    var cw = c && (c.width || c.w), ch = c && (c.height || c.h);
+    if (!cw) return null;
     this.near = (c.near || 0) * this.px;
     var d = this.dyn;
-    if (!d || d.cv.width !== c.width || d.cv.height !== c.height) {
+    if (!d || d.cv.width !== cw || d.cv.height !== ch) {
       if (d) d.tex.dispose();
-      var cv = mk(c.width, c.height); d = this.dyn = { cv: cv, g: ctx(cv), tex: toTex(cv), src: null };
+      var cv = mk(cw, ch); d = this.dyn = { cv: cv, g: ctx(cv), tex: toTex(cv), src: null };
     }
-    if (d.src !== c) { d.src = c; d.g.clearRect(0, 0, d.cv.width, d.cv.height); d.g.drawImage(c, 0, 0); d.tex.needsUpdate = true; }
+    if (d.src !== c) { d.src = c; if (c.img) d.g.putImageData(c.img, 0, 0); else { d.g.clearRect(0, 0, d.cv.width, d.cv.height); d.g.drawImage(c, 0, 0); } d.tex.needsUpdate = true; }
     return d.tex;
   };
   Actor.prototype.dispose = function () { this.byCanvas.forEach(function (t) { t.dispose(); }); this.byCanvas.clear(); if (this.dyn) { this.dyn.tex.dispose(); this.dyn = null; } };
@@ -2646,7 +2706,7 @@ window.HR = window.HR || {};
     runTimers();
     if (!room || !R) return;
     try {
-      if (room.match) matchStep(room, dt);
+      if (room.match) { var gs = S() && S().gaitStat; if (gs) gs.left = 4; matchStep(room, dt); }
       room.actors.forEach(function (a) { a.update(dt); });
       room.tickers.forEach(function (f) { f(dt); });
       updateCamera(dt);
@@ -2832,6 +2892,7 @@ window.HR = window.HR || {};
       mid(p, D); D.vx = p.vx; D.vz = p.vz; D.fx = p.fx; D.fz = p.fz; D.pose = p.pose; D.frame = p.frame;
       var A = p.act; if (A && A.lat) { D.lx = A.lat[0]; D.lz = A.lat[1]; }
       D.pdir = p.pdir || null; D.hand = p.hand || 1; D.out = p.out || D.hand; D.phase = p.phase; D.acting = !!(p.act || p.co); D.lean = p.lean || 0; D.hdl = p.pose === 'handle' ? p.hdl : null;
+      D.def = !!p.def; D.watch = p === M.ball.holder ? null : p.watch || p.lookAt || null;   // v93
       D.noSide = !!p.noSide; a.hidden = !!p.hidden;   // v19: a player the scene is told not to draw, or never to draw in profile
     });
     (rm.refMap || []).forEach(function (pr) {
