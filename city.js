@@ -1413,6 +1413,7 @@
   var KIT = { TH: TH, SP: SP, MN: MN, clamp: clamp, lerp: lerp, smooth: smooth, hash: hash, rng: rng, esc: esc, mk: mk, usd: usd, usdS: usdS, mixHex: mixHex,
     col: col, std: std, bas: bas, mesh: mesh, boxG: boxG, cylG: cylG, cvTex: cvTex, glow: glow, marbleCanvas: marbleCanvas, woodCanvas: woodCanvas,
     wordsCanvas: wordsCanvas, signMesh: signMesh, skylineCanvas: skylineCanvas, mirrorOf: mirrorOf, actor: actor, repDraw: repDraw, figDraw: figDraw,
-    staffLook: staffLook, npcBrain: npcBrain, pickLine: pickLine, PX: PX };
+    staffLook: staffLook, npcBrain: npcBrain, pickLine: pickLine, PX: PX,
+    gfxInit: gfxInit, gfxSize: gfxSize, gfxFrame: gfxFrame, gfxDispose: gfxDispose };   // v95 the renderer and its post pass, for pregame.js
   HR.City = { open: open, thumb: thumb, lines: lines, eyeOf: eyeOf, PLACES: PLACES, KIT: KIT };
 })();

@@ -3218,10 +3218,30 @@ window.HR = window.HR || {};
     scene('setCamMode', camMode());
     scene('onCue', (type, c) => onCourtCue(G, type, c));
     scene('setScene', 'arena', o);
-    if (canLive(s) && startLive(G)) { Snd.play('whistle'); return; }
-    renderGame(); Snd.play('whistle');
-    bigText('TIP OFF!', 'gold', 1200);
-    runGame(G);
+    const g = G, tip = () => {
+      if (canLive(s) && startLive(g)) { Snd.play('whistle'); return; }
+      renderGame(); Snd.play('whistle');
+      bigText('TIP OFF!', 'gold', 1200);
+      runGame(g);
+    };
+    if (pregameOn(g)) pregame(g, tip); else tip();
+  }
+  // v95 (Shine): before a career game you walk in from the parking lot, get dressed, run out, get shots up and hear your
+  // number called (pregame.js). It only looks at the game that is about to start, so nothing in it changes the result
+  const pgSet = () => store.get('hr_pregame') !== '0';
+  const pregameOn = g => !!(window.HR.Pregame && pgSet() && !dbgFast && careerG(g) && canLive(g.s));
+  let pgBusy = false;
+  function pregame(g, done, extra) {
+    if (pgBusy) return; pgBusy = true;
+    const s = g.s, p = state.player, side = id => (simQ('teamRoster', state, id) || []).filter(x => x && x.look).slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0)).map(x => ({ id: x.id, name: x.name, number: x.number, pos: x.pos || x.position, look: x.look }));
+    const lu = s.lineups || {}, nx = simQ('nextGame', state) || {};
+    const end = r => { if (!pgBusy) return; pgBusy = false; if (r !== 'ok') console.warn('pregame', r); scene('sleep', false); if (G === g && !g.ended) done(); };
+    $$('.modal-bg', app).forEach(m => m.remove()); ui.innerHTML = ''; scene('sleep', true); music(null);
+    try {
+      window.HR.Pregame.run(Object.assign({ app, Snd, my: s.my, opp: s.opp, home: !!s.home, playoff: !!s.playoff, label: s.playoff ? String(s.label || 'Playoffs') : 'Game ' + (nx.week || 1), seed: nx.week || 1,
+        me: { id: 'me', look: p.look, name: p.name, number: p.number, pos: p.position, fame: p.fame }, us: (lu.us || []).map(x => x.isMe ? Object.assign({}, x, { id: 'me', number: p.number, pos: p.position, look: p.look }) : x),
+        roster: side(s.my.id).filter(x => x.id !== 'me' && x.id !== p.id), themRoster: side(s.opp.id), kit: myKit(), oppKit: kitOf(s.opp) }, extra || {})).then(end, end);
+    } catch (e) { console.warn('HR.Pregame', e); end('ok'); }
   }
   // ------------------------------------------------------------------ v11 LIVE GAME (Shine: no sim, a real game)
   // Jump ball, running game clock, 24-second shot clock, every possession played out on the floor. You control your
@@ -3572,6 +3592,7 @@ window.HR = window.HR || {};
     if (rulesUp()) return;
     const cur = rulesOf(), n = Sim().regGames(state), pl = (state.schedule || []).some(x => x.played);
     const v = cur ? { games: cur.games, qlen: cur.qlen, play: cur.play } : { games: Sim().RULES.games.indexOf(n) >= 0 ? n : 82, qlen: 6, play: pl ? 'full' : 'moments' };
+    v.pre = pgSet() ? 'on' : 'off';
     const opt = (k, val, big, small) => `<button class="rs-o ${v[k] === val ? 'on' : ''}" data-rk="${k}" data-rv="${val}" aria-pressed="${v[k] === val}"><b>${big}</b><small>${small}</small></button>`;
     const bg = document.createElement('div'); bg.className = 'modal-bg rs-bg';
     const t = myTeam();
@@ -3580,16 +3601,17 @@ window.HR = window.HR || {};
         <h4>SEASON LENGTH</h4><div class="rs-g">${opt('games', 24, '24', 'GAMES')}${opt('games', 32, '32', 'GAMES')}${opt('games', 82, '82', 'GAMES')}</div>
         <h4>QUARTER LENGTH</h4><div class="rs-g two">${opt('qlen', 6, '6', 'MINUTES')}${opt('qlen', 12, '12', 'MINUTES')}</div>
         <h4>HOW YOU PLAY</h4><div class="rs-g two tx">${opt('play', 'moments', 'MOMENTS', 'The game sims and calls you in for the big plays')}${opt('play', 'full', 'FULL GAME', 'Play every possession yourself')}</div>
+        ${window.HR.Pregame ? `<h4>BEFORE THE GAME</h4><div class="rs-g two tx">${opt('pre', 'on', 'WALK IN', 'The tunnel, the locker room and the intros')}${opt('pre', 'off', 'TIP-OFF', 'Straight to the game')}</div>` : ''}
         <p class="rs-n" id="rs-n"></p></div>
       <div class="m-btns">${first ? '' : '<button class="btn" data-rs="no">CANCEL</button>'}<button class="btn gold" data-rs="ok">${first ? "LET'S GO" : 'SAVE'}</button></div></div>`;
     const note = () => { const m = pl && v.games !== n; $('#rs-n', bg).textContent = m ? `This season stays at ${n} games. ${v.games} starts next season.` : first ? 'You can change this later under PLAYER.' : ''; };
     bg.addEventListener('click', e => {
       const o = e.target.closest('[data-rk]'), b = e.target.closest('[data-rs]');
-      if (o) { Snd.play('tap'); const k = o.dataset.rk; v[k] = k === 'play' ? o.dataset.rv : +o.dataset.rv; $$('[data-rk="' + k + '"]', bg).forEach(x => { x.classList.toggle('on', x === o); x.setAttribute('aria-pressed', x === o); }); note(); return; }
+      if (o) { Snd.play('tap'); const k = o.dataset.rk; v[k] = k === 'play' || k === 'pre' ? o.dataset.rv : +o.dataset.rv; $$('[data-rk="' + k + '"]', bg).forEach(x => { x.classList.toggle('on', x === o); x.setAttribute('aria-pressed', x === o); }); note(); return; }
       if (!b) return;
       Snd.play('tap'); bg.classList.add('out'); setTimeout(() => bg.remove(), 150);
       if (b.dataset.rs !== 'ok') return;
-      const r = simQ('setRules', state, v); save(); twSync();
+      store.set('hr_pregame', v.pre === 'off' ? '0' : '1'); const r = simQ('setRules', state, { games: v.games, qlen: v.qlen, play: v.play }); save(); twSync();
       if ($('#hub-body', ui)) { renderTop(); renderTab(); }
       toast(r && r.games === 'next' ? `Saved. ${v.games} games from next season` : `${r && r.games === 'now' || !pl ? v.games + '-game season' : 'Saved'}, ${v.qlen}-minute quarters`, 'good');
     });
@@ -3687,6 +3709,7 @@ window.HR = window.HR || {};
       buttons: [{ label: 'RESUME', value: 'r', cls: 'teal' }, ...(g.momLive ? [{ label: 'BACK TO SIM', value: 'back' }] : []), { label: 'CAMERA: ' + (camMode() === 'behind' ? 'BEHIND' : 'SIDELINE'), value: 'cam' },
         { label: (R ? 'NEXT GAME: ' : '') + gameQ(g) + '-MIN QUARTERS', value: 'q' }, { label: 'SOUND: ' + (Snd.muted ? 'OFF' : 'ON'), value: 'snd' },
         R && careerG(g) ? { label: 'NEXT GAME: ' + (R.play === 'moments' ? 'PLAY BY MOMENTS' : 'FULL GAME'), value: 'play' } : { label: store.get('hr_mc') === '0' ? 'NEXT GAME: CLASSIC SIM' : 'NEXT GAME: MYCAREER', value: 'style' },
+        ...(window.HR.Pregame && careerG(g) ? [{ label: 'PREGAME WALK-IN: ' + (pgSet() ? 'ON' : 'OFF'), value: 'pre' }] : []),
         { label: 'SIM TO END', value: 'sim', cls: 'coral' }, { label: 'QUIT GAME', value: 'quit', cls: 'danger' }] })
       .then(v => {
         if (G !== g || g.ended) return;
@@ -3694,6 +3717,7 @@ window.HR = window.HR || {};
         if (v === 'q') { ACT.qlen(); open(); return; }
         if (v === 'snd') { ACT.mute(); open(); return; }
         if (v === 'play') { simQ('setRules', state, { play: R.play === 'moments' ? 'full' : 'moments' }); save(); open(); return; }
+        if (v === 'pre') { store.set('hr_pregame', pgSet() ? '0' : '1'); open(); return; }
         if (v === 'back') { resume(); momOut(g, true); return; }
         if (v === 'style') { const c = store.get('hr_mc') === '0'; store.set('hr_mc', c ? '1' : '0'); toast(c ? 'MyCareer play from your next game' : 'The classic sim view from your next game', 'good'); open(); return; }
         if (v === 'sim') { resume(); simLiveEnd(g); return; }

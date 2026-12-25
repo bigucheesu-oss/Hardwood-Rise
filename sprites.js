@@ -1262,11 +1262,15 @@ function drawTorso(b, R, fit, sk, D, back, lv) {
   } else if (fit.top === 'tee') {
     for (let x = cx - 2; x < cx + 2; x++) { S(x, y0, skd); S(x, y0 + 1, dk(c1)); }
     S(cx - 3, y0, dk(c1)); S(cx + 2, y0, dk(c1));
-    if (fit.print) { const p = hx(fit.print); for (let y = 0; y < 3; y++) for (let x = -2; x < 2; x++) S(cx + x, y0 + 4 + y, (x === -2 || y === 2) ? dk(p) : p); }
+    if (fit.print && !(back && fit.back)) { const p = hx(fit.print); for (let y = 0; y < 3; y++) for (let x = -2; x < 2; x++) S(cx + x, y0 + 4 + y, (x === -2 || y === 2) ? dk(p) : p); }
   } else if (fit.top === 'ref') {
     for (let x = cx - 2; x < cx + 2; x++) { S(x, y0, skd); S(x, y0 + 1, 0x18181e); }
     S(cx - 3, y0, 0x18181e); S(cx + 2, y0, 0x18181e);
     S(cx + 1, y0 + 3, 0xc9c6d8); S(cx + 2, y0 + 4, 0xe8e6f0); S(cx + 1, y0 + 2, 0x9a96a8);
+  }
+  if (back && fit.back) {   // v95 the warm-up carries his number between the shoulders, under the hood
+    const str = fit.back.replace(/[^0-9]/g, '').slice(0, 2) || '0', oy = y0 + (fit.hood ? 7 : 4);
+    if (oy + 5 < y1) text(b, str, Math.round(rx(oy + 2) + Math.floor(tw / 2) - textW(str) / 2), oy, readable(fit.print != null ? hx(fit.print) : c2, c1), 1, undefined, !fit.numMir);
   }
   // v38 (Shine's redesign): the shirt creases. A short fold down from one armpit, one in from the other side, and the
   // cloth bunching at the hem. Only on plain cloth (never over a number or a print), mirrored on some players.
@@ -1488,10 +1492,10 @@ function personSide(L, fit, P, extra) {
   else if (P.ball) { const h = arms[1].h, y0 = h[1] + 4, y1 = D.feetY - 3; ball = [clamp(Math.round(h[0] + (P.ball.dx || 2)), 5, W - 5), clamp(Math.round(y0 + (y1 - y0) * P.ball.drib), 5, D.H - 5)]; }
   const dim = { skin: skd, fit: Object.assign({}, fit, { c1: dk(fit.c1), sock: dk(fit.sock), shoes: dk(fit.shoes), stripe: dk(fit.stripe), sleeveC: fit.sleeveC ? dk(fit.sleeveC) : fit.sleeveC }) };
   const legSide = (l, far) => {
-    const f = far ? dim.fit : fit, s_ = far ? dim.skin : sk, m = new Mask(b.w, b.h), sr = D.shinR;
-    capsule(m, l.hip, l.knee, D.thighR); capsule(m, l.knee, l.ank, sr);
+    const f = far ? dim.fit : fit, s_ = far ? dim.skin : sk, m = new Mask(b.w, b.h), pb = fit.pants && fit.pbag ? fit.pbag : 0, sr = pb ? 2.05 + pb * 0.8 : D.shinR;
+    capsule(m, l.hip, l.knee, D.thighR + pb * 0.7); capsule(m, l.knee, l.ank, sr);   // v95 street clothes in profile: the wide leg, the cloth, a coat's length
     const top = l.ank[1] - D.sockLen + 1;
-    if (fit.pants) { const pc = far ? dk(hx(fit.botC)) : hx(fit.botC); part(b, m, pc, 1, null, 0); }   // v11.5 long trousers (the refs)
+    if (fit.pants) { const pc = far ? dk(hx(fit.botC)) : hx(fit.botC); part(b, m, pc, 1, fit.ptex || fit.track ? (x, y) => fit.track && !far && m.g(x - 1, y) && !m.g(x - 2, y) ? 0xe9e6dc : botC(fit, pc, x, y) : null, 0); }   // v11.5 long trousers (the refs)
     else part(b, m, s_, 1, (x, y) => {
       const onShin = segT(x + 0.5, y + 0.5, l.knee[0], l.knee[1], l.ank[0], l.ank[1]).d <= sr + 0.01;
       if (onShin && y >= top) return y === top + 1 ? hx(f.stripe) : hx(f.sock);
@@ -1519,10 +1523,10 @@ function personSide(L, fit, P, extra) {
   armSide(arms[0], true);
   legSide(legs[0], true); shortsSide(legs[0], true);
   // torso: a leaning slab from the hips to the shoulders
-  const tm = new Mask(b.w, b.h), tTop = shY, tBot = hipY - 1;
-  for (let y = tTop; y <= tBot; y++) {
+  const tm = new Mask(b.w, b.h), tTop = shY, tBot = hipY - 1, sbag = fit.bag || 0, tLow = tBot + (fit.pants && fit.top !== 'suit' ? 2 + Math.min(12, fit.long || 0) : fit.top === 'suit' ? 3 : 0);
+  for (let y = tTop; y <= tLow; y++) {
     const k = (tBot - y) / Math.max(1, tBot - tTop), off = Math.round(lean * k);
-    const w = tws + (y - tTop < 3 ? 0 : 1);
+    const w = tws + (y - tTop < 3 ? 0 : 1) + (y > tTop ? sbag * 2 : 0);
     rect(tm, cx + off - Math.floor(w / 2), y, w, 1);
   }
   const c1 = hx(fit.c1), c2 = hx(fit.c2);
@@ -1536,7 +1540,9 @@ function personSide(L, fit, P, extra) {
     const row = y - tTop, rx = x - (cx + Math.round(lean * (tBot - y) / Math.max(1, tBot - tTop)) - Math.floor(tws / 2));
     if (fit.top === 'tank' && row < 5 && rx > 1 && rx < tws - 2 && row > 0) return row === 1 || rx === 2 || rx === tws - 3 ? c2 : skd;
     if (fit.top === 'ref') return rx % 3 === 1 ? c2 : c1;   // v11.5 the stripes
-    return c1;
+    if (fit.top === 'suit') return rx > tws - 3 && row < 9 ? (row < 6 ? 0xf2f0f4 : c1) : c1;
+    if (fit.hood && row < 3 && rx < 5) return c2;
+    return fit.tex ? topC(fit, c1, x, y) : c1;
   }, 0);
   // neck + head
   const nm = new Mask(b.w, b.h), hdX = cx + lean - 6 + 1 + (P.hdx || 0), hdY = D.headTop + oy + tl + (P.hd || 0);
@@ -1555,8 +1561,10 @@ function personSide(L, fit, P, extra) {
   } else if (P.look > 0) { if (!extra.cap) drawHairBack(b, hdX - 1, hdY, L, 1); drawHead(b, hdX - 1, hdY, L, { s: 1, face: 'focus', cap: extra.cap }); }   // v93 toward the camera
   else if (P.look < 0) { drawHeadBack(b, hdX - 1, hdY, L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, hdX - 1, hdY, L, 1); }
   else drawHeadSide(b, hdX, hdY, L, { cap: extra.cap });
+  if (L.casual && L.casual.hat && !extra.cap && !P.nod) { const hc = hx(L.casual.hatC, 0xf2f0ea), bm = new Mask(b.w, b.h); rect(bm, hdX + 1, hdY - 2, 9, 3); rect(bm, hdX, hdY + 1, 11, 3); part(b, bm, hc, 1, (x, y) => (x & 1) ? mix(hc, SHADOW, 0.2) : hc, 1); }
   if (ball && !P.ball.far) drawBall(b, ball[0], ball[1]);
   armSide(arms[1], false);
+  if (extra.item) extra.item(b, { arms: arms }, D);
   return b;
 }
 
@@ -2066,7 +2074,7 @@ function normLook(l) {
       // sleeve: the jacket's sleeves), print (a logo on the chest), track (a stripe down the pants), shades (frame, lens, ice)
       if (c.top === 'hoodie' || c.top === 'jacket') oc.top = c.top;
       ['c2', 'sleeve', 'print', 'frame', 'lens'].forEach(k => { if (c[k] != null && c[k] !== '') oc[k] = hex6(hx(c[k])); });
-      if (c.track) oc.track = 1; if (c.shades) oc.shades = 1; if (c.ice) oc.ice = 1; if (c.studs) oc.studs = 1;
+      if (c.track) oc.track = 1; if (c.back != null && c.back !== '') oc.back = String(c.back).replace(/[^0-9]/g, '').slice(0, 2); if (c.shades) oc.shades = 1; if (c.ice) oc.ice = 1; if (c.studs) oc.studs = 1;
       // v42 (Shine: textured, baggy clothes): top 'coat'; tex / ptex a cloth (TEXES) on the top / the pants with t2, t3 /
       // p2, p3 its light and dark tones; bag / pbag 1-2 a baggy cut; long: a coat's extra length (px); fhood: a fur hood up;
       // neck 'zip' (a stand collar) or open; trim: a shearling / fur lining and cuffs; cargo: pockets on the pants
@@ -2103,6 +2111,7 @@ function fitFor(L, K) {
     const C = typeof L.casual === 'object' ? L.casual : {}, tee = hx(C.tee, 0xf2f0ea), pn = hx(C.pants, 0x3d5f95);
     f.top = 'tee'; f.sleeve = 'short'; f.c1 = tee; f.sleeveC = tee; f.c2 = dk(tee); f.acc = dk(tee); f.num = ''; f.hem = 2; f.botC = pn; f.pants = 1; f.stripe = tee;
     if (C.print != null) f.print = hx(C.print);
+    if (C.back != null) f.back = String(C.back);   // v95 his number on the back of a warm-up
     if (C.top === 'hoodie') { f.hood = 1; f.sleeve = 'long'; f.c2 = C.c2 != null ? hx(C.c2) : mix(tee, WHITE, 0.25); f.acc = f.c2; }   // v40
     if (C.top === 'jacket') { f.top = 'jacket'; f.sleeve = 'long'; f.sleeveC = C.sleeve != null ? hx(C.sleeve) : tee; f.inner = C.c2 != null ? hx(C.c2) : 0xf2f0ea; f.hem = 1; if (C.studs) f.studs = 1; }
     if (C.top === 'coat') { f.top = 'coat'; f.sleeve = 'long'; f.sleeveC = C.sleeve != null ? hx(C.sleeve) : tee; f.inner = C.c2 != null ? hx(C.c2) : 0xf2f0ea; f.hem = 2; if (C.neck) f.neck = C.neck; }   // v42
@@ -2468,6 +2477,12 @@ function runP(q) {
       const bx = clamp(Math.round(CX + x + bs * (D.sx + 0.3 * A)), 5, W - 5), by = Math.round(lerpN(floorY, topY, bh));
       P.ball = { ab: [bx, by], dep: 0 }; P.h[bi] = { p: [bx - bs, Math.min(by - 5, topY - 1)], l: back ? 'm' : 'f' };
     }
+    if (q.five) {   // v95 an arm comes up for somebody's hand (1 = low, a dap; 3 = high over his shoulder) without breaking step
+      const bi = q.five > 0 ? 0 : 1, bs = bi ? 1 : -1, l = Math.abs(q.five);
+      P.h[bi] = { p: [CX + x + bs * (D.sx + (l > 2 ? 0.34 : 0.42) * A), shY + [0.72, 0.4, 0.05, -0.72][l] * A], l: back ? 'm' : 'f' };
+    }
+    if (q.item === 'cam') P.h = [0, 1].map(i => ({ p: [CX + x + (i ? 6 : -5), shY - 0.1 * A], l: 'f' }));
+    else if (q.item) P.h[1] = { p: [CX + x + D.sx - 0.25 * A, shY + 0.45 * A], l: back ? 'm' : 'f', fs: 1.1 };
     return P;
   };
 }
@@ -2487,6 +2502,8 @@ function runS(q) {
       const bh = bounce(q.ph), shY = D.shY + oy + tl + 0.5 + D.armW / 2, floorY = D.feetY - 3, topY = Math.min(floorY - 6, shY + D.armLen * 0.7 + 4), by = lerpN(floorY, topY, bh), hold = [0.42, clamp((Math.min(by - 5, topY - 1) - shY) / D.armLen, 0.4, 0.95)];
       P.lean = 1; P.ah[q.far ? 0 : 1] = hold; P.ball = { at: [1 + 0.5 * D.armLen, by], far: q.far ? 1 : 0 };
     }
+    if (q.five) P.ah[q.five > 0 ? 1 : 0] = [0.72, [0.7, 0.42, 0.05, -0.62][Math.abs(q.five)]];   // v95
+    if (q.item) P.ah[1] = q.item === 'cam' ? [0.45, -0.12] : [0.42, 0.45];
     return P;
   };
 }
@@ -2523,16 +2540,17 @@ function gaitPre(look, kit) {
 function gait(look, kit, q, view) {
   if (!look || typeof look !== 'object') return null;
   const pre = gaitPre(look, kit), L = pre.L, K = pre.K, slid = q.g === 'slide' || q.g === 'step', side = view === 's', back = view === 'b';
-  const pi = md(Math.floor(md(q.ph, 1) * GN), GN), an = side || slid ? 0 : Math.round(Math.atan2(q.dx, Math.abs(q.dy)) / (Math.PI / 4)), lk = q.look || 0, bl = q.ball ? (side ? (q.far ? 2 : 1) : q.hand < 0 ? 2 : 1) : 0;
-  const key = pre.key + 'G' + q.g + view + pi + ',' + an + ',' + lk + ',' + bl;
+  const pi = md(Math.floor(md(q.ph, 1) * GN), GN), an = side || slid ? 0 : Math.round(Math.atan2(q.dx, Math.abs(q.dy)) / (Math.PI / 4)), lk = q.look || 0, fv = clamp(Math.round(q.five || 0), -3, 3), it = CARRY[q.item] ? q.item : '', bl = q.ball ? (side ? (q.far ? 2 : 1) : q.hand < 0 ? 2 : 1) : 0;
+  const key = pre.key + 'G' + q.g + view + pi + ',' + an + ',' + lk + ',' + bl + (fv || it ? ',' + fv + it : '');
   let c = gmap.get(key);
   if (c) { gmap.delete(key); gmap.set(key, c); return c; }
   if (gaitStat.left <= 0) return null;
   gaitStat.left--; gaitStat.made++;
-  const Q = { g: q.g, ph: (pi + 0.5) / GN, back, look: lk, dx: Math.sin(an * Math.PI / 4), dy: (q.g === 'back' ? -1 : 1) * Math.cos(an * Math.PI / 4), ball: bl ? 1 : 0, hand: bl === 2 ? -1 : 1, far: side && bl === 2 ? 1 : 0 };
+  const Q = { g: q.g, ph: (pi + 0.5) / GN, back, look: lk, dx: Math.sin(an * Math.PI / 4), dy: (q.g === 'back' ? -1 : 1) * Math.cos(an * Math.PI / 4), ball: bl ? 1 : 0, hand: bl === 2 ? -1 : 1, far: side && bl === 2 ? 1 : 0, five: fv, item: it };
+  const ex = it || K.cap || K.glasses ? { back, cap: K.cap || null, glasses: K.glasses || 0, item: it && !(back && it !== 'cart') ? CARRY[it] : null } : back ? { back: true } : null;
   W = 56; CX = 28; TOP = 4;
   try {
-    const fit = K.fit || fitFor(L, K), b = side ? personSide(L, fit, slid ? slideS(Q) : runS(Q), {}) : person(L, fit, slid ? slideP(Q) : runP(Q), back ? { back: true } : null), d = new Uint8ClampedArray(b.w * b.h * 4);
+    const fit = K.fit || fitFor(L, K), b = side ? personSide(L, fit, slid ? slideS(Q) : runS(Q), ex || {}) : person(L, fit, slid ? slideP(Q) : runP(Q), ex), d = new Uint8ClampedArray(b.w * b.h * 4);
     for (let i = 0; i < b.a.length; i++) { const v = b.a[i]; if (v >= 0) { d[i * 4] = v >> 16 & 255; d[i * 4 + 1] = v >> 8 & 255; d[i * 4 + 2] = v & 255; d[i * 4 + 3] = 255; } }
     c = { w: b.w, h: b.h, img: new ImageData(d, b.w, b.h), near: side || slid ? 0 : NEAR };
   } catch (e) { if (typeof console !== 'undefined') console.warn('HR.Sprites.gait', e); c = null; }
@@ -2743,6 +2761,46 @@ function randomLook(seed, ov) {
 function npc(seed, kit, pose, frame) {
   const k = normKit(kit); if (k.number === '') k.number = (Math.abs(seed | 0) * 37 + 3) % 60;
   return player(randomLook(seed | 0), { primary: k.primary, secondary: k.secondary, number: k.number, mir: k.mir }, pose, frame);
+}
+
+// ---------------------------------------------------------------- v95 the arena before the game (pregame.js)
+// what people carry, drawn over their hands. R: the rig of the pose (front view), or the hand of the side view
+function carryAt(R, i) { const a = R && R.arms && R.arms[i]; return a ? [Math.round(a.h[0]), Math.round(a.h[1])] : null; }
+const CARRY = {
+  phone: (b, R) => { const h = carryAt(R, 1); if (!h) return; rect(col(b, 0x101018), h[0] - 2, h[1] - 5, 4, 6); rect(col(b, 0x9fd6ff), h[0] - 1, h[1] - 4, 2, 4); },
+  clip: (b, R) => { const h = carryAt(R, 1); if (!h) return; rect(col(b, 0x1a1420), h[0] - 6, h[1] - 8, 9, 11); rect(col(b, 0xf4f1ea), h[0] - 5, h[1] - 6, 7, 8); rect(col(b, 0x9a96a8), h[0] - 4, h[1] - 4, 5, 1); rect(col(b, 0x9a96a8), h[0] - 4, h[1] - 2, 4, 1); rect(col(b, 0xc4c8d4), h[0] - 3, h[1] - 8, 3, 2); },
+  cam: (b, R) => {   // a shoulder camera pointed at us: the body, the lens hood, the light on top and the red lamp
+    const h = carryAt(R, 0), g = carryAt(R, 1); if (!h || !g) return; const x = Math.round((h[0] + g[0]) / 2) - 7, y = Math.min(h[1], g[1]) - 9;
+    rect(col(b, 0x0c0c12), x - 1, y - 1, 17, 12); rect(col(b, 0x2b2d38), x, y, 15, 10); rect(col(b, 0x44475a), x, y, 15, 2);
+    rect(col(b, 0x0c0c12), x + 2, y + 2, 9, 8); rect(col(b, 0x1d2233), x + 3, y + 3, 7, 6); rect(col(b, 0x4a6aa8), x + 4, y + 4, 3, 2); rect(col(b, 0xcfe4ff), x + 4, y + 4, 1, 1);
+    rect(col(b, 0xff2a2a), x + 12, y + 3, 2, 2); rect(col(b, 0x0c0c12), x + 3, y - 5, 8, 5); rect(col(b, 0xfff6d8), x + 4, y - 4, 6, 3);
+  },
+  mic: (b, R) => { const h = carryAt(R, 1); if (!h) return; rect(col(b, 0x15171f), h[0], h[1] - 3, 2, 5); rect(col(b, 0xf4f7ff), h[0] - 1, h[1] - 6, 4, 3); rect(col(b, 0x2c2f3a), h[0] - 1, h[1] - 9, 4, 3); },
+  towels: (b, R) => { const h = carryAt(R, 1), g = carryAt(R, 0); if (!h) return; const x = Math.min(h[0], g ? g[0] : h[0] - 8) - 1, y = h[1] - 8; rect(col(b, 0x8a8c98), x - 1, y - 1, 14, 10); for (let k = 0; k < 3; k++) { rect(col(b, 0xf4f1ea), x, y + k * 3, 12, 2); } },
+  shirt: (b, R) => {   // a top coming off over his head
+    const h = carryAt(R, 0), g = carryAt(R, 1); if (!h || !g) return; const x0 = Math.min(h[0], g[0]), x1 = Math.max(h[0], g[0]), y = Math.min(h[1], g[1]), c = R.cloth || 0xf2f0ea;
+    rect(col(b, OL), x0 - 1, y - 1, x1 - x0 + 3, 13); rect(col(b, c), x0, y, x1 - x0 + 1, 11); for (let k = x0 + 2; k < x1; k += 4) rect(col(b, mix(c, SHADOW, 0.35)), k, y + 2, 1, 8);
+  }
+};
+// anybody in any pose: P is a pose of the rig (as in POSE), or the name of one. kit is a team kit, or { fit } for clothes of
+// their own. o: { back, side, cap, glasses, item, cloth, seat 0..1, slant } -> a canvas, feet on the bottom row
+function actor8(look, kit, P, frame, o) {
+  o = o || {}; const own = kit && kit.fit, L = normLook(look), K = own ? kit : normKit(kit), nm = typeof P === 'string' ? P : '';
+  const PP = nm ? poseOf(nm, frame).P : P, side = o.side && PP.ft, top = o.top == null ? 12 : o.top;
+  const c = cached('a8' + JSON.stringify([L, own ? K.fit : K, nm || PP, nm ? frame | 0 : 0, o.back ? 1 : 0, side ? 1 : 0, o.cap || 0, o.glasses || 0, o.item || 0, o.cloth || 0, top]), 56, L.heightIn - 14 + top, () => {
+    W = 56; CX = 28; TOP = top;
+    try {
+      const fit = own ? K.fit : fitFor(L, K), it = CARRY[o.item], ex = { cap: o.cap || null, glasses: o.glasses || 0, item: it && !o.back ? (b, R, D) => { if (R) R.cloth = o.cloth ? hx(o.cloth) : 0; it(b, R, D); } : null };
+      if (o.back) ex.back = true;
+      return side ? personSide(L, fit, PP, ex) : person(L, fit, PP, ex);
+    } finally { W = 40; CX = 20; TOP = 0; }
+  });
+  return o.seat ? seatedOf(L, c, o.seat, o.slant, top) : c;
+}
+// the sit of seated(), for a figure with headroom above it: the headroom is cut off first
+function seatedOf(L, c, k, slant, top) {
+  let s = c.sit95; if (!s) { s = document.createElement('canvas'); s.width = c.width; s.height = c.height - top; s.getContext('2d').drawImage(c, 0, -top); c.sit95 = s; }
+  return seated(L, null, '', 0, k, { src: s, side: slant });
 }
 
 const FIG = { coach: 1, agent: 1, fan: 1, ref: 1 };
@@ -3671,7 +3729,7 @@ const seatCache = new WeakMap();
 function seated(look, kit, pose, frame, k, opt) {
   k = k == null ? 1 : clamp(+k || 0, 0, 1); opt = opt || {};
   const side = opt.side ? (opt.side < 0 ? -1 : 1) : 0;   // her: knees together, both shins slanted off to one side
-  const src = player(look, kit, pose, frame); if (!src || k <= 0 || !src.getContext) return src;
+  const src = opt.src || player(look, kit, pose, frame); if (!src || k <= 0 || !src.getContext) return src;   // v95 src: any front view of this look, drawn already
   let byK = seatCache.get(src); if (!byK) { byK = new Map(); seatCache.set(src, byK); }
   const kk = Math.round(k * 8), ck = kk * 3 + side + 1; if (byK.has(ck)) return byK.get(ck);
   let out = src;
@@ -3863,7 +3921,7 @@ function workout(look, kit, kind, frame) {
 }
 
 HR.Sprites = {
-  stride, finish, gait, gaitLen, gaitStat, officialLook, W, SKINS, HAIRS, HAIR_COLORS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
+  stride, finish, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
   heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
   ICONS: Object.keys(ICONS)
 };
