@@ -218,7 +218,7 @@
   // has he turned to run (true), or is he still squared up to what he is watching. d: how far he has to go
   MP._hips = function (p, d, sp) {
     var was = !!p.hipsOn, on, lk = p.lookAt;
-    if (p.guardBall && this.ball.holder !== p) on = sp > (was ? 3.7 : 4.5);          // on the ball he slides as long as he can
+    if (p.guardBall && this.ball.holder !== p) on = sp > (was ? 3.7 : 4.5) || !!(p.openHip && this.ball.holder && this.ball.holder.drive && sp > 1.5);   // on the ball he slides as long as he can; v100 a step behind the angle he turns and runs
     else if (!lk) on = true;
     else on = p.def ? d > (was ? 1.0 : 2.0) || sp > (was ? 2.6 : 3.7) : d > (was ? 0.6 : 1.3) || sp > (was ? 1.7 : 2.7);
     return (p.hipsOn = on);
@@ -1890,22 +1890,23 @@
         }
         // v89 the angle (Shine: "they should have cut me off, or backed up and cut me off to get a better angle"): on a
         // drive he has seen, he gives ground to the first spot on the way to the rim he can be at before the ball.
-        // How much of that angle he takes is his P DEF; a man who is fooled or wrong-footed doesn't get it.
         // Once he is square in front of the ball he is there: he holds his ground as always (1 to 4 above).
-        // v99 (Shine: "I'm running past him every play"): everybody knows to do it. It used to start at 50 P DEF and only work
-        // from about 65, so more than half the league never cut anybody off. Now every drive is read well or badly, and P DEF
-        // is how often he reads it well: a poor defender still gets beaten a lot, just not every time.
-        if (a.drive && gd.rdOf !== a.drive) { gd.rdOf = a.drive; gd.rd = clamp(READ_LO + (g(d.a, 'perD') - 40) * READ_K + (m.R() - 0.5) * READ_N, 0, 1); }
-        var read = Math.max(pd, gd.rd || 0);
-        if (a.drive && a.drive.t >= d.react * (1 - READ_T * (gd.rd || 0)) && dd > 2 && read > 0 && !bitten && !(d.biteRec > 0)) {
-          var cx = d.x - a.x, cz = d.z - a.z, cu = asp > 1 ? a.vx / asp : fx, cw = asp > 1 ? a.vz / asp : fz, cf = cx * cu + cz * cw, cl = Math.abs(cx * cw - cz * cu);
+        // v100 (Shine: "if I'm clearly going right they should read it right no matter what, it's just their reaction time and
+        // perimeter defence that helps if I cross over. Defenders in general should understand angles"): every defender knows
+        // the angle. `_wayGoing` is where he thinks the ball is going: a drive that goes where it started is read by anybody,
+        // and a change of direction is news that takes him his reaction time and his P DEF to see. A bite or a stun still
+        // takes the angle away.
+        var way = a.drive ? m._wayGoing(gd, d, a, pd, asp, fx, fz) : null; d.openHip = false;
+        if (way && dd > 2 && !bitten && !(d.biteRec > 0)) {
+          var cx = d.x - a.x, cz = d.z - a.z, cf = cx * way[0] + cz * way[1], cl = Math.abs(cx * way[1] - cz * way[0]);
           var sq = gd.beat ? 0 : clamp((SQ_IN - cl) / 0.3, 0, 1) * clamp((cf - 0.1) / 0.3, 0, 1);   // 1: square in front, 0: off to the side
           // he has just cut the drive off: he stands in, a body away, instead of being walked back to the rim
           if (sq > 0.5 && a.wallT != null && m.time - a.wallT < WALL_T) { tx = px + fx * 0.72; tz = pz + fz * 0.72; }
           else if (sq < 1) {
-            var cut = m._cutSpot(d, a, hx, dd), rd = clamp(read * 1.1, 0, 1) * (1 - sq); tx = lerp(tx, cut[0], rd); tz = lerp(tz, cut[1], rd);
+            var cut = m._cutSpot(d, a, hx, dd, way), cd = hyp(cut[0] - d.x, cut[1] - d.z); tx = lerp(tx, cut[0], 1 - sq); tz = lerp(tz, cut[1], 1 - sq);
+            d.openHip = sq < 0.5 && cd > (d.hipsOn ? 0.45 : 0.9);   // more than a slide away: he opens his hips and runs to the spot
             // his first step, the same push-off the driver gets, along that angle: only while he is giving ground, never into the ball
-            if (gd.push !== a.drive && sq < 0.5) { gd.push = a.drive; if ((tx - d.x) * fx + (tz - d.z) * fz > 0 && !(d.hung > 0)) d.burst = Math.max(d.burst || 0, CUT_STEP * read); }
+            if (gd.push !== a.drive && sq < 0.7 && !(d.hung > 0) && (tx - d.x) * fx + (tz - d.z) * fz > 0) { gd.push = a.drive; d.burst = Math.max(d.burst || 0, CUT_STEP * (gd.way.n ? lerp(STEP_LO, 1, pd) : 1)); }
           }
         }
         setT(d, tx, tz, a.drive || hop || asp > 3 ? 'sprint' : reach > pick ? 'jog' : 'run');
@@ -1946,9 +1947,26 @@
   // take the spot, a body's length ahead of the ball, that the defender's own legs reach in time, the earlier the better.
   // He never needs to be faster than the driver: giving ground toward the rim he has less far to run.
   var CUT_GAP = 0.8, CUT_EARLY = 0.1, SQ_IN = 0.75, CUT_STEP = 0.4;
-  var READ_LO = 0.6, READ_K = 0.005, READ_N = 0.8, READ_T = 0.6;   // v99 how well a drive is read: at 40 P DEF, per point, the luck of the one drive, and how much sooner he goes on a good read
-  MP._cutSpot = function (d, a, hx, dd) {
-    var sp = hyp(a.vx, a.vz), top = Math.max(sp, a.top * 0.8), v = sp, ux = sp > 0.8 ? a.vx / sp : (hx - a.x) / dd, uz = sp > 0.8 ? a.vz / sp : -a.z / dd;
+  // v100 which way a defender thinks the drive is going: [x, z], or null while he hasn't seen it go yet. f: the way to the rim.
+  // Bending toward the rim is what he expects. Going away from it, or across to the other side, is a change of direction, and
+  // until he has seen that he runs to where the ball was going.
+  // (SEE_GO: seconds to see a plain drive go; TURN_*: what is a turn, and how long until he has seen one, by his reaction time and P DEF; STEP_LO: how much of a push-off a poor P DEF gets going back)
+  var SEE_GO = 0.14, TURN_MIN = 0.55, TURN_REACT = 0.6, TURN_PD = 0.12, STEP_LO = 0.5;
+  MP._wayGoing = function (gd, d, a, pd, asp, fx, fz) {
+    var m = this, dr = a.drive, w = gd.way;
+    if (!w || w.dr !== dr && m.time - w.t > 1) w = gd.way = { dr: dr, t: m.time, x: 0, z: 0, seen: false, off: 0 };
+    w.dr = dr; w.t = m.time;   // out of a crossover it's the same drive to him: he was still going the other way
+    if (!w.seen && dr.t < Math.min(d.react, SEE_GO)) return null;
+    var x = asp > 2 ? a.vx / asp : dr.dir ? dr.dir[0] : asp > 1 ? a.vx / asp : fx, z = asp > 2 ? a.vz / asp : dr.dir ? dr.dir[1] : asp > 1 ? a.vz / asp : fz;   // his first step says it before his speed does
+    if (!w.seen) { w.seen = true; w.x = x; w.z = z; return [x, z]; }
+    var now = Math.atan2(x * fz - z * fx, x * fx + z * fz), was = Math.atan2(w.x * fz - w.z * fx, w.x * fx + w.z * fz);   // the angle off the straight line to the rim, now and as he has it
+    var news = Math.abs(now - was) > TURN_MIN && (now * was < 0 || Math.abs(now) > Math.abs(was) && (w.off || dr.t > 0.35));
+    if (news) { if (!w.off) w.off = m.time; if (m.time - w.off < d.react * TURN_REACT + TURN_PD * (1 - pd)) return [w.x, w.z]; }
+    if (w.off) { gd.push = null; w.n = (w.n || 0) + 1; }   // seen it: he pushes off again, the other way
+    w.off = 0; w.x = x; w.z = z; return [x, z];
+  };
+  MP._cutSpot = function (d, a, hx, dd, way) {
+    var sp = hyp(a.vx, a.vz), top = Math.max(sp, a.top * 0.8), v = sp, ux = way[0], uz = way[1];
     var x = a.x, z = a.z, st = 0.1, best = null, bc = 1e9, t, fx, fz, L;
     for (t = 0; t < 2; t += st) {
       fx = hx - x; fz = -z; L = hyp(fx, fz) || 1; fx /= L; fz /= L;
