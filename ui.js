@@ -196,9 +196,18 @@ window.HR = window.HR || {};
   const build = w => w >= 276 ? 'HEAVY' : w >= 246 ? 'BIG' : w >= 216 ? 'SOLID' : w >= 186 ? 'ATHLETIC' : 'SLIM';
   // v11.11 (Shine): body type + Speed and Strength, worked out from height, weight and build (HR.Sim.physicals)
   const BODY_TYPES = ['lean', 'athletic', 'stocky', 'heavy'];
-  const BODY_LAB = { lean: 'LEAN', athletic: 'ATHLETIC', stocky: 'STOCKY', heavy: 'HEAVY' };
-  const physOf = (look, attrs, pos) => simQ('physicals', look || {}, attrs || {}, pos) || { build: 'athletic', speed: 70, strength: 60 };
-  const physRow = (ph, cls) => `<div class="phys ${cls || ''}"><span class="tag build">${BODY_LAB[ph.build] || 'ATHLETIC'}</span>${[['SPEED', ph.speed, '#5ee08a'], ['STRENGTH', ph.strength, '#ff8a4e']].map(([l, v, c]) => `<span class="ph-st" style="--c:${c}"><small>${l}</small><span class="bar"><i style="width:${v}%;--c:${statColor(v)}"></i></span><b style="color:${statColor(v)}">${v}</b></span>`).join('')}</div>`;
+  const BODY_LAB = { lean: 'LEAN', athletic: 'BALANCED', stocky: 'STOCKY', heavy: 'HEAVY' };
+  const physOf = (look, attrs, pos, ath) => simQ('physicals', look || {}, attrs || {}, pos, ath) || { build: 'athletic', speed: 70, strength: 60 };
+  // v107 (Shine): Athleticism, IQ and Build (tools.js): a pro's speed carries his Athleticism, and his card says what each does
+  const TLS = () => window.HR.Tools, athOff = x => { try { return x && !x.isMe && x.attrs && TLS() ? TLS().off(x).ath : 0; } catch (e) { return 0; } };
+  const toolRows = x => { try { return Sim().toolsView(state, x) || []; } catch (e) { return []; } };
+  const toolsBlock = x => { const R = toolRows(x); return R.length ? `<div class="sec tl-sec">ATHLETICISM, IQ AND BUILD<button class="btn qbtn" data-act="tlInfo" aria-label="What these do">?</button></div>${window.HR.CollegeUI.toolsHTML(R, true)}` : ''; };
+  function openToolsInfo() {
+    modal({ title: 'ATHLETICISM, IQ AND BUILD', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
+      html: `<div class="ti-list">${TLS().INFO.map(t => `<div class="ti"><b>${esc(t.label.toUpperCase())}</b><p>${esc(t.d)}</p><p class="dim sm">Tied to ${esc(t.runs)}. These grow more, and drop slower, when it is high.</p></div>`).join('')}
+        <p class="dim sm">Scale 25-99. The league averages about 58 in each. College players only show the grade.</p></div>` });
+  }
+  const physRow = (ph, cls) => `<div class="phys ${cls || ''}"><span class="tag build">${BODY_LAB[ph.build] || 'BALANCED'}</span>${[['SPEED', ph.speed, '#5ee08a'], ['STRENGTH', ph.strength, '#ff8a4e']].map(([l, v, c]) => `<span class="ph-st" style="--c:${c}"><small>${l}</small><span class="bar"><i style="width:${v}%;--c:${statColor(v)}"></i></span><b style="color:${statColor(v)}">${v}</b></span>`).join('')}</div>`;
   const H_MIN = 68, H_MAX = 88, W_MIN = 160, W_MAX = 300;
   // contract v5: wingspan. look.wingspanIn may be missing anywhere (old saves, stubs) -> heightIn + 4. Never throws.
   const WS_LO = -2, WS_HI = 10, WS_MIN = 66, WS_MAX = 98, WS_DEF = 4;
@@ -374,7 +383,7 @@ window.HR = window.HR || {};
     const G = AGROUPS();
     return Object.keys(G).map(g => `<div class="ab-grp" style="--gc:${GCOL[g] || '#9d97c9'}"><div class="ab-gh">${ico(GICON[g] || G[g][0], 'sm')}<span>${esc(g.toUpperCase())}</span></div>
       ${G[g].map(k => { const v = Math.round(+x.attrs[k] || 0); return `<div class="ab-row"><span class="ab-l">${esc(compact ? SHORT[k] || ALAB(k) : MIDL[k] || ALAB(k))}</span><span class="bar"><i style="width:${v}%;--c:${statColor(v)}"></i></span><b style="color:${statColor(v)}">${v}</b></div>`; }).join('')}</div>`).join('')
-      + (x.look ? (() => { const ph = physOf(x.look, x.attrs, x.pos); return `<div class="ab-grp" style="--gc:#5ee08a"><div class="ab-gh">${ico('dunk', 'sm')}<span>PHYSICAL · ${BODY_LAB[ph.build]}</span></div>
+      + (x.look ? (() => { const ph = physOf(x.look, x.attrs, x.pos, athOff(x.raw)); return `<div class="ab-grp" style="--gc:#5ee08a"><div class="ab-gh">${ico('dunk', 'sm')}<span>PHYSICAL · ${BODY_LAB[ph.build]}</span></div>
       ${[['Speed', ph.speed], ['Strength', ph.strength]].map(([l, v]) => `<div class="ab-row"><span class="ab-l">${l}</span><span class="bar"><i style="width:${v}%;--c:${statColor(v)}"></i></span><b style="color:${statColor(v)}">${v}</b></div>`).join('')}</div>`; })() : '');
   }
   // ---------------------------------------------------------------- v26 tendencies (Shine): what a player likes to do
@@ -461,12 +470,13 @@ window.HR = window.HR || {};
           <div class="pc-info">
             <div class="pc-meas"><div><b>${ht(x.look.heightIn)}</b><small>HEIGHT</small></div><div><b>${w || '-'}</b><small>LB</small></div>
               <div class="ws"><b>${ht(wsOf(x.look))}</b><small>WINGSPAN</small></div><div class="ape aw-${apeWord(apeOf(x.look)).toLowerCase()}"><b>${apeTxt(apeOf(x.look))}</b><small>${({ PTERODACTYL: 'PTERO', AVERAGE: 'AVG' }[apeWord(apeOf(x.look))] || apeWord(apeOf(x.look))) + ' ARMS'}</small></div></div>
-            ${physRow(physOf(x.look, x.attrs, x.pos), 'pc')}
+            ${physRow(physOf(x.look, x.attrs, x.pos, athOff(x.raw)), 'pc')}
             <div class="am-id t${x.arch.tier || 0}"><div class="am-top"><small>ARCHETYPE</small>${tierTag(x.arch)}</div><b class="am-name">${esc(x.arch.name)}</b></div>
           </div>
         </div>
         ${cmEd ? cmDecline(x.raw) : ''}
         ${retired ? '' : honorsHTML(x, t) + pcFront(x)}
+        ${retired ? '' : toolsBlock(x.raw)}
         ${collegeBlock(x)}
         <div class="pc-orig">${originChip(x.raw.origin)}${traitsHTML(x.raw, x.isMe)}</div>
         ${amHTML ? `<div class="arch-mini t${x.arch.tier || 0}">${amHTML}</div>` : ''}
@@ -2823,6 +2833,7 @@ window.HR = window.HR || {};
           <div class="lvl"><span class="tag gold">LV ${lv.level}</span><div class="xpbar"><i style="width:${pct}%"></i></div></div>
           <div class="dim sm">${lv.xp} / ${lv.next} XP</div></div>
       </div>
+      <div class="card">${toolsBlock({ isMe: true })}</div>
       <div class="card arch cmp t${arch.tier || 0}" id="arch-card">
         <div class="ar-top"><div class="ar-id"><div class="ar-lab"><small>ARCHETYPE</small>${tierTag(arch)}</div>
           <div class="ar-name ${nameLen(arch.name)}">${esc(arch.name)}</div></div><button class="btn qbtn" data-act="guide" aria-label="Archetype guide">?</button></div>
@@ -5455,7 +5466,7 @@ window.HR = window.HR || {};
     lsub: a => { if (a === leagueSub) return; leagueSub = a; if (isCm()) cmBody(); else renderTab(); },
     pcard: a => openPlayerCard(REG.get(a)),
     pcid: a => openCardById(a), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
-    origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(),
+    origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(), tlInfo: () => openToolsInfo(),
     guide: () => openGuide(),
     teamm: a => openTeam(a),
     play: playGate, dynWatch: a => dynWatch(a), dynTog: dynToggle, train: doTrain, rest: doRest, up: doUpgrade, buy: doBuy, reset: doReset, moveOut: moveOut, moveIn: moveIn,
@@ -6014,7 +6025,7 @@ window.HR = window.HR || {};
     return `<div class="pc-decl ${d.on ? 'on' : ''}"><b>${d.at}</b><span><small>REGRESSION AGE${d.set ? ' · SET BY YOU' : ''}</small>${esc(when)}</span></div>`;
   }
   function cmDetails(p) {
-    const l = p ? p.look : {}, phys = p ? physOf({ ...l, cmSpeed: null, cmStrength: null }, p.attrs, p.pos) : {};
+    const l = p ? p.look : {}, phys = p ? physOf({ ...l, cmSpeed: null, cmStrength: null }, p.attrs, p.pos, athOff(p)) : {};
     const tends = p ? TND().natural(p) : {}, years = p && FOc() && FOc().yearsLeft(state, p.ct);
     const label = (text, control, now) => `<label class="cm-f ${text === 'Origin' || text === 'Nickname' ? 'full' : ''}"><small>${esc(text.toUpperCase())}${now ? `<span data-now="${now}"></span>` : ''}</small>${control}</label>`;
     const num = (key, text, v, min = 25, max = 99, group = '', auto, now) => label(text,
@@ -6035,8 +6046,9 @@ window.HR = window.HR || {};
         num('number', 'Jersey #', p && p.number, 0) +
         select('height', 'Height', l.heightIn, Array.from({length: 21}, (_, i) => [68 + i, ht(68 + i)])) +
         num('weight', 'Weight (lb)', l.weightLb, 160, 300) + num('wingspan', 'Wingspan (in)', l.wingspanIn, 66, 98) +
-        num('speed', 'Speed', l.cmSpeed, 25, 99, '', phys.speed) + num('strength', 'Strength', l.cmStrength, 25, 99, '', phys.strength),
-        'Weight 160–300 lb. Wingspan can run from 2 inches shorter to 10 inches longer than height. Set speed and strength from 25–99 or clear for Auto.', true) +
+        num('speed', 'Speed', l.cmSpeed, 25, 99, '', phys.speed) + num('strength', 'Strength', l.cmStrength, 25, 99, '', phys.strength) +
+        num('ath', 'Athleticism', p && p.ath) + num('iq', 'Basketball IQ', p && p.iq),
+        'Athleticism decides how far he can go past his potential, IQ how fast he gets there. Weight 160–300 lb. Wingspan can run from 2 inches shorter to 10 inches longer than height. Set speed and strength from 25–99 or clear for Auto.', true) +
       `<details class="full cm-detail cm-skills" ${p ? 'open' : ''}><summary>SKILLS</summary>
         <div class="cm-switch" role="group" aria-label="Skill ratings">
           <button type="button" data-act="cmSkills" data-arg="attrs" aria-pressed="true">CURRENT</button>

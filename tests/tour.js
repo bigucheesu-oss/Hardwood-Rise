@@ -9,7 +9,7 @@ const path = require('path'), root = path.join(__dirname, '..');
 const db = new Map();
 global.localStorage = { getItem: k => db.get(k), setItem: (k, v) => db.set(k, v), removeItem: k => db.delete(k) };
 global.window = global; global.HR = {};
-for (const f of ['tendencies', 'coach', 'money', 'frontoffice', 'nicknames', 'origins']) require(path.join(root, f + '.js'));
+for (const f of ['tools', 'tendencies', 'coach', 'money', 'frontoffice', 'nicknames', 'origins']) require(path.join(root, f + '.js'));
 const S = require(path.join(root, 'sim.js')); HR.Sim = S;
 try { require(path.join(root, 'days.js')); } catch (e) { /* the calendar is optional here */ }
 const T = require(path.join(root, 'tour.js'));

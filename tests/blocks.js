@@ -4,7 +4,7 @@
 'use strict';
 const path = require('path'), assert = require('node:assert/strict');
 const db = new Map(); global.localStorage = { getItem: k => db.get(k) || null, setItem() {}, removeItem() {} };
-const S = require(path.join(__dirname, '..', 'sim.js')), SEED = +process.argv[2] || 5, YEARS = process.argv[3] == null ? 6 : +process.argv[3];
+const S = require(path.join(__dirname, '..', 'sim.js')), SEED = +process.argv[2] || 11, YEARS = process.argv[3] == null ? 6 : +process.argv[3];
 const st = S.cmNew({ seed: SEED, noSave: true }), run = stop => { for (let g = 0; g < 400 && !stop(); g++) S.cmNight(st, { noSave: true, autoEnd: true }); };
 for (let y = 0; y < YEARS; y++) { run(() => st.phase === 'offseason'); S.cmOffseason(st); }
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length, between = (v, lo, hi, what) => assert(v >= lo && v <= hi, `${what}: ${(+v).toFixed(2)}, wanted ${lo} to ${hi}`);

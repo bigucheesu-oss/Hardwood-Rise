@@ -240,16 +240,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var BUILDS = [['lean', -15], ['athletic', 10], ['stocky', 25], ['heavy', 999]];
   var BUILD_MID = { lean: -24, athletic: -2, stocky: 17, heavy: 34 };   // lb vs typical, for picking a body type in the creator
   function buildOf(h, w) { var dw = w - expWeight(h); for (var i = 0; i < BUILDS.length; i++) if (dw < BUILDS[i][1]) return BUILDS[i][0]; return 'heavy'; }
-  function physicals(look, attrs, pos) {
+  // v107: ath is his Athleticism next to what his overall promises (tools.js): two men in the same body are not equally fast
+  function physicals(look, attrs, pos, ath) {
     var b = normLook(look, pos), a = attrs || {}, dw = b.w - expWeight(b.h);
     var at = function (k) { var v = +a[k]; return isFinite(v) && v > 0 ? v : 60; };
-    var ath = (at('layup') + at('dunk') + at('perD') + at('steal')) / 4;
+    var quick = (at('layup') + at('dunk') + at('perD') + at('steal')) / 4;
     // v61.2 (Shine: "I had a 7'2 230 guy faster than my 6'10 230 guy, at certain heights or weights there should be
     // thresholds"): being heavy for your frame still costs, but being light for it only helps up to a point (15 lb, then
     // barely), every inch past 6'9" costs more, and height sets a ceiling no diet gets past. A taller build at the same
     // weight is never the faster one
     var wt = dw > 0 ? -dw * 0.35 : -Math.max(dw, -15) * 0.2 - Math.min(0, dw + 15) * 0.06;
-    var speed = 75 - (b.h - 78) * 1.6 - Math.max(0, b.h - 81) * 1.2 + wt + (ath - 65) * 0.35;
+    var speed = 75 - (b.h - 78) * 1.6 - Math.max(0, b.h - 81) * 1.2 + wt + (quick - 65) * 0.35 + (ath ? ath * 5 : 0);
     speed = Math.min(speed, 99 - Math.max(0, b.h - 76) * 2.3);
     var strength = 60 + (b.w - 215) * 0.35 + dw * 0.25 + (b.h - 78) * 0.6 + ((at('inside') + at('intD')) / 2 - 65) * 0.15;
     return { build: buildOf(b.h, b.w), speed: look && look.cmSpeed != null ? look.cmSpeed : Math.round(clamp(speed, 40, 99)),
@@ -373,6 +374,22 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var c = capFor(look, key, pos), m = originCapMod(origin, key);
     return m ? clamp(c + m, CAP_MIN, 99) : c;
   }
+  // v107 (Shine: "build and iq and athleticism ... its time for those to actually be things"): tools.js says what the three
+  // are and what they do; this file only asks it.
+  var nodeTools = null;
+  try { if (typeof window === 'undefined' && typeof require === 'function') nodeTools = require('./tools.js'); } catch (e) { nodeTools = null; }
+  function ToolsMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Tools) || nodeTools; }
+  function setTools(p) { return ToolsMod().set(p, ovrFor); }
+  function myTools(p) {   // yours: Athleticism follows the player you built and your age, IQ is kept and grows every summer
+    var v = { isMe: true, pos: p.position, attrs: p.attrs, build: hasBuild(p) ? p.build : null, look: p.look, age: p.age, declAt: p.declAt, traits: p.traits, ovr: ovrFor(p.attrs, p.position) };
+    if (p.iq == null) p.iq = ToolsMod().iq0(v, ovrFor);
+    v.ath = ToolsMod().ath0(v, ovrFor); v.iq = p.iq; return v;
+  }
+  function toolsView(st, p) { return ToolsMod().rows(p && p.isMe && st ? myTools(st.player) : p); }
+  function everyTool(st) {   // saves from before v107, and anybody made since who has none yet
+    st.league.teams.forEach(function (t) { t.roster.forEach(setTools); });
+    if (st.fo) (st.fo.pool || []).concat(st.fo.adds || []).forEach(function (p) { if (p) setTools(p); });
+  }
   function trait(pl, k) { var t = pl && pl.traits; return t && t[k] != null ? +t[k] : 50; }
   function makeTraits(origin, base) {
     var O = OriginMod(), o = {};
@@ -461,7 +478,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // goes quickly
   function vetStep(st, p) {
     if (!declining(st, p, p.age)) return 0;
-    return p.age === (p.declSet || p.declAt) ? ri(st, -4, -1) : ri(st, -5, -2);
+    var s = ToolsMod().savvy(p), d = p.age === (p.declSet || p.declAt) ? ri(st, -4, -1) : ri(st, -5, -2);
+    return Math.min(-1, d + (s < 0 ? -1 : 1) * chanceRound(st, Math.abs(s)));   // v107: a smart veteran loses less of his game
   }
   // scouting grade for a 25-99 intangible
   function traitGrade(v) { return v >= 85 ? 'A+' : v >= 77 ? 'A' : v >= 70 ? 'B+' : v >= 62 ? 'B' : v >= 55 ? 'C+' : v >= 46 ? 'C' : v >= 38 ? 'D' : 'F'; }
@@ -1353,6 +1371,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (o.superstar) p.superstar = true;
     p.traits = makeTraits(origin, leagueTraitBase(st, p));
     if (p.ovr > maxO) { developAttrs(a, look, pos, maxO, age, origin); p.ovr = ovrFor(a, pos); }
+    setTools(p);
     setArch(p, pos);
     return p;
   }
@@ -1360,15 +1379,16 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // already good at relative to the body cap (gain ~ fraction x room left), decline takes the athletic skills first with age.
   // The scale lambda is solved so the OVR hits the target; ratings stay within caps and TOTAL_MAX.
   var ATHLETIC = { dunk: 1, perD: 1, steal: 1, block: 1, layup: 0.6, reb: 0.5 };
-  function developAttrs(attrs, look, pos, target, age, origin) {
+  // w (v107, optional): how much each rating moves, from the trait that runs it (tools.js pull)
+  function developAttrs(attrs, look, pos, target, age, origin, w) {
     var a0 = copy(attrs), caps = {};
     ATTR_KEYS.forEach(function (k) { caps[k] = Math.max(a0[k], capWithOrigin(look, k, pos, origin)); });
     var at = function (lam) {
       var a = {};
       ATTR_KEYS.forEach(function (k) {
         var v = a0[k], c = caps[k], f = clamp((v - GEN_FLOOR) / Math.max(1, c - GEN_FLOOR), 0, 1), d;
-        if (lam >= 0) d = lam * (c - v) * (0.35 + 0.65 * f);
-        else d = lam * (v - GEN_FLOOR) * (0.5 + (age >= 30 ? 0.6 : 0.25) * (ATHLETIC[k] || 0)) * 0.5;
+        if (lam >= 0) d = lam * (c - v) * (0.35 + 0.65 * f) * (w ? w[k] : 1);
+        else d = lam * (v - GEN_FLOOR) * (0.5 + (age >= 30 ? 0.6 : 0.25) * (ATHLETIC[k] || 0)) * 0.5 * (w ? w[k] : 1);
         a[k] = clamp(Math.round(v + d), ATTR_MIN, c);
       });
       return a;
@@ -2009,13 +2029,15 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   // ------------------------------------------------------------------ Team sims (AI vs AI)
   // contract v8: a rotation's intangibles (top 8 by OVR): hustle helps every night, composure mostly in the playoffs
+  // v107: how much better a team plays than its overalls say, in OVR points: its regulars' traits, the best men counting most
+  function teamTools(t) { var T = ToolsMod(), s = 0, w = 0; t.roster.slice(0, RATE_W.length).forEach(function (p, i) { s += T.edge(p) * RATE_W[i]; w += RATE_W[i]; }); return w ? s / w : 0; }
   function teamTraits(t) {
     var r = t.roster.slice(0, 8);
-    return { hustle: avgTrait(r, 'hustle'), mind: r.length ? r.reduce(function (s, x) { return s + clutchMind(x); }, 0) / r.length : 50 };
+    return { tools: teamTools(t), hustle: avgTrait(r, 'hustle'), mind: r.length ? r.reduce(function (s, x) { return s + clutchMind(x); }, 0) / r.length : 50 };
   }
   function simGame(st, a, b, aHome, big) {
     var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
-    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05);
+    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools;
     var p = 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / 8.5));
     var aWin = chance(st, p);
     var pace = (coachStyle(a).pace * planPace(st, a) + coachStyle(b).pace * planPace(st, b)) / 2;
@@ -2087,7 +2109,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     a = team(st, a); b = team(st, b);
     if (!a || !b) return 0.5;
     var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
-    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05);
+    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools;
     return 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / 8.5));
   }
   function standings(st) {
@@ -2141,7 +2163,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var parts = String(p.name).split(' ');
     return { id: 'me', isMe: true, name: p.name, first: parts[0], last: parts.length > 1 ? parts[parts.length - 1] : p.name,
       nickname: p.nickname || null, nickSrc: p.nickSrc || null, nickWhy: nickWhy(p, true), legendOf: p.legendOf || null,
-      origin: p.origin || 'normal', origin2: p.origin2 || null, traits: copy(p.traits || makeTraits('normal')), originPick: !!p.originPick, tendOv: p.tendOv ? copy(p.tendOv) : undefined,
+      origin: p.origin || 'normal', origin2: p.origin2 || null, traits: copy(p.traits || makeTraits('normal')), ath: myTools(p).ath, iq: p.iq, originPick: !!p.originPick, tendOv: p.tendOv ? copy(p.tendOv) : undefined,
       yrs: hon.yrs, as: hon.as, rings: hon.rings, asAll: hon.asAll, ringsAll: hon.ringsAll,
       pos: p.position, number: p.number, age: p.age, look: p.look, attrs: copy(p.attrs), build: hasBuild(p) ? copy(p.build) : undefined,
       ovr: ovr(p), archetype: p.archetype || archetypeOf(p.attrs, p.look, p.position),
@@ -2405,6 +2427,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       st.league.teams.forEach(function (t) { t.conf = confOf(t.id); });   // v64: conferences
       if (st.nickModel !== NICK_MODEL) upgradeNickModel(st);
       if (st.originModel !== ORIGIN_MODEL) upgradeOriginModel(st);   // contract v8: origins + intangibles for old saves
+      everyTool(st);                                                 // v107: Athleticism and IQ for old saves
       if (st.statModel !== STAT_MODEL) upgradeStatModel(st);         // contract v9: box scores + career stats
       var FOl = FOMod();
       if (FOl) FOl.ensure(st);                                       // v24: GMs, contracts and the cap for old saves
@@ -2871,9 +2894,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     this.momentum = 0; this.pending = null; this.done = null; this.slot = 0; this.momentsPlayed = 0; this.log = [];
     this.ovr = ovr(p);
     this.usRating = this.my.rating + (this.sat ? -2 : this.ovr <= 70 ? (this.ovr - 54 - V4_OVR_SHIFT) * 0.3 : (16 - V4_OVR_SHIFT) * 0.3 + (this.ovr - 70) * 0.12);
+    this.toolD = teamTools(this.my) - teamTools(this.opp) + (this.sat ? 0 : ToolsMod().edge(myTools(p)) * 0.2);   // v107
     this.box = {}; this._seen = {};
     this.me = { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: this.ovr, number: p.number,
-      traits: p.traits || makeTraits('normal'), tendOv: p.tendOv || undefined };   // v26: your hand-set tendencies (when the game plays for you)
+      traits: p.traits || makeTraits('normal'), age: p.age, ath: myTools(p).ath, iq: p.iq, tendOv: p.tendOv || undefined };   // v26: your hand-set tendencies (when the game plays for you)
     if (gl) { this.me.traits = Object.assign({}, this.me.traits, { composure: clamp(trait(this.me, 'composure') + gl.c, TRAIT_MIN, TRAIT_MAX) }); this.me.glow = { e: gl.e, c: gl.c }; }
     // lineups & rotations
     var usStart = startersOf(this.my.roster, this.sat ? null : p.position), themStart = startersOf(this.opp.roster, null), self = this;
@@ -2976,7 +3000,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     b.pts += pts;
   };
   GP._eff = function (side) {
-    var d = (this.usRating - this.opp.rating) * 0.0035, homeB = 0.015;
+    var d = (this.usRating + this.toolD - this.opp.rating) * 0.0035, homeB = 0.015;
     var lead = this.score.us - this.score.them, g = Math.abs(lead) > 10 ? Math.min(0.3, (Math.abs(lead) - 10) * 0.02) : 0;
     var f = side === 'us' ? 1 + d + this.momentum + (this.home ? homeB : 0) : 1 - d - this.momentum * 0.5 + (this.home ? 0 : homeB);
     if (g) f += ((side === 'us') === (lead > 0)) ? -g : g * 0.6;
@@ -3687,11 +3711,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   function shotProfile(x, cs) {
     var a = x.attrs || {}, rimA = Math.max(a.layup || 40, a.dunk || 40, a.inside || 40), mid = a.mid || 40, three = a.three || 40;
+    var T = ToolsMod().off(x);   // v107: the athlete finishes, the smart one takes the right shot, the big body gets to the line
     var r3 = clamp(0.31 + (three - 65) * 0.009 - ((a.inside || 40) - 65) * 0.003 + (cs ? cs.three || 0 : 0) + 0.07 * tLean(x, 'shoot3') - 0.04 * tLean(x, 'drive'), 0.02, 0.66);
-    var p3 = clamp(0.365 * (1 + (three - 70) * 0.005), 0.22, 0.46);
+    var p3 = clamp(0.365 * (1 + (three - 70) * 0.005) + T.iq * 0.012, 0.22, 0.46);
     var rimP = clamp(0.5 + (rimA - mid) * 0.012 + 0.08 * tLean(x, 'drive') + 0.05 * tLean(x, 'post') - 0.06 * tLean(x, 'shootMid'), 0.15, 0.92);
-    var p2 = rimP * clamp(0.55 * (1 + (rimA - 70) * 0.004), 0.4, 0.7) + (1 - rimP) * clamp(0.48 * (1 + (mid - 70) * 0.004), 0.34, 0.6);
-    var ftr = clamp(0.2 + (Math.max(a.layup || 40, a.dunk || 40) - 65) * 0.003 + rimP * 0.08 - r3 * 0.15 + 0.04 * tLean(x, 'finish'), 0.08, 0.45);
+    var p2 = rimP * clamp(0.55 * (1 + (rimA - 70) * 0.004) + T.ath * 0.03 + T.build * 0.012 + T.iq * 0.012, 0.4, 0.72) + (1 - rimP) * clamp(0.48 * (1 + (mid - 70) * 0.004) + T.iq * 0.02, 0.34, 0.6);
+    var ftr = clamp(0.2 + (Math.max(a.layup || 40, a.dunk || 40) - 65) * 0.003 + rimP * 0.08 - r3 * 0.15 + 0.04 * tLean(x, 'finish') + T.ath * 0.025 + T.build * 0.04, 0.08, 0.47);
     var pft = clamp(0.56 + ((a.ft || 50) - 50) * 0.007, 0.45, 0.95);
     return { r3: r3, p3: p3, p2: p2, ftr: ftr, pft: pft, ppa: (1 - r3) * 2 * p2 + r3 * 3 * p3 + ftr * pft };
   }
@@ -3811,13 +3836,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (!top || top.blk <= 0) break;
       top.blk--;
     }
-    scatter(st, others, tovN, function (L) { var x = L.pl; return mm(L) * (0.4 + L.fga / 12) * pw(120 - (x.attrs.dribble || 60), 0.8) * tMul(x, 'contested', 0.9, 1.12) * tMul(x, 'chain', 0.92, 1.1); }, 'tov');
+    scatter(st, others, tovN, function (L) { var x = L.pl; return mm(L) * (0.4 + L.fga / 12) * pw(120 - (x.attrs.dribble || 60), 0.8) * tMul(x, 'contested', 0.9, 1.12) * tMul(x, 'chain', 0.92, 1.1) * (1 - 0.35 * ToolsMod().off(x).iq); }, 'tov');
     B.lines.forEach(function (L) { L.reb = L.oreb + L.dreb; });
   }
+  function avgSmart(lines) { var s = 0, m = 0; lines.forEach(function (L) { s += ToolsMod().off(L.pl).iq * L.min; m += L.min; }); return m ? s / m : 0; }
   function boxSummary(st, B) {   // offensive rebounds and turnovers decided before phase 2
     var side = B.side, plan = side.plan, miss = B.sum.fga - B.sum.fgm, hd = (avgTrait(side.list.slice(0, 8), 'hustle') - 50);
     B.orebN = Math.max(0, Math.round(miss * (0.235 + ((plan && plan.crash) || 0) * 0.03 + hd * 0.003) + gauss(st) * 1.5));
-    B.tovN = Math.max(4, Math.round(12.5 + gauss(st) * 2.6));
+    B.tovN = Math.max(4, Math.round(12.5 - avgSmart(B.lines) * 3 + gauss(st) * 2.6));   // v107: a smart team keeps the ball
   }
   // one game, both teams. a/b: { t, pts, known, myLine (you, or null), plan }; returns lines per side
   // a game played live: seconds on the floor { id: seconds } become whole minutes that add up to the game's length
@@ -4885,6 +4911,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
   }
   function agePlayer(st, t, p, sn) {
+        setTools(p);
         p.age++;
         var ride = legendChase(p) && p.age <= 41;   // contract v7: one last ride toward a 20th season with the team
         // v75: nobody retires out of his prime. The first summer he may go is 35, or two years into the decline if that is later.
@@ -4903,7 +4930,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
           tgt = clamp(ob + vetStep(st, p), 38, 99);
         } else if (p.pot) {   // v63: drafted players grow toward their potential (see potGrowth); the prime and the decline follow the same rules for everybody
           d = potGrowth(st, p, ob);
-          tgt = clamp(ob + d, 38, Math.max(ob, Math.min(99, p.pot + (p.potX || 0) + 1)));
+          tgt = clamp(ob + d, 38, Math.max(ob, Math.min(99, Math.round(trueTop(p)) + 1)));
         } else {
           d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? Math.max(0, ri(st, -2, 3)) : p.age <= 29 ? primeStep(st, ob) : vetStep(st, p);
           if (!p.superstar && ob + d > NON_SUPER_MAX + 3) d = Math.min(d, chance(st, 0.4) ? 1 : 0);   // rising stars can grow past the creation cap
@@ -4912,13 +4939,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         p.look = lookWithBody(p.look, p.pos);
         if (!down) tgt = Math.max(tgt, ob);   // whatever the ceilings above say, he does not get worse in his prime
         var before = p.cmCaps && copy(p.attrs), was = copy(p.attrs);
-        if (p.peak) growTo(p, tgt); else developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
+        if (p.peak) growTo(p, tgt); else developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin, ToolsMod().pull(p, tgt >= ob));
         if (!down && ovrFor(p.attrs, p.pos) < ovrFor(was, p.pos)) p.attrs = was;   // the attribute budget took more than the summer gave
         if (before) cmGrowSkills(p, before);
         p.ovr = ovrFor(p.attrs, p.pos);
         if (p.peak && p.age >= 28) delete p.peak;   // his prime: the peak has done its job
         if (p.pot && p.ovr > p.pot) p.pot = p.ovr;   // outgrew the scouts' projection
         ageTraits(st, p, p.age, false);
+        ToolsMod().year(p, down, function () { return rnd(st); });
         setArch(p, p.pos, p.archetype && p.archetype.id);
         return true;
   }
@@ -4937,10 +4965,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       } else p.attrs[k] = Math.min(cap, p.attrs[k]);
     });
   }
+  // v107 (Shine: "give a reason a scout would pick a player with good athleticism"): the hidden part is no longer mostly luck.
+  // Half of what potX was is left; the rest is his Athleticism (and a little his Build), which anybody can see (tools.js
+  // upside, -4..+4). And a high IQ closes more of the gap each summer (learn, x0.7..1.3).
+  function trueTop(p) { return p.pot + (p.potX || 0) * 0.5 + ToolsMod().upside(p); }
   function potGrowth(st, p, ob) {
     var a = p.age;
     if (a >= 28) return a <= 29 ? primeStep(st, ob) : vetStep(st, p);
-    var gap = p.pot + (p.potX || 0) - ob, f = POT_STEP[clamp(a, 20, 27)];
+    var gap = trueTop(p) - ob, f = Math.min(0.9, POT_STEP[clamp(a, 20, 27)] * ToolsMod().learn(p));
     if (gap <= 0) return primeStep(st, ob);
     var d = Math.round(gap * f + gauss(st) * 1.1);
     return clamp(d, 0, Math.ceil(gap));
@@ -4990,6 +5022,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (st.commish) p.age = 25;   // v66: the commissioner league's placeholder never ages out of anything
     p.fame = Math.round(p.fame * 0.9); // buzz fades a little every summer
     ageTraits(st, p, p.age, deepRun);   // contract v8: experience calms you down, age slows the legs
+    var mt = { ath: 50, iq: myTools(p).iq, age: p.age }; ToolsMod().year(mt, false, function () { return rnd(st); }); p.iq = mt.iq;   // v107: a year smarter
     if (!st.commish && declining(st, p, p.age)) {   // v75: your decline starts at 32-36 too, later if you still love the game
       ATTR_KEYS.forEach(function (k) {
         var athletic = k === 'dunk' || k === 'perD' || k === 'steal' || k === 'block' || k === 'layup';
@@ -5066,7 +5099,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       ATTR_KEYS.forEach(function (k) { p.attrs[k] = Math.max(p.attrs[k], a[k]); });
       if (ovrFor(p.attrs, p.pos) >= tgt) return;
     }
-    developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin);
+    developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin, ToolsMod().pull(p, true));
   }
   function genProspect(st, pos, o, age, pot, quick) {
     if (!pot) return genPlayer(st, { pos: pos, ovr: clamp(o, 48, 80), age: age, maxOvr: NON_SUPER_MAX }, {});
@@ -5080,6 +5113,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     p.attrs = scaleAttrs(floor, p.peak, pos, clamp(Math.round(o), 45, p.pot));
     p.ovr = ovrFor(p.attrs, pos);
     p.potX = clamp(Math.round(gauss(st) * 1.7), -4, 4);
+    delete p.ath; delete p.iq; setTools(p);   // read again, from the player he can become
     setArch(p, pos);
     return p;
   }
@@ -5555,6 +5589,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var CM_DECL = [20, 45];   // the regression ages a commissioner can choose
   // Creation and editing use the same rules. Explicit ratings win over generated values.
   function cmConfigure(st, p, t, ch, creating) {
+    var TL = ToolsMod(), lv = function () { return p.pot || p.ovr; }, l0 = (setTools(p), lv()), a0 = p.age, th = p.ath, tq = p.iq;
     if (ch.name != null && String(ch.name).trim()) {
       var nm = String(ch.name).trim().replace(/\s+/g, ' ').slice(0, 24), parts = nm.split(' ');
       p.name = nm; p.first = parts[0]; p.last = parts.length > 1 ? parts.slice(1).join(' ') : nm;
@@ -5635,6 +5670,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       p.pot = clamp(Math.round(+ch.pot) || p.ovr, p.ovr, 99);
       if (p.potX == null) p.potX = 0;
     }
+    // v107: a much better (or older) player than he was carries the traits that go with it, unless they were set by hand
+    if (creating) { delete p.ath; delete p.iq; setTools(p); }
+    else { p.ath = clamp(Math.round(th + TL.athPar(lv()) - TL.athPar(l0)), 25, 99); p.iq = clamp(Math.round(tq + TL.iqPar(lv(), p.age) - TL.iqPar(l0, a0)), 25, 99); }
+    ['ath', 'iq'].forEach(function (k) { if (ch[k] != null && isFinite(+ch[k])) p[k] = clamp(Math.round(+ch[k]), 25, 99); });
   }
   function cmEdit(st, id, ch) {
     var hit = cmFind(st, id); if (!hit || !ch) return null;
@@ -5773,7 +5812,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v21 (Dynamite): the night's slate, fixed ahead of time, and a few read-only helpers for the studio show
     weekSlate: weekSlate, playSlateGame: playSlateGame,
     // v64: NBA playoffs: conferences, the play-in, best-of-7 series
-    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, seasonAvg: seasonAvg, rebPer36: rebPer36, blkPer36: blkPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
+    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, toolsView: toolsView, myTools: myTools, trueTop: trueTop, _gameBox: gameBox, seasonAvg: seasonAvg, rebPer36: rebPer36, blkPer36: blkPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
     // v24: contracts, the cap and aprons, GMs, coach + GM relationships (null without frontoffice.js)
     FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foLottery: foCall('lotteryView'), foLotterySeen: foCall('lotterySeen', true), foNotices: foCall('takeNotices', true),
     extView: foCall('extensionView'), extAct: foCall('extensionAct', true), requestTrade: foCall('requestTrade', true),

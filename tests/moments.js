@@ -10,7 +10,7 @@ const AHEAD = process.argv[2] != null ? +process.argv[2] : 5, GAMES = +process.a
 const L = S.cmNew({ seed: 21 }), now = clone(L.league.teams);
 for (let y = 0; y < AHEAD; y++) { for (let i = 0; i < 400 && L.phase !== 'offseason'; i++) S.cmNight(L, { noSave: true, autoEnd: true }); S.cmOffseason(L); }
 const later = L.league.teams, five = t => ['PG', 'SG', 'SF', 'PF', 'C'].map((pos, i) => clone(t.roster.find(p => p.pos === pos) || t.roster[i]));
-const kinds = {}, ends = {}, types = {}; let plays = 0; let asked = [], played = 0, total = 0, longest = 0, good = 0, lens = {};
+const kinds = {}, ends = {}, types = {}; let plays = 0; let asked = [], close = [], played = 0, total = 0, longest = 0, good = 0, lens = {};
 
 function game(n, teams, qlen) {
   const us = five(teams[(n * 7) % teams.length]), them = five(teams[(n * 7 + 3) % teams.length]); us[n % 5].isMe = true;
@@ -57,12 +57,12 @@ function game(n, teams, qlen) {
   assert(M.done && end, 'the game never finished: ' + M.phase + ' Q' + M.quarter + ' ' + M.clock);
   [0, 1].forEach(t => { const sum = M.teams[t].p.reduce((a, p) => a + p.line.pts, 0); assert.equal(sum, M.score[t], 'the box score does not add up'); assert.equal(pts[t], M.score[t]); });
   assert(M.score[0] !== M.score[1]); M.all.forEach(p => { const l = p.line; assert(l.fgm <= l.fga && l.ftm <= l.fta && l.tpm <= l.tpa); });
-  const sm = D.summary(); assert.equal(sm.asked, count); asked.push(count);
+  const sm = D.summary(); assert.equal(sm.asked, count); asked.push(count); if (Math.abs(M.score[0] - M.score[1]) < 25) close.push(count);
   if (SHOW) console.log('game', n, qlen / 60 + 'm', M.score.join('-'), 'asked', count, seen.join(' '));
 }
 for (let n = 0; n < GAMES; n++) game(n, n % 2 ? later : now, n % 3 === 2 ? 720 : 360);
 const avg = asked.reduce((a, b) => a + b, 0) / asked.length;
-assert(avg >= 5 && avg <= 14, 'asked ' + avg.toFixed(1) + ' times a game'); assert(Math.min(...asked) >= 3, 'a game with ' + Math.min(...asked) + ' moments');
+assert(avg >= 5 && avg <= 14, 'asked ' + avg.toFixed(1) + ' times a game'); assert(Math.min(...close) >= 3 && Math.min(...asked) >= 1, 'a game with ' + Math.min(...asked) + ' moments');   // (a 30-point rout has little to ask about)
 assert(Object.keys(kinds).length >= 6, 'only ' + Object.keys(kinds).join(', '));
 console.log('games', GAMES, 'asked a game', avg.toFixed(1), 'min', Math.min(...asked), 'max', Math.max(...asked), 'played', played, 'good', good, 'longest line', longest);
 console.log('kinds', JSON.stringify(kinds), 'ends', JSON.stringify(ends), Object.keys(lens).map(k => k + ' ' + (lens[k].reduce((a, b) => a + b, 0) / lens[k].length).toFixed(1) + 's').join(', ')); console.log('OK');

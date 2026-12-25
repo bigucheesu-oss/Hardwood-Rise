@@ -1,0 +1,121 @@
+// Hardwood Rivals — HR.Tools (v107, Shine: "give a reason a scout would pick a player with good athleticism").
+// Three traits behind the 13 ratings, 25-99, for every player in the college game and the pros, you included:
+//   ATHLETICISM  p.ath, a gift. Runs LAYUP, DUNK, PERIMETER D, STEAL and BLOCK.
+//                Decides how far he can go past (or fall short of) what the scouts project. First to leave with age.
+//   IQ           p.iq, learned. Runs PASSING, DRIBBLING, MID-RANGE, THREE and FREE THROW.
+//                Decides how fast he gets there, how clean he plays, and how well he ages. Keeps growing.
+//   BUILD        his body for his position: height, reach, weight. Never stored. Runs INSIDE, REBOUND and INTERIOR D.
+//                Decides how much contact he can play through.
+// Nothing here draws from a random stream: a value nobody has set yet is read from the player himself (his ratings, his
+// body, his seed), so a league, a save or a generated class is the same people it was, now with a reason behind them.
+// Rules on numbers only, never on names. Plain JS, no DOM: also require()-able in Node.
+(function () {
+  'use strict';
+  var POS = ['PG', 'SG', 'SF', 'PF', 'C'];
+  var KEYS = ['layup', 'dunk', 'inside', 'mid', 'three', 'ft', 'dribble', 'pass', 'reb', 'perD', 'intD', 'steal', 'block'];
+  var RUNS = { ath: ['layup', 'dunk', 'perD', 'steal', 'block'], iq: ['pass', 'dribble', 'mid', 'three', 'ft'], build: ['inside', 'reb', 'intD'] };
+  var OF = {}; for (var g0 in RUNS) RUNS[g0].forEach(function (k) { OF[k] = g0; });
+  var POS_H = { PG: 74.5, SG: 77, SF: 79, PF: 81, C: 83.8 };
+  // what is normal for a position next to the overall: [usual gap, spread] per rating, in KEYS order
+  var USUAL = {
+    PG: [[-1, -9, -13, 0, 0, -1, 7, 6, -14, -3, -16, -1, -16], [4, 5, 3, 5, 6, 6, 6, 6, 4, 7, 4, 5, 4]],
+    SG: [[-2, -6, -12, 4, 7, 5, -2, -3, -12, -3, -15, -4, -14], [5, 6, 4, 4, 6, 5, 6, 6, 4, 8, 4, 6, 4]],
+    SF: [[0, -1, -6, 1, 1, 1, -3, -2, -7, -1, -9, -3, -8], [4, 6, 5, 5, 7, 6, 5, 5, 5, 8, 6, 5, 5]],
+    PF: [[-3, 2, 3, -5, -7, -6, -10, -6, 3, -8, 3, -9, 0], [4, 6, 3, 5, 5, 5, 5, 5, 3, 6, 5, 4, 4]],
+    C: [[-7, 0, 5, -10, -11, -10, -16, -12, 7, -13, 9, -15, 7], [3, 6, 3, 5, 5, 5, 4, 5, 3, 4, 5, 4, 4]] };
+  var W_ATH = { layup: 0.7, dunk: 1.5, perD: 1, steal: 0.8, block: 1 }, W_IQ = { pass: 1.6, dribble: 0.7, mid: 0.7, three: 0.5, ft: 0.7 };
+  var LO = 25, HI = 99;
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function u01(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; }
+  function bell(s) { return (u01(s + '~a') + u01(s + '~b') + u01(s + '~c') - 1.5) * 2; }   // a fixed bell-curve number (spread 1) for a key
+  function posOf(p) { var x = p.pos || p.position; return USUAL[x] ? x : 'SF'; }
+  var MID = { PG: [-0.84, 0.15], SG: [-0.65, 0.07], SF: [-0.31, -0.17], PF: [-0.38, -0.76], C: [-0.58, -0.9] };   // the average lean at each position [ath, iq], taken back out: nobody is a poor athlete for being a guard
+  function lean(at, o, pos, W) {   // how far these skills stand above what his overall and position promise
+    var U = USUAL[pos], s = 0, w = 0; for (var k in W) { var i = KEYS.indexOf(k); s += W[k] * clamp(((+at[k] || 50) - o - U[0][i]) / U[1][i], -2.5, 2.5); w += W[k]; } return s / w - MID[pos][W === W_ATH ? 0 : 1];
+  }
+
+  // ------------------------------------------------------------------ what a value should be
+  // par: the usual value for a player of this overall (and, for IQ, this age). Everything below is measured from par, so
+  // the traits move players apart without making the league as a whole better or worse.
+  function seen(age) { return age <= 25 ? -7 + clamp(age - 17, 0, 8) * 1.4 : 4.2 + clamp(age - 25, 0, 10) * 0.9; }   // what the years teach
+  function athPar(o) { return 53 + (o - 64) * 0.7; }
+  function iqPar(o, age) { return 51 + (o - 64) * 0.4 + seen(age || 25); }
+  var BUILD_PAR = 58;
+  function wear(p) { return Math.max(0, p.declAt || p.declSet ? (p.age - (p.declSet || p.declAt) + 1) * 4 : 0) + clamp((p.age || 25) - 29, 0, 6); }   // what the years have taken from his legs
+
+  // v: { attrs, peak, ovr, pot, pos, age, seed or id, traits }. top = the player he can become, if that is known.
+  function base(p) { var a = p.peak || (p.build && typeof p.build === 'object' && p.build.dunk != null ? p.build : p.attrs) || {}; return a; }
+  function level(p, a, ovrFor) { return ovrFor ? ovrFor(a, posOf(p)) : p.peak && p.pot ? p.pot : p.ovr || 64; }
+  function key(p) { return String(p.isMe || p.id == null ? 'me' : p.id) + ':' + (p.seed || 0); }
+  function ath0(p, ovrFor) {
+    var a = base(p), o = level(p, a, ovrFor), n = p.isMe ? 0 : bell(key(p) + 'ath') * 8;
+    return Math.round(clamp(athPar(o) + lean(a, o, posOf(p), W_ATH) * 11 + n - wear(p), LO, HI));
+  }
+  function iq0(p, ovrFor) {
+    var a = base(p), o = level(p, a, ovrFor), n = p.isMe ? 0 : bell(key(p) + 'iq') * 9, c = p.traits && p.traits.composure != null ? +p.traits.composure : 50;
+    return Math.round(clamp(iqPar(o, p.age) + lean(a, o, posOf(p), W_IQ) * 6 + (c - 50) * 0.12 + n, LO, HI));
+  }
+  function ath(p) { return p && p.ath != null ? +p.ath : p ? ath0(p) : 50; }
+  function iq(p) { return p && p.iq != null ? +p.iq : p ? iq0(p) : 50; }
+  function build(p) {
+    var L = p && p.look || {}, pos = posOf(p || {}), h = +L.heightIn || POS_H[pos], w = +L.weightLb || 185 + (h - 74) * 7, ape = (+L.wingspanIn || h + 4) - h, dw = w - (185 + (h - 74) * 7);
+    if (L.cmStrength != null) dw = (L.cmStrength - 62) * 0.8;   // a strength the commissioner set by hand
+    return Math.round(clamp(BUILD_PAR + (h - POS_H[pos]) * 3.6 + (ape - 4) * 2.4 + clamp(dw, -30, 16) * 0.5 - Math.max(0, dw - 26) * 0.6, LO, HI));
+  }
+  function of(p) { return { ath: ath(p), iq: iq(p), build: build(p) }; }
+  // give a player his values for good (they move with age from here on)
+  function set(p, ovrFor) { if (p && p.attrs) { if (p.ath == null) p.ath = ath0(p, ovrFor); if (p.iq == null) p.iq = iq0(p, ovrFor); } return p; }
+
+  // ------------------------------------------------------------------ what they do
+  // 1. The ceiling. Next to two players with the same projection, the better athlete (and, less, the better body) ends up
+  //    higher: OVR points on top of the projected ceiling, -4..+4.
+  function upside(p) { return clamp((ath(p) - athPar(p.pot || p.ovr)) * 0.15 + (build(p) - BUILD_PAR) * 0.05, -4.5, 4.5); }
+  // 2. The road there. A smart player closes more of the gap every summer.
+  function learn(p) { return clamp(1 + (iq(p) - iqPar(p.pot || p.ovr, p.age)) * 0.014, 0.7, 1.3); }
+  // 3. Which ratings move. A trait pulls the ratings it runs: they grow more in a summer, and are lost more slowly, when it is high.
+  function pull(p, up) {
+    var t = of(p), o = p.ovr || 64, d = { ath: t.ath - athPar(o), iq: t.iq - iqPar(o, p.age), build: t.build - BUILD_PAR }, r = {};
+    KEYS.forEach(function (k) { r[k] = clamp(1 + d[OF[k]] * (up ? 0.025 : -0.02), 0.5, 1.6); });
+    return r;
+  }
+  // 4. Getting old. The legs go first; a smart veteran loses less of his game (OVR points a summer, about -1..+1).
+  function savvy(p) { return clamp((iq(p) - iqPar(p.ovr, p.age)) * 0.07, -1, 1); }
+  // 5. On the floor: how much better (or worse) he plays than his overall says, in OVR points, -3..+3.
+  function edge(p) { return clamp((ath(p) - athPar(p.ovr || 64)) * 0.045 + (iq(p) - iqPar(p.ovr || 64, p.age)) * 0.07 + (build(p) - BUILD_PAR) * 0.045, -3, 3); }
+  // the same three, each -1..1, for the box scores and the live game
+  function off(p) {
+    if (!p || p.ovr == null) return { ath: 0, iq: 0, build: 0 };
+    var o = p.ovr, t = of(p);
+    return { ath: clamp((t.ath - athPar(o)) / 25, -1, 1), iq: clamp((t.iq - iqPar(o, p.age)) / 25, -1, 1), build: clamp((t.build - BUILD_PAR) / 25, -1, 1) };
+  }
+  // one year older (sim.js, agePlayer). r(): 0..1 from the league's dice. down: his decline has started
+  function year(p, down, r) {
+    var rnd = function (x) { var f = Math.floor(x); return f + (r() < x - f ? 1 : 0); }, a = p.age;
+    p.ath = clamp(p.ath - (down ? 3 + rnd(r() * 2) : a >= 29 ? rnd(0.7) : 0) + (a <= 22 ? rnd(0.5) : 0), LO, HI);
+    p.iq = clamp(p.iq + rnd((a <= 25 ? 1.4 : a <= 35 ? 0.9 : 0.4) * clamp(0.5 + (HI - p.iq) / 80, 0.3, 1.2)), LO, HI);
+  }
+
+  // ------------------------------------------------------------------ words
+  function grade(v) { return v >= 85 ? 'A+' : v >= 77 ? 'A' : v >= 70 ? 'B+' : v >= 62 ? 'B' : v >= 55 ? 'C+' : v >= 46 ? 'C' : v >= 38 ? 'D' : 'F'; }
+  function step(v) { return v >= 85 ? 6 : v >= 77 ? 5 : v >= 70 ? 4 : v >= 62 ? 3 : v >= 55 ? 2 : v >= 46 ? 1 : 0; }
+  var WORD = {
+    ath: ['Poor', 'Average', 'Solid', 'Good', 'Great', 'Elite', 'Freak'], iq: ['Poor', 'Average', 'Solid', 'Good', 'Great', 'Elite', 'Genius'], build: ['Poor', 'Average', 'Solid', 'Good', 'Great', 'Elite', 'Perfect'] };
+  var LABEL = { ath: 'ATHLETICISM', iq: 'IQ', build: 'BUILD' };
+  function word(k, v) { return WORD[k][step(v)]; }
+  var MEANS = {   // what it means for a prospect, by level: low, middle, high
+    ath: ['Unlikely to beat his projection. Has to win with skill.', 'Moves well enough. His projection is about right.', 'Can grow past his projection. Fast, and finishes above the rim.'],
+    iq: ['Slow to develop. Forces shots and turns it over.', 'Learns at a normal pace.', 'Develops fast, takes good shots, protects the ball, ages well.'],
+    build: ['Gets moved off his spots by stronger players.', 'Holds his own physically.', 'Body made for his position. Plays through contact and gets to the line.'] };
+  function means(k, v) { return MEANS[k][v >= 62 ? 2 : v >= 46 ? 1 : 0]; }
+  function rows(p) { var t = of(p); return ['ath', 'iq', 'build'].map(function (k) { return { k: k, label: LABEL[k], v: t[k], grade: grade(t[k]), word: word(k, t[k]), means: means(k, t[k]), runs: RUNS[k] }; }); }
+  var INFO = [
+    { k: 'ath', label: 'Athleticism', runs: 'Layup, Dunk, Perimeter D, Steal, Block', d: 'The reason scouts gamble. A great athlete can finish 3 or 4 OVR above his projection, a poor one can fall that far short. In games he is faster and finishes better at the rim. It is a gift, and it fades once a player declines.' },
+    { k: 'iq', label: 'Basketball IQ', runs: 'Passing, Dribbling, Mid-Range, Three, Free Throw', d: 'The safe pick. Smart players reach their ceiling sooner, take better shots, turn it over less, bite on fewer fakes and lose less when they get old. It grows every year.' },
+    { k: 'build', label: 'Build', runs: 'Inside, Rebound, Interior D', d: 'Height, reach and weight for his position. A big build plays through contact, gets to the line and wins the paint. It adds a little to his ceiling too.' }];
+
+  var API = { KEYS: KEYS, RUNS: RUNS, OF: OF, INFO: INFO, LABEL: LABEL, BUILD_PAR: BUILD_PAR, athPar: athPar, iqPar: iqPar, ath0: ath0, iq0: iq0, ath: ath, iq: iq, build: build, of: of, set: set,
+    upside: upside, learn: learn, pull: pull, savvy: savvy, edge: edge, off: off, year: year, grade: grade, word: word, means: means, rows: rows };
+  if (typeof window !== 'undefined') { window.HR = window.HR || {}; window.HR.Tools = API; }
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})();

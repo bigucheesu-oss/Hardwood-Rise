@@ -5,7 +5,7 @@
 const path = require('path'), root = path.join(__dirname, '..'), assert = require('node:assert/strict');
 global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 global.window = global; global.HR = {};   // loaded the way the page loads them, so Strength is the real one
-for (const f of ['sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match']) require(path.join(root, f + '.js'));
+for (const f of ['tools', 'sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match']) require(path.join(root, f + '.js'));
 const S = HR.Sim, Match = HR.Match, DT = 1 / 60, HX = 12.4, hy = Math.hypot, AHEAD = process.argv[2] != null ? +process.argv[2] : 4;
 const L = S.cmNew({ seed: 17, noSave: true });
 for (let y = 0; y < AHEAD; y++) { for (let i = 0; i < 400 && L.phase !== 'offseason'; i++) S.cmNight(L, { noSave: true, autoEnd: true }); S.cmOffseason(L); }

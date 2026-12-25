@@ -1172,8 +1172,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var _co; function nodeCo() { if (_co === undefined) { try { _co = require('./college.js'); } catch (e) { _co = null; } } return _co; }
   // what a front office believes in, whoever is available. It never changes for a GM.
   var PHIL = [
-    { id: 'tools', name: 'Length and athletes', f: function (r) { return (r.tl || 0) * 0.55; } },
-    { id: 'skill', name: 'Skill and decisions', f: function (r) { return r.eff ? clamp((r.eff - 54) * 0.14, -1.6, 1.6) - clamp((r.tov - 13) * 0.16, -1.2, 1.4) : 0; } },
+    { id: 'tools', name: 'Athletes with a pro build', f: function (r) { return (r.tl || 0) * 0.55; } },   // tl: v107, his Athleticism, Build and IQ next to what a player this good usually has
+    { id: 'skill', name: 'Skill and basketball IQ', f: function (r) { return (r.iq != null ? clamp((r.iq - 50) * 0.07, -1.6, 1.8) : 0) + (r.eff ? clamp((r.eff - 54) * 0.1, -1.2, 1.2) - clamp((r.tov - 13) * 0.12, -0.9, 1) : 0); } },
     { id: 'prod', name: 'College production', f: function (r) { return r.pf ? clamp((r.pf - 3.6) * 0.95, -2, 1.8) : 0; } },
     { id: 'def', name: 'Defense first', f: function (r) { var a = r.attrs; return clamp((Math.max(a.perD, a.intD) * 0.65 + Math.min(a.perD, a.intD) * 0.35 - r.ovr + 2) * 0.13, -1.8, 2.2); } },
     { id: 'ready', name: 'Ready-made players', f: function (r) { return clamp((r.age - 20.3) * 0.9, -1.4, 1.8); } },

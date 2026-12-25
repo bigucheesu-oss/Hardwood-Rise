@@ -60,8 +60,12 @@
     var m = X.mates(C, k).filter(function (q) { return q.k.h >= 7 && k.h >= 7 && q.d <= 1; }).sort(function (a, c) { return c.k.h - a.k.h; })[0];
     if (m) { var g = 'PGSG'.indexOf(k.p) >= 0 && 'PGSG'.indexOf(m.k.p) >= 0, f = 'PFC'.indexOf(k.p) >= 0 && 'PFC'.indexOf(m.k.p) >= 0; T.push('Played alongside another nationally ranked prospect, ' + X.name(m.k) + ', at ' + D.HIGH[k.hs][0] + (m.d === 0 ? ', forming one of the country’s most ' + (g ? 'dominant backcourts' : f ? 'imposing frontcourts' : 'talented duos') : '') + '.'); }
     if (k.y && k.S && k.S[0] >= 5) T.push(season(st, k));
-    var w = low.filter(function (s) { return s.z < 0.1; }).map(function (s) { return BAD[s.k]; }), tl = X.tools(k), cn = [];
-    if (w[0]) cn.push(w[0]); if (tl < -1.2) cn.push('his athletic upside'); else if (comp <= 38) cn.push('his composure in big moments'); else if (w[1]) cn.push(w[1]);
+    var T3 = X.TL.of(X.asP(k));   // v107: the three traits, when they are the story
+    if (T3.ath >= 70) T.push(of(['He is ' + (T3.ath >= 85 ? 'a freak' : T3.ath >= 77 ? 'an elite' : 'a great') + ' athlete, and players like that often end up better than their projection.'], k.id));
+    if (T3.iq >= 66) T.push('He sees the game a step ahead, and scouts expect him to learn fast.'); else if (T3.iq <= 38) T.push('His basketball IQ is a work in progress, so he may take time.');
+    if (T3.build >= 77) T.push('He already has a pro body for his position.');
+    var w = low.filter(function (s) { return s.z < 0.1; }).map(function (s) { return BAD[s.k]; }), gf = X.TL.of(X.asP(k)), cn = [];
+    if (w[0]) cn.push(w[0]); if (gf.ath < 44) cn.push('his athleticism'); else if (comp <= 38) cn.push('his composure in big moments'); else if (w[1]) cn.push(w[1]);
     if (cn.length) T.push(of(['Concerns remain regarding ', 'Scouts still have questions about ', 'The next step is improving '], k.id + 'c' + k.y) + list(cn) + '.');
     return T.join(' ');
   }
@@ -80,12 +84,14 @@
   }
   // the report the pro teams read before the draft
   function draftReport(st, k) {
-    var C = st.col, s = X.scout(C, k), S = k.S && k.S[0] >= 4 ? X.tot(k.S) : null, a = X.dec(k.A), plus = [], minus = [], f = s.form, sk = skills(k);
-    if (s.t >= 1.4) plus.push('Size, length and athletic ability that translate'); if (Math.min(a.perD, a.intD) >= k.o - 6 || k.p === 'SF' && a.perD >= k.o + 2) plus.push('Can defend several positions');
+    var C = st.col, s = X.scout(C, k), S = k.S && k.S[0] >= 4 ? X.tot(k.S) : null, a = X.dec(k.A), plus = [], minus = [], f = s.form, sk = skills(k), g3 = X.TL.of(X.asP(k)), wd = function (n) { return X.TL.word(n, g3[n]); };
+    if (g3.ath >= 62) plus.push(wd('ath') + ' athlete. Can grow past his projection'); if (g3.iq >= 60) plus.push((g3.iq >= 77 ? wd('iq') : 'High') + ' basketball IQ. Should develop fast'); if (g3.build >= 72) plus.push(wd('build') + ' build for his position');
+    if (g3.ath < 46) minus.push('Limited athlete. Little room past his projection'); if (g3.iq < 42) minus.push('Low basketball IQ. Will take time'); if (g3.build < 46) minus.push('Lacks a pro build');
+    if (Math.min(a.perD, a.intD) >= k.o - 6 || k.p === 'SF' && a.perD >= k.o + 2) plus.push('Can defend several positions');
     sk.slice(0, 2).forEach(function (q) { if (q.z > 0.6) plus.push(cap(skillWord(q, k.id))); });
     if (S && s.eff >= 0.585) plus.push('Efficient scorer (' + r1(s.eff * 100) + '% true shooting)'); if (S && s.tov && s.tov <= 0.105) plus.push('Takes care of the ball'); if (f && f.z >= 0.7 && f.v >= 3.8) plus.push('Produces against top competition');
     if (S && S.eg >= 3 && S.esc / S.eg > f.g + 1.5) plus.push('Plays his best against ranked teams'); if (k.a <= 18) plus.push('Very young, with years to grow'); else if (k.y === 4) plus.push('Mature and ready to help now'); if (k.tr[0] >= 62) plus.push('Calm in big moments');
-    if (s.t <= -1.4) minus.push('Average tools for the pro game'); if (S && s.eff && s.eff < 0.51) minus.push('Inefficient (' + r1(s.eff * 100) + '% true shooting)'); if (S && s.tov >= 0.17) minus.push('Turnover prone'); if (f && f.z <= -0.6) minus.push('Has not faced much elite competition');
+    if (S && s.eff && s.eff < 0.51) minus.push('Inefficient (' + r1(s.eff * 100) + '% true shooting)'); if (S && s.tov >= 0.17) minus.push('Turnover prone'); if (f && f.z <= -0.6) minus.push('Has not faced much elite competition');
     if (k.y >= 3) minus.push('Older than most lottery prospects'); if (k.tr[0] <= 38) minus.push('Composure is a question'); sk.slice(-2).reverse().forEach(function (q) { if (q.z < -0.5 && q.w >= 0.8) minus.push('Work to do on ' + BAD[q.k]); }); if (S && S.min / S.gp < 20) minus.push('Small college role');
     var c = s.c, role = X.genOn(k) ? 'Generational. The projected face of the league' : c >= 89 ? 'A chance to be the face of a franchise' : c >= 85 ? 'All-Star upside' : c >= 81 ? 'Could become a quality starter' : c >= 76 ? 'Looks like a rotation player' : c >= 71 ? 'Has to earn a roster spot' : 'A long shot';
     return { plus: plus.slice(0, 4), minus: minus.slice(0, 3), role: role };

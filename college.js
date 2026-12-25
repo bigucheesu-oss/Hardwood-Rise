@@ -41,6 +41,10 @@
   function gauss(C) { return (rnd(C) + rnd(C) + rnd(C) - 1.5) * 2; }
   function shuffle(C, a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd(C) * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function wpick(C, a, wf) { var w = a.map(function (x) { return Math.max(0, wf(x)); }), tot = 0, i; for (i = 0; i < w.length; i++) tot += w[i]; var r = rnd(C) * tot; for (i = 0; i < a.length; i++) { r -= w[i]; if (r <= 0 && w[i] > 0) return a[i]; } return a[a.length - 1]; }
+  // v107: Athleticism, IQ and Build (tools.js). A college player the way that file reads anybody
+  var TL = isBrowser ? window.HR.Tools : require('./tools.js');
+  function asP(k) { return { id: k.id, seed: k.sd, pos: k.p, age: k.a, look: decLook(k.lk), ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq }; }
+  function gift(k) { if (k.ath == null || k.iq == null) { var p = asP(k); p.attrs = dec(k.A); p.peak = dec(k.K); p.traits = { composure: k.tr[0] }; TL.set(p); k.ath = p.ath; k.iq = p.iq; } return k; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   var hash = D.hash;
   function u01(s) { var h = hash(s); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; }
@@ -61,12 +65,13 @@
   function town(ct) { return !ct ? '' : ct[0] < 0 ? D.ABROAD[ct[1]][0] + ', ' + D.ABROAD[ct[1]][1] : D.STATES[ct[0]][5][ct[1]] === D.STATES[ct[0]][1] ? D.STATES[ct[0]][1] : D.STATES[ct[0]][5][ct[1]] + ', ' + D.STATES[ct[0]][1]; }
 
   // the save keeps every player as a plain list in this order (no field names a thousand times over)
-  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen'];   // saved by position: add to the end
+  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq'];   // saved by position: add to the end
   function pack(k) { var a = FLD.map(function (n) { var v = k[n]; return v === undefined ? null : n === 'S' && !v[0] ? 0 : v; }); while (a.length && a[a.length - 1] === null) a.pop(); return a; }
   function unpack(a) { var k = {}; for (var i = 0; i < a.length; i++) if (a[i] !== null) k[FLD[i]] = a[i]; if (k.S === 0) k.S = blank(); return k; }
   function packed() { var o = {}; for (var n in this) if (n !== 'toJSON' && n !== '_quiet') o[n] = n === 'pl' || n === 'hs' ? this[n].map(pack) : this[n]; o.pk = 1; return o; }
   function wake(C) {   // a world fresh from a save
     if (C.pk) { C.pl = C.pl.map(unpack); C.hs = C.hs.map(unpack); delete C.pk; }
+    C.pl.concat(C.hs).forEach(gift);   // v107: a class from before Athleticism and IQ
     if (!C.toJSON) C.toJSON = packed;
     return C;
   }
@@ -112,17 +117,18 @@
     k.a++;
     if (gap > 0) {
       var m = 0.62 + (dev || 0.5) * 0.5 + pe(k, 'work') * 0.42 + (played == null ? 0.1 : clamp(played / 30, 0, 1) * 0.3) + gauss(C) * 0.3 - 0.27; if (chance(C, 0.07)) m += 0.9;   // some summers it all clicks
-      m *= slow(k);
+      m *= slow(k) * TL.learn(asP(k));
       var d = Math.round(gap * base * clamp(m, 0.1, 2.3) + gauss(C) * 0.5);
       if (d > 0) setOvr(k, Math.min(k.o + d, k.T));
     }
     if (k.a <= 20 && chance(C, k.a <= 18 ? 0.22 : 0.1) && ht(k) < 87) { k.lk[6]++; if (k.lk[2] < k.lk[6] + 9 && chance(C, 0.8)) k.lk[2]++; k.gr = (k.gr || 0) + 1; }
     k.lk[7] = clamp(k.lk[7] + ri(C, 0, 5), 150, 300);
+    var ty = { ath: k.ath, iq: k.iq, age: k.a }; TL.year(ty, false, function () { return rnd(C); }); k.ath = ty.ath; k.iq = ty.iq;
     rt(C).rate.delete(k);
   }
   function setOvr(k, tgt) {
     if (tgt <= k.o) return;
-    var at = dec(k.A), pk = dec(k.K), p = { attrs: at, peak: pk, pos: k.p, ovr: k.o, look: decLook(k.lk), age: k.a, origin: k.og };
+    var at = dec(k.A), pk = dec(k.K), p = { attrs: at, peak: pk, pos: k.p, ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq, look: decLook(k.lk), age: k.a, origin: k.og };
     H.growTo(p, tgt); k.A = enc(p.attrs); k.o = H.ovrFor(dec(k.A), k.p);
   }
 
@@ -137,7 +143,7 @@
     var tr = H.makeTraits(p.origin, { composure: 47 + gauss(C) * 8, hustle: 50 + gauss(C) * 8, compassion: 51 + gauss(C) * 8 });
     var s = ''; for (var i = 0; i < 10; i++) s += clamp(Math.round(4.5 + gauss(C) * 2.3), 0, 9);
     return { id: 'k' + p.id.slice(1), f: p.first, l: p.last, p: p.pos, a: age, y: 0, u: -1, no: 0, A: enc(p.attrs), K: enc(p.peak), o: p.ovr, T: p.pot, X: p.potX,
-      lk: encLook(p.look), og: p.origin, fl: p.flavor, sd: p.seed, tr: [tr.composure, tr.hustle, tr.compassion], pe: s, r: 0, s2: 0, aw: [], ev: [] };
+      lk: encLook(p.look), og: p.origin, fl: p.flavor, sd: p.seed, tr: [tr.composure, tr.hustle, tr.compassion], pe: s, r: 0, s2: 0, aw: [], ev: [], ath: p.ath, iq: p.iq };
   }
   // the ceilings of a nationwide class: some years none, most years one or two franchise talents, sometimes three
   function classPots(C, n) {
@@ -407,9 +413,10 @@
     var m = rt(C).rate, x = m.get(k); if (x) return x;
     var a = dec(k.A), i = PI[k.p], fin = i <= 1 ? a.layup * 0.6 + a.dunk * 0.15 + a.inside * 0.05 + a.mid * 0.2 : i === 2 ? a.layup * 0.4 + a.dunk * 0.25 + a.inside * 0.15 + a.mid * 0.2 : a.layup * 0.15 + a.dunk * 0.3 + a.inside * 0.45 + a.mid * 0.1;
     var score = Math.max(fin, a.three) * 0.65 + Math.min(fin, a.three) * 0.35;
-    x = { use: Math.exp((k.o - 55) * 0.024 + (score - 54) * 0.014 + (pe(k, 'ego') - 0.5) * 0.35), s3: clamp(0.35 + (a.three - fin) * 0.009 + P3_POS[i], 0.01, 0.68), p3: clamp(0.332 + (a.three - 55) * 0.003, 0.14, 0.44),
-      p2: clamp(0.492 + (fin - 55) * 0.0029 + (i >= 3 ? 0.03 : 0), 0.33, 0.68), ft: clamp(0.725 + (a.ft - 56) * 0.0055, 0.42, 0.94), fr: clamp(0.25 + (fin - 55) * 0.005 + (i >= 3 ? 0.03 : 0), 0.12, 0.5),
-      to: clamp(0.15 - (a.dribble - 52) * 0.0016 - (k.tr[0] - 50) * 0.0006 + (k.y === 1 ? 0.012 : 0), 0.06, 0.24), ast: Math.exp((a.pass - 55) * 0.036) * W_AST[i], reb: Math.exp((a.reb - 55) * 0.021) * W_REB[i], stl: Math.exp((a.steal - 52) * 0.03) * W_STL[i],
+    var T = TL.off(asP(k));   // v107
+    x = { use: Math.exp((k.o - 55) * 0.024 + (score - 54) * 0.014 + (pe(k, 'ego') - 0.5) * 0.35), s3: clamp(0.35 + (a.three - fin) * 0.009 + P3_POS[i], 0.01, 0.68), p3: clamp(0.332 + (a.three - 55) * 0.003 + T.iq * 0.012, 0.14, 0.44),
+      p2: clamp(0.492 + (fin - 55) * 0.0029 + T.ath * 0.03 + T.iq * 0.012 + T.build * 0.012 + (i >= 3 ? 0.03 : 0), 0.33, 0.68), ft: clamp(0.725 + (a.ft - 56) * 0.0055, 0.42, 0.94), fr: clamp(0.25 + (fin - 55) * 0.005 + T.build * 0.05 + T.ath * 0.03 + (i >= 3 ? 0.03 : 0), 0.12, 0.5),
+      to: clamp(0.15 - (a.dribble - 52) * 0.0016 - (k.tr[0] - 50) * 0.0006 + (k.y === 1 ? 0.012 : 0) - T.iq * 0.03, 0.05, 0.25), ast: Math.exp((a.pass - 55) * 0.036) * W_AST[i], reb: Math.exp((a.reb - 55) * 0.021) * W_REB[i], stl: Math.exp((a.steal - 52) * 0.03) * W_STL[i],
       blk: Math.exp((a.block - 50) * 0.038) * W_BLK[i], d: i <= 1 ? a.perD * 0.72 + a.steal * 0.18 + a.intD * 0.1 : i === 2 ? a.perD * 0.5 + a.intD * 0.3 + a.steal * 0.1 + a.block * 0.1 : a.intD * 0.6 + a.block * 0.22 + a.perD * 0.18, pass: a.pass, ps: a.reb, val: k.o };
     m.set(k, x); return x;
   }
@@ -545,11 +552,13 @@
   function line(k) { var S = k.S, g = Math.max(1, S[0]); return r1(S[3] / g) + ' pts, ' + r1(S[4] / g) + ' reb, ' + r1(S[5] / g) + ' ast'; }
 
   // ------------------------------------------------------------------ SCOUTS: what the pros think he can become
+  // tools: v107, his Athleticism (which really does decide how far he can go, sim.js trueTop), Build and IQ next to what a
+  // player this good usually has.
   // They never see the ceiling. They see a player's size, reach and athleticism, how good he looks today for his age, and
   // what he produces against whom. A small part of the truth gets through (good scouting), and each scout is wrong in his own way.
   function tools(k) {
-    var a = dec(k.A), i = PI[k.p], mh = [74.5, 77, 79, 81, 83.8][i], ath = (a.dunk + a.block + a.steal + a.perD + a.layup) / 5 - (a.mid + a.three + a.ft) / 3;
-    return clamp((ht(k) - mh) * 0.42 + (ape(k) - 4) * 0.38 + ath * 0.05 + (Math.min(a.perD, a.intD + (i <= 1 ? 8 : 0)) - k.o + 6) * 0.05, -4, 4);
+    var a = dec(k.A), i = PI[k.p], p = asP(k), o = potFrom(clamp(k.o, 38, 80), k.a + (k.y ? 0 : 1));
+    return clamp((TL.ath(p) - TL.athPar(o)) * 0.17 + (TL.build(p) - TL.BUILD_PAR) * 0.07 + (TL.iq(p) - TL.iqPar(o, k.a)) * 0.05 + (Math.min(a.perD, a.intD + (i <= 1 ? 8 : 0)) - k.o + 6) * 0.03, -4, 4);
   }
   function scout(C, k) {
     var x = rt(C); x.stock = x.stock || {}; if (x.stock[k.id]) return x.stock[k.id];
@@ -564,7 +573,7 @@
     }
     now += adj * 0.7;
     var base = potFrom(clamp(now, 38, 80), a), t = tools(k);
-    var c = base * 0.6 + (k.T + k.X * 0.3) * 0.27 + (57 + k.h * 2.9) * 0.13 + t * 0.62 + adj * 0.35 + n * 0.55;
+    var c = base * 0.6 + (k.T + k.X * 0.3) * 0.27 + (57 + k.h * 2.9) * 0.13 + t * 0.8 + adj * 0.35 + n * 0.55;
     if (a >= 23) c -= 0.8;
     if (genOn(k)) c = Math.max(c, 94.5);   // everybody has seen it, and everybody says it
     c = clamp(c, 45, 96.5);
@@ -934,7 +943,7 @@
       seed: k.sd, flavor: k.fl, yrs: 0, as: 0, rings: 0, origin: proOrigin(C, k), traits: { composure: k.tr[0], hustle: k.tr[1], compassion: k.tr[2] }, pot: k.T, peak: dec(k.K), potX: k.X, exp: 0 };
     if (k.o >= k.T) delete p.peak;
     if (p.origin !== k.og) { var t = H.makeTraits(p.origin, p.traits); p.traits = t; }
-    p.pc = Math.round(clamp(x.c, k.o, 97)); p.now = Math.round(x.now); p.tl = r1(x.t); p.pf = x.form ? r1(x.form.v) : 0; p.eff = Math.round(x.eff * 1000) / 10; p.tov = Math.round(x.tov * 1000) / 10;
+    p.ath = k.ath; p.iq = k.iq; p.pc = Math.round(clamp(x.c, k.o, 97)); p.now = Math.round(x.now); p.tl = r1(x.t); p.pf = x.form ? r1(x.form.v) : 0; p.eff = Math.round(x.eff * 1000) / 10; p.tov = Math.round(x.tov * 1000) / 10;
     p.flag = k.a <= 19 && p.pc - k.o >= 19 ? 'raw' : k.tr[0] <= 34 ? 'question' : k.a >= 22 ? 'polished' : null;
     p.col = colOf(C, k, true); H.setArch(p, p.pos);
     return p;
@@ -1184,7 +1193,7 @@
     STEPS: STEPS, REG: REG, CT: CT, CLS: CLS, CLS_S: CLS_S, NT_NAMES: NT_NAMES, REGIONS: REGIONS, AWARD: AWARD, WHY_TR: WHY_TR, REC: REC, STYLES: STYLES, KEYS: KEYS, PI: PI, LN: LN,
     GAME_MIN: GAME_MIN, OT_MIN: OT_MIN,
     _: { rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
-      genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
+      genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, asP: asP, TL: TL, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.College = College; }
   if (typeof module !== 'undefined' && module.exports) module.exports = College;
 })();

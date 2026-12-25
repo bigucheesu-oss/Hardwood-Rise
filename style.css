@@ -4313,3 +4313,20 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .lo-prize .cgs { display: inline-flex; margin-left: 6px; }
 @media (max-width: 350px) { .cg-tbl .tm b { font-size: 15px; margin-left: 2px; overflow-wrap: anywhere; } .cg-tbl td, .cg-tbl th { padding-left: 2px; padding-right: 3px; } .cg-top h2 { font-size: 12px; } .cg .logo.xl { width: 64px; height: 64px; } .cg .pp .pf.big { width: 68px; height: 68px; } .cg-now b { font-size: 11px; } .cg-aws { grid-template-columns: 1fr; } .cg .bk-t b { font-size: 7px; } .cg .bk-t .logo.xs { display: none; } }
 @media (max-height: 480px) { .cg > header { padding-top: calc(4px + var(--sat)); padding-bottom: 4px; } .cg .cg-tabs button { min-height: 36px; } }
+
+/* v107: Athleticism, IQ and Build */
+.tl-sec { margin-top: 12px; line-height: 1.5; }
+.card > .tl-sec:first-child { margin-top: 0; }
+.tl3 { display: grid; gap: 6px; }
+.tl-r { display: flex; gap: 10px; align-items: center; padding: 8px; background: var(--deep); border: 2px solid var(--line); border-left: 5px solid var(--c); }
+.tl-g { flex: none; width: 40px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.tl-g b { font: 15px/1 var(--hd); color: var(--c); }
+.tl-g i { font: normal 9px/1 var(--hd); color: var(--dim); }
+.tl-r > div { flex: 1; min-width: 0; }
+.tl-r h5 { margin: 0 0 3px; font: 8px/1.3 var(--hd); display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.tl-r h5 em { font-style: normal; color: var(--c); }
+.tl-r p { margin: 0; font-size: 16px; line-height: 1.2; }
+.tl-r small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.2; color: var(--dim); }
+.tl-c { display: flex; flex-wrap: wrap; gap: 3px 8px; }
+.tl-c i { font-style: normal; font-size: 14px; line-height: 1.2; color: var(--dim); }
+.tl-c b { font: 10px/1 var(--hd); color: var(--c); }

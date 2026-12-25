@@ -16,6 +16,9 @@
   // v26 (Shine): player tendencies. Each player's HR.Tend leans his choices (never decides them: the moment does)
   var TND = HR.Tend || null;
   try { if (!TND && typeof window === 'undefined' && typeof require === 'function') TND = require('./tendencies.js'); } catch (e) { TND = null; }
+  // v107: Athleticism, Basketball IQ and Build
+  var TLS = HR.Tools || null;
+  try { if (!TLS && typeof window === 'undefined' && typeof require === 'function') TLS = require('./tools.js'); } catch (e) { TLS = null; }
   function tv(p, k) { var v = p && p.tn ? +p.tn[k] : NaN; return isFinite(v) ? v : 50; }
   // lo at 0, 1 for a typical player (the league median of that tendency), hi at 100; tk the same as a lean -1..1
   function tm(p, k, lo, hi) { if (!p || !p.tn || !TND) return 1; var l = TND.lean(p.tn[k], k); return l < 0 ? 1 + (1 - lo) * l : 1 + (hi - 1) * l; }
@@ -103,7 +106,8 @@
       line: { pts: 0, reb: 0, oreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pf: 0, dfga: 0, dfgm: 0, dstop: 0, dbeat: 0 }
     };
     // v11.11 (Shine): Speed and Strength come from height, weight and body type (HR.Sim.physicals)
-    var PF = physFn(), S = PF ? PF(pl.look, a, pl.pos) : null;
+    var PF = physFn(), OF = TLS ? TLS.off(pl) : null, S = PF ? PF(pl.look, a, pl.pos, OF && !pl.isMe ? OF.ath : 0) : null;
+    p.gift = OF || { ath: 0, iq: 0, build: 0 };   // v107: Athleticism, IQ and Build next to what his overall promises, -1..1 each
     p.spd = S ? S.speed : clamp(70 + (ath - 65) * 0.4 - (hIn - 78) * 1.6, 40, 99);
     p.str = S ? S.strength : clamp(60 + (hIn - 78) * 2, 35, 99);
     p.build = S ? S.build : 'athletic';
@@ -111,7 +115,7 @@
     p.accel = clamp(6.0 + (p.spd - 70) * 0.05, 4.2, 7.8);
     if (pl.glow) { p.top *= 1 + pl.glow.e * 0.0015; p.accel *= 1 + pl.glow.e * 0.003; }   // v88
     p.push = clamp(1.35 - p.str * 0.007, 0.65, 1.1);   // how easily he gets moved off his spot (lower = holds ground)
-    p.react = p.react0 = clamp(0.3 - (g(a, 'perD') - 50) * 0.0035 - (trait(pl, 'composure') - 50) * 0.001, 0.1, 0.36);
+    p.react = p.react0 = clamp(0.3 - (g(a, 'perD') - 50) * 0.0035 - (trait(pl, 'composure') - 50) * 0.001 - p.gift.iq * 0.02, 0.1, 0.36);
     p.big = pl.pos === 'C' || hIn >= 82 || (pl.pos === 'PF' && hIn >= 80);
     p.canDunk = g(a, 'dunk') >= 55 || hIn >= 80;
     try { p.tn = TND ? TND.of(pl) : null; } catch (e) { p.tn = null; }
@@ -839,7 +843,7 @@
     var bp = m._bestPass(T, H), best = bp.p, bev = bp.ev;
     var passer = (g(H.a, 'pass') - 60) / 100 + clamp((trait(H.pl, 'compassion') - 55) / 200, -0.1, 0.15);
     bev += passer * 0.15 + 0.1 * tk(H, 'share');
-    var nz = function () { return (m.R() - 0.5) * 0.14; };
+    var nz = function () { return (m.R() - 0.5) * 0.14 * (1 - 0.6 * H.gift.iq); };   // v107: how often he misreads what is there is his IQ
     // v58 work his man: a handle sizes him up for a better shot or a way to the rim (more against a weak defender)
     var wv = !lane && !beaten && !H.post && m._aiCtl(H) && m._aiMay(H) && slash > 0.15 ? 0.78 + 0.32 * slash + 0.22 * edgeM + 0.08 * tk(H, 'iso') + (sc > 10 ? 0.05 : -0.1) : -1;
     var opts = [['shoot', mev + nz()], ['drive', lane || beaten ? dev + nz() : -1], ['pass', best ? bev + nz() : -1], ['work', wv > 0 ? wv + nz() : -1]];
@@ -1249,6 +1253,8 @@
       var csp = hyp(cd.vx, cd.vz); if (!trail && d < 4.2 && csp > 2.5) c *= clamp(1.2 - csp * 0.09, 0.62, 1);
       if (rimShot) { var ms = m._muscle(p, cd); c *= 1 - ms * (cdd < 1.1 ? 0.26 : 0.175); }   // v11.11 strong finishers play through contact (v90: a body on him counts for more than a hand near him)
     }
+    if (d < 2.2) { base += p.gift.ath * 0.03; if (cd) c *= 1 - p.gift.build * 0.1 - p.gift.ath * 0.06 + cd.gift.ath * 0.08; }   // v107: lift over a contest, a body that plays through it, and the lift of the man contesting
+    else { base += p.gift.iq * 0.025; if (cd) c *= 1 + cd.gift.iq * 0.1; }   // v107: away from the rim, a smart scorer gets to his spots on balance and a smart defender is already there
     var cs = c; c *= jk;   // cs: the same contest with his feet on the floor
     var pr = clamp(base * (1 - (d < 2.2 ? 0.32 : CON_K) * c) + (catchBonus || 0) * 0.08, 0.04, 0.93);
     return { p: pr, ev: pr * (three ? 3 : 2), three: three, d: d, c: c, cd: cd, prox: prox, trail: trail, base: base, cs: cs, jk: jk, kc: d < 2.2 ? 0.32 : CON_K, cb: (catchBonus || 0) * 0.08 };
@@ -1593,7 +1599,7 @@
         var t = segT(o.x, o.z, a.x, a.z, lx, lz);
         var lr = 0.7 + 0.15 * Math.max(0, tk(o, 'lanes'));                                         // v26: he jumps it from further away
         if (t.d < lr && t.t > 0.15 && t.t < 0.92 && !B.pass.pick) {
-          var pp = 0.5 * Math.pow(g(o.a, 'steal') / 70, 2) * (1 - t.d / lr) * clamp(1.4 - g(a.a, 'pass') / 100, 0.4, 1) * tm(o, 'lanes', 0.5, 1.4);   // v14: reading the lane is the Steal rating
+          var pp = 0.5 * Math.pow(g(o.a, 'steal') / 70, 2) * (1 - t.d / lr) * clamp(1.4 - g(a.a, 'pass') / 100, 0.4, 1) * tm(o, 'lanes', 0.5, 1.4) * (1 - 0.45 * a.gift.iq + 0.3 * o.gift.iq);   // v14: reading the lane is the Steal rating (v107: and who sees it first is IQ)
           if (m.R() < pp) B.pass.pick = o;
         }
       });
@@ -1625,7 +1631,7 @@
     if (d && !(d.isMe && !m.autoMe)) {
       d.seenMv = d.seenMv || {};
       var seen = d.seenMv[H.id + which] || 0;
-      var read = (g(d.a, 'perD') - 55) / 60 + (trait(d.pl, 'composure') - 50) / 200;
+      var read = (g(d.a, 'perD') - 55) / 60 + (trait(d.pl, 'composure') - 50) / 200 + d.gift.iq * 0.18;   // v107: IQ sees the fake coming
       var tight = clamp((1.8 - dist(H, d)) / 1.2, 0, 1);
       var pb = clamp(0.2 + sell * 0.55 - read * 0.45 + tight * 0.15 - seen * 0.12 + (m.R() - 0.5) * 0.2, 0.03, 0.85);
       H.act.bit = m.R() < pb;
@@ -1705,7 +1711,7 @@
     // a loose handle under pressure can cost the ball
     if (A.ph === 1 && !A.lostChk && d) {
       A.lostChk = true;
-      var lose = Math.max(0, 62 - g(H.a, 'dribble')) * 0.004 + (A.bit ? 0 : 0.015 * g(d.a, 'steal') / 70);
+      var lose = Math.max(0, 62 - g(H.a, 'dribble')) * 0.004 + (A.bit ? 0 : 0.015 * g(d.a, 'steal') / 70) * (1 - 0.4 * H.gift.iq);   // v107: he knows when to give it up
       if (m.R() < lose && dist(H, d) < 1.6) { m._steal(d, H); }
     }
   };
@@ -2632,7 +2638,7 @@
   MP._dribP = function (H) {
     if (H.dp) return H.dp;
     var T = this.teams[H.team], info = T.plan && T.plan.info && T.plan.info[H.id], ty = info && info.ty && info.ty.type;
-    return (H.dp = DAI.profile({ id: H.id, a: H.a, spd: H.spd, hIn: H.hIn, pos: H.pos, big: H.big, canDunk: H.canDunk, type: ty, composure: trait(H.pl, 'composure'), tn: H.tn }));
+    return (H.dp = DAI.profile({ id: H.id, a: H.a, spd: H.spd, hIn: H.hIn, pos: H.pos, big: H.big, canDunk: H.canDunk, type: ty, composure: trait(H.pl, 'composure'), smart: H.gift.iq, tn: H.tn }));
   };
   // may he go to work on his man right now? (not straight after giving it up, and only so many times a touch)
   MP._aiMay = function (H, hot) {

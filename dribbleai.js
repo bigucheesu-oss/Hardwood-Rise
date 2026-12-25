@@ -141,7 +141,7 @@
       if (P.mv.cross != null) P.mv.cross *= tm(P, 'sizeCross', 0.85, 1.2);
     }
     P.read = 0.3 - 0.16 * t.hnd - (((info.composure || 50) - 50) / 600);           // how long he takes to see what his man did
-    P.iq = clamp(0.35 + 0.5 * t.hnd + ((info.composure || 50) - 50) / 160, 0.2, 1);
+    P.iq = clamp(0.35 + 0.5 * t.hnd + ((info.composure || 50) - 50) / 160 + (info.smart || 0) * 0.15, 0.2, 1);   // v107: smart, his Basketball IQ, -1..1
     P.drb = at(a, 'dribble');
     // his bag: a move he can't do isn't in it; one he barely can he uses rarely
     if (DRB) for (var mid in DRB.MOVES) { var need = DRB.MOVES[mid].need || 0; if (P.mv[mid] != null) P.mv[mid] *= clamp((P.drb - need + 5) / 9, 0, 1); }

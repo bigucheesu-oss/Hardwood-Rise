@@ -2,10 +2,10 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '70eefebd63ef';
+const VERSION = '7a553ad85cf9';
 const FILES = {
-"./": "7bb6d3cca681617f",
-"index.html": "7bb6d3cca681617f",
+"./": "a87f5e53afa86875",
+"index.html": "a87f5e53afa86875",
 "sprites.js": "e76f927a67393afb",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
@@ -13,21 +13,21 @@ const FILES = {
 "tendencies.js": "1b7d865116f60e07",
 "coach.js": "b14878c4eb598af5",
 "money.js": "655cc80a184c4167",
-"frontoffice.js": "be6fc95493a95542",
+"frontoffice.js": "5824a739e47487b6",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "a04416618bfe7d05",
 "hall.js": "06de21e05827d059",
 "saves.js": "77901d2e7e0ba578",
 "collegedata.js": "e4eb948100a94d96",
-"college.js": "9177bd8135deb340",
-"collegestory.js": "d3d802c36f697176",
-"sim.js": "82d2a871fe057348",
+"college.js": "41a6a8231789461c",
+"collegestory.js": "5696711d120904a4",
+"sim.js": "bf21bea0c5c989c9",
 "dynamite.js": "9c2daf6f4eff496b",
 "tweeter.js": "bbcc3d913fa70830",
 "endorse.js": "3475de919022ed2b",
 "dribble.js": "c1c1eab32003c20c",
-"dribbleai.js": "7cec8a349433fab8",
-"match.js": "fb116fdbb55e0f58",
+"dribbleai.js": "4d73294c1137a2a7",
+"match.js": "415bdacf85baf293",
 "contest.js": "89b29551224017e5",
 "moments.js": "9af4d1014ff37770",
 "scene.js": "edf97af0e20a8329",
@@ -75,9 +75,9 @@ const FILES = {
 "tour.js": "27641a7e61d36c58",
 "backstage.js": "8a5f4e9ccedd1eb3",
 "pregame.js": "b4bd3b991c4897e6",
-"collegeui.js": "285ca719f1ad3ffd",
-"ui.js": "edc54461a8bbb6d7",
-"style.css": "5efe476fabfaaaf5",
+"collegeui.js": "cfc533f663aef2c6",
+"ui.js": "cc9b52006ee3f2dd",
+"style.css": "ba2d7886625de721",
 "hall.css": "d16e955dcfd96f83",
 "music/arena.mp3": "ebc129d0dcc1ac03",
 "music/chosen.mp3": "f2426b747af2d21d",
@@ -271,7 +271,8 @@ const FILES = {
 "icons/icon-1024.png": "a8b0d43157ee8875",
 "icons/icon-192.png": "d30c3104ed22cdf9",
 "icons/icon-512.png": "2ffd3f6acc271ae9",
-"manifest.webmanifest": "a6d150ba875e3db9"
+"manifest.webmanifest": "a6d150ba875e3db9",
+"tools.js": "fb7bf99fa8443966"
 };
 const CACHE = 'hardwood-rise-' + VERSION;
 const HASH_HDR = 'x-hr-hash';
