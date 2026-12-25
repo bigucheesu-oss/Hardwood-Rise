@@ -4428,7 +4428,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (!now[0]) return;
       var a = avgOf(now), pct = t.w / Math.max(1, t.w + t.l), id = me ? 'me' : p.id;
       var row = { id: id, player: p, team: t, a: a, rookie: me ? st.season === 1 : p.exp === 0 && !prev[0],
-        score: impact(a) + pct * 8, defense: 2.8 * a.blk + 3 * a.stl + 0.45 * a.dreb + pct * 2 };
+        imp: impact(a), pct: pct, defense: 2.8 * a.blk + 3 * a.stl + 0.45 * a.dreb + pct * 2 };
       if (ladderOnly) { rows.push(row); return; }
       if (prev[0] >= 8) {
         row.from = avgOf(prev); row.to = a;
@@ -4448,19 +4448,42 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { collect(p, t); }); });
     if (!st.commish) collect(st.player, myTeam(st));
-    var eligible = rows.filter(function (x) { return x.a.g >= min; });
-    return { rows: rows, min: min, leaders: rankAward(eligible.length >= 15 ? eligible : rows, 'score') };
+    var eligible = rows.filter(function (x) { return x.a.g >= min; }), pool = eligible.length >= 15 ? eligible : rows;
+    // v92: the two votes. `score` is the All-League vote (the rookie award reads it too), `mvp` is the MVP vote.
+    var best = pool.reduce(function (m, x) { return Math.max(m, x.imp); }, 1);
+    var recs = st.league.teams.map(function (t) { return t.w / Math.max(1, t.w + t.l); });
+    var low = Math.min.apply(null, recs), span = Math.max.apply(null, recs) - low;
+    rows.forEach(function (x) {
+      x.wins = span > 0 ? clamp((x.pct - low) / span, 0, 1) : 0.5;
+      x.score = (1 - AWARD_VOTE.alg) * x.imp + AWARD_VOTE.alg * x.wins * best;
+      x.mvp = (1 - AWARD_VOTE.mvp) * x.imp + AWARD_VOTE.mvp * x.wins * best;
+    });
+    var race = rankAward(pool, 'mvp');
+    if (AWARD_VOTE.seeds) {
+      var clinched = {};
+      CONFS.forEach(function (c) { confStandings(st, c).slice(0, AWARD_VOTE.seeds).forEach(function (r) { clinched[r.team.id] = 1; }); });
+      var field = race.filter(function (x) { return clinched[x.team.id]; });
+      if (field.length) race = field;
+    }
+    // The MVP leads the All-League first team. The other fourteen places go by the All-League vote.
+    var leaders = race.slice(0, 1).concat(rankAward(pool, 'score').filter(function (x) { return x !== race[0]; }));
+    return { rows: rows, min: min, leaders: leaders, race: race };
   }
+  // v92: team wins are part of the vote. A share of a player's score is his team's record (the best record in the league
+  // is the whole share, the worst is none of it) and the rest is his own box score, measured against the best box score on
+  // the ballot: 30% of the MVP vote and 10% of the All-League vote. And the MVP plays for a team that is in the playoffs
+  // when the votes are counted: one of the top `seeds` of its conference, the places the play-in can't take away.
+  var AWARD_VOTE = { mvp: 0.3, alg: 0.1, seeds: 6 };
   function statImpact(a) { return a.pts + 0.7 * a.reb + 1.25 * a.ast + 2 * (a.stl + a.blk) - a.tov - 0.35 * (a.fga - a.fgm); }
   function rankAward(list, key) {
     return list.slice().sort(function (a, b) { return b[key] - a[key] || b.a.g - a.a.g || (a.id < b.id ? -1 : 1); });
   }
   // Read-only preview with a prorated games minimum and the same tiebreakers as the ballot.
   function mvpLadder(st) {
-    return awardRows(st, asPlayed(st), true).leaders.slice(0, 5).map(function (r) {
+    return awardRows(st, asPlayed(st), true).race.slice(0, 5).map(function (r) {
       var t = r.team;
       return { id: r.id, name: r.player.name, tid: t.id, abbr: t.abbr, color: t.primary,
-        w: t.w, l: t.l, a: r.a, score: r.score };
+        w: t.w, l: t.l, a: r.a, score: r.mvp };
     });
   }
   function awardBallot(st) {
@@ -5746,7 +5769,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     foMoves: foCall('movesView'), leagueFinance: foCall('leagueFinance'), playerContract: foCall('playerContract'), myRole: myRole,
     // v66 commissioner mode
     ovrBase: ovrBase, ovrUp: ovrUp, ovrDown: ovrDown, OVR_MODEL: OVR_MODEL,
-    declineOdds: declineOdds, declining: declining, declineAge: declineAge, CM_DECL: CM_DECL, driveOf: driveOf, heart: heart, HEART: HEART, finalsMVP: finalsMVP,
+    declineOdds: declineOdds, declining: declining, declineAge: declineAge, CM_DECL: CM_DECL, driveOf: driveOf, heart: heart, HEART: HEART, finalsMVP: finalsMVP, AWARD_VOTE: AWARD_VOTE,
     CM_KEY: CM_KEY, cmNew: cmNew, cmTonight: cmTonight, cmWatched: cmWatched, cmLoad: cmLoad, cmReset: cmReset, cmNight: cmNight, cmOffseason: cmOffseason, cmFind: cmFind, cmList: cmList,
     cmEdit: cmEdit, cmPlace: cmPlace, cmCreate: cmCreate, cmRetire: cmRetire, cmStatus: cmStatus, cmSetOvr: cmSetOvr, refreshSuperstars: refreshSuperstars
   };

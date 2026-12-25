@@ -13,6 +13,7 @@ function checkBallot(s) {
   const qualified = Object.values(s.playoff.cseeds).flatMap(ids => ids.slice(0, 6));
   assert.equal(new Set(b.stars.map(id => b.photos[id].tid)).size, 4);
   for (const id of b.stars) assert(qualified.includes(b.photos[id].tid));
+  assert(qualified.includes(b.photos[b.ids[6][0]].tid));   // the MVP's team is in the playoffs
   for (const id of b.ids.flat()) assert(b.photos[id].g > 0);
   assert.equal(s.player.career.seasons.at(-1).honors[6][0][0], b.ids[6][0]);
 }
@@ -31,6 +32,18 @@ bench.exp = 0;
 bench.cx = [{s:s.season, t:s.league.teams[1].id, r:line}];
 bench.sx = {s:s.season, t:t.id, r:line};
 t.roster[0].sx.p = line.map(n => n * 100);
+// The same season on a team that missed the playoffs is All-League, and is not the MVP.
+const out = JSON.parse(JSON.stringify(s));
+const lottery = S.confStandings(out, S.confOf(out.league.teams[0].id)).at(-1).team, away = lottery.roster.at(-1);
+out.league.teams[0].roster.at(-1).sx = null;
+out.league.teams[0].roster.at(-1).cx = [];
+away.exp = 3;
+away.cx = [{s:out.season, t:out.league.teams[1].id, r:line}];
+away.sx = {s:out.season, t:lottery.id, r:line};
+assert(S.endRegularSeason(out, true));
+checkBallot(out);
+assert.notEqual(out.broadcast.ids[6][0], away.id);
+assert(out.broadcast.ids[3].includes(away.id));
 const clone = JSON.parse(JSON.stringify(s));
 clone.rng = 987;
 assert(S.endRegularSeason(clone, true));
