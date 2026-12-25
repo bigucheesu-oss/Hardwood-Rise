@@ -1867,6 +1867,8 @@
           var threat = dd > 6.4 ? clamp((sh3 - 66) / 24, 0, 1) : dd > 3 ? clamp((g(a.a, 'mid') - 64) / 26, 0, 1) : 0.5;
           gap += pd * (-0.2 * threat + 0.3 * clamp((a.top - d.top) / 1.2, 0, 1) * (1 - threat));
         }
+        // v99 one on one there is nobody behind him: a man who can't run with the ball gives it room (and lives with the jumper)
+        if (m.street && !m.street.prac && !a.post && dd > 3.5 && dd <= 8.8) gap += 1.1 * clamp((a.top - d.top) / 1.2, 0, 1) * (sh3 >= 80 && dd > 6.4 ? 0.7 : 1);
         var pressing = m.off && m.off.bring && m.off.bring.press;
         if (pressing && O.s * a.x < 0) gap = 0.9;
         if (d.bite && d.bite.relax) gap += 0.5;
@@ -1890,15 +1892,20 @@
         // drive he has seen, he gives ground to the first spot on the way to the rim he can be at before the ball.
         // How much of that angle he takes is his P DEF; a man who is fooled or wrong-footed doesn't get it.
         // Once he is square in front of the ball he is there: he holds his ground as always (1 to 4 above).
-        if (a.drive && a.drive.t >= d.react && dd > 2 && pd > 0 && !bitten && !(d.biteRec > 0)) {
+        // v99 (Shine: "I'm running past him every play"): everybody knows to do it. It used to start at 50 P DEF and only work
+        // from about 65, so more than half the league never cut anybody off. Now every drive is read well or badly, and P DEF
+        // is how often he reads it well: a poor defender still gets beaten a lot, just not every time.
+        if (a.drive && gd.rdOf !== a.drive) { gd.rdOf = a.drive; gd.rd = clamp(READ_LO + (g(d.a, 'perD') - 40) * READ_K + (m.R() - 0.5) * READ_N, 0, 1); }
+        var read = Math.max(pd, gd.rd || 0);
+        if (a.drive && a.drive.t >= d.react * (1 - READ_T * (gd.rd || 0)) && dd > 2 && read > 0 && !bitten && !(d.biteRec > 0)) {
           var cx = d.x - a.x, cz = d.z - a.z, cu = asp > 1 ? a.vx / asp : fx, cw = asp > 1 ? a.vz / asp : fz, cf = cx * cu + cz * cw, cl = Math.abs(cx * cw - cz * cu);
           var sq = gd.beat ? 0 : clamp((SQ_IN - cl) / 0.3, 0, 1) * clamp((cf - 0.1) / 0.3, 0, 1);   // 1: square in front, 0: off to the side
           // he has just cut the drive off: he stands in, a body away, instead of being walked back to the rim
           if (sq > 0.5 && a.wallT != null && m.time - a.wallT < WALL_T) { tx = px + fx * 0.72; tz = pz + fz * 0.72; }
           else if (sq < 1) {
-            var cut = m._cutSpot(d, a, hx, dd), rd = clamp(pd * 1.1, 0, 1) * (1 - sq); tx = lerp(tx, cut[0], rd); tz = lerp(tz, cut[1], rd);
+            var cut = m._cutSpot(d, a, hx, dd), rd = clamp(read * 1.1, 0, 1) * (1 - sq); tx = lerp(tx, cut[0], rd); tz = lerp(tz, cut[1], rd);
             // his first step, the same push-off the driver gets, along that angle: only while he is giving ground, never into the ball
-            if (gd.push !== a.drive && sq < 0.5) { gd.push = a.drive; if ((tx - d.x) * fx + (tz - d.z) * fz > 0 && !(d.hung > 0)) d.burst = Math.max(d.burst || 0, CUT_STEP * pd); }
+            if (gd.push !== a.drive && sq < 0.5) { gd.push = a.drive; if ((tx - d.x) * fx + (tz - d.z) * fz > 0 && !(d.hung > 0)) d.burst = Math.max(d.burst || 0, CUT_STEP * read); }
           }
         }
         setT(d, tx, tz, a.drive || hop || asp > 3 ? 'sprint' : reach > pick ? 'jog' : 'run');
@@ -1939,6 +1946,7 @@
   // take the spot, a body's length ahead of the ball, that the defender's own legs reach in time, the earlier the better.
   // He never needs to be faster than the driver: giving ground toward the rim he has less far to run.
   var CUT_GAP = 0.8, CUT_EARLY = 0.1, SQ_IN = 0.75, CUT_STEP = 0.4;
+  var READ_LO = 0.6, READ_K = 0.005, READ_N = 0.8, READ_T = 0.6;   // v99 how well a drive is read: at 40 P DEF, per point, the luck of the one drive, and how much sooner he goes on a good read
   MP._cutSpot = function (d, a, hx, dd) {
     var sp = hyp(a.vx, a.vz), top = Math.max(sp, a.top * 0.8), v = sp, ux = sp > 0.8 ? a.vx / sp : (hx - a.x) / dd, uz = sp > 0.8 ? a.vz / sp : -a.z / dd;
     var x = a.x, z = a.z, st = 0.1, best = null, bc = 1e9, t, fx, fz, L;
