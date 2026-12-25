@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '7a553ad85cf9';
+const VERSION = '655b293a8e4c';
 const FILES = {
 "./": "a87f5e53afa86875",
 "index.html": "a87f5e53afa86875",
@@ -19,9 +19,9 @@ const FILES = {
 "hall.js": "06de21e05827d059",
 "saves.js": "77901d2e7e0ba578",
 "collegedata.js": "e4eb948100a94d96",
-"college.js": "41a6a8231789461c",
-"collegestory.js": "5696711d120904a4",
-"sim.js": "bf21bea0c5c989c9",
+"college.js": "0189bc23791bee09",
+"collegestory.js": "2c1fd280e7755254",
+"sim.js": "251babfa2e00f461",
 "dynamite.js": "9c2daf6f4eff496b",
 "tweeter.js": "bbcc3d913fa70830",
 "endorse.js": "3475de919022ed2b",
@@ -272,7 +272,7 @@ const FILES = {
 "icons/icon-192.png": "d30c3104ed22cdf9",
 "icons/icon-512.png": "2ffd3f6acc271ae9",
 "manifest.webmanifest": "a6d150ba875e3db9",
-"tools.js": "fb7bf99fa8443966"
+"tools.js": "90bae9da09e0c9ee"
 };
 const CACHE = 'hardwood-rise-' + VERSION;
 const HASH_HDR = 'x-hr-hash';

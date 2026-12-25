@@ -16,4 +16,4 @@ function run(k, hi, lo) {
   return s;
 }
 const show = (n, s) => console.log(n + ': ' + s.map(q => `${q.pts.toFixed(1)} pts, ${(q.fgm / q.fga * 100).toFixed(1)}% shooting, ${q.tov.toFixed(1)} turnovers, speed ${q.spd.toFixed(0)}`).join('  |  '));
-const which = process.argv[4], out = {}; (which ? [which] : ['even', 'ath', 'iq']).forEach(k => { const s = k === 'even' ? run(null) : run(k, 90, 35); show(k === 'even' ? 'even teams' : k + ' 90 against ' + k + ' 35', s); if (k !== 'even') assert(s[0].pts > s[1].pts, k + ' wins'); if (k === 'ath') assert(s[0].spd > s[1].spd + 4); });
+const which = process.argv[4], out = {}; (which ? [which] : ['even', 'ath', 'iq']).forEach(k => { const s = k === 'even' ? run(null) : run(k, 90, 35); show(k === 'even' ? 'even teams' : k + ' 90 against ' + k + ' 35', s); if (k !== 'even') assert(s[0].pts > s[1].pts - 2 && s[0].pts < s[1].pts + 7, k + ': a small edge (v108: growing up is where the traits matter)'); if (k === 'ath') assert(s[0].spd > s[1].spd + 2); });

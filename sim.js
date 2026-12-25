@@ -2450,7 +2450,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     p.xp = to + Math.floor((xp - cum) / (90 + 15 * lv) * xpNeed(lv)); p.xpM = REG_GAMES;
   }
   // what n (on the old 24-game scale) is worth today; once: something that happens once a season, however long it is
-  function xpAmt(st, n, once) { return Math.round(n * XP_X * (once ? 1 : seasonPace(st))); }
+  function xpAmt(st, n, once) { return Math.round(n * XP_X * (once ? 1 : seasonPace(st)) * myPace(st)); }
+  function myPace(st) { return st.commish ? 1 : ToolsMod().pace(myTools(st.player).iq); }   // v108: your own IQ is how fast you develop too
   function level(state) {
     xpFix(state && state.player);
     var xp = (state && state.player && state.player.xp) || 0, lv = 1, cum = 0;
@@ -4933,6 +4934,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
           tgt = clamp(ob + d, 38, Math.max(ob, Math.min(99, Math.round(trueTop(p)) + 1)));
         } else {
           d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? Math.max(0, ri(st, -2, 3)) : p.age <= 29 ? primeStep(st, ob) : vetStep(st, p);
+          if (p.age <= 25) d = Math.max(0, chanceRound(st, d * ToolsMod().learn(p)) );   // v108: nobody projected him, so the same two rules on the plain curve
+          if (p.age <= 31 && !down && chance(st, Math.abs(ToolsMod().upside(p)) * 0.08)) d = Math.max(0, d + (ToolsMod().upside(p) > 0 ? 1 : -1));
           if (!p.superstar && ob + d > NON_SUPER_MAX + 3) d = Math.min(d, chance(st, 0.4) ? 1 : 0);   // rising stars can grow past the creation cap
           tgt = clamp(ob + d, 38, p.superstar ? 99 : 92);
         }
@@ -4944,7 +4947,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (before) cmGrowSkills(p, before);
         p.ovr = ovrFor(p.attrs, p.pos);
         if (p.peak && p.age >= 28) delete p.peak;   // his prime: the peak has done its job
-        if (p.pot && p.ovr > p.pot) p.pot = p.ovr;   // outgrew the scouts' projection
+        if (p.pot && p.ovr > p.pot) { if (!p.potB) p.potB = p.pot; p.pot = p.ovr; }   // outgrew the scouts' projection
         ageTraits(st, p, p.age, false);
         ToolsMod().year(p, down, function () { return rnd(st); });
         setArch(p, p.pos, p.archetype && p.archetype.id);
@@ -4968,12 +4971,20 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // v107 (Shine: "give a reason a scout would pick a player with good athleticism"): the hidden part is no longer mostly luck.
   // Half of what potX was is left; the rest is his Athleticism (and a little his Build), which anybody can see (tools.js
   // upside, -4..+4). And a high IQ closes more of the gap each summer (learn, x0.7..1.3).
-  function trueTop(p) { return p.pot + (p.potX || 0) * 0.5 + ToolsMod().upside(p); }
+  // v108 (Shine: "it should mainly be iq effects how fast they develop and athleticism is how much more until they regress"):
+  // measured from the projection he came with (potB), so outgrowing it does not raise it again, and the growing does not stop at
+  // 28: whatever his Athleticism still has in him keeps coming, slower, until the year his decline starts.
+  function trueTop(p) { return ToolsMod().room(p) + 1.3 + (p.potX || 0) * 0.4 + ToolsMod().upside(p); }   // (1.3: what the league as a whole used to gain by outgrowing projections over and over)
+  function lateGrowth(st, p, ob) {
+    if (declining(st, p, p.age)) return vetStep(st, p);
+    var gap = trueTop(p) - ob; if (gap < 1) return p.age <= 29 && gap > -2 ? primeStep(st, ob) : 0;
+    return Math.min(4, chanceRound(st, gap * 0.45 * Math.max(1, ToolsMod().learn(p))));   // the slow ones catch up here: IQ is when, not how much
+  }
   function potGrowth(st, p, ob) {
     var a = p.age;
-    if (a >= 28) return a <= 29 ? primeStep(st, ob) : vetStep(st, p);
+    if (a >= 28) return lateGrowth(st, p, ob);
     var gap = trueTop(p) - ob, f = Math.min(0.9, POT_STEP[clamp(a, 20, 27)] * ToolsMod().learn(p));
-    if (gap <= 0) return primeStep(st, ob);
+    if (gap <= 0) return gap > -2 ? primeStep(st, ob) : 0;
     var d = Math.round(gap * f + gauss(st) * 1.1);
     return clamp(d, 0, Math.ceil(gap));
   }
@@ -5664,6 +5675,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       else delete p.cmCaps;
     }
     if (ch.pot === null || (ch.pot != null && +ch.pot !== p.pot)) delete p.peak;
+    if (ch.pot === null || (ch.pot != null && +ch.pot !== p.pot)) delete p.potB;
     if (ch.pot === null) { delete p.pot; delete p.potX; }
     cmTouch(st, p, t);
     if (ch.pot != null) {
@@ -5812,7 +5824,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v21 (Dynamite): the night's slate, fixed ahead of time, and a few read-only helpers for the studio show
     weekSlate: weekSlate, playSlateGame: playSlateGame,
     // v64: NBA playoffs: conferences, the play-in, best-of-7 series
-    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, toolsView: toolsView, myTools: myTools, trueTop: trueTop, _gameBox: gameBox, seasonAvg: seasonAvg, rebPer36: rebPer36, blkPer36: blkPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
+    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, toolsView: toolsView, myTools: myTools, trueTop: trueTop, _gameBox: gameBox, _agePlayer: agePlayer, seasonAvg: seasonAvg, rebPer36: rebPer36, blkPer36: blkPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
     // v24: contracts, the cap and aprons, GMs, coach + GM relationships (null without frontoffice.js)
     FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foLottery: foCall('lotteryView'), foLotterySeen: foCall('lotterySeen', true), foNotices: foCall('takeNotices', true),
     extView: foCall('extensionView'), extAct: foCall('extensionAct', true), requestTrade: foCall('requestTrade', true),

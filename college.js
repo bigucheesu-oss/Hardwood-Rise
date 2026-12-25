@@ -43,7 +43,7 @@
   function wpick(C, a, wf) { var w = a.map(function (x) { return Math.max(0, wf(x)); }), tot = 0, i; for (i = 0; i < w.length; i++) tot += w[i]; var r = rnd(C) * tot; for (i = 0; i < a.length; i++) { r -= w[i]; if (r <= 0 && w[i] > 0) return a[i]; } return a[a.length - 1]; }
   // v107: Athleticism, IQ and Build (tools.js). A college player the way that file reads anybody
   var TL = isBrowser ? window.HR.Tools : require('./tools.js');
-  function asP(k) { return { id: k.id, seed: k.sd, pos: k.p, age: k.a, look: decLook(k.lk), ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq }; }
+  function asP(k) { return { kid: 1, id: k.id, seed: k.sd, pos: k.p, age: k.a, look: decLook(k.lk), ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq }; }
   function gift(k) { if (k.ath == null || k.iq == null) { var p = asP(k); p.attrs = dec(k.A); p.peak = dec(k.K); p.traits = { composure: k.tr[0] }; TL.set(p); k.ath = p.ath; k.iq = p.iq; } return k; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   var hash = D.hash;
@@ -558,7 +558,7 @@
   // what he produces against whom. A small part of the truth gets through (good scouting), and each scout is wrong in his own way.
   function tools(k) {
     var a = dec(k.A), i = PI[k.p], p = asP(k), o = potFrom(clamp(k.o, 38, 80), k.a + (k.y ? 0 : 1));
-    return clamp((TL.ath(p) - TL.athPar(o)) * 0.17 + (TL.build(p) - TL.BUILD_PAR) * 0.07 + (TL.iq(p) - TL.iqPar(o, k.a)) * 0.05 + (Math.min(a.perD, a.intD + (i <= 1 ? 8 : 0)) - k.o + 6) * 0.03, -4, 4);
+    return clamp((TL.ath(p) - TL.athPar(o)) * 0.21 + (TL.build(p) - TL.BUILD_PAR) * 0.05 + (TL.iq(p) - TL.iqPar(o, k.a)) * 0.05 + (Math.min(a.perD, a.intD + (i <= 1 ? 8 : 0)) - k.o + 6) * 0.03, -4, 4);
   }
   function scout(C, k) {
     var x = rt(C); x.stock = x.stock || {}; if (x.stock[k.id]) return x.stock[k.id];
