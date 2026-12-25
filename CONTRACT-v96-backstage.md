@@ -11,7 +11,7 @@ team market size." And after: "when i entered i could see the arena just fine wh
   (`HR.Arrival.place(id)`, with word rules for a club nobody has written up). One of five shapes (spine, ell, tee, zed, loop), halls
   7.8 / 9.6 / 11.4 m wide and 3 / 5 / 6 rooms besides the locker room for a small / mid / big market. Works for any generated club.
 - `nav(plan, blocks)`: a 0.4 m floor grid. `path`, `dist`, `ok`, `clear`. Staff, the arrows, the cameraman and the tests all use it.
-- `build(c, W, plan)`: lot, truck tunnel, halls, dark tunnel, rooms. Fills `W.start, W.desk, W.stands, W.lock, W.LK, W.cam, W.glare`.
+- `build(c, W, plan)`: lot, truck tunnel, halls, dark tunnel, rooms. The lot is an underground garage. Fills `W.start, W.desk, W.stands, W.lock, W.LK, W.cam, W.glare`.
 - `W.cam` is every box the camera may not pass through (x0, z0, x1, z1, y0, y1). Anything new that hangs or stands in its way goes in.
 
 ## Rules that must keep holding
@@ -22,6 +22,10 @@ team market size." And after: "when i entered i could see the arena just fine wh
 3. The camera is high (`EYE` in pregame.js: distance, steepness per kind of space). No wall between it and you: it ducks under
    doorways, goes up over you when your back is to a wall, and comes into a room after you. Nobody is drawn between it and you.
 4. No coordinate behind z -46 is ever written down. Ask the plan.
+
+5. You arrive indoors (v97, Shine: "they shouldnt be outdoor parking lots ... indoor underground parking lots ... a tunnel into the main
+   arena"). `garageOf`: a low concrete garage, four finishes (`GARAGE`, by club), the only daylight down the ramp. No sky, no town.
+6. The cameraman only has the arrival. He stops at the arena end of the tunnel in from the garage and never follows into the halls.
 
 ## Tests
 
