@@ -11,3 +11,11 @@
 - A new card goes on the page it belongs to, as one function that returns its HTML.
 - Saving shows a small note above the tab bar instead of a button over your name. A failed save is still the big button.
 - **Tests** `tests/menus.js [shots folder]`.
+
+## v114: polish pass
+- BUILD step: START CAREER stands alone. The clipped EXHIBITION button is gone (it is still on the title screen).
+- The save note shows only on the hub with nothing open over it.
+- `relMeter` puts the person's name beside the label (`.rel-row.named`), with the bar full width.
+- `money(0)` in endorse.js is `$0`.
+- All-Star rosters use "D. Quintero" style names.
+- Career-code boxes use `.mv-ta`. Close buttons are bigger. The lottery table fits 320px.

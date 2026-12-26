@@ -843,7 +843,7 @@ window.HR = window.HR || {};
   const TIER_CLS = ['teal', 'gold', 'coral', 'coral'];
   function relMeter(label, v, word, who) {
     const pct = clamp((v + 100) / 2, 0, 100);
-    return `<div class="rel-row"><small>${esc(label)}</small><span class="rel-bar"><i style="left:${pct}%"></i></span><b class="rc-${relCls(v)}">${esc(word || relWordOf(v))}</b>${who ? `<em>${esc(who)}</em>` : ''}</div>`;
+    return `<div class="rel-row ${who ? 'named' : ''}"><small>${esc(label)}</small>${who ? `<em>${esc(who)}</em>` : ''}<span class="rel-bar"><i style="left:${pct}%"></i></span><b class="rc-${relCls(v)}">${esc(word || relWordOf(v))}</b></div>`;
   }
   function gmBars(g) {
     const row = (l, v, lo, hi) => `<div class="gm-bar"><small>${l}</small><span class="bar"><i style="width:${clamp(v, 3, 100)}%;--c:${v >= 67 ? 'var(--coral)' : v <= 33 ? 'var(--teal)' : 'var(--gold)'}"></i></span><b>${v}</b><em>${v >= 67 ? hi : v <= 33 ? lo : ''}</em></div>`;
@@ -2157,8 +2157,7 @@ window.HR = window.HR || {};
     }
     el.className = 'cr-go two';
     el.innerHTML = `<button class="btn sq cr-back" data-act="crStep" data-arg="look" aria-label="Back to body and look">${glyph('arrowL')}</button>
-      <button class="btn big gold ${bi.full ? 'ready' : ''}" data-act="startCareer">${glyph('star', '#14122b')}<span>START CAREER</span></button>
-      <button class="btn big teal exh-cr" data-act="exh"><span>EXHIBITION</span><small>WATCH ANY TWO TEAMS</small></button>`;
+      <button class="btn big gold ${bi.full ? 'ready' : ''}" data-act="startCareer">${glyph('star', '#14122b')}<span>START CAREER</span></button>`;
   }
   function refreshCreate() {
     if (!draft || !$('#cr-pf', ui)) return;
@@ -3257,14 +3256,14 @@ window.HR = window.HR || {};
     try { raw = HR.Saves.getItem(Sim().SAVE_KEY || 'hardwood-rise-v3'); } catch (e) { raw = null; }
     if (!raw) { toast('No saved career to move', 'bad'); return; }
     const box = () => modal({ title: 'CAREER CODE', html: `<div class="m-body">Copy all of this, then open the other app and tap LOAD CAREER on its title screen.</div>
-      <textarea id="mv-out" readonly style="width:100%;height:160px;font:11px monospace">${esc(raw)}</textarea>`, buttons: [{ label: 'DONE', value: true, cls: 'gold' }] });
+      <textarea id="mv-out" readonly class="mv-ta out">${esc(raw)}</textarea>`, buttons: [{ label: 'DONE', value: true, cls: 'gold' }] });
     try {
       navigator.clipboard.writeText(raw).then(() => modal({ title: 'CAREER COPIED', body: 'Open the Hardwood Rivals app on your home screen, tap LOAD CAREER on the title screen, and paste.' }), box);
     } catch (e) { box(); }
   }
   function moveIn() {
     modal({ title: 'LOAD CAREER', html: `<div class="m-body">Paste the career code from MOVE CAREER (in the other app: the PLAYER tab, CAREER page, all the way down).</div>
-      <textarea id="mv-in" style="width:100%;height:140px;font:16px monospace" autocomplete="off" spellcheck="false"></textarea>`,
+      <textarea id="mv-in" class="mv-ta" autocomplete="off" spellcheck="false"></textarea>`,
       buttons: [{ label: 'CANCEL', value: false, cls: 'teal' }, { label: 'LOAD', value: true, cls: 'gold' }] })
       .then(async ok => {
         const el = document.getElementById('mv-in'), txt = el ? el.value.trim() : '';
@@ -4558,7 +4557,7 @@ window.HR = window.HR || {};
   }
   function asRosters() {
     const V = asView(); if (!V) return;
-    const row = p => `<div class="as-pr ${p.me ? 'me' : ''}"><img class="pf" src="${portraitURL(p.look, kitOf(p.team, p.number))}" alt=""><b>${esc(p.me ? 'YOU' : p.name)}</b><small>${esc(p.pos)} · ${esc(p.team ? p.team.abbr : '')}</small><em>${p.ovr}</em>${p.starter ? '<i class="tag gold">S</i>' : ''}</div>`;
+    const row = p => `<div class="as-pr ${p.me ? 'me' : ''}"><img class="pf" src="${portraitURL(p.look, kitOf(p.team, p.number))}" alt=""><b>${esc(p.me ? 'YOU' : String(p.name).replace(/^(\S)\S*\s+(?=\S)/, '$1. '))}</b><small>${esc(p.pos)} · ${esc(p.team ? p.team.abbr : '')}</small><em>${p.ovr}</em>${p.starter ? '<i class="tag gold">S</i>' : ''}</div>`;
     modal({ title: 'ALL-STAR ROSTERS', cls: 'as-ros', html: `<div class="as-cols">${V.sides.map(s => `<div class="as-col" style="--kc:${s.kit.primary}"><div class="as-colh">${esc(s.name)}${s.captain ? '<small>CAPTAIN\'S PICKS</small>' : ''}</div>${s.players.map(row).join('')}</div>`).join('')}</div>` });
   }
   function asFieldList() {

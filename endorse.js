@@ -283,7 +283,7 @@
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function round50(v) { return Math.max(50, Math.round(v / 50) * 50); }
-  function money(k) { k = +k || 0; var m = k / 1000; return '$' + (m >= 100 ? Math.round(m) : m >= 10 ? Math.round(m * 10) / 10 : m >= 1 ? Math.round(m * 100) / 100 : Math.round(m * 1000) / 1000) + 'M'; }
+  function money(k) { k = +k || 0; if (!k) return '$0'; var m = k / 1000; return '$' + (m >= 100 ? Math.round(m) : m >= 10 ? Math.round(m * 10) / 10 : m >= 1 ? Math.round(m * 100) / 100 : Math.round(m * 1000) / 1000) + 'M'; }
   function moneyK(k) { k = Math.round(+k || 0); return k >= 1000 ? money(k) : '$' + k + 'K'; }
   function sur(n) { var p = String(n || '').split(' '); return p[p.length - 1]; }
   function fill(t, m) { return String(t).replace(/\{(\w+)\}/g, function (a, k) { return m && m[k] != null ? m[k] : a; }); }
