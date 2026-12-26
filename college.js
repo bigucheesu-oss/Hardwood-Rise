@@ -57,9 +57,12 @@
   function pe(k, t) { return (k.pe.charCodeAt(PE[t]) - 48) / 9; }   // 0..1
   function L_(u) { return D.LIST[u]; }
   function starTxt(s2) { return s2 ? (s2 % 2 ? (s2 - 1) / 2 + '.5' : s2 / 2) + '-star' : 'unranked'; }
-  var LOOK = ['skin', 'hair', 'wingspanIn', 'hairColor', 'headband', 'shoes', 'heightIn', 'weightLb', 'beard'];
-  function encLook(l) { return LOOK.map(function (k) { return k === 'beard' ? (l[k] ? 1 : 0) : l[k] == null ? 0 : l[k]; }); }
-  function decLook(a) { var o = {}; LOOK.forEach(function (k, i) { o[k] = k === 'beard' ? !!a[i] : k === 'headband' ? (a[i] || null) : a[i]; }); return o; }
+  var LK = isBrowser ? window.HR.Looks : require('./looks.js');
+  var LOOK = ['skin', 'hair', 'wingspanIn', 'hairColor', 'headband', 'shoes', 'heightIn', 'weightLb', 'beard', 'head', 'nose', 'fh', 'tat', 'gear', 'hbs', 'hbT', 'hc0'];   // v115: from head on
+  function encLook(l) { var a = LOOK.map(function (k) { return k === 'beard' ? (l[k] ? 1 : 0) : l[k] == null ? 0 : l[k]; }); while (a.length > (l.head == null ? 9 : 10) && !a[a.length - 1]) a.pop(); return a; }
+  function decLook(a) { var o = {}; LOOK.forEach(function (k, i) { o[k] = k === 'beard' ? !!a[i] : k === 'headband' ? (a[i] || null) : a[i]; if (i > 8 && !a[i] && !(k === 'head' && a.length > 9)) delete o[k]; }); return o; }
+  // v115: his face, and a new haircut some summers (looks.js)
+  function style(k, yr) { if (!LK) return; var p = { id: k.id, name: name(k), age: k.a, look: decLook(k.lk) }; if (yr) LK.year(p, false); else LK.deal(p); ['age', 'grey', 'line'].forEach(function (f) { delete p.look[f]; }); k.lk = encLook(p.look); }
   function ht(k) { return k.lk[6]; }
   function ape(k) { return k.lk[2] - k.lk[6]; }
   function town(ct) { return !ct ? '' : ct[0] < 0 ? D.ABROAD[ct[1]][0] + ', ' + D.ABROAD[ct[1]][1] : D.STATES[ct[0]][5][ct[1]] === D.STATES[ct[0]][1] ? D.STATES[ct[0]][1] : D.STATES[ct[0]][5][ct[1]] + ', ' + D.STATES[ct[0]][1]; }
@@ -71,6 +74,7 @@
   function packed() { var o = {}; for (var n in this) if (n !== 'toJSON' && n !== '_quiet') o[n] = n === 'pl' || n === 'hs' ? this[n].map(pack) : this[n]; o.pk = 1; return o; }
   function wake(C) {   // a world fresh from a save
     if (C.pk) { C.pl = C.pl.map(unpack); C.hs = C.hs.map(unpack); delete C.pk; }
+    C.pl.concat(C.hs).forEach(function (k) { if (k.lk.length < 10) style(k); });   // v115
     C.pl.concat(C.hs).forEach(gift);   // v107: a class from before Athleticism and IQ
     if (C.jobs !== 1) { C.pl.concat(C.hs).forEach(rounded); C.jobs = 1; }   // v109
     if (!C.toJSON) C.toJSON = packed;
@@ -150,6 +154,7 @@
     if (k.a <= 20 && chance(C, k.a <= 18 ? 0.22 : 0.1) && ht(k) < 87) { k.lk[6]++; if (k.lk[2] < k.lk[6] + 9 && chance(C, 0.8)) k.lk[2]++; k.gr = (k.gr || 0) + 1; }
     k.lk[7] = clamp(k.lk[7] + ri(C, 0, 5), 150, 300);
     var ty = { ath: k.ath, iq: k.iq, age: k.a }; TL.year(ty, false, function () { return rnd(C); }); k.ath = ty.ath; k.iq = ty.iq;
+    style(k, 1);
     rt(C).rate.delete(k);
   }
   function left(C) { return clamp(1 - (C.gd || 0), 0, 1); }

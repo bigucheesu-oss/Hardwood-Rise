@@ -15,7 +15,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var ATTR_GROUPS = { Finishing: ['layup', 'dunk', 'inside'], Shooting: ['mid', 'three', 'ft'],
     Playmaking: ['dribble', 'pass'], Defence: ['perD', 'intD', 'steal', 'block'], Rebounding: ['reb'] };
   var POSITIONS = ['PG', 'SG', 'SF', 'PF', 'C'];
-  var HAIRS = ['buzz', 'afro', 'flat', 'braids', 'mohawk', 'bald', 'long', 'puffs'];
+  var HAIRS = ['buzz', 'afro', 'flat', 'braids', 'mohawk', 'bald', 'long', 'puffs'];   // what the dice pick from; looks.js (v115) turns each into one of its family
   var HAIR_COLORS = ['#1a1a1a', '#3b2416', '#5a3a22', '#8a5a2b', '#d9a441', '#c2452d', '#e8e4da', '#3a5fcd'];
   var SHOE_COLORS = ['#f4f1ff', '#14122b', '#ff5a4e', '#2ec4b6', '#ffd23f', '#3a6df0', '#8e44ad', '#e8702a', '#1f9e6e'];
   var HEIGHT_MIN = 68, HEIGHT_MAX = 88, WEIGHT_MIN = 160, WEIGHT_MAX = 300;
@@ -380,6 +380,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   try { if (typeof window === 'undefined' && typeof require === 'function') nodeTools = require('./tools.js'); } catch (e) { nodeTools = null; }
   function ToolsMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Tools) || nodeTools; }
   function setTools(p) { return ToolsMod().set(p, ovrFor); }
+  // v115: looks.js decides how everybody looks and what the years do to it (no dice from this league's stream)
+  var nodeLooks = null;
+  try { if (typeof window === 'undefined' && typeof require === 'function') nodeLooks = require('./looks.js'); } catch (e) { nodeLooks = null; }
+  function LooksMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Looks) || nodeLooks; }
   function myTools(p) {   // yours: Athleticism follows the player you built and your age, IQ is kept and grows every summer
     var v = { isMe: true, pos: p.position, attrs: p.attrs, build: hasBuild(p) ? p.build : null, look: p.look, age: p.age, declAt: p.declAt, traits: p.traits, ovr: ovrFor(p.attrs, p.position) };
     if (p.iq == null) p.iq = ToolsMod().iq0(v, ovrFor);
@@ -1420,6 +1424,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     p.ovr = ovrFor(p.attrs, pos);
     setTools(p);
     setArch(p, pos);
+    var LK = LooksMod(); if (LK) LK.deal(p, { keep: !!o.look });
     return p;
   }
   // ---- v109: well-rounded stars. The draft above is a specialist: his family's skills pushed up, everything else paid for it.
@@ -2450,6 +2455,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (CR.spotlight) addNews(st, 'THE SPOTLIGHT: Every camera in the league is pointed at ' + p.name + '. Composure under that much pressure is the only thing that matters now');
     if (p.origin2 === 'themiss') addNews(st, 'THE MISS: Two free throws for a state title, and ' + p.name + ' missed them both. The clip has followed him ever since');
     addNews(st, 'Season 1 tips off! Coach ' + t.coach.name + ' and the ' + t.name + (t.rating >= 76 ? ' are chasing a title' : t.rating >= 68 ? ' want to get back to the playoffs' : ' want out of the basement'));
+    if (LooksMod()) LooksMod().ensure(st);   // v115
     if (!opts.noSave) save(st);     // v11: noSave builds a throwaway league (exhibition games from the title screen)
     return st;
   }
@@ -2516,6 +2522,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       st.league.teams.forEach(function (t) { t.conf = confOf(t.id); });   // v64: conferences
       if (st.nickModel !== NICK_MODEL) upgradeNickModel(st);
       if (st.originModel !== ORIGIN_MODEL) upgradeOriginModel(st);   // contract v8: origins + intangibles for old saves
+      if (LooksMod()) LooksMod().ensure(st);                         // v115: faces, beards and gear for old saves, and everybody's age
       everyTool(st);                                                 // v107: Athleticism and IQ for old saves
       if (st.statModel !== STAT_MODEL) upgradeStatModel(st);         // contract v9: box scores + career stats
       var FOl = FOMod();
@@ -5045,6 +5052,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (p.pot && p.ovr > p.pot) { if (!p.potB) p.potB = p.pot; p.pot = p.ovr; }   // outgrew the scouts' projection
         ageTraits(st, p, p.age, false);
         ToolsMod().year(p, down, function () { return rnd(st); });
+        var LK = LooksMod(), cut = LK && LK.year(p, down);
+        if (cut && p.superstar && t.id && (p.seed + p.age) % 5 < 2) addNews(st, 'NEW LOOK: ' + p.name + ' shows up to ' + t.name + ' camp with ' + LK.says(cut));
         setArch(p, p.pos, p.archetype && p.archetype.id);
         return true;
   }
@@ -5126,6 +5135,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (FOx && st.fo) FOx.finishOffseason(st);   // v24: re-signings, the draft, free agency, trades, waivers
     st.season++; p.age++;
     if (st.commish) p.age = 25;   // v66: the commissioner league's placeholder never ages out of anything
+    if (LooksMod()) LooksMod().staffYear(st);
     p.fame = Math.round(p.fame * 0.9); // buzz fades a little every summer
     ageTraits(st, p, p.age, deepRun);   // contract v8: experience calms you down, age slows the legs
     var mt = { ath: 50, iq: myTools(p).iq, age: p.age }; ToolsMod().year(mt, false, function () { return rnd(st); }); p.iq = mt.iq;   // v107: a year smarter
@@ -5137,6 +5147,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       });
       addNews(st, p.name + ' turns ' + p.age + '. The legs are a step slower.');
     }
+    if (LooksMod() && !st.commish) LooksMod().mine(p);   // v115: the years show on you too
     refreshArchetype(st);
     seasonHighFlyers(st);   // v62: the league's high-flyer guards are a standing rule, not this season's five
     var Co = ColMod(); if (Co) Co.newYear(st);   // v103: a new school year
@@ -5519,7 +5530,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     addNews(st, 'Season ' + st.season + ' is in the books' + (c ? ': the ' + teamName(c) + ' are champions' : '') + '. The draft and free agency are next');
   }
   // everybody's birthdays so far are settled, so a decline the card says has begun stays begun
-  function cmSettle(st) { cmList(st).forEach(function (x) { declining(st, x.p, x.p.age); }); }
+  function cmSettle(st) { cmList(st).forEach(function (x) { declining(st, x.p, x.p.age); if (LooksMod()) LooksMod().aged(x.p); }); }
   function cmNewSeason(st) {
     cmSettle(st);
     var best = st.league.teams.slice().sort(function (a, b) { return b.rating - a.rating; })[0];
@@ -5635,7 +5646,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function cmOffseason(st) {
     if (!cmOn(st) || st.phase !== 'offseason') return st;
     if (st.fo) st.fo.pool = (st.fo.pool || []).filter(function (p) {   // free agents get older too; nobody waits past 38
-      p.age = (p.age || 25) + 1;
+      p.age = (p.age || 25) + 1; if (LooksMod()) LooksMod().year(p, false);
       if (p.age < Math.max(38, p.declSet ? p.declSet + 1 : 0)) return true;
       leaveLeague(st, p, null, 'retired'); return false;
     });
@@ -5721,12 +5732,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (ch.wingspan != null) l.wingspanIn = clamp(Math.round(+ch.wingspan), l.heightIn + APE_MIN, l.heightIn + APE_MAX);
     if (ch.nickname != null) { p.nickname = String(ch.nickname).trim().slice(0, 24) || null; delete p.nickWhy; delete p.nickSrc; }
     if (ch.skin != null) l.skin = clamp(Math.round(+ch.skin), 0, 5);
-    if (HAIRS.indexOf(ch.hair) >= 0) l.hair = ch.hair;
-    if (ch.beard != null) l.beard = !!+ch.beard;
+    if (ch.beard != null) { l.beard = !!+ch.beard; l.fh = l.beard ? 'full' : 'none'; }
     ['hairColor', 'shoes', 'headband'].forEach(function (k) {
       if (/^#[0-9a-f]{6}$/i.test(ch[k])) l[k] = ch[k];
     });
     if (ch.headband === 'none') l.headband = null;
+    var LK = LooksMod();
+    if (LK) {
+      LK.restyle(l, ch);
+      if (!creating && ['hair', 'fh', 'hairColor', 'headband', 'gear', 'tat', 'hbs'].some(function (k) { return ch[k] != null; })) l.own = 1;   // his look is the commissioner's now: only his age shows by itself
+      LK.aged(p);
+    }
     function physical(k, key) {
       if (ch[k] === null) delete l[key];
       else if (ch[k] != null && isFinite(+ch[k])) l[key] = clamp(Math.round(+ch[k]), 25, 99);
@@ -5868,7 +5884,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
 
   var Sim = {
-    ATTR_KEYS: ATTR_KEYS, ATTR_LABELS: ATTR_LABELS, ATTR_GROUPS: ATTR_GROUPS, POSITIONS: POSITIONS, HAIRS: HAIRS, HAIR_COLORS: HAIR_COLORS,
+    ATTR_KEYS: ATTR_KEYS, ATTR_LABELS: ATTR_LABELS, ATTR_GROUPS: ATTR_GROUPS, POSITIONS: POSITIONS, HAIRS: LooksMod() ? Object.keys(LooksMod().CUTS) : HAIRS, HAIR_COLORS: HAIR_COLORS,
     ARCHETYPES: ARCH_DEFS.map(function (a) {
       var o = { id: a.id, names: a.names.slice(), name: a.names[1], desc: a.descs[1], basicDesc: a.descs[0] || null,
         keys: a.special === 'swiss' ? a.keyList.slice() : a.core.slice(), minor: a.keyList.filter(function (k) { return a.core.indexOf(k) < 0 && a.special !== 'swiss'; }),
