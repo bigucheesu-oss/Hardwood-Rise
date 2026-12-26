@@ -3464,7 +3464,7 @@ body.mode-game.mc-on { --stage-h: 100%; }
 .mcbub.tight { background: rgba(60, 40, 60, .85); color: var(--dim); }
 .mcbub.lane { opacity: .5; }
 .mcbub.best { outline: 2px solid var(--gold); outline-offset: 1px; }
-/* v114: your player's IQ sees him coming open: hit him now */
+/* v116: your player's IQ sees him coming open: hit him now */
 .mcbub.read { opacity: 1; background: var(--gold); color: var(--night); outline: 3px solid #fff; animation: mcread .24s steps(2) infinite; }
 @keyframes mcread { 50% { box-shadow: inset 0 0 0 2px #fff, 0 0 18px rgba(255, 210, 63, .95); } }
 .mcbub.hit { animation: mchit .25s steps(3); }

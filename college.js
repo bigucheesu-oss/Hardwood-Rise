@@ -157,7 +157,7 @@
     if (tgt <= k.o) return;
     var at = dec(k.A), pk = dec(k.K), p = { attrs: at, peak: pk, pos: k.p, ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq, look: decLook(k.lk), age: k.a, origin: k.og };
     var p0 = at.pass, A0; H.growTo(p, tgt); A0 = enc(p.attrs);
-    p.attrs.pass = clamp(p.attrs.pass + TL.feel(p, p.attrs.pass - p0), p0, Math.max(p.attrs.pass, 95));   // v114: Passing follows how he reads the game
+    p.attrs.pass = clamp(p.attrs.pass + TL.feel(p, p.attrs.pass - p0), p0, Math.max(p.attrs.pass, 95));   // v116: Passing follows how he reads the game
     k.A = enc(p.attrs); if (H.ovrFor(dec(k.A), k.p) > k.T) k.A = A0; k.o = H.ovrFor(dec(k.A), k.p);
   }
 

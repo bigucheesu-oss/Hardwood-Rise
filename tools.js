@@ -3,7 +3,7 @@
 //   ATHLETICISM  p.ath, a gift. Runs LAYUP, DUNK, PERIMETER D, STEAL and BLOCK.
 //                Above all: how much more he gains before he declines (v108). High, he keeps growing past what the scouts project.
 //   IQ           p.iq, learned. Runs PASSING, DRIBBLING, MID-RANGE, THREE and FREE THROW.
-//                Above all: how well he reads the game (v114, mind()): the kick-out before the help arrives, the cutter, where to be
+//                Above all: how well he reads the game (v116, mind()): the kick-out before the help arrives, the cutter, where to be
 //                on defense. That is why he develops faster too (v108), his Passing most of all (feel()).
 //   BUILD        his body for his position: height, reach, weight. Never stored. Runs INSIDE, REBOUND and INTERIOR D.
 //                Decides how much contact he can play through.
@@ -84,7 +84,7 @@
     KEYS.forEach(function (k) { r[k] = k === 'pass' && up ? clamp(1 + d.iq * 0.045, 0.3, 2) : clamp(1 + d[OF[k]] * (up ? 0.025 : -0.02), 0.5, 1.6); });
     return r;
   }
-  // v114: Passing is reading the game, so it follows his IQ the closest. What a summer's work on it (gain) is worth to him on
+  // v116: Passing is reading the game, so it follows his IQ the closest. What a summer's work on it (gain) is worth to him on
   // top: the smart passer gets more out of it and picks some up just by playing, the other one gets less. Whole points, no dice.
   function feel(p, gain) {
     var d = iq(p) - iqPar(p.ovr || 64, p.age), has = p.attrs && +p.attrs.pass || 50, x = Math.max(0, gain) * clamp(d * 0.03, -0.6, 0.7);
@@ -102,7 +102,7 @@
     var o = p.ovr, t = of(p);
     return { ath: clamp((t.ath - athPar(o)) / 45, -0.7, 0.7), iq: clamp((t.iq - iqPar(o, p.age)) / 45, -0.7, 0.7), build: clamp((t.build - BUILD_PAR) / 25, -1, 1) };
   }
-  // v114 (Shine: "iq is how well a player understands basketball"): how well he reads the game, -1..1 around an ordinary pro. This
+  // v116 (Shine: "iq is how well a player understands basketball"): how well he reads the game, -1..1 around an ordinary pro. This
   // one is the plain number, not next to his overall: a rebuilding team's 85 IQ sees the same floor as a champion's.
   function mind(p) { return !p || p.ovr == null && p.iq == null ? 0 : clamp((iq(p) - 58) / 27, -1, 1); }
   // one year older (sim.js, agePlayer). r(): 0..1 from the league's dice. down: his decline has started
@@ -121,21 +121,22 @@
   function word(k, v) { return WORD[k][step(v)]; }
   var MEANS = {   // what it means for a prospect, by level: low, middle, high
     ath: ['Not much more in him. Likely to top out below his projection.', 'A normal amount left before he declines.', 'Plenty more in him. Keeps gaining past his projection until he declines.'],
-    iq: ['Sees the open man late, and is slow to develop.', 'Reads the game fine. Develops at a normal pace.', 'Sees the pass before it is there. Develops fast, Passing most of all.'],
+    iq: ['Sees the open man late, and is slow to develop.', 'Reads the game fine. Develops at a normal pace.', 'Reads the floor well. Develops fast, Passing most of all.'],
     build: ['Gets moved off his spots by stronger players.', 'Holds his own physically.', 'Body made for his position. Plays through contact and gets to the line.'] };
+  function sees(v) { return v >= 70 ? 2 : v >= 46 ? 1 : 0; }   // how he reads the game: from a B+ on he is ahead of it
   function lvl(v) { return v >= 62 ? 2 : v >= 46 ? 1 : 0; }
   // p, if it is known who: a pro is told against players as good as he is, and by where he is in his career (a school kid by the grade alone: nobody knows his ceiling)
   function means(k, v, p) {
     if (k === 'build' || !p) return MEANS[k][lvl(v)];
     if (p.isMe) return k === 'ath' ? ['Skill has to carry you. Not much speed or lift.', 'Moves well enough on the floor.', 'Fast, and strong above the rim.'][lvl(v)] :
-      ['You spot the open man late.', 'You spot the open man in time.', 'You spot the open man early.'][lvl(v)] + (pace(v) >= 1.01 ? ' ' + Math.round((pace(v) - 1) * 100) + '% more XP' + (passOff(p) ? ', and Passing costs less.' : '.') : ' It grows every season.');
+      ['You spot the open man late.', 'You spot the open man in time.', 'You spot the open man early.'][sees(v)] + (pace(v) >= 1.01 ? ' ' + Math.round((pace(v) - 1) * 100) + '% more XP' + (passOff(p) ? ', and Passing costs less.' : '.') : ' It grows every season.');
     if (p.kid || !p.ovr) return MEANS[k][lvl(v)];
     var a = p.age || 25, d = k === 'ath' ? v - athPar(room(p)) : v - iqPar(room(p), a);
     if (k === 'ath') {
       if (p.declAt && a >= p.declAt || p.declSet && a >= p.declSet) return 'Declining. His best years are behind him.';
       if (a >= 27) { var left = room(p) + upside(p) + 1 - p.ovr; return left >= 4 ? 'Still has more in him before he declines.' : left >= 2 ? 'A little more in him before he declines.' : 'About as good as he will get.'; }
-    } else if (a >= 28) return ['Sees the open man late. Turns it over more than most.', 'Reads the game fine. Done with the big jumps.', 'A step ahead of the play on both ends.'][lvl(v)];
-    if (k === 'iq') return ['Sees the open man late.', 'Reads the game fine.', 'Sees the pass before it is there.'][lvl(v)] + ' ' + ['Slow to develop.', 'Develops at a normal pace.', 'Develops fast, Passing most of all.'][d > 6 ? 2 : d < -6 ? 0 : 1];
+    } else if (a >= 28) return ['Sees the open man late. Turns it over more than most.', 'Reads the game fine. Done with the big jumps.', 'A step ahead of the play on both ends.'][sees(v)];
+    if (k === 'iq') return ['Sees the open man late.', 'Reads the game fine.', 'Sees the pass before it is there.'][sees(v)] + ' ' + ['Slow to develop.', 'Develops at a normal pace.', 'Develops fast, Passing most of all.'][d > 6 ? 2 : d < -6 ? 0 : 1];
     if (k === 'ath' && v >= 62 && d <= 6 && d >= -6) return 'A normal amount left for a player this good.';
     return MEANS[k][d > 6 ? 2 : d < -6 ? 0 : 1];
   }

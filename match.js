@@ -108,7 +108,7 @@
     // v11.11 (Shine): Speed and Strength come from height, weight and body type (HR.Sim.physicals)
     var PF = physFn(), OF = TLS ? TLS.off(pl) : null, S = PF ? PF(pl.look, a, pl.pos, OF && !pl.isMe ? OF.ath : 0) : null;
     p.gift = OF || { ath: 0, iq: 0, build: 0 };   // v107: Athleticism, IQ and Build next to what his overall promises, -1..1 each
-    p.mind = TLS && TLS.mind ? TLS.mind(pl) : 0;   // v114: his Basketball IQ, how early he sees things, -1..1
+    p.mind = TLS && TLS.mind ? TLS.mind(pl) : 0;   // v116: his Basketball IQ, how early he sees things, -1..1
     p.spd = S ? S.speed : clamp(70 + (ath - 65) * 0.4 - (hIn - 78) * 1.6, 40, 99);
     p.str = S ? S.strength : clamp(60 + (hIn - 78) * 2, 35, 99);
     p.build = S ? S.build : 'athletic';
@@ -1152,7 +1152,7 @@
     // rotating big or lay on them"): the moment the help commits, a computer driver reads it once. Dump it to the man the
     // help left (a good passer sees it more, and more when that man is open near the rim), go right at the help and finish
     // through him (a strong finisher and a posterizer more), or play on as before (kick, pull up, reset)
-    if (help && !m._sawHelp(H, dr, help)) help = dr.atkHelp === help ? help : null;   // v114 he has not noticed him yet (Basketball IQ): he drives on into it
+    if (help && !m._sawHelp(H, dr, help)) help = dr.atkHelp === help ? help : null;   // v116 he has not noticed him yet (Basketball IQ): he drives on into it
     if (help && !dr.hread && dr.t > 0.25 && !(H.isMe && !m.autoMe) && m.ball.holder === H) {
       dr.hread = help;
       var hm = m._manOf(help), wD = 0, wA = 0, wK = 1.3;
@@ -1255,7 +1255,7 @@
       var csp = hyp(cd.vx, cd.vz); if (!trail && d < 4.2 && csp > 2.5) c *= clamp(1.2 - csp * 0.09, 0.62, 1);
       if (rimShot) { var ms = m._muscle(p, cd); c *= 1 - ms * (cdd < 1.1 ? 0.26 : 0.175); }   // v11.11 strong finishers play through contact (v90: a body on him counts for more than a hand near him)
     }
-    if (d < 2.2) { base += p.gift.ath * 0.03; if (cd) c *= 1 - p.gift.build * 0.1 - p.gift.ath * 0.06 + cd.gift.ath * 0.08; if (cd && cd !== m._defOf(p) && !m.street) c *= 1 - 0.35 * p.mind + 0.12 * cd.mind; }   // (v114: a finisher who knew the help was coming is ready for it; one who didn't runs into it)   // v107: lift over a contest, a body that plays through it, and the lift of the man contesting
+    if (d < 2.2) { base += p.gift.ath * 0.03; if (cd) c *= 1 - p.gift.build * 0.1 - p.gift.ath * 0.06 + cd.gift.ath * 0.08; if (cd && cd !== m._defOf(p) && !m.street) c *= 1 - 0.35 * p.mind + 0.12 * cd.mind; }   // (v116: a finisher who knew the help was coming is ready for it; one who didn't runs into it)   // v107: lift over a contest, a body that plays through it, and the lift of the man contesting
     else { base += p.mind * 0.012; if (cd) c *= 1 + cd.mind * 0.08; }   // v107: away from the rim, a smart scorer gets to his spots on balance and a smart defender is already there
     var cs = c; c *= jk;   // cs: the same contest with his feet on the floor
     var pr = clamp(base * (1 - (d < 2.2 ? 0.32 : CON_K) * c) + (catchBonus || 0) * 0.08, 0.04, 0.93);
@@ -1832,7 +1832,7 @@
       if (d === helper) {
         // step in front of where the drive is going (the better the interior defender, the earlier he is there)
         var la0 = 0.2 * Math.max(0, G.id), hx2 = lerp(driver.x + driver.vx * la0, hx, 0.35), hz2 = lerp(driver.z + driver.vz * la0, 0, 0.35);
-        // v114 a smart one comes with his body in the pass he is leaving open: the ball has to go over or around him
+        // v116 a smart one comes with his body in the pass he is leaving open: the ball has to go over or around him
         if (d.mind > 0 && a !== driver) { var pl0 = segT(hx2, hz2, driver.x, driver.z, a.x, a.z); if (pl0.t > 0.05 && pl0.d < 1.6) { var kz = 0.3 * d.mind; hx2 = lerp(hx2, lerp(driver.x, a.x, pl0.t), kz); hz2 = lerp(hz2, lerp(driver.z, a.z, pl0.t), kz); } }
         setT(d, hx2, hz2, 'sprint'); d.lookAt = driver; return;
       }
@@ -1944,7 +1944,7 @@
         qx = lerp(qx, B.x, ql); qz = lerp(qz, B.z, ql);
         var deny = m._clutch() ? s3 >= 70 && dB < 7.5 : !walkUp && s3 >= 82 && dB < 6.5;
         if (deny && dHoop(a, hx) > 6.5) { qx = lerp(sn.x, B.x, 0.12); qz = lerp(sn.z, B.z, 0.12); }
-        if (a.cutT > 0 && m.time - (a.cutOn || 0) > clamp(0.12 - 0.3 * d.mind, 0, 0.42)) { qx = lerp(a.x, hx, 0.3); qz = lerp(a.z, 0, 0.3); }   // v114 caught watching the ball: he is a beat behind the cut
+        if (a.cutT > 0 && m.time - (a.cutOn || 0) > clamp(0.12 - 0.3 * d.mind, 0, 0.42)) { qx = lerp(a.x, hx, 0.3); qz = lerp(a.z, 0, 0.3); }   // v116 caught watching the ball: he is a beat behind the cut
         // closeout when his man catches it
         var close = m.ball.pass && m.ball.pass.to === a;
         setT(d, qx, qz, close || dist(d, { x: qx, z: qz }) > 3 ? 'sprint' : 'run');
@@ -2183,7 +2183,7 @@
     if (st === 'off' && cmd === 'cut') {   // v13: go to the rim now; the handler looks for the cutter
       if (me.cutT > 0 || me.act) return false;
       me.cutT = 1.7; m.user.call = Math.max(m.user.call, 1.7);
-      var H2 = m.ball.holder; if (H2 && !H2.isMe) H2.think = Math.min(H2.think, clamp(0.3 - 0.25 * H2.mind, 0.05, 0.55));   // v114 how quickly he sees you go is his IQ
+      var H2 = m.ball.holder; if (H2 && !H2.isMe) H2.think = Math.min(H2.think, clamp(0.3 - 0.25 * H2.mind, 0.05, 0.55));   // v116 how quickly he sees you go is his IQ
       return true;
     }
     if (st === 'def' && cmd === 'steal') { m.user.cmd = 'steal'; return true; }
@@ -5994,7 +5994,7 @@
     var u = clamp((V.r - 0.04) / 0.82, 0, 1), a = Math.atan2(fz, fx) + (V.hand > 0 ? -1 : 1) * 2 * Math.PI * u * u * (3 - 2 * u) * 1; p.fx = Math.cos(a); p.fz = Math.sin(a);
   };
 
-  // ------------------------------------------------------------------ v114 BASKETBALL IQ (Shine: "when players drive to the rim and
+  // ------------------------------------------------------------------ v116 BASKETBALL IQ (Shine: "when players drive to the rim and
   // help defence is rotating they immediately zip it to the guy that got open ... a regular player notices a help defender coming in
   // and is led to pass to the open teammate, being a bit late on the pass, a player with high basketball iq drives in expecting the
   // help and zips it as the defender gets into the perfect position ... iq should also effect how quickly they see and react to a cut")
@@ -6061,8 +6061,8 @@
     var k = clamp(0.5 + 0.5 * H.mind + (g(H.a, 'pass') - 70) / 120, 0, 1); P.T = Math.max(0.16, P.T * lerp(1, 0.78, k)); P.apex = Math.min(P.apex, 1.45); P.read = why; to.fed = { t: m.time + P.T, by: H };
     m._ev('read', { why: why, who: H.name, to: to.name, by: by ? by.name : null, team: H.team, me: H.isMe, toMe: to.isMe });
     if (m.time - (m.readFeed || -99) > 25 && m.R() < 0.6) { m.readFeed = m.time;
-      m._feed(why === 'cut' ? (H.isMe ? 'You see' : H.name + ' sees') + ' ' + (to.isMe ? 'you' : to.name) + ' cutting before the defense does.' :
-        (H.isMe ? 'You see' : H.name + ' sees') + ' the help coming and ' + (H.isMe ? 'zip' : 'zips') + ' it to ' + (to.isMe ? 'you' : to.name) + '.', H.team); }
+var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // short: it is one line on a phone
+      m._feed(why === 'cut' ? a + (you ? ' spot ' : ' spots ') + (to.isMe ? 'your' : b + "'s") + ' cut early.' : a + (you ? ' read the help and zip it to ' : ' reads the help and zips it to ') + b + '.', H.team); }
   };
   MP._cutRead = function (T, H) {
     var m = this, off = m.off; if (m.street || !off || off.stage !== 'action' && off.stage !== 'set' || H.act || H.postUp || H.isMe && !m.autoMe || m.ball.holder !== H || H.hold < 0.12) return false;
@@ -6087,13 +6087,13 @@
     if (dh > 2.6 && dh < 9.5 && m._driveLane(H, hx) && (!d0 || dist(d0, H) > 1.6 || m._beaten(H, d0, hx))) { m._startDrive(T, H); return true; }
     return false;
   };
-  var c114D = MP._drive;
-  MP._drive = function (T, D, H, dt) { if (this._helpRead(T, D, H)) return; return c114D.call(this, T, D, H, dt); };
-  var c114H = MP._handler;
-  MP._handler = function (T, D, H, dt, forced) { if (!forced && this.phase === 'live' && (H.fed && this._fedGo(T, D, H) || this._cutRead(T, H))) return; return c114H.apply(this, arguments); };
-  var c114OB = MP._offBall;
+  var c116D = MP._drive;
+  MP._drive = function (T, D, H, dt) { if (this._helpRead(T, D, H)) return; return c116D.call(this, T, D, H, dt); };
+  var c116H = MP._handler;
+  MP._handler = function (T, D, H, dt, forced) { if (!forced && this.phase === 'live' && (H.fed && this._fedGo(T, D, H) || this._cutRead(T, H))) return; return c116H.apply(this, arguments); };
+  var c116OB = MP._offBall;
   MP._offBall = function (T, p, dt) {
-    var m = this, off = m.off, H = m.ball.holder; c114OB.call(m, T, p, dt);
+    var m = this, off = m.off, H = m.ball.holder; c116OB.call(m, T, p, dt);
     if (!(p.cutT > 0)) p.cutOn = null; else if (p.cutOn == null) p.cutOn = m.time;
     if (m.street || !off || !H || H.team !== T.t || H === p || (p.isMe && !m.autoMe) || p.cutT > 0 || p.act || p.post || p.finishNow || m.phase !== 'live' || off.stage !== 'action' || off.screen && off.screen.by === p) return;
     if (!H.drive) { p.slide = null; return; }
@@ -6113,8 +6113,8 @@
     if (R.x != null) setT(p, R.x, R.z, 'run');
   };
   // a cut belongs to the trip it was made on
-  var c114NP = MP._newPoss;
-  MP._newPoss = function () { this.all.forEach(function (p) { p.cutT = 0; p.cutOn = null; p.slide = null; }); return c114NP.apply(this, arguments); };
+  var c116NP = MP._newPoss;
+  MP._newPoss = function () { this.all.forEach(function (p) { p.cutT = 0; p.cutOn = null; p.slide = null; }); return c116NP.apply(this, arguments); };
   // your own drives: how early he shows you the man the help is about to leave (the HUD lights him up, and PASS / KICK OUT finds him)
   MP.readMan = function () {
     var m = this, me = m.me; if (!me || m.street || m.ball.holder !== me || m.phase !== 'live') return -1;
@@ -6132,16 +6132,16 @@
     return b;
   };
   // you hit him while he is coming open: the same pass a smart computer driver throws, and he is ready for it
-  var c114Cmd = MP.command;
+  var c116Cmd = MP.command;
   MP.command = function (cmd, arg) {
-    var m = this, me = m.me, hit = cmd === 'pass' && !m.warm && !m.street && me && m.ball.holder === me && !m.autoMe && m.readMan() === arg, dr = me && me.drive, r = c114Cmd.apply(m, arguments), P = m.ball.pass;
+    var m = this, me = m.me, hit = cmd === 'pass' && !m.warm && !m.street && me && m.ball.holder === me && !m.autoMe && m.readMan() === arg, dr = me && me.drive, r = c116Cmd.apply(m, arguments), P = m.ball.pass;
     if (hit && r && P && P.from === me) { P.T = Math.max(0.16, P.T * lerp(0.95, 0.78, clamp(0.5 + 0.5 * me.mind, 0, 1))); P.apex = Math.min(P.apex, 1.45); P.read = dr ? 'help' : 'cut'; P.to.fed = { t: m.time + P.T, by: me };
       if (dHoop(P.to, m.teams[me.team].s * HX) < 3.4 || P.to.cutT > 0) P.to.dumpT = m.time;
       m._ev('read', { why: P.read, who: me.name, to: P.to.name, by: null, team: me.team, me: true, toMe: false }); }
     return r;
   };
-  var c114BP = MP.bestPass;
-  MP.bestPass = function () { var i = this.warm ? -1 : this.readMan(); return i >= 0 ? i : c114BP.call(this); };
+  var c116BP = MP.bestPass;
+  MP.bestPass = function () { var i = this.warm ? -1 : this.readMan(); return i >= 0 ? i : c116BP.call(this); };
 
   // ------------------------------------------------------------------ v98 (Shine): THE SHOOTAROUND
   // "when i go from the tunnel to the court when im shooting around the camera should just pan and become the regular
