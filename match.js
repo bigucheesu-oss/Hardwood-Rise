@@ -1581,7 +1581,7 @@
   // ---- passes
   MP._passTo = function (a, b, kind) {
     var m = this, B = m.ball;
-    var d = dist(a, b), zip = kind === 'tip' ? 1 : m._zip(a), sp = (kind === 'tip' ? 9 : kind === 'inbound' || kind === 'outlet' ? 13 : 14.5) * zip;   // v113 how hard he throws it is the Pass rating
+    var d = dist(a, b), zip = kind === 'tip' || kind === 'check' || kind === 'feed' ? 1 : m._zip(a), sp = (kind === 'tip' ? 9 : kind === 'inbound' || kind === 'outlet' ? 13 : 14.5) * zip;   // v113 how hard he throws it is the Pass rating (checking the ball or feeding a shooter is a toss, the same from anybody)
     // lead the receiver
     var T_ = clamp(d / sp, 0.18 / zip, 1.1 / Math.min(1, zip)), lx = b.x + b.vx * T_ * 0.7, lz = b.z + b.vz * T_ * 0.7;
     B.holder = null; B.st = 'pass'; B.last = a;
