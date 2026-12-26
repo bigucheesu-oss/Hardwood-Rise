@@ -1064,6 +1064,7 @@ window.HR = window.HR || {};
     voice(bold, base, jit) { try { jit = jit == null ? 0.1 : jit; const f = (base || 208) * (bold ? 1.26 : 1) * (1 - jit / 2 + Math.random() * jit); const k = this.vk == null ? 1 : this.vk; if (k > 0.03) this.tone(f, 0.055, 'square', (bold ? 0.034 : 0.027) * k, -f * 0.2); } catch (e) { /* audio is optional */ } },
     play(n) {
       try {
+        const CS = window.HR && window.HR.CourtSound; if (CS && this.ctx && !this.muted && CS.takes(n)) return;   // v124 in a live game the real sound plays instead
         if (n === 'tap') this.tone(740, 0.035, 'square', 0.03);
         else if (n === 'tick') this.tone(520, 0.02, 'square', 0.02);
         else if (n === 'swish') { this.noise(0.3, 0.12, 3000); this.tone(1175, 0.09, 'triangle', 0.04, 0, 0.12); }
@@ -3573,7 +3574,7 @@ window.HR = window.HR || {};
     document.body.classList.toggle('exh-on', !!(g.exh && !g.attend && !g.mc));   // v58.2 (Shine): the exhibition court fills the screen too
     scene('setMatchSpeed', g.exh ? g.speed : 1); scene('setSimView', 0);
     if (g.mom) momStart(g); else renderLive(g);
-    const loop = () => { if (G !== g || g.ended) return; if (g.mom) momTick(g); else liveTick(g); g.raf = requestAnimationFrame(loop); };
+    const loop = () => { if (G !== g || g.ended) return; if (g.mom) momTick(g); else liveTick(g); courtSound(g); g.raf = requestAnimationFrame(loop); };
     g.raf = requestAnimationFrame(loop);
     return true;
   }
@@ -4216,6 +4217,15 @@ window.HR = window.HR || {};
     clearTimeout(g.cueT); g.cueT = setTimeout(() => { if (el.isConnected) el.classList.remove('on'); }, 1900);
     if (fresh) Snd.play('tap');
   }
+  // v124 (Shine): the crowd and the floor (courtsound.js). Told every frame what kind of building this is and whose
+  const panAt = (x, z) => { const q = scene('project', x, 1, z); return q ? clamp(q.x * 2 - 1, -1, 1) : 0; };
+  function courtSound(g) {
+    const CS = window.HR && window.HR.CourtSound, s = g.s; if (!CS || !Snd.ctx || g.tut) return;
+    try {
+      CS.update(g.M, { ctx: Snd.ctx, mode: g.warm || g.prac ? 'gym' : g.street ? 'park' : 'arena', home: g.allstar ? null : g.exh || s.home ? 0 : 1, names: [s.my && s.my.name, s.opp && s.opp.name],
+        speed: g.exh ? g.speed : g.spd, paused: !!g.paused, sim: !!(g.simEnd || (g.mom && !g.momLive)), muted: Snd.muted, pan: panAt });
+    } catch (e) { console.warn('court sound', e); }
+  }
   function liveTick(g) {
     const M = g.M, v = M.view();
     // scoreboard
@@ -4403,6 +4413,7 @@ window.HR = window.HR || {};
   function liveEvent(g, t, o) {
     if (G !== g || g.ended) return;
     if (g.simEnd) { if (t === 'end') finishLive(g); return; }   // v22: the rest is being simulated, nothing is called out
+    if (!g.tut && window.HR && HR.CourtSound) { try { HR.CourtSound.event(t, o); } catch (e) { console.warn('court sound', e); } }
     if (g.mom && g.D) { g.D.event(t, o || {}); g.V.event(t, o || {}); if (!g.momLive) return; }   // v85 while it sims the board does the talking (g.V)
     scene('matchEvent', t, o);
     if (g.tut) {   // v18: the tutorial flashback directs its own moment; only the things you did are called out
