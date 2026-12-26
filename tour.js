@@ -144,19 +144,19 @@
     }
     if (name === 'player') {
       add({ sel: '.pcard', text: 'This is you. *' + F.ovr + ' OVR* is your overall: every rating you have, rolled into one number. Rookies start low. That is the point.' });
-      add({ sel: '#arch-card', text: 'Your *archetype*' + (F.arch ? ': ' + F.arch : '') + '. It is the kind of player your ratings add up to, and it changes as you grow. The *?* opens the full guide.' });
       add({ sel: '.sp-row', text: F.sp > 0 ? 'You have *' + F.sp + ' skill point' + (F.sp === 1 ? '' : 's') + '*. Playing and training earn XP, and every level gives you more.' : '*Skill points* come from levelling up. Play and train to earn XP.' });
       add({ sel: '.sp-zone .grp', text: 'Spend them with the *+* buttons. Every rating has a *MAX* set by your body and your build, so decide what kind of player you want to be.' });
       add({ sel: '#tot-row', text: 'There is a limit on the *total* too. Nobody is great at everything. Be elite somewhere and give up something else.' });
+      add({ sel: '#arch-card', text: 'Your *archetype*' + (F.arch ? ': ' + F.arch : '') + '. It is the kind of player your ratings add up to, and it changes as you grow. The *?* opens the full guide.' });
       add({ sel: '.tn-card', text: '*Tendencies* are how you play when your thumb is off the screen: off the ball, on defense, and in games you sim.' });
-      add({ sel: '.card.totals', text: 'Below that is your *career*: totals, your contract, your stats, every game you have played.' });
+      add({ sel: '.card.totals', text: '*CAREER* holds your totals, your contract, your awards and the game settings. *STATS*, next to it, has every game you have played.' });
     }
     if (name === 'team') {
       add({ sel: '.tm-head', text: 'Your team, the *' + (F.team.name || 'club') + '*. Our record and where we sit in the league are right at the top.' });
-      add({ sel: '.fo-rel', text: 'Two people run your career. ' + (F.coach && F.coach.name ? '*Coach ' + lastOf(F.coach.name) + '*' : 'The *coach*') + ' decides your role and your minutes. I decide your contract and whether you get traded. Both meters move with what you do.' });
-      add({ sel: '.offid', text: 'How we play' + (F.scheme ? ': *' + F.scheme + '*' : '') + '. Who the offense is built around, the plays we go to, and where you fit in it.' });
       add({ sel: '.plist', text: 'The *roster*. A crown is a superstar, a star is a team star. Tap anyone for his full card.' });
-      add({ sel: '.card.coach:not(.fo-gm)', text: 'Your coach and the franchise\'s history are at the bottom.' });
+      add({ sel: '.offid', text: 'How we play' + (F.scheme ? ': *' + F.scheme + '*' : '') + '. Who the offense is built around, the plays we go to, and where you fit in it.' });
+      add({ sel: '.fo-rel', text: 'Two people run your career. ' + (F.coach && F.coach.name ? '*Coach ' + lastOf(F.coach.name) + '*' : 'The *coach*') + ' decides your role and your minutes. I decide your contract and whether you get traded. Both meters move with what you do.' });
+      add({ sel: '.card.coach:not(.fo-gm)', text: 'Your coach has a page of his own, and so does the franchise\'s *history*.' });
     }
     if (name === 'office') {
       add({ sel: '.tm-head', text: 'My floor. The *front office*. This is where the business of your career happens.' });
@@ -233,7 +233,7 @@
     '.tr-hole.on i{opacity:1;animation:trPulse 1.5s ease-in-out infinite}',
     '.tr-hole.tap i{border-color:#7af0a8;box-shadow:0 0 0 2px #0a0918,0 0 22px rgba(122,240,168,.8);animation:trTap .7s ease-in-out infinite}',
     '.tr-root.nodim .tr-hole{box-shadow:none}',
-    '.tr-hint{position:absolute;transform:translate(-50%,0);font:8px/1 var(--hd);color:#0a0918;background:#7af0a8;padding:6px 8px;border:2px solid #0a0918;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s;animation:trBob .7s ease-in-out infinite}',
+    '.tr-hint{position:absolute;transform:translate(-50%,0);font:14px/1 var(--bd);color:#0a0918;background:#7af0a8;padding:6px 8px;border:2px solid #0a0918;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s;animation:trBob .7s ease-in-out infinite}',
     '.tr-hint.on{opacity:1}',
     '.tr-box{position:absolute;left:10px;right:10px;top:0;display:grid;grid-template-columns:auto 1fr;gap:0 10px;align-items:start;padding:12px 12px 8px;background:#1b1838;border:3px solid #0a0918;box-shadow:inset 0 0 0 2px var(--tg),0 6px 0 rgba(0,0,0,.45);color:#f4f1ff;opacity:0;transform:translateY(8px);transition:top .32s cubic-bezier(.2,.8,.2,1),opacity .18s,transform .18s}',
     '.tr-box.on{opacity:1;transform:none}',
@@ -242,16 +242,16 @@
     '.tr-face img{position:absolute;left:50%;bottom:0;transform:translateX(-50%);image-rendering:pixelated;display:block}',
     '.tr-box.noface .tr-face{display:none}',
     '.tr-nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0}',
-    '.tr-nm b{font:9px/1.3 var(--hd);color:var(--tg);letter-spacing:.5px}.tr-nm small{font:7px/1.3 var(--hd);color:#9d97c9;letter-spacing:.5px}',
+    '.tr-nm b{font:9px/1.3 var(--hd);color:var(--tg);letter-spacing:.5px}.tr-nm small{font:13px/1.3 var(--bd);color:#9d97c9;letter-spacing:.5px}',
     '.tr-box.noface .tr-nm{display:none}',
     '.tr-tx{grid-column:2;margin:5px 0 0;font:600 16px/1.32 var(--bd);min-height:63px;color:#f4f1ff}',
     '.tr-box.noface .tr-tx{grid-column:1;margin-top:0;min-height:42px}',
     '.tr-tx em{font-style:normal;color:var(--tg)}',
     '.tr-ft{grid-column:1 / -1;display:flex;align-items:center;gap:10px;margin-top:6px;min-height:22px}',
-    '.tr-ft .n{font:7px var(--hd);color:#6f6a9c}',
-    '.tr-skip{margin-left:auto;background:none;border:0;padding:6px 4px;font:7px var(--hd);color:#8f8ab8;letter-spacing:.5px;cursor:pointer}',
+    '.tr-ft .n{font:13px var(--bd);color:#6f6a9c}',
+    '.tr-skip{margin-left:auto;background:none;border:0;padding:6px 4px;font:13px var(--bd);color:#8f8ab8;letter-spacing:.5px;cursor:pointer}',
     '.tr-skip.sure{color:#ff7a6a}',
-    '.tr-go{font:8px var(--hd);color:#0a0918;background:var(--tg);padding:5px 7px;border:2px solid #0a0918;opacity:0;transition:opacity .15s}',
+    '.tr-go{font:14px var(--bd);color:#0a0918;background:var(--tg);padding:5px 7px;border:2px solid #0a0918;opacity:0;transition:opacity .15s}',
     '.tr-go.on{opacity:1;animation:trBlink 1s steps(2) infinite}',
     '.tr-skip + .tr-go{margin-left:0}.tr-ft .tr-go:nth-child(2){margin-left:auto}',
     '.tr-box.agent .tr-tx em{animation:trGlow 1.1s ease-in-out infinite;font-weight:800}',
@@ -261,7 +261,7 @@
     'body.tr-cine{--stage-h:100%}',
     '.tr-lk{position:absolute;inset:0;z-index:118;pointer-events:auto;background:linear-gradient(rgba(9,8,24,0) 40%,rgba(9,8,24,.85) 100%)}',
     '.tr-lk .bars{position:absolute;left:0;right:0;height:9%;background:#000}.tr-lk .bars.t{top:0}.tr-lk .bars.b{bottom:0}',
-    '.tr-lk .cap{position:absolute;left:0;right:0;top:calc(9% + 14px);text-align:center;font:8px/1.6 var(--hd);color:#ffd23f;letter-spacing:1px;text-shadow:2px 2px 0 #0a0918;opacity:0;transition:opacity .6s}',
+    '.tr-lk .cap{position:absolute;left:0;right:0;top:calc(9% + 14px);text-align:center;font:14px/1.6 var(--bd);color:#ffd23f;letter-spacing:1px;text-shadow:2px 2px 0 #0a0918;opacity:0;transition:opacity .6s}',
     '.tr-lk .cap.on{opacity:1}.tr-lk .cap b{display:block;font-size:12px;color:#fff}',
     '.tr-lk .star{position:absolute;right:-70%;bottom:30%;width:62%;image-rendering:pixelated;transition:right .9s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 8px 0 rgba(0,0,0,.4))}',
     '.tr-lk .star.in{right:4%}',
@@ -324,6 +324,7 @@
       var e = null;
       if (s === '@watch') { [].some.call(appEl().querySelectorAll('.sec'), function (x) { if (/PLAYER TO WATCH/.test(x.textContent)) { e = x.nextElementSibling; return true; } return false; }); }
       else e = q(s);
+      if (e && HR.UI && HR.UI.reveal) HR.UI.reveal(e);   // v112: the card may be on another page of the tab
       if (e && e.offsetParent !== null && e.getBoundingClientRect().width > 0) out.push(e);
     });
     return out;
@@ -452,6 +453,7 @@
       root.removeEventListener('click', onClick);
       if (root.parentNode) root.remove();
       pan = null;
+      var s1 = q('.subpg'); if (s1 && s1.hidden && HR.UI && HR.UI.openSub) HR.UI.openSub(s1.dataset.sub);   // and the tab is left on its first page
       moved.forEach(function (m) { if (!m.el.isConnected) return; if (how === 'done') glide(m.el, m.top, 420); else { m.el._trGlide = (m.el._trGlide || 0) + 1; m.el.scrollTop = m.top; } });
       if (RUN === R) RUN = null;
       resolveP(how || 'done');

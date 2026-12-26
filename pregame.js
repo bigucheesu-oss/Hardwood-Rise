@@ -488,10 +488,10 @@
 
   // ------------------------------------------------------------------ THE SCREEN
   const CSS = `
-.pg{position:fixed;inset:0;z-index:70;background:#000;overflow:hidden;font-family:"Pixelify Sans",system-ui,sans-serif;color:#f4f1ff;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none}
+.pg{position:fixed;inset:0;z-index:70;background:#000;overflow:hidden;font-family:"Hardwood Text",system-ui,sans-serif;color:#f4f1ff;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none}
 .pg canvas.pg-cv{position:absolute;inset:0;width:100%;height:100%;display:block}
 .pg-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 0;z-index:6;pointer-events:none}
-.pg-q{background:#0a0b12cc;border:2px solid var(--pc);border-radius:10px;padding:8px 11px;font-size:16px;line-height:1.15;max-width:58vw;transition:opacity .3s,transform .3s}.pg-q small{display:block;font:700 8px "Press Start 2P",monospace;letter-spacing:.08em;color:#ffd23f;margin-bottom:5px}.pg-q.off{opacity:0;transform:translateY(-10px)}
+.pg-q{background:#0a0b12cc;border:2px solid var(--pc);border-radius:10px;padding:8px 11px;font-size:16px;line-height:1.15;max-width:58vw;transition:opacity .3s,transform .3s}.pg-q small{display:block;font:700 14px var(--bd);letter-spacing:.08em;color:#ffd23f;margin-bottom:5px}.pg-q.off{opacity:0;transform:translateY(-10px)}
 .pg-sk{display:flex;flex-direction:column;gap:6px;align-items:flex-end}.pg-sk button{pointer-events:auto;font:700 10px "Press Start 2P",monospace;color:#fff;background:#0a0b12cc;border:2px solid #ffffff55;border-radius:9px;padding:10px 11px;cursor:pointer}.pg-sk button:active{transform:scale(.95)}.pg-sk button.g{border-color:#ffd23f;color:#ffd23f}
 .pg-tag{position:absolute;z-index:4;transform:translate(-50%,-100%);pointer-events:none;background:#f4f1ea;color:#17131f;border:2px solid #17131f;border-radius:7px;padding:4px 8px;font-size:15px;line-height:1.1;white-space:nowrap;transition:opacity .2s;box-shadow:0 2px 0 #17131f}.pg-tag:after{content:"";position:absolute;left:50%;bottom:-7px;width:8px;height:8px;background:#f4f1ea;border-right:2px solid #17131f;border-bottom:2px solid #17131f;transform:translateX(-50%) rotate(45deg) translate(-3px,-3px)}
 .pg-tag.me{background:#ffd23f}

@@ -471,6 +471,7 @@ window.HR = window.HR || {};
   // v94 (Shine: "it should match, go from the drive to him in momentum taking the two steps"): a man finishing is drawn from the
   // moment the engine says he is in (his steps, going up, the ball leaving his hand, on the rim, landing), seen from the way
   // he is facing. The view he came in on is kept unless he has really turned.
+  var FIN_TURN = { dunkrev: 1, spin360: 1, spinmill: 1 };   // v113 he turns in the air: drawn from the way he faces right now
   Actor.prototype.finTex = function (D, q) {
     var s = S(), src = this.src, cd = this.rm.camDir, cr = this.rm.camRight, c = null;
     if (!s || typeof s.finish !== 'function' || !src || !src.look) return null;
@@ -479,10 +480,10 @@ window.HR = window.HR || {};
     if (view !== 'f' && view !== 'b' && view !== 's') view = 'f';
     if (!D.noSide && Math.abs(dot) < (view === 's' ? 0.62 : 0.42)) view = 's';
     else if (view === 's' || Math.abs(dot) > 0.2) view = dot < 0 ? 'b' : 'f';
-    if (q.st >= 1 && this.fv && q.k !== 'dunkrev') view = this.fv; else this.fv = view;   // off the floor he is seen from where he took off
+    if (q.st >= 1 && this.fv && !FIN_TURN[q.k]) view = this.fv; else this.fv = view;   // off the floor he is seen from where he took off
     this.view = view; this.isBack = view === 'b';
     var Q = { k: q.k, st: q.st, ph: q.ph, s: q.s, r: q.r, hand: q.hand, two: q.two, lean: 0 }, fl = 1;
-    if (view === 's') { fl = q.st >= 1 && this.fvl && q.k !== 'dunkrev' ? this.fvl : rt >= 0 ? 1 : -1; this.fvl = fl; Q.dx = 1; Q.dy = 0; Q.near = q.hand * fl > 0; }
+    if (view === 's') { fl = q.st >= 1 && this.fvl && !FIN_TURN[q.k] ? this.fvl : rt >= 0 ? 1 : -1; this.fvl = fl; Q.dx = 1; Q.dy = 0; Q.near = q.hand * fl > 0; }
     else { Q.dx = rt * (view === 'b' ? 1 : -1); Q.dy = Math.abs(dot); Q.lean = q.lean * Math.abs(dot); }
     try { c = s.finish(src.look, src.kit, Q, view); } catch (e) { c = null; }
     var t = this.dynTex(c); return t ? { t: t, fl: fl } : null;
@@ -3243,7 +3244,7 @@ window.HR = window.HR || {};
     var side = function (team) { return rm.match.teams[team].s; };
     if (rm.street) {   // v48 the park reacts
       var K = rm.street;
-      if (type === 'score') K.burst = Math.max(K.burst, o.poster ? 3.0 : o.kind === 'dunk' ? 1.6 : o.three ? 1.3 : 0.9);
+      if (type === 'score') K.burst = Math.max(K.burst, o.poster ? 3.0 : o.show ? 2.4 : o.kind === 'dunk' ? 1.6 : o.three ? 1.3 : 0.9);
       else if (type === 'ankles' || type === 'block') K.burst = Math.max(K.burst, type === 'ankles' && !o.fall ? 0.6 : 1.4);
       else if (type === 'steal') K.burst = Math.max(K.burst, 1.0);
       else if (type === 'beat') K.burst = Math.max(K.burst, 0.5);
@@ -3257,7 +3258,7 @@ window.HR = window.HR || {};
     if (type === 'score') {
       var h = rm.hoops[side(o.team)]; if (h) { h.swT = now; }
       if (o.poster) { if (h) { h.wbT = now; h.wbA = 0.6; } shake(rm, 0.95); flash(rm, 1); if (rm.crowdCtl) rm.crowdCtl.burst = Math.max(rm.crowdCtl.burst, 2.5); }   // v59 the poster rocks the building
-      else if (o.kind === 'dunk') { if (h) { h.wbT = now; h.wbA = 0.35; } shake(rm, 0.55); flash(rm, 0.8); }
+      else if (o.kind === 'dunk') { if (h) { h.wbT = now; h.wbA = o.show ? 0.45 : 0.35; } shake(rm, o.show ? 0.7 : 0.55); flash(rm, o.show ? 1 : 0.8); if (o.show && rm.crowdCtl) rm.crowdCtl.burst = Math.max(rm.crowdCtl.burst, 2); }   // v113 showtime gets them up
       else if (o.three || o.and1) flash(rm, o.team === 0 ? 0.7 : 0.3);
       else flash(rm, o.team === 0 ? 0.35 : 0.12);
     } else if (type === 'miss') { var h2 = rm.hoops[side(o.team)]; if (h2) { h2.wbT = now; h2.wbA = 0.12; } }
