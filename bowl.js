@@ -1,4 +1,4 @@
-/* Hardwood Rise — the building round the game court (v113, Shine: "make the crowd look like how it looks in the walkout").
+/* Hardwood Rise — the building round the game court (v114, Shine: "make the crowd look like how it looks in the walkout").
    The floor to NBA size and the same stands, people, ribbons and lamps the walk-in has (pregame.js), turned to lie along the
    game's court (the long way is x) and cheap enough for a phone: the people are one mesh that moves in its shader, everything
    still is a few more, nothing is lit live and nothing is worked out per fan per frame.
