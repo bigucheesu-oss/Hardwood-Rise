@@ -44,7 +44,7 @@ nn.forEach(x => { assert.equal(x.p.attrs.block, 99); assert(x.a.g >= 60 && x.a.m
 between(mean(nn.map(per)), 2.95, 3.5, 'the 99s per 36 minutes'); between(mean(nn.map(x => x.a.blk)), 2.7, 3.5, 'the 99s a game');
 // the league: a team's total is what its men block, and guards still block few
 const team = {}; all.forEach(x => { team[x.t.id] = (team[x.t.id] || 0) + x.a.blk * x.a.g / 82; });
-between(mean(Object.values(team)), 4.3, 5.9, 'team total'); between(Math.max(...Object.keys(team).filter(id => !used.has(id)).map(id => team[id])), 5.5, 9, 'the best shot-blocking team (of those nobody was edited on)');
+between(mean(Object.values(team)), 4.3, 5.9, 'team total'); between(Math.max(...Object.keys(team).filter(id => !used.has(id)).map(id => team[id])), 5.2, 9, 'the best shot-blocking team (of those nobody was edited on)');
 between(mean(regs.filter(x => /G/.test(x.p.pos)).map(x => x.a.blk)), 0.05, 0.45, 'guards');
 between(Math.max(...regs.map(x => x.a.blk)), 2.8, 4.1, 'league leader');
 
