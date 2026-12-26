@@ -22,3 +22,10 @@ Test: `node tests/court.js [summers ahead] [games]`, and `tests/pregame.js` for 
 
 ## Threes, after the IQ update
 The left-going team's corner threes used to be scored as twos. Counting them is most of the rise in the share of shots that are threes: over six 12-minute games on rosters 5 summers on it went 33% (main), 47% (main with only the counting fixed), 51% (this court). Over ten full 48-minute games a set it is 28% today and 40% five summers on. tests/motion.js had a 50% ceiling set under the old count; it is 66 now because its default is only two or three short games.
+
+## v121: players at their listed height
+Shine: "are you sure the court is the real size of the nba court relative to their height". The court was (36 x 22 m floor picture drawn 1:1, 94 x 50 ft lines, rim centre
+3.05 m up). The players were not: a canvas was heightIn - 14 px with its top 4 px kept for hair, so the crown of a man's head was about 5 in under his listed height.
+Canvases are heightIn - `HR.Sprites.HPX` (10) now and the crown sits at the listed height, within 2 in from 5'9" to 7'3". Legs and trunk got the 4 px, widths are as they
+were. `tall()` in match.js (how high a finisher's hand gets) must use the same number; tests/court.js checks it.
+The ball is still drawn 12 in across (real: 9.4) so it reads on a phone.

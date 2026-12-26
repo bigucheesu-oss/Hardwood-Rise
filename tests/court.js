@@ -18,4 +18,7 @@ for (let n = 0; n < GAMES; n++) {
   for (let i = 0; i < 60 * 60 * 60 && !m.done; i++) { m.tick(1 / 60); if (m.phase === 'live') m.all.forEach(p => assert(p.oob || Math.abs(p.x) <= C.BASE && Math.abs(p.z) <= C.SIDE, p.name + ' is off the floor')); }
   assert(m.done, 'a game never ended'); pts += m.score[0] + m.score[1];
 }
-console.log('points a side a half', (pts / GAMES / 2).toFixed(1), JSON.stringify(R)); R.forEach(r => { assert(r.c3 > 0, 'nobody took a corner three'); assert(r.tpa / r.fga > 0.1 && r.tpa / r.fga < 0.6); }); assert(pts / GAMES / 2 > 35 && pts / GAMES / 2 < 90); console.log('court ok,', AHEAD, 'summers ahead');
+console.log('points a side a half', (pts / GAMES / 2).toFixed(1), JSON.stringify(R)); R.forEach(r => { assert(r.c3 > 0, 'nobody took a corner three'); assert(r.tpa / r.fga > 0.1 && r.tpa / r.fga < 0.6); }); assert(pts / GAMES / 2 > 35 && pts / GAMES / 2 < 90); // v121 the drawn man and the engine's man are the same height: 1.98 m is 64 px, hair takes the top 4
+{ const fs = require('fs'), rd = f => fs.readFileSync(require('path').join(__dirname, '..', f), 'utf8'), n = +/const HPX = (\d+)/.exec(rd('sprites.js'))[1], e = +/function tall\(p\) \{ return \(\(p\.hIn \|\| 78\) - (\d+)\) \* PXM/.exec(rd('match.js'))[1];
+  require('assert').equal(n, e, 'sprites.js HPX and match.js tall()'); for (let h = 69; h <= 87; h++) require('assert')(Math.abs((h - n - 4) * 1.98 / 64 / 0.0254 - h) < 2.1, h + ' in is drawn at his height'); }
+console.log('court ok,', AHEAD, 'summers ahead');

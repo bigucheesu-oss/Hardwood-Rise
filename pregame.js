@@ -373,7 +373,7 @@
   }
   let Q2 = null; function QUAD2() { if (!Q2) { Q2 = new (TH().PlaneGeometry)(1, 1); Q2.rotateX(-Math.PI / 2); } return Q2; }
   Man.prototype = {
-    get tall() { return (this.look.heightIn - 14) * PX; },
+    get tall() { return (this.look.heightIn - HR.Sprites.HPX) * PX; },
     setLook(look, kit) { this.look = SP().normLook(look); this.kit = kit; },
     // walk the way he is going: dt, the speed he wants and the way (radians, 0 = +z)
     go(dir, sp, dt) { this.h = this.h + angd(dir, this.h) * Math.min(1, dt * 9); const v = this.spd = lerp(this.spd || 0, sp, Math.min(1, dt * 7)); this.vx = Math.sin(this.h) * v; this.vz = Math.cos(this.h) * v; this.x += this.vx * dt; this.z += this.vz * dt; },
@@ -847,7 +847,7 @@
         enter() {
           clear(); W.show(['bowl']); const dark = o.home; this.dark = dark; this.st = 'sit'; this.up = 0; crowd.fill = 1; crowd.cheer = crowd.to = 0.1 + love * 0.12; bowl.men = dark ? 0.66 : 0.92; bowl.dark = dark ? 1 : 0; setBowl(dark ? 0.13 : 0.62); A.far(9000, 0.1); A.music(dark ? 0.16 : 0.1, 1.4); A.crowd(0.42, 1);
           W.ribbonDraw([String(host.city).toUpperCase(), String(host.name).toUpperCase(), 'STARTING FIVE', String(host.name).toUpperCase()], '#07080c', lum(host.primary) > 0.2 ? host.primary : mix(host.primary, '#ffffff', 0.35)); W.boardDraw((g, w, h) => { g.fillStyle = '#050609'; g.fillRect(0, 0, w, h); pxImg(g, S.logo(o.my), w / 2 - 95, 24, 190, 190); words(g, 'STARTING FIVE', w / 2, 248, 44, '#ffffff', { it: 1 }); });
-          this.seat = W.bench[2]; const sx = this.seat[0] + 0.05, sz = this.seat[1]; me = { x: sx, z: sz, h: Math.PI / 2, tall: (S.normLook(me0.look).heightIn - 14) * PX, spd: 0, ph: 0 };
+          this.seat = W.bench[2]; const sx = this.seat[0] + 0.05, sz = this.seat[1]; me = { x: sx, z: sz, h: Math.PI / 2, tall: (S.normLook(me0.look).heightIn - HR.Sprites.HPX) * PX, spd: 0, ph: 0 };
           const starters = (o.us || []).filter(p => p && p.id !== me0.id).slice(0, 4).map(p => Object.assign({}, p, { look: p.look || (mates.find(m => m.id === p.id) || {}).look })).filter(p => p.look), ids = starters.map(p => p.id), line = mates.filter(m => ids.indexOf(m.id) < 0).slice(0, 6); this.st4 = starters;
           this.call = starters.slice(0, dark ? 2 : 1); const M2 = (p, x, z, pose, q) => { const m = new Man(W, Object.assign({ look: p.look, kit: Object.assign({}, o.kit, { number: p.number }), x, z }, q)); m.pose = pose; m.p = p; return m; };
           // on the bench beside you: the men still to be called. In two lines out to the floor: everybody else

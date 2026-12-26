@@ -259,7 +259,7 @@ window.HR = window.HR || {};
   // full-body sprite at a fixed pixel scale, so taller players render taller
   function bodyImg(look, kit, scale, kind) {
     const r = toImg('b:' + (kind || 'p') + JSON.stringify([look, kit]), () => kind ? sprite('figure', kind, look) : sprite('player', look, kit, 'idle', 0), () => {
-      const h = clamp(((look && look.heightIn) || 78) - 14, 54, 74);
+      const h = clamp(((look && look.heightIn) || 78) - 10, 58, 78);
       return mkCanvas(36, h, g => { g.fillStyle = '#111'; g.fillRect(11, 0, 14, h); g.fillStyle = kind ? '#2a2a3a' : kit.primary; g.fillRect(12, 16, 12, h - 30); g.fillStyle = spr('SKINS', SKIN_FB)[(look && look.skin) || 0]; g.fillRect(12, 1, 12, 14); });
     });
     return `<img class="body" src="${r.u}" style="width:${r.w * scale}px;height:${r.h * scale}px" alt="">`;

@@ -5621,7 +5621,7 @@
   var FR = { layup: 0.8, scoop: 0.95, euro: 0.85, revlay: 0.35, hook: 1.5 }, FR_DUNK = 0.52;   // how far his body is from the middle of the rim when it leaves his hand
   var HANG = { poster: 0.62, dunk2: 0.5, dunk: 0.4, tomahawk: 0.42, windmill: 0.42, dunkrev: 0.36, toma2: 0.5, clutch: 0.44, glide: 0.5, cradle: 0.44, btl: 0.46, spin360: 0.42, spinmill: 0.42, poster2: 0.7, posthawk: 0.62 };
   var ONE = { dunk: 1, tomahawk: 1, windmill: 1, poster: 1, glide: 1, cradle: 1, btl: 1, spin360: 1, spinmill: 1, posthawk: 1 }, ARM = 0.27;                         // one-handed; how far out to the side that hand is
-  function tall(p) { return ((p.hIn || 78) - 14) * PXM; }        // as he is drawn: his hand gets to here stretched right up
+  function tall(p) { return ((p.hIn || 78) - 10) * PXM; }        // as he is drawn: his hand gets to here stretched right up
   function rightPh(u, hand) { return (((u / 2 + (hand < 0 ? 0.5 : 0)) % 1) + 1) % 1; }
   // which foot he goes up off, and so which hand: whichever comes out right from the step he is on and the floor he has left (his
   // outside hand when it is close). left: the steps still to take, ending with the push off the inside foot

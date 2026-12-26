@@ -18,7 +18,7 @@ window.HR = window.HR || {};
 
   // ------------------------------------------------------------------ constants
   // ONE world size per sprite pixel for every character billboard (players, coaches, refs...):
-  // sprite height = heightIn - 14 px, so a 6'6" (78in -> 64px) player stands 1.98m; a 7'2" centre 2.23m, a 6'0" guard 1.79m.
+  // the crown of his head is heightIn - 14 px up (his canvas has 4 more for the hair: HR.Sprites.HPX), so a 6'6" (64px) player stands 1.98m.
   var PXW = 1.98 / 64;                  // = 0.0309375 m per sprite pixel
   var LEGACY_H = 50;                    // canvases shorter than this are v1-style 24x40 sprites -> rescaled to the look's height
   var HX = 12.725, RIM = 3.05;          // hoop x, rim height (v118 the NBA floor, 28.65 x 15.24 m: match.js)
@@ -130,11 +130,11 @@ window.HR = window.HR || {};
       return c;
     });
   }
-  // sprite height in px for a look (v2: heightIn - 14); prefers HR.Sprites.heightPx when present
+  // sprite height in px for a look (v2: heightIn - HPX); prefers HR.Sprites.heightPx when present
   function hpx(look) {
     var s = S();
     if (s && typeof s.heightPx === 'function') { try { var v = +s.heightPx(look || {}); if (v > 8) return Math.round(v); } catch (e) {} }
-    var h = look && +look.heightIn; return clamp(Math.round(h || 78), 68, 88) - 14;
+    var h = look && +look.heightIn; return clamp(Math.round(h || 78), 68, 88) - 10;
   }
   function wpx() { var s = S(), w = s && +s.W; return w > 8 ? Math.round(w) : 38; }
   // fallback figure when HR.Sprites is missing (v2 proportions: variable height, weight widens)
@@ -297,7 +297,7 @@ window.HR = window.HR || {};
   // pixel size + standing height/width (metres) from the idle canvas
   Actor.prototype.measure = function (t) {
     var c = t && t.image, cw = (c && c.width) || 38, ch = (c && c.height) || 64;
-    // v2 canvases are already heightIn-14 px tall -> exactly PXW. Legacy short canvases get scaled up to the look's height.
+    // v2 canvases are already heightIn-10 px tall -> exactly PXW. Legacy short canvases get scaled up to the look's height.
     this.px = ch >= LEGACY_H ? PXW : PXW * hpx(this.look) / ch;
     this.h = ch * this.px; this.w = cw * this.px; this.k = this.px / PXW;
   };

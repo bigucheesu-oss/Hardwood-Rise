@@ -1,7 +1,7 @@
 window.HR = window.HR || {};
 /* HR.Sprites v2 - procedural pixel art for Hardwood Rise. Everything is drawn pixel by pixel into
    canvases (no image files). Results are cached per argument key.
-   v2: chunky thick-outline character style, real height (canvas height = heightIn - 14) and weight (width). */
+   v2: chunky thick-outline character style, real height (canvas height = heightIn - HPX) and weight (width). */
 (function () {
 'use strict';
 
@@ -292,6 +292,9 @@ function skinDk(c) { return mix(c, 0x5a2414, 0.26); }
 function SK(i) { return hx(SKINS[clamp(i | 0, 0, 5)]); }
 
 function heightIn(l) { let h = l && +l.heightIn; if (!isFinite(h) || !h) h = 76; return clamp(Math.round(h), l && (l.teen || l.mom) ? 60 : 68, 88); }   // v19: a teenager (look.teen) may be shorter; v20: so may the mother
+// v121 (Shine: "are you sure the court is the real size relative to their height"): a canvas is heightIn - HPX pixels, and the top 4 are for the
+// hair, so the crown of his head is at his listed height (1.98 m / 64 px). It was 14, which put the hair there and a bald man 5 in short.
+const HPX = 10;
 function weightLb(l) { let w = l && +l.weightLb; if (!isFinite(w) || !w) w = 205; return clamp(Math.round(w), 160, 300); }
 // v5 wingspan (inches): missing/invalid -> heightIn + 4; clamped to heightIn-2 .. heightIn+10 (and 66..98)
 function wingspanIn(l, h) {
@@ -301,11 +304,11 @@ function wingspanIn(l, h) {
 }
 // extra arm pixels from the ape index (0 at the typical +4)
 function armExtra(L) { return clamp(Math.round((L.wingspanIn - L.heightIn - 4) * 0.5), -2, 4) || 0; }
-function heightPx(l) { try { return heightIn(l) - 14; } catch (e) { return 62; } }
+function heightPx(l) { try { return heightIn(l) - HPX; } catch (e) { return 62; } }
 
 // body measurements (all in sprite pixels) for a normalised look
 function dims(L) {
-  const H0 = L.heightIn - 14, H = H0 + TOP, ex = H0 - 54, legEx = Math.round(ex * 0.6), torEx = ex - legEx;
+  const H0 = L.heightIn - HPX, H = H0 + TOP, ex = H0 - 54, legEx = Math.round(ex * 0.6), torEx = ex - legEx;
   const wt = clamp((L.weightLb - 160) / 140, 0, 1), wx = Math.round(wt * 4);
   const feetY = H - 2, ankleY = feetY - 4, legLen = 15 + legEx, hipY = ankleY - legLen, torsoLen = 12 + torEx, shY = hipY - torsoLen;
   const thighLen = Math.round(legLen * 0.47), shinLen = legLen - thighLen;
@@ -1921,7 +1924,7 @@ function draftFig(kind, look, kit, pose, frame, side) {
   const base = isC ? COMMISH_LOOK : isR ? REPORTER_LOOK : isK ? CREW_LOOK : null;
   const L = normLook(base ? Object.assign({}, base, look || {}) : look), K = normKit(kit);
   const P = dposeP(pose, frame, side), staff = isC || isR || isK;
-  return cached('dfig' + JSON.stringify([kind, L, staff ? 0 : [K.primary, K.secondary], pose, frame | 0, side, kit && kit.cap ? 1 : 0]), W, L.heightIn - 14, () => {
+  return cached('dfig' + JSON.stringify([kind, L, staff ? 0 : [K.primary, K.secondary], pose, frame | 0, side, kit && kit.cap ? 1 : 0]), W, L.heightIn - HPX, () => {
     const dress = hx('#1a1a1e'), suit = isC ? '#23253a' : isR ? '#c22a3a' : isK ? '#15171f' : '#1d1c2b', pants = isR ? '#1d1c2b' : suit;
     const fit = { top: 'suit', c1: suit, c2: suit, acc: suit, botC: pants, pants: 1, sleeve: 'long', sleeveC: suit, shoes: '#141018', sole: dress,
       tie: isC ? '#ffd23f' : isR ? '#f4f1ff' : isK ? '#15171f' : K.primary, pocket: isC ? '#e8e4da' : isR ? '#f4f1ff' : isK ? '#2f7bff' : K.secondary };
@@ -1997,7 +2000,7 @@ function analyst(id, o) {
   o = o || {};
   const A = ANALYSTS[id] || ANALYSTS.deac, L = normLook(A.look), g = o.g || 'rest', f = (o.f | 0) & 1, side = o.side === 'l' ? 'l' : 'r', mood = o.mood || 'smile';
   const J = o.jersey && o.jersey.c1 ? o.jersey : null;   // v27 an old jersey pulled on over the suit: { c1, c2, num }
-  return cached('analyst' + JSON.stringify([id, g, f, side, mood, o.talk ? 1 : 0, o.cone ? 1 : 0, o.shades ? 1 : 0, J ? [J.c1, J.c2, J.num] : 0]), A_W, L.heightIn - 14 + A_TOP, () => {
+  return cached('analyst' + JSON.stringify([id, g, f, side, mood, o.talk ? 1 : 0, o.cone ? 1 : 0, o.shades ? 1 : 0, J ? [J.c1, J.c2, J.num] : 0]), A_W, L.heightIn - HPX + A_TOP, () => {
     const w0 = W, c0 = CX, t0 = TOP; W = A_W; CX = A_W / 2; TOP = A_TOP;
     try {
       const fit = { top: 'suit', c1: A.suit, c2: A.suit, acc: A.suit, botC: A.suit, pants: 1, sleeve: 'long', sleeveC: A.suit, shoes: '#141018', sole: hx('#1a1a1e'), tie: A.tie, pocket: A.pocket, belly: A.wide ? 1 : 0 };
@@ -2102,7 +2105,7 @@ function repP(g, f, mood, talk) {
 function rep(id, o) {
   o = o || {};
   const A = REPS[id] || REPS.chip, L = normLook(A.look), g = o.g || A.g, f = (o.f | 0) & 1, mood = o.mood || A.mood;
-  return cached('rep' + JSON.stringify([id, g, f, mood, o.talk ? 1 : 0]), A_W, L.heightIn - 14 + A_TOP, () => {
+  return cached('rep' + JSON.stringify([id, g, f, mood, o.talk ? 1 : 0]), A_W, L.heightIn - HPX + A_TOP, () => {
     const w0 = W, c0 = CX, t0 = TOP; W = A_W; CX = A_W / 2; TOP = A_TOP;
     try {
       const fit = A.fit ? Object.assign({}, A.fit) : { top: 'suit', c1: A.suit, c2: A.suit, acc: A.suit, botC: A.suit, pants: 1, sleeve: 'long', sleeveC: A.suit, shoes: '#141018', sole: hx('#1a1a1e'), tie: A.tie, pocket: A.pocket };
@@ -2360,10 +2363,10 @@ function player(look, kit, pose, frame) {
   if (LIE[pose]) return lying(L, K, pose, frame);
   if (side && SIDE[pose]) {
     const fr = SIDE[pose], f = ((frame | 0) % fr.length + fr.length) % fr.length;
-    return cached('s' + JSON.stringify([L, K, pose, f]), W, L.heightIn - 14, () => personSide(L, fitFor(L, K), fr[f], {}));
+    return cached('s' + JSON.stringify([L, K, pose, f]), W, L.heightIn - HPX, () => personSide(L, fitFor(L, K), fr[f], {}));
   }
   const pf = poseOf(pose, frame), wide = WIDE[pose], top = TALL[pose] || 0;
-  return cached('p' + JSON.stringify([L, K, pose, pf.f, back ? 1 : 0]), wide ? 56 : 40, L.heightIn - 14 + top, () => {
+  return cached('p' + JSON.stringify([L, K, pose, pf.f, back ? 1 : 0]), wide ? 56 : 40, L.heightIn - HPX + top, () => {
     if (wide) { W = 56; CX = 28; }
     TOP = top;
     try { return person(L, fitFor(L, K), pf.P, back ? { back: true } : null); } finally { W = 40; CX = 20; TOP = 0; }
@@ -2604,7 +2607,7 @@ function legG(D, t, G, hip) {
 }
 // metres one trip round the cycle covers: what a foot goes back under him while it is down, over the share of the time it is down
 function gaitLen(look, g) {
-  const G = GAITS[g] || GAITS.run, h = heightIn(look || {}), leg = 15 + Math.round((h - 14 - 54) * 0.6);
+  const G = GAITS[g] || GAITS.run, h = heightIn(look || {}), leg = 15 + Math.round((h - HPX - 54) * 0.6);
   return (G.w ? G.w : G.f + G.r) * leg / G.S * (1.98 / 64);
 }
 // the way his head is turned: -1 / 1 toward the left / right of the canvas (front and back), 1 toward the camera, -1 away (side)
@@ -2917,14 +2920,14 @@ function official(seed, pose, frame) {
   const { look: L, kit: { fit } } = officialLook(seed);
   if (side && SIDE[pose]) {
     const fr = SIDE[pose], sf = ((frame | 0) % fr.length + fr.length) % fr.length, Q = Object.assign({}, fr[sf]); delete Q.ball;
-    return cached('refs' + JSON.stringify([seed, pose, sf]), W, L.heightIn - 14, () => personSide(L, fit, Q, {}));
+    return cached('refs' + JSON.stringify([seed, pose, sf]), W, L.heightIn - HPX, () => personSide(L, fit, Q, {}));
   }
   const sig = /^shots(\d)$/.exec(pose);
   let P, key = pose, f = frame | 0;
   if (sig) { P = Object.assign({}, REFP.whistle, { h: [HANG, [0.14, -0.97]], sig: +sig[1] }); f = 0; }
   else if (REFP[pose]) { P = REFP[pose]; f = 0; }
   else { const pf = poseOf(POSE[pose] ? pose : 'idle', frame); P = Object.assign({}, pf.P); delete P.ball; key = POSE[pose] ? pose : 'idle'; f = pf.f; }
-  return cached('ref' + JSON.stringify([seed, key, f, back ? 1 : 0]), W, L.heightIn - 14, () => person(L, fit, P, back ? { back: true } : {}));
+  return cached('ref' + JSON.stringify([seed, key, f, back ? 1 : 0]), W, L.heightIn - HPX, () => person(L, fit, P, back ? { back: true } : {}));
 }
 function randomLook(seed, ov) {
   try {
@@ -2977,7 +2980,7 @@ const CARRY = {
 function actor8(look, kit, P, frame, o) {
   o = o || {}; const own = kit && kit.fit, L = normLook(look), K = own ? kit : normKit(kit), nm = typeof P === 'string' ? P : '';
   const PP = nm ? poseOf(nm, frame).P : P, side = o.side && PP.ft, top = o.top == null ? 12 : o.top;
-  const c = cached('a8' + JSON.stringify([L, own ? K.fit : K, nm || PP, nm ? frame | 0 : 0, o.back ? 1 : 0, side ? 1 : 0, o.cap || 0, o.glasses || 0, o.item || 0, o.cloth || 0, top]), 56, L.heightIn - 14 + top, () => {
+  const c = cached('a8' + JSON.stringify([L, own ? K.fit : K, nm || PP, nm ? frame | 0 : 0, o.back ? 1 : 0, side ? 1 : 0, o.cap || 0, o.glasses || 0, o.item || 0, o.cloth || 0, top]), 56, L.heightIn - HPX + top, () => {
     W = 56; CX = 28; TOP = top;
     try {
       const fit = own ? K.fit : fitFor(L, K), it = CARRY[o.item], ex = { cap: o.cap || null, glasses: o.glasses || 0, item: it && !o.back ? (b, R, D) => { if (R) R.cloth = o.cloth ? hx(o.cloth) : 0; it(b, R, D); } : null };
@@ -2998,7 +3001,7 @@ function figure(kind, arg) {
   let L, seed;
   if (arg && typeof arg === 'object') { L = normLook(arg); seed = hash(JSON.stringify(L)); }
   else { seed = arg | 0; L = null; }
-  if (!FIG[kind]) return cached('fig?' + kind, W, L ? L.heightIn - 14 : 60, () => null);
+  if (!FIG[kind]) return cached('fig?' + kind, W, L ? L.heightIn - HPX : 60, () => null);
   const r = rng(seed * 31 + kind.length * 101 + 7);
   if (!L) {
     const base = randomLook(seed * 31 + kind.length * 101, { heightIn: 68 + Math.floor(r() * 10) });
@@ -3008,7 +3011,7 @@ function figure(kind, arg) {
     if (kind === 'ref') L.hair = pick(r, ['buzz', 'bald', 'flat']);
     if (kind === 'agent') L.hair = pick(r, ['flat', 'buzz', 'long', 'bald']);
   } else L = Object.assign({}, L, { headband: null });
-  return cached('fig' + kind + JSON.stringify(L) + seed, W, L.heightIn - 14, () => {
+  return cached('fig' + kind + JSON.stringify(L) + seed, W, L.heightIn - HPX, () => {
     const dress = hx('#1a1a1e');
     if (kind === 'coach') {
       const suit = pick(r, ['#2c3350', '#3b3b46', '#4a2234', '#263f3a', '#5a4632']);
@@ -4112,7 +4115,7 @@ function workout(look, kit, kind, frame) {
 
 HR.Sprites = {
   stride, finish, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
-  heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
+  HPX, heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
   ICONS: Object.keys(ICONS)
 };
 })();
