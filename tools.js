@@ -32,7 +32,7 @@
   function u01(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; }
   function bell(s) { return (u01(s + '~a') + u01(s + '~b') + u01(s + '~c') - 1.5) * 2; }   // a fixed bell-curve number (spread 1) for a key
   function posOf(p) { var x = p.pos || p.position; return USUAL[x] ? x : 'SF'; }
-  var MID = { PG: [-0.84, 0.15], SG: [-0.65, 0.07], SF: [-0.31, -0.17], PF: [-0.38, -0.76], C: [-0.58, -0.9] };   // the average lean at each position [ath, iq], taken back out: nobody is a poor athlete for being a guard
+  var MID = { PG: [-0.54, 0.15], SG: [-0.55, 0.07], SF: [-0.56, -0.17], PF: [-0.71, -0.76], C: [-0.83, -0.9] };   // the average lean at each position [ath, iq], taken back out: nobody is a poor athlete for being a guard
   function lean(at, o, pos, W) {   // how far these skills stand above what his overall and position promise
     var U = USUAL[pos], s = 0, w = 0; for (var k in W) { var i = KEYS.indexOf(k); s += W[k] * clamp(((+at[k] || 50) - o - U[0][i]) / U[1][i], -2.5, 2.5); w += W[k]; } return s / w - MID[pos][W === W_ATH ? 0 : 1];
   }

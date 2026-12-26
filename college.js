@@ -72,8 +72,16 @@
   function wake(C) {   // a world fresh from a save
     if (C.pk) { C.pl = C.pl.map(unpack); C.hs = C.hs.map(unpack); delete C.pk; }
     C.pl.concat(C.hs).forEach(gift);   // v107: a class from before Athleticism and IQ
+    if (C.jobs !== 1) { C.pl.concat(C.hs).forEach(rounded); C.jobs = 1; }   // v109
     if (!C.toJSON) C.toJSON = packed;
     return C;
+  }
+  // v109: a player from before the six-job OVR is rounded out like the pros (sim.js roundOut): the same overall, the same
+  // ceiling, a more complete game. Nothing else about him moves
+  function rounded(k) {
+    var key = 'p' + k.id.slice(1) + ':' + k.sd, lk = decLook(k.lk);
+    k.A = enc(H.roundOut(dec(k.A), k.p, lk, k.og, k.o, key)); k.K = enc(H.roundOut(dec(k.K), k.p, lk, k.og, k.T, key));
+    k.o = Math.min(H.ovrFor(dec(k.A), k.p), k.T);
   }
   // runtime-only tables, never saved
   var RT = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
@@ -408,7 +416,10 @@
   }
 
   // ------------------------------------------------------------------ how a player plays (worked out from his attributes once)
-  var W_REB = [0.55, 0.68, 0.98, 1.35, 1.6], W_AST = [2.4, 1.15, 0.8, 0.55, 0.42], W_STL = [1.25, 1.1, 0.95, 0.7, 0.55], W_BLK = [0.22, 0.32, 0.6, 1.25, 2.3], P3_POS = [0.05, 0.09, 0.03, -0.08, -0.24];
+  // v109 (Shine: "so many college players who was 5 stars are averaging 25 3 and like 4, or just stupidly low assists or
+  // rebounds"): the position decides less and the player more. Guards get to more of the long rebounds, and the man with the
+  // ball finds people: assists follow his Passing and how much of the offense runs through him (AST_USE), whatever he is listed as
+  var AST_USE = 0.75, W_REB = [0.82, 0.9, 1.06, 1.27, 1.4], W_AST = [2.0, 1.3, 1.08, 0.86, 0.66], W_STL = [1.25, 1.1, 0.95, 0.7, 0.55], W_BLK = [0.22, 0.32, 0.6, 1.25, 2.3], P3_POS = [0.05, 0.09, 0.03, -0.08, -0.24];
   function rate(C, k) {
     var m = rt(C).rate, x = m.get(k); if (x) return x;
     var a = dec(k.A), i = PI[k.p], fin = i <= 1 ? a.layup * 0.6 + a.dunk * 0.15 + a.inside * 0.05 + a.mid * 0.2 : i === 2 ? a.layup * 0.4 + a.dunk * 0.25 + a.inside * 0.15 + a.mid * 0.2 : a.layup * 0.15 + a.dunk * 0.3 + a.inside * 0.45 + a.mid * 0.1;
@@ -418,6 +429,7 @@
       p2: clamp(0.492 + (fin - 55) * 0.0029 + T.ath * 0.03 + T.iq * 0.012 + T.build * 0.012 + (i >= 3 ? 0.03 : 0), 0.33, 0.68), ft: clamp(0.725 + (a.ft - 56) * 0.0055, 0.42, 0.94), fr: clamp(0.25 + (fin - 55) * 0.005 + T.build * 0.05 + T.ath * 0.03 + (i >= 3 ? 0.03 : 0), 0.12, 0.5),
       to: clamp(0.15 - (a.dribble - 52) * 0.0016 - (k.tr[0] - 50) * 0.0006 + (k.y === 1 ? 0.012 : 0) - T.iq * 0.03, 0.05, 0.25), ast: Math.exp((a.pass - 55) * 0.036) * W_AST[i], reb: Math.exp((a.reb - 55) * 0.021) * W_REB[i], stl: Math.exp((a.steal - 52) * 0.03) * W_STL[i],
       blk: Math.exp((a.block - 50) * 0.038) * W_BLK[i], d: i <= 1 ? a.perD * 0.72 + a.steal * 0.18 + a.intD * 0.1 : i === 2 ? a.perD * 0.5 + a.intD * 0.3 + a.steal * 0.1 + a.block * 0.1 : a.intD * 0.6 + a.block * 0.22 + a.perD * 0.18, pass: a.pass, ps: a.reb, val: k.o };
+    x.ast *= Math.pow(clamp(x.use, 0.4, 3), AST_USE);
     m.set(k, x); return x;
   }
   // the rotation: the coach trusts ability first, then experience and reputation; five positions, then the best of the bench

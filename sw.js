@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '655b293a8e4c';
+const VERSION = 'ce7179ed4047';
 const FILES = {
 "./": "a87f5e53afa86875",
 "index.html": "a87f5e53afa86875",
@@ -18,10 +18,11 @@ const FILES = {
 "origins.js": "a04416618bfe7d05",
 "hall.js": "06de21e05827d059",
 "saves.js": "77901d2e7e0ba578",
+"tools.js": "b3703feb22aa8038",
 "collegedata.js": "e4eb948100a94d96",
-"college.js": "0189bc23791bee09",
+"college.js": "7fabd50550080b16",
 "collegestory.js": "2c1fd280e7755254",
-"sim.js": "251babfa2e00f461",
+"sim.js": "60b6570e377ab6e6",
 "dynamite.js": "9c2daf6f4eff496b",
 "tweeter.js": "bbcc3d913fa70830",
 "endorse.js": "3475de919022ed2b",
@@ -49,7 +50,7 @@ const FILES = {
 "jewels.js": "8fd1e97e9f50af73",
 "homes.js": "9d993b16d94f713e",
 "designer.js": "68ad19b8477b9c3a",
-"days.js": "bc4acac66c13b71f",
+"days.js": "9b425991986a6a61",
 "lovegfx.js": "d0434d814716765a",
 "figure.js": "be544f5e82126bc8",
 "figdraw.js": "e8d1b03a77fa1412",
@@ -271,8 +272,7 @@ const FILES = {
 "icons/icon-1024.png": "a8b0d43157ee8875",
 "icons/icon-192.png": "d30c3104ed22cdf9",
 "icons/icon-512.png": "2ffd3f6acc271ae9",
-"manifest.webmanifest": "a6d150ba875e3db9",
-"tools.js": "90bae9da09e0c9ee"
+"manifest.webmanifest": "a6d150ba875e3db9"
 };
 const CACHE = 'hardwood-rise-' + VERSION;
 const HASH_HDR = 'x-hr-hash';

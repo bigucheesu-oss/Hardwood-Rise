@@ -167,7 +167,7 @@
 
   // ------------------------------------------------------------------ the people around you
   function mates(st, n) {
-    var s = S(), t = s.myTeam(st); if (!t) return [];
+    var s = S(), t = s && s.myTeam(st); if (!t) return [];
     var D = ensure(st);
     return t.roster.slice().sort(function (a, b) { return (b.ovr || 0) - (a.ovr || 0); }).slice(0, n || 6).map(function (p) {
       return { id: p.id, name: p.name, first: first(p.name), last: p.last || sur(p.name), look: p.look, number: p.number, pos: p.pos, chem: Math.round(D.chem[p.id] == null ? 20 : D.chem[p.id]), star: !!(p.star || p.superstar) };

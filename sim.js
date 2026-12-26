@@ -491,19 +491,42 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // 84.5 every point read as 1.5, so a 93 showed as 97) and that is gone again: OVR is the formula's own number. A save
   // written while the stretch was on (ovrModel 2) still holds the stretched numbers, so they are put back once: every
   // OVR is read again from the ratings, and the few kept as a bare number are converted. Nobody's ratings change.
-  var OVR_MODEL = 3;
+  // v109: ovrModel 4 is the six-job OVR with well-rounded stars. A save from before keeps its people and their overalls: every
+  // generated player is rounded out to the OVR he already had (reshape), college players too (college.js). A player somebody
+  // made in the Commissioner's editor is left exactly as he is, and only his OVR is read again. On a generated player, a
+  // rating well past what his body allows was put there on purpose (the editor, a high-flyer's dunk): that one stays put.
+  var OVR_MODEL = 4;
+  function handMade(p) {
+    return !!(p._cm || p.cmCaps || totalAttrs(p.attrs) > SHAPE_MAX);
+  }
+  function reshape(p) {
+    if (!p || !p.attrs || !p.pos) return p;
+    var key = p.id + ':' + p.seed;
+    if (!handMade(p)) {
+      p.attrs = roundOut(p.attrs, p.pos, p.look, p.origin, p.ovr || shapeOvr(p.attrs, p.pos), key, 4);
+      if (p.peak) p.peak = roundOut(p.peak, p.pos, p.look, p.origin, p.potB || p.pot || shapeOvr(p.peak, p.pos), key);
+    }
+    p.ovr = ovrFor(p.attrs, p.pos);
+    if (p.pot && p.pot < p.ovr) p.pot = p.ovr;
+    return p;
+  }
   function upgradeOvrModel(st) {
     if (st.ovrModel === 2) {
       var L = st.league, F = st.fo || {}, dn = function (v) { return typeof v !== 'number' ? v : clamp(Math.round(v <= 84.5 ? v : 84.5 + (v - 84.5) / 1.5), 25, 99); };
       var fix = function (p) {
         if (!p) return;
-        if (p.attrs && p.pos) p.ovr = ovrFor(p.attrs, p.pos); else if (p.ovr != null) p.ovr = dn(p.ovr);
+        if (p.attrs && p.pos) p.ovr = shapeOvr(p.attrs, p.pos); else if (p.ovr != null) p.ovr = dn(p.ovr);
         if (p.pot) p.pot = Math.max(p.ovr || 0, dn(p.pot));
       };
       if (L && L.teams) L.teams.forEach(function (t) { (t.roster || []).forEach(fix); });
       (F.pool || []).forEach(fix); (F.adds || []).forEach(fix);
       ((L && L.ret) || []).forEach(function (r) { r.ovr = dn(r.ovr); });
       ((F.lastDraft && F.lastDraft.picks) || []).forEach(function (x) { x.ovr = dn(x.ovr); x.pot = dn(x.pot); });
+    }
+    if (!(st.ovrModel >= 4)) {
+      var F4 = st.fo || {};
+      st.league.teams.forEach(function (t) { (t.roster || []).forEach(reshape); refreshTeam(t); });
+      (F4.pool || []).forEach(reshape); (F4.adds || []).forEach(reshape);
     }
     st.ovrModel = OVR_MODEL;
   }
@@ -567,8 +590,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       chance: O.chanceOf(o.id), effects: O.effects(o.id, ATTR_LABELS) };
   }
 
-  // Attribute budget: nobody can be great at everything.
-  var TOTAL_MAX = 1040;
+  // Attribute budget: nobody can be great at everything. (v109: 1,100, it was 1,040. The old number was so tight that a star
+  // could only be paid for by emptying two or three other skills.) SHAPE_MAX: the old one, still what the first draft of a
+  // generated player is fitted to, before roundOut
+  var TOTAL_MAX = 1100, SHAPE_MAX = 1040;
   function totalAttrs(attrs) {
     var s = 0;
     if (attrs) for (var i = 0; i < ATTR_KEYS.length; i++) s += Math.round(+attrs[ATTR_KEYS[i]] || 0);
@@ -576,30 +601,54 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   // Scale ratings down proportionally above a floor until the sum fits TOTAL_MAX (old saves, generation, development).
   // floor: number or function(key). Returns true when something changed.
-  function fitBudget(attrs, floor) {
+  function fitBudget(attrs, floor, max) {
+    max = max || TOTAL_MAX;
     var tot = totalAttrs(attrs);
-    if (tot <= TOTAL_MAX) return false;
+    if (tot <= max) return false;
     var fl = {}, fsum = 0;
     ATTR_KEYS.forEach(function (k) { fl[k] = Math.min(attrs[k], typeof floor === 'function' ? floor(k) : (floor == null ? ATTR_MIN : floor)); fsum += fl[k]; });
-    var f = clamp((TOTAL_MAX - fsum) / Math.max(1, tot - fsum), 0, 1);
+    var f = clamp((max - fsum) / Math.max(1, tot - fsum), 0, 1);
     ATTR_KEYS.forEach(function (k) { attrs[k] = Math.floor(fl[k] + (attrs[k] - fl[k]) * f); });
     // floor() can leave a few points on the table: hand them back to the best skills
     var order = ATTR_KEYS.slice().sort(function (x, y) { return attrs[y] - attrs[x]; }), i = 0;
-    for (tot = totalAttrs(attrs); tot < TOTAL_MAX && i < 13; i++) {
+    for (tot = totalAttrs(attrs); tot < max && i < 13; i++) {
       var k = order[i];
       if (attrs[k] < 99) { attrs[k]++; tot++; }
     }
     return true;
   }
 
-  // OVR — a plain by-product of the 13 ratings (contract v4):
-  //  1. Position fit: u = 25 + (v - 25) * FIT[pos][attr]. FIT = 1 for skills that matter at the position and down to
-  //     ~0.77 for ones that barely do (a centre's Dribbling, a point guard's Block): FIT = min(1, 0.7 + 0.3 * POS_W / 0.9).
-  //  2. Sort u from best to worst and average with rank weights OVR_RANK_W (best 2.2, 2.0, 1.8 ... worst 0.3):
-  //     the player's best skills drive the number, weak spots still pull a little.
-  //  3. ovr = core <= 60 ? core : core + (core - 60) * OVR_STRETCH  -> so a player with a handful of 95+ skills,
-  //     several 70-85s and some 50s reads ~92, all-80s reads ~85, a bench guy with one 74 and 50s-60s reads ~62.
+  // v109 OVR (Shine: "the super stars in this game are all specialists ... a player that helps win games is a well rounded
+  // player"). Basketball is six jobs, and OVR is how well a man does them:
+  //    finishing (his best of layup, dunk and inside), shooting (mid, three, free throw), playmaking (pass, dribble),
+  //    perimeter defence (perimeter D, steal), interior defence (interior D, block), rebounding.
+  //  1. JOB_FIT: a job counts a little less where the position is not asked to do it (a point guard's rim protection).
+  //  2. The jobs are ranked, best first, and averaged with JOB_W: what he is best at counts most, and every job counts.
+  //  3. OVR_A + OVR_B * that, and a little steeper past OVR_K, where the stars are.
+  //  Before, the 13 ratings themselves were ranked, so a great shooter was paid three times for one job (mid, three, free
+  //  throw) and a job nobody did cost next to nothing: emptying three skills to max five others was always right.
   //  Monotone: raising any rating never lowers OVR. Range 25..99.
+  var JOB_W = [0.27, 0.22, 0.17, 0.14, 0.11, 0.09], OVR_A = -14.2, OVR_B = 1.29, OVR_K = 78.4, OVR_UP = 1.17;
+  var JOB_FIT = { PG: [0.96, 1, 1, 0.96, 0.88, 0.91], SG: [1, 1, 0.99, 1, 0.89, 0.93], SF: [1, 1, 1, 1, 0.93, 0.96], PF: [1, 0.9, 0.95, 0.94, 0.98, 0.97], C: [1, 0.86, 0.93, 0.86, 0.97, 1] };
+  function jobsOf(a) {
+    var v = function (k) { return +a[k] || 0; }, f = [v('layup'), v('dunk'), v('inside')].sort(function (x, y) { return y - x; });
+    return [f[0] * 0.55 + f[1] * 0.3 + f[2] * 0.15, Math.max(v('mid'), v('three')) * 0.55 + Math.min(v('mid'), v('three')) * 0.25 + v('ft') * 0.2,
+      v('pass') * 0.55 + v('dribble') * 0.45, v('perD') * 0.7 + v('steal') * 0.3, v('intD') * 0.6 + v('block') * 0.4, v('reb')];
+  }
+  function ovrExact(attrs, pos) {
+    var fit = JOB_FIT[pos] || JOB_FIT.SF, u = jobsOf(attrs).map(function (v, i) { return 25 + (v - 25) * fit[i]; }).sort(function (x, y) { return y - x; }), s = 0;
+    for (var i = 0; i < 6; i++) s += u[i] * JOB_W[i];
+    s = OVR_A + OVR_B * s;
+    return s <= OVR_K ? s : OVR_K + (s - OVR_K) * OVR_UP;
+  }
+  function ovrFor(attrs, pos) {
+    if (!attrs) return 1;
+    return clamp(Math.round(ovrExact(attrs, pos)), 25, 99);
+  }
+
+  // The number OVR was before v109 (contract v4): the 13 ratings, best first, with rank weights, after a position fit. Two
+  // things still run on it: the meter of the player you build yourself (buildOvr, his finished build is his 99 whatever
+  // its shape), and the first draft of a generated player (shapeOvr), which roundOut then turns into the real one.
   var OVR_RANK_W = [2.2, 2.0, 1.8, 1.6, 1.4, 1.2, 1.0, 0.8, 0.6, 0.5, 0.4, 0.3, 0.3];
   var OVR_STRETCH = 0.25;
   var POS_FIT = {};
@@ -614,10 +663,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var core = s / t;
     return core <= 60 ? core : core + (core - 60) * OVR_STRETCH;
   }
-  function ovrFor(attrs, pos) {
-    if (!attrs) return 1;
-    return clamp(Math.round(ovrRaw(attrs, pos === null ? 'SF' : pos)), 25, 99);
-  }
+  function shapeOvr(attrs, pos) { return clamp(Math.round(ovrRaw(attrs, pos)), 25, 99); }
   // v16: a player with a build (yours) reads 99 when the build is finished; everyone else uses the league formula
   function hasBuild(p) { return !!(p && p.build && typeof p.build === 'object' && p.build[ATTR_KEYS[0]] != null); }
   function ovr(p) {
@@ -1322,14 +1368,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
     return a;
   }
-  // solve the overall level g so the OVR hits the target; specialise (stretch the leans) if the sum passes TOTAL_MAX
+  // solve the overall level g so the OVR hits the target; specialise (stretch the leans) if the sum passes SHAPE_MAX
   function solveTalents(plan, caps, pos, target) {
     var a, sp = 1;
     for (var tries = 0; tries < 8; tries++) {
       var lo = -0.6, hi = 1.6;
-      for (var it = 0; it < 22; it++) { var mid = (lo + hi) / 2; if (ovrFor(talentAttrs(plan, caps, mid, sp), pos) < target) lo = mid; else hi = mid; }
+      for (var it = 0; it < 22; it++) { var mid = (lo + hi) / 2; if (shapeOvr(talentAttrs(plan, caps, mid, sp), pos) < target) lo = mid; else hi = mid; }
       a = talentAttrs(plan, caps, hi, sp); a._g = hi;
-      if (totalAttrs(a) <= TOTAL_MAX) return a;
+      if (totalAttrs(a) <= SHAPE_MAX) return a;
       sp += 0.25;
     }
     return a;
@@ -1362,18 +1408,55 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (archetypeOf(cand, look, pos).id === fl) { a = cand; break; }
     }
     a = a || first;
-    fitBudget(a, ATTR_MIN);
+    fitBudget(a, ATTR_MIN, SHAPE_MAX);
     var nm = o.name || genName(st, surnames);
     var age = o.age || clamp(Math.round(26 + gauss(st) * 3.5 - (target < 60 ? 2 : 0)), 19, 36);
     var p = { id: 'p' + (st.league.nextId++), name: nm.name, first: nm.first, last: nm.last, nickname: nm.nick || null,
-      pos: pos, number: 0, age: age, look: look, attrs: a, ovr: ovrFor(a, pos), archetype: null, potential: null, star: false,
+      pos: pos, number: 0, age: age, look: look, attrs: a, ovr: shapeOvr(a, pos), archetype: null, potential: null, star: false,
       superstar: false, seed: ri(st, 1, 999999), flavor: fl, yrs: 0, as: 0, rings: 0, origin: origin };
     if (o.superstar) p.superstar = true;
     p.traits = makeTraits(origin, leagueTraitBase(st, p));
-    if (p.ovr > maxO) { developAttrs(a, look, pos, maxO, age, origin); p.ovr = ovrFor(a, pos); }
+    p.attrs = roundOut(a, pos, look, origin, target, p.id + ':' + p.seed);   // v109: no dice, so the same league comes out of the same seed
+    p.ovr = ovrFor(p.attrs, pos);
     setTools(p);
     setArch(p, pos);
     return p;
+  }
+  // ---- v109: well-rounded stars. The draft above is a specialist: his family's skills pushed up, everything else paid for it.
+  // roundOut turns him into a ballplayer of the same overall. ALLROUND is the usual distance from OVR of each rating for a
+  // complete player at the position; his height moves the skills that live near the rim; and every man has his own strong and
+  // weak jobs (fixed by his key), so one point guard rebounds and the next one defends. Weak skills come up toward that,
+  // strengths give a little back, and one shift lands the whole thing on the same OVR. The better he is, the more complete he
+  // is: role players stay specialists, stars mostly aren't, and a few stars still are. The body's ceilings always hold.
+  var ALLROUND = {   // layup, dunk, inside, mid, three, ft, dribble, pass, reb, perD, intD, steal, block
+    PG: [-4, -16, -19, -6, -9, -7, 1, -1, -24, -11, -32, -13, -38], SG: [-3, -8, -16, -4, -8, -6, -4, -9, -23, -8, -27, -13, -30],
+    SF: [-4, -6, -12, -7, -11, -10, -8, -9, -15, -8, -17, -15, -20], PF: [-7, -4, -3, -13, -20, -16, -18, -12, -5, -17, -6, -22, -10],
+    C: [-10, -4, 0, -18, -28, -22, -28, -15, 0, -28, 0, -30, 0] };
+  var TALL_FX = { dunk: 1, inside: 1.5, reb: 2, intD: 2, block: 2, dribble: -1, three: -0.5 };   // rating points per inch over his position
+  var JOB_KEYS = [['layup', 'dunk', 'inside'], ['mid', 'three', 'ft'], ['dribble', 'pass'], ['perD', 'steal'], ['intD', 'block'], ['reb']], JOB_OF = {};
+  JOB_KEYS.forEach(function (L, i) { L.forEach(function (k) { JOB_OF[k] = i; }); });
+  function fixedBell(key) {   // a number with a spread of 1 that belongs to a key: the same every time, no dice
+    var h = strHash(key) >>> 0, r = function () { h = (h + 0x6D2B79F5) >>> 0; var t = Math.imul(h ^ (h >>> 15), h | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    return (r() + r() + r() - 1.5) * 2;
+  }
+  // keep (optional): a rating this far past his body's ceiling is not touched
+  function roundOut(attrs, pos, look, origin, target, key, keep) {
+    pos = normPos(pos);
+    var A = ALLROUND[pos], dh = clamp(normLook(look, pos).h - POS_H[pos], -5, 5), much = clamp(0.22 + 0.53 * clamp((target - 64) / 26, 0, 1) + 0.16 * fixedBell(key + 'much'), 0.05, 0.9);
+    var b = {}, cap = {}, fixed = {}, job = JOB_KEYS.map(function (L, i) { return fixedBell(key + 'job' + i) * 6; });
+    ATTR_KEYS.forEach(function (k, i) {
+      var want = target + A[i] + dh * (TALL_FX[k] || 0) + job[JOB_OF[k]] + fixedBell(key + k) * 3, d = want - attrs[k];
+      b[k] = attrs[k] + d * (d > 0 ? much : much * 0.5);
+      var body = capWithOrigin(look, k, pos, origin);
+      cap[k] = Math.max(attrs[k], Math.min(97, body));
+      if (keep && attrs[k] >= body + keep) fixed[k] = attrs[k];
+    });
+    var at = function (x) { var o = {}; ATTR_KEYS.forEach(function (k) { o[k] = fixed[k] || clamp(Math.round(b[k] + x), ATTR_MIN, cap[k]); }); return o; };
+    var lo = -45, hi = 45;
+    for (var it = 0; it < 16; it++) { var mid = (lo + hi) / 2; if (ovrFor(at(mid), pos) < target) lo = mid; else hi = mid; }
+    var a = at(hi);
+    fitBudget(a, ATTR_MIN);
+    return a;
   }
   // Development / decline that keeps the player's shape (contract v5): growth goes mostly into the skills the player is
   // already good at relative to the body cap (gain ~ fraction x room left), decline takes the athletic skills first with age.
@@ -1387,7 +1470,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var a = {};
       ATTR_KEYS.forEach(function (k) {
         var v = a0[k], c = caps[k], f = clamp((v - GEN_FLOOR) / Math.max(1, c - GEN_FLOOR), 0, 1), d;
-        if (lam >= 0) d = lam * (c - v) * (0.35 + 0.65 * f) * (w ? w[k] : 1);
+        if (lam >= 0) d = lam * (c - v) * (0.55 + 0.45 * f) * (w ? w[k] : 1);
         else d = lam * (v - GEN_FLOOR) * (0.5 + (age >= 30 ? 0.6 : 0.25) * (ATHLETIC[k] || 0)) * 0.5 * (w ? w[k] : 1);
         a[k] = clamp(Math.round(v + d), ATTR_MIN, c);
       });
@@ -1403,7 +1486,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var aLo = at(lo), aHi = at(hi);   // pick the side that lands closest to the target (ties: the higher one)
     best = Math.abs(ovrFor(aLo, pos) - target) < Math.abs(ovrFor(aHi, pos) - target) ? aLo : aHi;
     ATTR_KEYS.forEach(function (k) { attrs[k] = best[k]; });
-    fitBudget(attrs, ATTR_MIN);
+    fitBudget(attrs, ATTR_MIN, Math.max(TOTAL_MAX, totalAttrs(a0)));   // v109: the budget never takes back what a man already has
     return attrs;
   }
 
@@ -1480,13 +1563,18 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // UI: a team's offensive identity (scheme, stars, play mix, roles, fit)
   function teamIdentity(st, teamId) { var pl = teamPlan(st, teamId || st.player.teamId); return pl ? pl.view : null; }
 
-  var RATE_W = [0.17, 0.15, 0.14, 0.13, 0.12, 0.1, 0.1, 0.09];
+  // v109 (Shine: "it's not even like this formula is winning games, so many teams are around the same wins"). A team used to be
+  // the plain average of its top eight, so a superstar was worth hardly more than a good starter and, once the cap had spread
+  // the talent out, every team won 35 to 47. In real basketball a great player wins many times what a decent one does.
+  // Every STAR_T points of OVR multiply what a man brings by e (so a 95 brings about two and a half times what an 85 does), and the best
+  // men play the most and decide the most (RATE_W).
+  var RATE_W = [0.2, 0.17, 0.15, 0.13, 0.11, 0.09, 0.08, 0.07], STAR_T = 11, RATE_A = 60.6, RATE_B = 0.82;
+  function starValue(o) { return STAR_T * Math.exp((o - 75) / STAR_T); }
   function computeRating(t) {
     var o = t.roster.map(function (p) { return p.ovr; }).sort(function (a, b) { return b - a; }), s = 0, tw = 0;
-    for (var i = 0; i < RATE_W.length && i < o.length; i++) { s += o[i] * RATE_W[i]; tw += RATE_W[i]; }
-    var base = s / Math.max(0.01, tw);
-    // calibrated so a typical starting five + bench lands around the classic 60–86 scale
-    return clamp(Math.round(base - 1 + ((t.coach ? t.coach.rating : 74) - 74) * 0.12), 50, 95);
+    for (var i = 0; i < RATE_W.length && i < o.length; i++) { s += starValue(o[i]) * RATE_W[i]; tw += RATE_W[i]; }
+    // on the classic 60-90 scale
+    return clamp(Math.round(RATE_A + RATE_B * s / Math.max(0.01, tw) + ((t.coach ? t.coach.rating : 74) - 74) * 0.12), 50, 95);
   }
   function sortRoster(t) { t.roster.sort(function (a, b) { return b.ovr - a.ovr || (b.superstar - a.superstar); }); }
   function starFlags(list) { // list sorted desc; top 1 always, #2 if within 8
@@ -2035,10 +2123,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var r = t.roster.slice(0, 8);
     return { tools: teamTools(t), hustle: avgTrait(r, 'hustle'), mind: r.length ? r.reduce(function (s, x) { return s + clutchMind(x); }, 0) / r.length : 50 };
   }
+  var WIN_W = 7.8;   // how many rating points of difference make the better team about a 73% favourite (v109: 8.5 before)
   function simGame(st, a, b, aHome, big) {
     var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
     var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools;
-    var p = 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / 8.5));
+    var p = 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / WIN_W));
     var aWin = chance(st, p);
     var pace = (coachStyle(a).pace * planPace(st, a) + coachStyle(b).pace * planPace(st, b)) / 2;
     var base = Math.round((98 + gauss(st) * 6) * pace), margin = 1 + Math.round(Math.abs(gauss(st)) * 8 + Math.abs(a.rating - b.rating) * 0.25);
@@ -2110,7 +2199,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (!a || !b) return 0.5;
     var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
     var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools;
-    return 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / 8.5));
+    return 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / WIN_W));
   }
   function standings(st) {
     return st.league.teams.map(function (t) {
@@ -2388,7 +2477,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       fitBudget(p.attrs, function (k) { return base[k]; });
     }
     st.league.teams.forEach(function (t) {
-      (t.roster || []).forEach(function (r) { fitBudget(r.attrs, ATTR_MIN); r.ovr = ovrFor(r.attrs, r.pos); });
+      (t.roster || []).forEach(function (r) { fitBudget(r.attrs, ATTR_MIN, SHAPE_MAX); r.ovr = shapeOvr(r.attrs, r.pos); });
       refreshTeam(t);
     });
     refreshSuperstars(st, false);
@@ -3685,13 +3774,15 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var STAT_MODEL = 2, HIST_GAMES = 82, STAT_KEYS = ['g', 'gs', 'min', 'pts', 'oreb', 'reb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta'];
   var NSK = STAT_KEYS.length, SI = {}; STAT_KEYS.forEach(function (k, i) { SI[k] = i; });
   var HIST_TOP = 25, GAME_LOG_N = 5, YEAR0 = 2026;
-  var REB_K = 2.4, REB_36 = 4.7;   // how steep the rating is, and what a 60 pulls down in 36 minutes
+  var REB_K = 2.2, REB_36 = 4.8;   // how steep the rating is, and what a 60 pulls down in 36 minutes
   // Rebounds (Shine): "high rebound = more rebounds". A man's pull on the glass is his Rebound rating, times his minutes. Nothing else.
   function rebPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.reb) || 50) / 60, REB_K); }
   function rebPer36(p) { return REB_36 * rebPull(p); }
   // Assists work the same way: a man's part of his team's assists is his Passing rating, times his minutes. The scheme
   // comes second: its floor general (or a star who runs the offense) has the ball more.
-  var AST_K = 2.6;
+  // v109 (Shine: "kobe is one of the biggest ball hogs in nba history and he averaged like 4 assists a game"): whoever has the
+  // ball finds people. AST_USE: how much a man's part of the offense, next to his teammates', adds to his Passing
+  var AST_K = 2.6, AST_USE = 0.32;
   function astPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.pass) || 50) / 60, AST_K); }
   // Blocks (v106, Shine: "a 99 block should be around the 3's, 3.4's, with height having a slight role"). A man's blocks
   // are his own, not a cut of a fixed team total: of the two-pointers the other team takes while he is on the floor, a 99
@@ -3819,10 +3910,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var glass = function (L) { return L.min * rebPull(L.pl); };
     scatter(st, others, orebN, glass, 'oreb');
     scatter(st, others, drebN, glass, 'dreb');
+    var ballN = 0, ballM = 0; others.forEach(function (L) { ballN += shotRate(L.pl, plan) * L.min; ballM += L.min; });
+    var ball = ballN / Math.max(1, ballM) || 1;
     scatter(st, others, astN, function (L) {
       var x = L.pl, r = plan && plan.roles ? plan.roles[x.id] : null, ty = plan && plan.info && plan.info[x.id] ? plan.info[x.id].ty.type : '';
       var rm = r === 'creator' ? 1.4 : (r === 'star' || r === 'costar') && /playmaker|playshooter|hub/.test(ty) ? 1.35 : r === 'star' ? 1.1 : 1;
-      return L.min * astPull(x) * rm * tMul(x, 'share', 0.7, 1.35);
+      return L.min * astPull(x) * rm * Math.pow(clamp(shotRate(x, plan) / ball, 0.5, 2.5), AST_USE) * tMul(x, 'share', 0.7, 1.35);
     }, 'ast');
     var role = function (x) { return plan && plan.roles ? plan.roles[x.id] : null; };
     // v9.2: ball hawks are the steal (steal + perimeter D) and block (block + interior D) leaders; stoppers and anchors more so
@@ -5135,7 +5228,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       seasonAvg: seasonAvg, myHonors: myHonors, legendChase: legendChase, makeCoach: makeCoach, POSITIONS: POSITIONS, ageLeague: ageLeague,
       findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genFringe: genFringe, leaveLeague: leaveLeague });
     var Co = ColMod();   // v103
-    if (Co) Co.bind({ genProspect: genProspect, growTo: growTo, ovrFor: ovrFor, setArch: setArch, makeTraits: makeTraits, addNews: addNews, yearOf: yearOf, fmtHeight: fmtHeight, LAST: LAST,
+    if (Co) Co.bind({ genProspect: genProspect, roundOut: roundOut, growTo: growTo, ovrFor: ovrFor, setArch: setArch, makeTraits: makeTraits, addNews: addNews, yearOf: yearOf, fmtHeight: fmtHeight, LAST: LAST,
       names: function (st) { return (st.league._names = st.league._names || buildNameSet(st)); },
       agePro: function (st, p) { agePlayer(st, { name: '', roster: [] }, p, null); } });
   })();
@@ -5792,7 +5885,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     offers: offers, signOffer: signOffer, startNextSeason: startNextSeason,
     archetypeOf: archetypeOf, potentialOf: potentialOf, exhibition: exhibition, setMyTend: setMyTend, attrCap: attrCap, previewAttrs: previewAttrs, teamRoster: teamRoster, leagueLeaders: leagueLeaders,
     // extras (not in contract, optional for UI)
-    kit: kit, timingFor: timingFor, GameSession: GameSession, ovrFor: ovrFor, physicals: physicals, buildOf: buildOf, weightForBuild: weightForBuild, fmtHeight: fmtHeight, fmtWeight: fmtWeight,
+    kit: kit, timingFor: timingFor, GameSession: GameSession, ovrFor: ovrFor, jobsOf: jobsOf, roundOut: roundOut, shapeOvr: shapeOvr, physicals: physicals, buildOf: buildOf, weightForBuild: weightForBuild, fmtHeight: fmtHeight, fmtWeight: fmtWeight,
     findPlayer: findPlayer, groupOf: groupOf, capFor: capFor,
     // coaching brain: roster-driven offensive identity for a team (null if coach.js is missing)
     teamIdentity: teamIdentity, teamRotation: teamRotation,
