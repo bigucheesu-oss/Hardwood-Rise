@@ -785,7 +785,7 @@
     }
     H.think = m.shot < 5 ? 0.15 : (0.45 + m.R() * 0.55) * (m.shot > 12 ? 1.35 : 1);
     if (m.shot < 2.8 && m.clock > m.shot) forced = true;   // the jumper now takes ~0.5s to get up: decide in time
-    var sc = m.shot, thr = forced || sc < 3 ? 0 : sc < 7 ? 0.8 : sc < 13 ? 0.98 : sc < 17 ? 1.06 : 1.14;   // v118 (0.96, 1.05): there is more coming than there was, so early on they run it
+    var sc = m.shot, thr = forced || sc < 3 ? 0 : sc < 7 ? 0.8 : sc < 13 ? 0.98 : sc < 17 ? 1.06 : 1.14;   // v120 (0.96, 1.05): there is more coming than there was, so early on they run it
     var me = m._shotEV(H, 0), mev = me.ev;
     // v11.8 (Shine: "passing the ball and chucking it up contested"): a hand in the face is a reason not to shoot, not just
     // a lower make chance. Early in the clock he wants it clean; late he'll live with some of a contest.
@@ -4668,7 +4668,7 @@
   // the clear-out: his four teammates go to the far side, away from the man on the iso
   SPOTS.ldeep = [3.4, 6.5]; SPOTS.rdeep = [3.4, -6.5];   // the deep wing, between the wing and the corner
   var CLEAR_SH = { top: ['lcorner', 'rcorner', 'ldeep', 'rdeep', 'top'], l: ['rcorner', 'rwing', 'rslot', 'lcorner', 'top'], r: ['lcorner', 'lwing', 'lslot', 'rcorner', 'top'] };
-  var CLEAR_NS = { top: ['ldeep', 'rdeep', 'lcorner', 'rcorner', 'top'], l: ['rslot', 'rwing', 'rcorner', 'top', 'lcorner'], r: ['lslot', 'lwing', 'lcorner', 'top', 'rcorner'] };   // (v118: not standing next to him at the top)
+  var CLEAR_NS = { top: ['ldeep', 'rdeep', 'lcorner', 'rcorner', 'top'], l: ['rslot', 'rwing', 'rcorner', 'top', 'lcorner'], r: ['lslot', 'lwing', 'lcorner', 'top', 'rcorner'] };   // (v120: not standing next to him at the top)
   var CLEAR_BIG = { top: ['rdunk', 'ldunk', 'lcorner', 'rcorner', 'ldeep', 'rdeep'], l: ['rdunk', 'rcorner', 'rwing', 'lcorner'], r: ['ldunk', 'lcorner', 'lwing', 'rcorner'] };
   MP._clearSpots = function (T, L) {
     var m = this, off = m.off, side = Math.abs(L.z) < 1.8 ? 'top' : L.z > 0 ? 'l' : 'r', c0 = off.clear;
@@ -6145,7 +6145,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   var c116BP = MP.bestPass;
   MP.bestPass = function () { var i = this.warm ? -1 : this.readMan(); return i >= 0 ? i : c116BP.call(this); };
 
-  // ------------------------------------------------------------------ v118 (Shine): OFF THE BALL
+  // ------------------------------------------------------------------ v120 (Shine): OFF THE BALL
   // "players should move around more realistically off ball like a actual basketball team". They had a spot each and stood on it.
   // Now the four without the ball play off it, by the rules every team is taught, whoever is on the floor:
   //   fill      the ball has a place on the arc, and the spots around it belong to that place (FILL). When the ball moves, or
@@ -6163,7 +6163,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     lin: ['lwing', 'top', 'rwing', 'rcorner'] };
   function flip(n) { return n === 'top' ? n : (n.charAt(0) === 'l' ? 'r' : 'l') + n.slice(1); }
   function onRing(n) { return RING.indexOf(n) >= 0; }
-  MP._mine118 = function (p) { return p.isMe && !this.autoMe; };
+  MP._yours = function (p) { return p.isMe && !this.autoMe; };
   // the place on the arc this man is at ('lin' / 'rin': inside it). It takes a real step toward the next one to change it
   MP._ringAt = function (T, p, was) {
     var hx = T.s * HX, b = 'top', bd = 1e9;
@@ -6178,7 +6178,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   // may the motion move him: not the ball, not you, not a man who already has a job
   MP._moFree = function (p) {
     var m = this, off = m.off, M = off.mo, S = off.screen, P = M && M.pin;
-    return p !== m.ball.holder && !m._mine118(p) && !p.act && !p.post && !p.finishNow && !(p.cutT > 0) && !(S && S.by === p) && !(P && (P.by === p || P.to === p)) && !(m.ball.pass && m.ball.pass.to === p);
+    return p !== m.ball.holder && !m._yours(p) && !p.act && !p.post && !p.finishNow && !(p.cutT > 0) && !(S && S.by === p) && !(P && (P.by === p || P.to === p)) && !(m.ball.pass && m.ball.pass.to === p);
   };
   MP._moGo = function (p, spot, wait) { p.next = { s: spot, t: this.time + (wait == null ? 0.12 + 0.3 * this.R() - 0.1 * p.mind : wait) }; };
   function goal(p) { return p.next ? p.next.s : p.spot; }
@@ -6189,7 +6189,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     var want = left ? L.slice() : L.map(flip), men = [];
     T.p.forEach(function (p) {
       if (p === H) return;
-      if (m._mine118(p)) { taken.push(m._ringAt(T, p)); taken.push(p.spot); return; }
+      if (m._yours(p)) { taken.push(m._ringAt(T, p)); taken.push(p.spot); return; }
       var P = M.pin; if (P && P.to === p) { taken.push(P.spot); return; }
       if (P && P.by === p && !P.big) return;
       if (onRing(goal(p)) && !p.post && !(off.screen && off.screen.by === p) && !(p.cutT > 0)) men.push(p);
@@ -6208,7 +6208,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   };
   // the open spot for a man coming back out after a cut: far from the ball, near him
   MP._outTo = function (T, p, at) {
-    var m = this, H = m.ball.holder, used = T.p.filter(function (o) { return o !== p; }).map(function (o) { return o === H ? at : m._mine118(o) ? m._ringAt(T, o) : goal(o); }), b = null, bc = 1e9;
+    var m = this, H = m.ball.holder, used = T.p.filter(function (o) { return o !== p; }).map(function (o) { return o === H ? at : m._yours(o) ? m._ringAt(T, o) : goal(o); }), b = null, bc = 1e9;
     RING.forEach(function (n, i) {
       if (used.indexOf(n) >= 0) return;
       var s = spotXY(T, n), c = hyp(s.x - p.x, s.z - p.z) - 0.5 * (H ? hyp(s.x - H.x, s.z - H.z) : 0);
@@ -6337,12 +6337,12 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
       else if (goal(big).charAt(0) === hs) m._moGo(big, (hs === 'l' ? 'r' : 'l') + 'dunk', 0);
     }
   };
-  var c118Off = MP._offense;
-  MP._offense = function (T, D, dt) { if (this._moOn(T)) this._motionTick(T, dt); return c118Off.call(this, T, D, dt); };
-  var c118OB = MP._offBall;
+  var cOBOff = MP._offense;
+  MP._offense = function (T, D, dt) { if (this._moOn(T)) this._motionTick(T, dt); return cOBOff.call(this, T, D, dt); };
+  var cOBOB = MP._offBall;
   MP._offBall = function (T, p, dt) {
-    var m = this, off = m.off, M = off && off.mo; c118OB.call(m, T, p, dt);
-    if (!M || !m._moOn(T) || m._mine118(p)) return;
+    var m = this, off = m.off, M = off && off.mo; cOBOB.call(m, T, p, dt);
+    if (!M || !m._moOn(T) || m._yours(p)) return;
     var P = M.pin, H = m.ball.holder;
     if (P && (P.by === p || P.to === p) && !p.act && !(m.ball.pass && m.ball.pass.to === p)) { m._pinTick(T, p, P); return; }
     if (!H || H.team !== T.t || H.drive || !m._moFree(p)) { p.fid = null; return; }
@@ -6363,28 +6363,28 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   };
   // the passer sees the shooter come off the screen after his own delay
   MP._offRead = function (T, H) {
-    var m = this, M = m.off && m.off.mo, C = M && M.came; if (!C || H === C.p || H.act || H.drive || H.postUp || m._mine118(H) || H.hold < 0.15) return false;
+    var m = this, M = m.off && m.off.mo, C = M && M.came; if (!C || H === C.p || H.act || H.drive || H.postUp || m._yours(H) || H.hold < 0.15) return false;
     if (C.eye !== H) { C.eye = H; C.see = Math.max(m.time, C.t) + m._lag(H, 0.42, 0.36); }
     if (m.time < C.see || C.p.act || !m._laneClear(H, C.p)) return false;
     var w = m._passWorth(H, C.p, T.s * HX); M.came = null; if (w.v < 0.9 || w.room < 0.9) return false;
     m._passTo(H, C.p, 'pass'); var q = m.ball.pass; if (q) C.p.fed = { t: m.time + q.T, by: H }; m._ev('offball', { k: 'hit', who: H.name, to: C.p.name, team: T.t }); return true;
   };
-  var c118H = MP._handler;
-  MP._handler = function (T, D, H, dt, forced) { if (!forced && this._moOn(T) && this._offRead(T, H)) return; return c118H.apply(this, arguments); };
-  var c118Me = MP._meant;
-  MP._meant = function (p, q) { var P = this.off && this.off.mo && this.off.mo.pin; return !!(P && P.by === p && P.st === 0 && q === this._defOf(P.to)) || c118Me.call(this, p, q); };
-  var c118NP = MP._newPoss;
-  MP._newPoss = function () { this.all.forEach(function (p) { p.next = p.fid = null; p.moCut = false; p.flash = 0; }); return c118NP.apply(this, arguments); };
+  var cOBH = MP._handler;
+  MP._handler = function (T, D, H, dt, forced) { if (!forced && this._moOn(T) && this._offRead(T, H)) return; return cOBH.apply(this, arguments); };
+  var cOBMe = MP._meant;
+  MP._meant = function (p, q) { var P = this.off && this.off.mo && this.off.mo.pin; return !!(P && P.by === p && P.st === 0 && q === this._defOf(P.to)) || cOBMe.call(this, p, q); };
+  var cOBNP = MP._newPoss;
+  MP._newPoss = function () { this.all.forEach(function (p) { p.next = p.fid = null; p.moCut = false; p.flash = 0; }); return cOBNP.apply(this, arguments); };
 
   // the other side of it: a man who runs has to be run with, and a shooter coming off a screen is chased, not watched. How soon
   // the defender knows it is coming is his IQ
-  var c118Def = MP._defense;
+  var cOBDef = MP._defense;
   MP._defense = function (D, O, dt) {
-    c118Def.call(this, D, O, dt);
+    cOBDef.call(this, D, O, dt);
     var m = this, off = m.off, M = off && off.mo, H = m.ball.holder; if (!M || !m._moOn(O) || !H || H.team !== O.t || H.drive || H.postUp) return;
     var hx = O.s * HX, P = M.pin;
     D.p.forEach(function (d) {
-      var a = m._manOf(d); if (!a || a === H || d.guardBall || d.act || d.stun > 0 || m._mine118(d) || a.cutT > 0) return;
+      var a = m._manOf(d); if (!a || a === H || d.guardBall || d.act || d.stun > 0 || m._yours(d) || a.cutT > 0) return;
       var sp = hyp(a.vx, a.vz), dd = dist(d, a), chase = P && P.to === a && P.t > 0.35 - 0.3 * d.mind || M.came && M.came.p === a;
       if (chase) { var h = dHoop(a, hx) || 1, k = clamp(1.25 - (g(a.a, 'three') - 75) / 60, 0.8, 1.4); setT(d, a.x + a.vx * 0.12 + (hx - a.x) / h * k, a.z + a.vz * 0.12 - a.z / h * k, dd > 1.6 ? 'sprint' : 'run'); }
       else {
