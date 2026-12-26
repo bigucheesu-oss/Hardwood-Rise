@@ -2126,14 +2126,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // contract v8: a rotation's intangibles (top 8 by OVR): hustle helps every night, composure mostly in the playoffs
   // v107: how much better a team plays than its overalls say, in OVR points: its regulars' traits, the best men counting most
   function teamTools(t) { var T = ToolsMod(), s = 0, w = 0; t.roster.slice(0, RATE_W.length).forEach(function (p, i) { s += T.edge(p) * RATE_W[i]; w += RATE_W[i]; }); return w ? s / w : 0; }
+  // v119: the same for its badges (next to what a team of its overalls usually has), and how much of the gene closes its games
+  function teamBadges(t) { var B = BadgeMod(), s = 0, w = 0; if (!B) return 0; t.roster.slice(0, RATE_W.length).forEach(function (p, i) { s += B.edge(p) * RATE_W[i]; w += RATE_W[i]; }); return w ? s / w : 0; }
+  function teamGene(t) { var B = BadgeMod(), n = 0; if (B) t.roster.slice(0, 6).forEach(function (p, i) { if (B.of(p).gene) n += i < 3 ? 1 : 0.5; }); return Math.min(2, n); }
   function teamTraits(t) {
     var r = t.roster.slice(0, 8);
-    return { tools: teamTools(t), hustle: avgTrait(r, 'hustle'), mind: r.length ? r.reduce(function (s, x) { return s + clutchMind(x); }, 0) / r.length : 50 };
+    return { tools: teamTools(t) + teamBadges(t), clutch: teamGene(t), hustle: avgTrait(r, 'hustle'), mind: r.length ? r.reduce(function (s, x) { return s + clutchMind(x); }, 0) / r.length : 50 };
   }
   var WIN_W = 7.8;   // how many rating points of difference make the better team about a 73% favourite (v109: 8.5 before)
   function simGame(st, a, b, aHome, big) {
     var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
-    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools;
+    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools + (ta.clutch - tb.clutch) * (big ? 0.5 : 0.3);
     var p = 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / WIN_W));
     var aWin = chance(st, p);
     var pace = (coachStyle(a).pace * planPace(st, a) + coachStyle(b).pace * planPace(st, b)) / 2;
@@ -2205,7 +2208,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     a = team(st, a); b = team(st, b);
     if (!a || !b) return 0.5;
     var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
-    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools;
+    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools + (ta.clutch - tb.clutch) * (big ? 0.5 : 0.3);
     return 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / WIN_W));
   }
   function standings(st) {
@@ -2259,7 +2262,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var parts = String(p.name).split(' ');
     return { id: 'me', isMe: true, name: p.name, first: parts[0], last: parts.length > 1 ? parts[parts.length - 1] : p.name,
       nickname: p.nickname || null, nickSrc: p.nickSrc || null, nickWhy: nickWhy(p, true), legendOf: p.legendOf || null,
-      origin: p.origin || 'normal', origin2: p.origin2 || null, traits: copy(p.traits || makeTraits('normal')), ath: myTools(p).ath, iq: p.iq, originPick: !!p.originPick, tendOv: p.tendOv ? copy(p.tendOv) : undefined,
+      origin: p.origin || 'normal', origin2: p.origin2 || null, traits: copy(p.traits || makeTraits('normal')), ath: myTools(p).ath, iq: p.iq, gene: !!p.gene, originPick: !!p.originPick, tendOv: p.tendOv ? copy(p.tendOv) : undefined,
       yrs: hon.yrs, as: hon.as, rings: hon.rings, asAll: hon.asAll, ringsAll: hon.ringsAll,
       pos: p.position, number: p.number, age: p.age, look: p.look, attrs: copy(p.attrs), build: hasBuild(p) ? copy(p.build) : undefined,
       ovr: ovr(p), archetype: p.archetype || archetypeOf(p.attrs, p.look, p.position),
@@ -2833,6 +2836,20 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (nodeTend === undefined) { try { nodeTend = typeof require === 'function' ? require('./tendencies.js') : null; } catch (e) { nodeTend = null; } }
     return nodeTend;
   }
+  // v119 (Shine): badges and the Clutch Gene (badges.js)
+  var nodeBadges = null;
+  try { if (typeof window === 'undefined' && typeof require === 'function') nodeBadges = require('./badges.js'); } catch (e) { nodeBadges = null; }
+  function BadgeMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Badges) || nodeBadges; }
+  function badgeW(p) { var B = BadgeMod(); try { return B && p ? B.weights(p) : {}; } catch (e) { return {}; } }
+  // what his badges add to a shot in a simmed game: the average of what they do over the looks he gets
+  function badgeShot(p, k, w) {
+    w = w || badgeW(p);
+    var v = function (id) { return w[id] || 0; };
+    return k === 'three' ? 0.009 * v('catch') + 0.007 * v('closeout') + 0.006 * v('corner') + 0.004 * v('range') + 0.005 * v('creator') + 0.004 * v('heat')
+      : k === 'mid' ? 0.011 * v('creator') + 0.006 * v('closeout') + 0.004 * v('heat') : k === 'post' ? 0.022 * v('post') : 0.008 * v('acrobat') + 0.008 * v('poster') + 0.003 * v('heat');
+  }
+  function badgeStop(p, k) { var w = badgeW(p); return k === 'three' || k === 'mid' ? 0.008 * (w.artist || 0) : 0.014 * (w.rim || 0); }
+  var GENE_SHOT = 0.05, GENE_FT = 0.04;   // what the gene is worth on a shot, and at the line, with the game on it
   function tendOf(p) { var T = TendMod(); try { return T && p ? T.of(p) : null; } catch (e) { return null; } }
   function tLean(p, k) { var T = TendMod(), t = tendOf(p); return T && t ? T.lean(t[k], k) : 0; }
   function tMul(p, k, lo, hi) { var l = tLean(p, k); return l < 0 ? 1 + (1 - lo) * l : 1 + (hi - 1) * l; }
@@ -2994,10 +3011,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     this.momentum = 0; this.pending = null; this.done = null; this.slot = 0; this.momentsPlayed = 0; this.log = [];
     this.ovr = ovr(p);
     this.usRating = this.my.rating + (this.sat ? -2 : this.ovr <= 70 ? (this.ovr - 54 - V4_OVR_SHIFT) * 0.3 : (16 - V4_OVR_SHIFT) * 0.3 + (this.ovr - 70) * 0.12);
-    this.toolD = teamTools(this.my) - teamTools(this.opp) + (this.sat ? 0 : ToolsMod().edge(myTools(p)) * 0.2);   // v107
+    this.toolD = teamTools(this.my) - teamTools(this.opp) + (this.sat ? 0 : ToolsMod().edge(myTools(p)) * 0.2) + teamBadges(this.my) - teamBadges(this.opp);   // v107, v119
     this.box = {}; this._seen = {};
     this.me = { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: this.ovr, number: p.number,
-      traits: p.traits || makeTraits('normal'), age: p.age, ath: myTools(p).ath, iq: p.iq, tendOv: p.tendOv || undefined };   // v26: your hand-set tendencies (when the game plays for you)
+      traits: p.traits || makeTraits('normal'), age: p.age, ath: myTools(p).ath, iq: p.iq, tendOv: p.tendOv || undefined, gene: !!p.gene };   // v26: your hand-set tendencies (when the game plays for you)
     if (gl) { this.me.traits = Object.assign({}, this.me.traits, { composure: clamp(trait(this.me, 'composure') + gl.c, TRAIT_MIN, TRAIT_MAX) }); this.me.glow = { e: gl.e, c: gl.c }; }
     // lineups & rotations
     var usStart = startersOf(this.my.roster, this.sat ? null : p.position), themStart = startersOf(this.opp.roster, null), self = this;
@@ -3063,6 +3080,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var b = self.box[x.pl.id], dev = (b ? b.pts : 0) - teamPts * x.w / Math.max(0.01, tot);
       var cm = clutch && plan ? (x.pl.id === plan.goTo ? 1.8 : x.pl.id === plan.coStar ? 1.35 : 1) : 1;
       if (clutch) cm *= clamp(1 + (clutchMind(x.pl) - 50) / 120, 0.75, 1.4);   // v8: the calm want the ball late
+      if (clutch && badgeW(x.pl).gene) cm *= 1.5;                               // v119: and so does the man with the gene
       if (big) cm *= 1 + 0.5 * tunnel(x.pl);                                    // v8: tunnel vision, he wants it too
       if (iso) cm *= C.isoKeep(plan, floor, x.pl);                               // v10: an iso engine keeps it (compassion)
       return x.w * clamp(1 - dev / 22, 0.5, 1.5) * cm;
@@ -3126,17 +3144,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var mind = (clutchMind(sh) - 50) * 0.0012 * this._pressure(clutch);
     var legs = this.quarter >= 4 ? (trait(sh, 'compassion') - 50) * 0.0005 : 0;
     var tv = this._bigMoment(side) ? tunnel(sh) : 0;
-    q += mind + legs - 0.03 * tv;
+    var bg = badgeW(sh); q += mind + legs - 0.03 * tv + (clutch && bg.gene ? GENE_SHOT : 0);   // v119 the gene: on top of composure, never part of it
     var pFT = 0.075 + Math.max(0, a.layup - 65) * 0.001 + (mix && mix.rim ? mix.rim * 0.02 : 0), pTov = clamp(0.06 - (a.dribble + a.pass - 120) * 0.0004, 0.025, 0.09);
     var p3 = mix ? clamp((mix.three || 0) + cs.three * 0.5, 0, 0.95) : clamp(0.31 + (a.three - 65) * 0.009 - (a.inside - 65) * 0.003 + cs.three, 0.03, 0.62);
     if (tv) p3 = clamp(p3 + 0.08 * tv, 0, 0.95);
     var r = rnd(st), pts = 0, kind, shotK = null, myBlk = false;
     if (r < pFT) {
-      var pf = clamp(0.56 + (a.ft - 50) * 0.007, 0.45, 0.95);
+      var pf = clamp(0.56 + (a.ft - 50) * 0.007 + (clutch && bg.gene ? GENE_FT : 0), 0.45, 0.95);
       pts = (chance(st, pf) ? 1 : 0) + (chance(st, pf) ? 1 : 0); kind = 'ft' + pts;
     } else if (r < pFT + (1 - pFT - pTov) * p3) {
       shotK = 'three';
-      if (chance(st, 0.365 * f * (1 + (a.three - 70) * 0.005) - ((da.perD || 65) - 65) * 0.001 + q)) { pts = 3; kind = 'three'; } else kind = 'miss3';
+      if (chance(st, 0.365 * f * (1 + (a.three - 70) * 0.005) - ((da.perD || 65) - 65) * 0.001 + q + badgeShot(sh, 'three', bg) - badgeStop(dp, 'three'))) { pts = 3; kind = 'three'; } else kind = 'miss3';
     } else if (r < 1 - pTov) {
       var rimA = Math.max(a.layup, a.dunk, a.inside), rim, postK = false;
       if (mix) {
@@ -3147,6 +3165,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       } else rim = chance(st, clamp(0.5 + (rimA - a.mid) * 0.012, 0.15, 0.9));
       shotK = rim ? (postK ? 'post' : 'rim') : 'mid';
       var pr = rim ? 0.55 * f * (1 + (rimA - 70) * 0.004) - ((da.intD || 65) - 65) * 0.001 : 0.48 * f * (1 + (a.mid - 70) * 0.004) - ((da.perD || 65) - 65) * 0.001;
+      pr += badgeShot(sh, shotK, bg) - badgeStop(dp, shotK);
       if (chance(st, pr + q)) {
         pts = 2;
         if (!rim) kind = 'jumper';
@@ -3315,16 +3334,28 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // contract v8 intangibles
     var pr = this._pressure(this._mc || this._clutch());
     if (pr) p += (clutchMind(this.me) - 50) * 0.0012 * pr;
+    p += this._badgeOdds(o);   // v119
     if (o.id === 'pass') p -= 0.08 * this._tv();
     if (o.id === 'boxout') p += (trait(this.me, 'hustle') - 50) * 0.002;
     if (o.id === 'steal') p += (trait(this.me, 'hustle') - 50) * 0.001;
     if (o.timing) { p += timingBonus(t); if (t != null && t >= 0.95) p = Math.max(p, 0.6); }
     return clamp(p, 0.04, 0.96);
   };
+  // v119: your badges on the plays you make yourself, and the gene when it is the last shot
+  GP._badgeOdds = function (o) {
+    var w = badgeW(this.me), v = function (id) { return w[id] || 0; }, sit = this.pending && this.pending.sit && this.pending.sit.id, b = 0;
+    if (o.id === 'shoot3') b = 0.02 * v('catch') + (sit === 'wing' ? 0.03 * v('closeout') : 0) + 0.01 * v('range');
+    else if (o.id === 'mid') b = 0.03 * v('creator'); else if (o.id === 'rim') b = 0.015 * v('acrobat') + 0.015 * v('poster');
+    else if (o.id === 'post') b = 0.03 * v('post'); else if (o.id === 'cross') b = 0.03 * v('ankles'); else if (o.id === 'pass') b = 0.03 * v('dimer');
+    else if (o.id === 'steal') b = 0.02 * v('glove') + 0.01 * v('lanes'); else if (o.id === 'contest') b = 0.025 * v('artist') + 0.01 * v('rim'); else if (o.id === 'block') b = 0.02 * v('rim');
+    if (w.gene && this._mc && OPT[o.id].off) b += GENE_SHOT;
+    return b;
+  };
   GP._ftOdds = function (o, t) {
     var ft = this.state.player.attrs.ft, p = 0.5 + (ft - 50) * 0.008, cl = !!(this.pending && this.pending.clutch);
     if (this.energy < 50) p -= (50 - this.energy) * 0.003 * this._fatigue();
     if (cl) p -= 0.03;
+    if (cl && badgeW(this.me).gene) p += GENE_FT;   // v119
     var pr = this._pressure(cl);
     if (pr) p += (clutchMind(this.me) - 50) * 0.0012 * pr;   // v8: composure at the line
     if (o.timing) { p += timingBonus(t) * 0.8; if (t != null && t >= 0.95) p = Math.max(p, 0.85); }
@@ -3815,9 +3846,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var a = x.attrs || {}, rimA = Math.max(a.layup || 40, a.dunk || 40, a.inside || 40), mid = a.mid || 40, three = a.three || 40;
     var T = ToolsMod().off(x);   // v107: the athlete finishes, the smart one takes the right shot, the big body gets to the line
     var r3 = clamp(0.31 + (three - 65) * 0.009 - ((a.inside || 40) - 65) * 0.003 + (cs ? cs.three || 0 : 0) + 0.07 * tLean(x, 'shoot3') - 0.04 * tLean(x, 'drive'), 0.02, 0.66);
-    var p3 = clamp(0.365 * (1 + (three - 70) * 0.005) + T.iq * 0.012, 0.22, 0.46);
+    var W = badgeW(x), p3 = clamp(0.365 * (1 + (three - 70) * 0.005) + T.iq * 0.012 + badgeShot(x, 'three', W), 0.22, 0.47);
     var rimP = clamp(0.5 + (rimA - mid) * 0.012 + 0.08 * tLean(x, 'drive') + 0.05 * tLean(x, 'post') - 0.06 * tLean(x, 'shootMid'), 0.15, 0.92);
-    var p2 = rimP * clamp(0.55 * (1 + (rimA - 70) * 0.004) + T.ath * 0.03 + T.build * 0.012 + T.iq * 0.012, 0.4, 0.72) + (1 - rimP) * clamp(0.48 * (1 + (mid - 70) * 0.004) + T.iq * 0.02, 0.34, 0.6);
+    var p2 = rimP * clamp(0.55 * (1 + (rimA - 70) * 0.004) + T.ath * 0.03 + T.build * 0.012 + T.iq * 0.012 + badgeShot(x, tLean(x, 'post') > 0.4 ? 'post' : 'rim', W), 0.4, 0.73) + (1 - rimP) * clamp(0.48 * (1 + (mid - 70) * 0.004) + T.iq * 0.02 + badgeShot(x, 'mid', W), 0.34, 0.61);
     var ftr = clamp(0.2 + (Math.max(a.layup || 40, a.dunk || 40) - 65) * 0.003 + rimP * 0.08 - r3 * 0.15 + 0.04 * tLean(x, 'finish') + T.ath * 0.025 + T.build * 0.04, 0.08, 0.47);
     var pft = clamp(0.56 + ((a.ft || 50) - 50) * 0.007, 0.45, 0.95);
     return { r3: r3, p3: p3, p2: p2, ftr: ftr, pft: pft, ppa: (1 - r3) * 2 * p2 + r3 * 3 * p3 + ftr * pft };
@@ -3929,7 +3960,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }, 'ast');
     var role = function (x) { return plan && plan.roles ? plan.roles[x.id] : null; };
     // v9.2: ball hawks are the steal (steal + perimeter D) and block (block + interior D) leaders; stoppers and anchors more so
-    scatter(st, others, stlN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.steal, 1.9) * pw(x.attrs.perD, 0.8) * (role(x) === 'stopper' ? 1.3 : 1) * (hust(x) / 50) * tMul(x, 'steal', 0.6, 1.45) * tMul(x, 'lanes', 0.8, 1.2); }, 'stl');
+    scatter(st, others, stlN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.steal, 1.9) * pw(x.attrs.perD, 0.8) * (role(x) === 'stopper' ? 1.3 : 1) * (hust(x) / 50) * tMul(x, 'steal', 0.6, 1.45) * tMul(x, 'lanes', 0.8, 1.2) * (1 + 0.12 * (badgeW(x).glove || 0) + 0.12 * (badgeW(x).lanes || 0)); }, 'stl');
     // blocks: every man against the twos taken while he was out there (see blkRate); never more than the twos they missed
     var twos = O.sum.fga - O.sum.tpa, floorMin = 0, miss2 = twos, blkN = my ? my.blk : 0;
     lines.forEach(function (L) { floorMin += L.min / 5; });
@@ -3940,7 +3971,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (!top || top.blk <= 0) break;
       top.blk--;
     }
-    scatter(st, others, tovN, function (L) { var x = L.pl; return mm(L) * (0.4 + L.fga / 12) * pw(120 - (x.attrs.dribble || 60), 0.8) * tMul(x, 'contested', 0.9, 1.12) * tMul(x, 'chain', 0.92, 1.1) * (1 - 0.35 * ToolsMod().off(x).iq); }, 'tov');
+    scatter(st, others, tovN, function (L) { var x = L.pl; return mm(L) * (0.4 + L.fga / 12) * pw(120 - (x.attrs.dribble || 60), 0.8) * tMul(x, 'contested', 0.9, 1.12) * tMul(x, 'chain', 0.92, 1.1) * (1 - 0.35 * ToolsMod().off(x).iq) * (1 - 0.15 * (badgeW(x).handle || 0)); }, 'tov');
     B.lines.forEach(function (L) { L.reb = L.oreb + L.dreb; });
   }
   function avgSmart(lines) { var s = 0, m = 0; lines.forEach(function (L) { s += ToolsMod().off(L.pl).iq * L.min; m += L.min; }); return m ? s / m : 0; }
@@ -3978,7 +4009,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function meBoxEntry(st) {
     var p = st.player;
-    return { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: ovr(p), number: p.number, traits: p.traits || makeTraits('normal') };
+    return { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: ovr(p), number: p.number, traits: p.traits || makeTraits('normal'), gene: !!p.gene };
   }
   function myMinutesPlan(st) {   // what your coach has you down for: your role, and how much he trusts you
     var role = myRole(st), FOm = FOMod(), tr = FOm && st.fo ? FOm.minutesBonus(st) : 0;
@@ -4428,6 +4459,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       p.spotlight = 'won'; freed = true;
       addNews(st, 'THE SPOTLIGHT: ' + p.name + ' has nerves of steel now. The pressure doesn\'t touch him anymore');
     }
+    // v119: the clutch gene is proven on the floor. Every shot of yours in the clutch window counts, for good
+    var gene = null, BM = BadgeMod();
+    if (BM && (pr.gwMake || pr.gwMiss || pr.cMake || pr.cMiss)) {
+      var cr = p.clu || (p.clu = { gw: 0, mk: 0, ms: 0 });
+      cr.gw += pr.gwMake || 0; cr.mk += (pr.cMake || 0) + (pr.gwMake || 0); cr.ms += (pr.cMiss || 0) + (pr.gwMiss || 0);
+      if (!p.gene && BM.geneProof(cr).ok) { p.gene = 1; gene = 'new'; addNews(st, 'CLUTCH GENE: ' + p.name + ' keeps winning it at the end. The whole league knows who gets the last shot now'); }
+    }
     // fans
     // v25.2: fans level off as they near FAN_CAP (they used to compound without limit over a long career)
     var FAN_CAP = 25000000, F = Math.min(FAN_CAP, p.fans != null ? +p.fans : Math.round(15000 + (p.fame || 0) * 3000));
@@ -4443,7 +4481,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     p.fans = nf;
     var hz = hatersFromGame(st, s, o);
     return { composure: t.composure, delta: delta, loss: loss, mult: mult, gain: gain, why: why, freed: freed, spotlight: p.spotlight || null,
-      fans: nf, fansDelta: nf - Math.round(F), merch: 0, haters: hz.haters, hatersDelta: hz.d, hatersWhy: hz.why };
+      fans: nf, fansDelta: nf - Math.round(F), merch: 0, haters: hz.haters, hatersDelta: hz.d, hatersWhy: hz.why, gene: gene };
   }
   function applyResult(st, s) {
     var p = st.player, me = s.my, op = s.opp, us = s.score.us, them = s.score.them, win = us > them, L = s.myLine;
@@ -5369,7 +5407,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (id === 'me') {
       var mt = myTeam(st);
       return { id: 'me', isMe: true, name: p.name, last: String(p.name).split(' ').pop(), pos: p.position, attrs: p.attrs, look: p.look, ovr: ovr(p), number: p.number,
-        traits: p.traits || makeTraits('normal'), tendOv: p.tendOv || undefined, nickname: p.nickname || null, team: { id: mt.id, abbr: mt.abbr, primary: mt.primary, secondary: mt.secondary },
+        traits: p.traits || makeTraits('normal'), tendOv: p.tendOv || undefined, gene: !!p.gene, nickname: p.nickname || null, team: { id: mt.id, abbr: mt.abbr, primary: mt.primary, secondary: mt.secondary },
         star: true, superstar: false, archetype: (p.archetype && p.archetype.name) || '' };
     }
     var q = findAny(st, id); if (!q) return null;
@@ -5769,6 +5807,16 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         else if (v != null && isFinite(+v)) p.tendOv[k.id] = clamp(Math.round(+v), 0, 100);
       });
       if (!Object.keys(p.tendOv).length) delete p.tendOv;
+    }
+    var BM = BadgeMod();
+    if (BM && ch.bdOv) {   // v119: badges set by hand (0 none .. 4 Hall of Fame; the gene 0 or 1). null: back to what his ratings say
+      p.bdOv = p.bdOv || {};
+      BM.LIST.forEach(function (b) {
+        var v = ch.bdOv[b.id];
+        if (v === null || v === '') delete p.bdOv[b.id];
+        else if (v != null && isFinite(+v)) p.bdOv[b.id] = clamp(Math.round(+v), 0, b.gene ? 1 : 4);
+      });
+      if (!Object.keys(p.bdOv).length) delete p.bdOv;
     }
     if (ch.ovr != null && +ch.ovr !== p.ovr) cmSetOvr(p, +ch.ovr);
     if (ch.attrs) ATTR_KEYS.forEach(function (k) { if (ch.attrs[k] != null) p.attrs[k] = clamp(Math.round(+ch.attrs[k]) || ATTR_MIN, ATTR_MIN, ATTR_MAX); });

@@ -421,6 +421,56 @@ window.HR = window.HR || {};
       <details class="st-drop tnd"><summary><span>ALL ${T.KEYS.length}</span><small>${ov ? Object.keys(ov).length + ' SET BY YOU' : ''}</small><i class="chev"></i></summary><div class="tn-body">${tendGroups(t, ov)}</div></details>
       <button class="btn wide teal tn-edit" data-act="tndEdit">SET MY TENDENCIES</button></div>`;
   }
+  // ---------------------------------------------------------------- v119 badges and the Clutch Gene (badges.js)
+  const BDG = () => window.HR.Badges || null;
+  const bdList = raw => { try { return BDG() ? BDG().list(raw) : []; } catch (e) { return []; } };
+  const bdChip = x => `<span class="bd t${x.b.gene ? 'g' : x.tier}" style="--c:${x.T.c}">${BDG().svg(x.id, x.tier)}<span><b>${esc(x.b.name)}</b><small>${esc(x.b.gene ? 'Born with it' : x.T.n)}</small></span></span>`;
+  // anybody's: what he has. Tap for what each one does
+  let bdWho = null;
+  function badgesHTML(raw, name) {
+    const L = bdList(raw); if (!BDG()) return '';
+    bdWho = { raw, name };
+    return `<div class="sec bd-sec">BADGES${L.length ? ' · ' + L.length : ''}<button class="btn qbtn" data-act="bdInfo" data-arg="who" aria-label="What the badges do">?</button></div>
+      ${L.length ? `<button class="bds" data-act="bdInfo" data-arg="who">${L.map(bdChip).join('')}</button>` : '<p class="dim bd-none">No badges yet. They come with his ratings.</p>'}`;
+  }
+  const myBdRaw = () => { const P = state.player; return { id: 'me', isMe: true, name: P.name, attrs: P.attrs, gene: !!P.gene }; };
+  // yours, on the PLAYER tab: what you have, and the ones you are closest to
+  function badgeCard() {
+    const B = BDG(); if (!B || !state || !state.player) return '';
+    const raw = myBdRaw(), L = bdList(raw), P = state.player, near = B.LIST.map(b => ({ b, n: B.next(raw, b.id) })).filter(x => x.n && x.n.need <= 12).sort((x, y) => x.n.need - y.n.need).slice(0, 3);
+    return `<div class="card bd-card"><div class="sec bd-sec">YOUR BADGES${L.length ? ' · ' + L.length : ''}<button class="btn qbtn" data-act="bdInfo" data-arg="me" aria-label="What the badges do">?</button></div>
+      ${L.length ? `<div class="bds">${L.map(x => x.b.gene ? bdChip(x).replace('Born with it', 'Proven') : bdChip(x)).join('')}</div>` : '<p class="dim">No badges yet. Raise the ratings behind one and it is yours.</p>'}
+      ${near.length ? `<div class="bd-near"><small class="bd-nh">Closest</small>${near.map(({ b, n }) => bdNext(b, n)).join('')}</div>` : ''}
+      ${P.gene ? '' : bdProof(P.clu)}
+      <button class="btn wide teal" data-act="bdInfo" data-arg="me">ALL BADGES</button></div>`;
+  }
+  const bdFrom = b => Object.keys(b.from).sort((x, y) => b.from[y] - b.from[x]).map(k => ALAB(k)).join(', ');
+  const bdNext = (b, n) => `<div class="bd-nx" style="--c:${BDG().TIERS[n.tier].c}">${BDG().svg(b.id, n.tier)}<div><p><b>${esc(b.name)}</b> ${esc(BDG().TIERS[n.tier].n)}: ${n.need} more</p><span class="bar"><i style="width:${clamp((n.at - n.from) / Math.max(1, n.to - n.from) * 100, 3, 97)}%;--c:var(--c)"></i></span><small>${esc(bdFrom(b))}</small></div></div>`;
+  function bdProof(c) {
+    const r = BDG().geneProof(c);
+    return `<div class="bd-nx" style="--c:${BDG().GENE.c}">${BDG().svg('gene', 0)}<div><p><b>Clutch Gene</b> not proven yet</p><small>${r.gw} of ${r.needGw} game-winners, or ${r.mk} of ${r.needMk} clutch baskets on ${Math.round(r.needPct * 100)}% shooting${r.n ? ` (you are at ${Math.round(r.pct * 100)}%)` : ''}</small></div></div>`;
+  }
+  function openBadges(who) {
+    const B = BDG(); if (!B) return;
+    const mine = who === 'me' || !bdWho, raw = mine ? myBdRaw() : bdWho.raw, me = mine || raw.isMe, have = B.of(raw);
+    const row = b => {
+      const t = have[b.id] || 0, T = t ? B.tierOf(b, t) : null, n = me ? B.next(raw, b.id) : null;
+      return `<div class="bd-row ${t ? 'on' : ''}" style="--c:${T ? T.c : 'var(--line)'}">${B.svg(b.id, t, 44)}<div><b>${esc(b.name)}</b>${T ? `<em>${esc(b.gene ? (me ? 'Proven' : 'Born with it') : T.n)}</em>` : ''}<p>${esc(b.d)}</p>
+        ${b.gene ? '' : `<small>From ${esc(bdFrom(b))}${n ? `. ${esc(B.TIERS[n.tier].n)}: ${n.need} more` : ''}</small>`}</div></div>`;
+    };
+    modal({ title: mine ? 'YOUR BADGES' : 'BADGES', cls: 'om bdm', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
+      html: `<p class="dim bd-lead">A badge makes one thing better in one situation. Four tiers: ${B.TIERS.slice(1).map(t => `<b style="color:${t.c}">${esc(t.n)}</b>`).join(', ')}. Ratings bring them and take them away. They never touch what Composure, Hustle and Compassion do.</p>
+        ${B.GROUPS.map(([g, lab]) => `<div class="sec">${lab}</div>${B.LIST.filter(b => b.g === g).map(row).join('')}`).join('')}${me && !raw.gene ? bdProof(state && state.player && state.player.clu) : ''}` });
+  }
+  // in a game: the badge that decided a play. Yours always, the gene always, other people's from Gold up
+  function badgePop(g, o) {
+    const el = $('#pflash'), B = BDG(); if (!el || !B || !(o.me || o.id === 'gene' || o.tier >= 3)) return;
+    const now = performance.now(); if (!o.me && o.id !== 'gene' && now - (g.bdAt || 0) < 6000) return;
+    g.bdAt = now; $$('.bdpop', el.parentElement).forEach(x => x.remove());
+    const d = document.createElement('div'), T = B.tierOf(B.BY_ID[o.id], o.tier); d.className = 'bdpop'; d.style.setProperty('--c', T.c);
+    d.innerHTML = `${B.svg(o.id, o.tier, 30)}<span><b>${esc(o.name)}</b><small>${esc(o.me ? 'You' : o.who)}</small></span>`;
+    el.parentElement.appendChild(d); setTimeout(() => d.remove(), 1900);
+  }
   function tendEdit() {
     const T = TND(); if (!T || !state || !state.player) return;
     const me = rosterOf(state.player.teamId).find(x => x && x.isMe); if (!me) return;
@@ -479,6 +529,7 @@ window.HR = window.HR || {};
         ${retired ? '' : toolsBlock(x.raw)}
         ${collegeBlock(x)}
         <div class="pc-orig">${originChip(x.raw.origin)}${traitsHTML(x.raw, x.isMe)}</div>
+        ${retired ? '' : badgesHTML(x.raw, x.name)}
         ${amHTML ? `<div class="arch-mini t${x.arch.tier || 0}">${amHTML}</div>` : ''}
         <div class="pc-attrs">${attrBars(x)}</div>
         ${tendHTML(x.raw, x.isMe)}`}` }).then(v => {
@@ -740,6 +791,7 @@ window.HR = window.HR || {};
     if (!M) return '';
     const bits = [];
     if (M.delta) bits.push(`<div class="pm-c ${M.delta < 0 ? 'dn' : 'up'}"><b>${M.delta > 0 ? '+' : ''}${M.delta} COMPOSURE</b><small>${esc((M.why || []).join(' · '))}${M.mult > 1 ? ' · <i>SPOTLIGHT x' + M.mult + '</i>' : ''}</small></div>`);
+    if (M.gene) bits.push(`<div class="pm-c up"><b>CLUTCH GENE</b><small>You proved it. Late in a tight game, the ball finds you and the shot is better</small></div>`);   // v119
     if (M.freed) bits.push(`<div class="pm-c up"><b>THE SPOTLIGHT IS YOURS</b><small>Composure A: the pressure penalty is gone for good</small></div>`);
     bits.push(`<div class="pm-f"><small>FANS</small><b>${fansTxt(M.fans)}</b><i class="${M.fansDelta < 0 ? 'dn' : 'up'}">${M.fansDelta >= 0 ? '+' : '−'}${fansTxt(Math.abs(M.fansDelta || 0))}</i>${M.merch ? `<span>${ico('cash', 'sm')}+${esc(usdS(M.merch))} merch</span>` : ''}</div>`);
     if (M.hatersDelta) bits.push(`<div class="pm-c ${M.hatersDelta > 0 ? 'dn' : 'up'}"><b>${M.hatersDelta > 0 ? '+' + M.hatersDelta + ' HATERS' : '−' + Math.abs(M.hatersDelta) + ' HATERS'}</b><small>${M.hatersDelta > 0 ? esc((M.hatersWhy || []).join(' · ')) + ' · hurts your public image' : 'A big win quieted some of them'}</small></div>`);   // v31.2
@@ -2474,7 +2526,7 @@ window.HR = window.HR || {};
     const street = l => (window.HR.Designer && window.HR.Designer.street) ? window.HR.Designer.street(l) : Object.assign({}, l, { casual: true });
     const meLook = street(P.look), hisLook = street(mate.look);
     const first = String(mate.name || 'him').split(' ')[0], last = mate.last || String(mate.name || '').split(' ').slice(-1)[0];
-    const meE = { id: 'me', isMe: true, name: P.name, pos: P.position, attrs: P.attrs, look: P.look, number: P.number, traits: P.traits, tendOv: P.tendOv };
+    const meE = { id: 'me', isMe: true, name: P.name, pos: P.position, attrs: P.attrs, look: P.look, number: P.number, traits: P.traits, tendOv: P.tendOv, gene: !!P.gene };
     const my = { abbr: 'YOU', city: '', name: P.name, primary: '#ffd23f', secondary: '#14122b' };
     const opp = { abbr: String(first).toUpperCase().slice(0, 6), city: '', name: mate.name, primary: '#2ec4b6', secondary: '#14122b' };
     const pub = (x, isMe, look) => ({ id: x.id, name: x.name, number: x.number, pos: x.pos, look, isMe: !!isMe });
@@ -2591,7 +2643,7 @@ window.HR = window.HR || {};
     if (!w || !S_ || !S_.startMatch || !M_) return false;
     if (P.energy < 20) { toast('Too tired to practice. Get some sleep.', 'bad'); return true; }
     streetCSS(); pracCSS();
-    const co = w.coach, d = w.drill, meE = { id: 'me', isMe: true, name: P.name, pos: P.position, attrs: P.attrs, look: P.look, number: P.number, traits: P.traits, tendOv: P.tendOv };
+    const co = w.coach, d = w.drill, meE = { id: 'me', isMe: true, name: P.name, pos: P.position, attrs: P.attrs, look: P.look, number: P.number, traits: P.traits, tendOv: P.tendOv, gene: !!P.gene };
     const kit = pracKit(), my = Object.assign({}, mt), opp = { abbr: 'COACH', city: '', name: co.name, primary: '#17161d', secondary: '#d8d4e8' };
     const s = { street: true, my, opp, home: true, lu: { us: [meE], them: [co] }, lineups: { us: [{ id: 'me', name: P.name, number: P.number, pos: P.position, look: P.look, isMe: true }], them: [{ id: co.id, name: co.name, number: '', pos: co.pos, look: co.look }] }, myLine: {} };
     const g = G = { s, prac: { id: o.id, fixed: !!o.fixed, d, co, res: [], dbg: o.dbg }, street: { to: 9999, prac: w.prac, first: co.first, last: co.last }, speed: 1, ended: false, paused: false, feed: [] };
@@ -2957,7 +3009,7 @@ window.HR = window.HR || {};
       <p class="dim sm center">Level up by playing and training to earn skill points. ${B ? 'Your build sets each rating\'s ceiling: reach all of them and you are a 99.' : 'Your body sets each rating\'s ceiling.'}</p>`;
     return subPages('player', [
       ['ratings', 'RATINGS', me_ + ratings],
-      ['profile', 'PROFILE', `${LKS() ? `<button class="btn wide bb-open" data-act="barber"><span>BARBER &amp; GEAR</span><small>HAIR, BEARD, TATTOOS, SLEEVES</small></button>` : ''}${arch_}<div class="card">${toolsBlock({ isMe: true })}</div>${originCardHTML(p)}${myTendCard()}`],
+      ['profile', 'PROFILE', `${LKS() ? `<button class="btn wide bb-open" data-act="barber"><span>BARBER &amp; GEAR</span><small>HAIR, BEARD, TATTOOS, SLEEVES</small></button>` : ''}${arch_}${badgeCard()}<div class="card">${toolsBlock({ isMe: true })}</div>${originCardHTML(p)}${myTendCard()}`],
       ['stats', 'STATS', myStatsHTML()],
       ['career', 'CAREER', careerHTML()],
     ]);
@@ -3508,7 +3560,7 @@ window.HR = window.HR || {};
       g.mc = g.mom ? true : g.allstar ? !!g.mine : !g.exh && !g.tut && store.get('hr_mc') !== '0';   // v50 (Shine): MyCareer play, unless the classic sim view was picked (v54: the park 1v1 too; v65: you in the All-Star Game)
       if (g.warm) { g.mom = false; g.mc = true; }   // v98 the shootaround
       if (g.prac) g.mc = true;   // v77 practice is always the MyCareer controls
-      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: gameQ(g) * 60, moments: !!g.mom, street: g.street ? { to: g.street.to, prac: g.street.prac, first: g.street.only, only: g.street.only } : undefined, mc: g.mc, warm: g.warm || undefined, onEvent: (t, o) => liveEvent(g, t, o),
+      M = new HR.Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan || {}, coach: HR.Coach, qlen: gameQ(g) * 60, playoff: !!s.playoff, moments: !!g.mom, street: g.street ? { to: g.street.to, prac: g.street.prac, first: g.street.only, only: g.street.only } : undefined, mc: g.mc, warm: g.warm || undefined, onEvent: (t, o) => liveEvent(g, t, o),
         allstar: !!g.allstar, bench: g.allstar ? s.bench : undefined,
         rot: g.allstar || g.exh || g.tut || g.street || g.prac || g.warm ? undefined : s.liveRot });   // v89 line changes: the backups play their minutes
     } catch (e) { console.warn('HR.Match', e); return false; }
@@ -4333,8 +4385,10 @@ window.HR = window.HR || {};
   const dunkName = o => o.kind !== 'dunk' ? '' : o.from >= 3.9 ? 'FREE THROW LINE JAM' : o.fin === 'glide' ? 'FROM ' + Math.round(o.from * 3.28) + ' FEET' : o.show || o.fin === 'tomahawk' || o.fin === 'toma2' ? FIN_TXT[o.fin] : '';
   function flashFor(g, t, o) {
     const nm = n => n ? String(n).toUpperCase() : '';
-    if (t === 'release' && g.allstar && o.src === 'logo') playFlash(g, 'shot', Math.round(o.d * 3.28) + ' FEET', nm(o.who), o.team);
+    if (t === 'release' && (o.src === 'heave' || (o.src === 'logo' && !g.allstar))) playFlash(g, 'shot', o.src === 'logo' ? 'FROM THE LOGO' : 'BEATING THE BUZZER', nm(o.who) + ' · ' + Math.round(o.d * 3.28) + ' FEET', o.team);   // v112
+    else if (t === 'release' && g.allstar && o.src === 'logo') playFlash(g, 'shot', Math.round(o.d * 3.28) + ' FEET', nm(o.who), o.team);
     else if (t === 'release') playFlash(g, 'shot', (o.fin && FIN_TXT[o.fin]) || (o.kind === 'dunk' ? 'DUNK ATTEMPT' : o.kind === 'layup' ? 'LAYUP' : o.three ? '3PT SHOT' : 'JUMP SHOT'), nm(o.who) + (o.look ? ' · ' + o.look : ''), o.team);   // v58 how contested it was, v59 the finish
+    else if (t === 'badge') badgePop(g, o);   // v119
     else if (t === 'poster') { bigText('POSTERIZED!', 'gold result', 1400); Snd.play('cheer'); }   // v59 (Shine)
     else if (t === 'score' && o.kind !== 'ft') playFlash(g, 'made', (o.poster ? 'POSTERIZED' : o.kind === 'dunk' ? dunkName(o) || 'SLAM' : o.three ? 'SPLASH' : 'GOOD') + ' +' + o.pts, nm(o.who) + (o.poster ? ' ON ' + nm(o.poster) : '') + (o.and1 ? ' · AND ONE' : ''), o.team);
     else if (t === 'score') playFlash(g, 'made', 'FREE THROW +1', nm(o.who), o.team);
@@ -5577,7 +5631,7 @@ window.HR = window.HR || {};
     lsub: a => { if (a === leagueSub) return; leagueSub = a; if (isCm()) cmBody(); else renderTab(); },
     pcard: a => openPlayerCard(REG.get(a)),
     pcid: a => openCardById(a), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
-    origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(), tlInfo: () => openToolsInfo(),
+    origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(), tlInfo: () => openToolsInfo(), bdInfo: a => openBadges(a),
     guide: () => openGuide(),
     teamm: a => openTeam(a),
     play: playGate, dynWatch: a => dynWatch(a), dynTog: dynToggle, train: doTrain, rest: doRest, up: doUpgrade, buy: doBuy, reset: doReset, moveOut: moveOut, moveIn: moveIn,
@@ -6175,6 +6229,9 @@ window.HR = window.HR || {};
       section('PERSONALITY', Sim().TRAIT_KEYS.map(k => num(k, k, p && p.traits && p.traits[k], 25, 99, 'traits')).join('') + num('loyalty', 'loyalty', p && LOY().of(p)), 'Traits range from 25–99. Loyalty: how much less he takes to stay, and whether he ever asks out.') +
       section('TENDENCIES', TND().KEYS.map(k => num(k.id, k.label, p && p.tendOv && p.tendOv[k.id], 0, 100, 'tendOv', tends && tends[k.id])).join(''),
         'Set each tendency from 0–100. Clear a value to follow the player’s natural style.') +
+      section('BADGES', BDG().LIST.map(b => { const nt = p ? BDG().natural(p)[b.id] || 0 : null, ov = p && p.bdOv && p.bdOv[b.id] != null ? String(p.bdOv[b.id]) : '', nm = t => b.gene ? (t ? 'Has it' : 'No') : t ? BDG().TIERS[t].n : 'None';
+        return label(b.name, `<select data-cm="${b.id}" data-group="bdOv"><option value="" ${ov === '' ? 'selected' : ''}>Auto${nt == null ? '' : ' · ' + nm(nt)}</option>${(b.gene ? [0, 1] : [0, 1, 2, 3, 4]).map(t => `<option value="${t}" ${ov === String(t) ? 'selected' : ''}>${nm(t)}</option>`).join('')}</select>`); }).join(''),
+        'Auto follows his ratings. Set one and it stays, whatever his ratings do.') +
       section('TEAM CONTRACT', num('salary', 'Salary ($K)', years ? p.ct.amt : null, 1500, 60000) +
         num('years', 'Years left', years || null, 1, 5), 'For team rosters only. Enter annual pay in thousands (1500–60000, rounded to the nearest 50) and 1–5 years.') +
       section('APPEARANCE', select('skin', 'Skin tone', l.skin, Array.from({length: 6}, (_, i) => [i, 'Tone ' + (i + 1)])) +
@@ -6192,7 +6249,7 @@ window.HR = window.HR || {};
       const { cm, group } = el.dataset;
       const initial = el.tagName === 'SELECT' ? Array.from(el.options).find(o => o.defaultSelected)?.value || '' : el.defaultValue;
       if (el.value === initial) return;
-      if (el.value === '' && !['nickname', 'speed', 'strength', 'declAge'].includes(cm) && group !== 'tendOv' && group !== 'cmCaps') return;
+      if (el.value === '' && !['nickname', 'speed', 'strength', 'declAge'].includes(cm) && group !== 'tendOv' && group !== 'cmCaps' && group !== 'bdOv') return;
       const target = group ? (changes[group] || (changes[group] = {})) : changes;
       target[cm] = el.type === 'number' ? (el.value === '' ? null : +el.value) : el.value;
     });

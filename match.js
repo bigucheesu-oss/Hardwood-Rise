@@ -19,6 +19,10 @@
   // v107: Athleticism, Basketball IQ and Build
   var TLS = HR.Tools || null;
   try { if (!TLS && typeof window === 'undefined' && typeof require === 'function') TLS = require('./tools.js'); } catch (e) { TLS = null; }
+  // v119: badges and the Clutch Gene (badges.js). bw: how much of a badge he has, 0..1
+  var BDG = HR.Badges || null;
+  try { if (!BDG && typeof window === 'undefined' && typeof require === 'function') BDG = require('./badges.js'); } catch (e) { BDG = null; }
+  function bw(p, id) { if (!p) return 0; var B = p.bw; if (!B) { try { B = BDG && p.pl ? BDG.weights(p.pl) : {}; } catch (e) { B = {}; } p.bw = B; } return B[id] || 0; }
   function tv(p, k) { var v = p && p.tn ? +p.tn[k] : NaN; return isFinite(v) ? v : 50; }
   // lo at 0, 1 for a typical player (the league median of that tendency), hi at 100; tk the same as a lean -1..1
   function tm(p, k, lo, hi) { if (!p || !p.tn || !TND) return 1; var l = TND.lean(p.tn[k], k); return l < 0 ? 1 + (1 - lo) * l : 1 + (hi - 1) * l; }
@@ -476,6 +480,7 @@
       var u = plan && plan.use ? (plan.use[p.id] || 1) : 1, sc = Math.max(g(p.a, 'three'), g(p.a, 'mid'), g(p.a, 'layup'), g(p.a, 'inside'));
       var v = u * Math.exp((sc - 72) / 14) * (C && C.isoKeep ? C.isoKeep(plan, floor, p.pl) : 1);
       if (p.isMe) v *= (m.user.call > 0 ? 1.6 : 1) * (m.mc ? 1.35 : 1);
+      if (bw(p, 'gene') && m._clutch()) v *= GENE_BALL;   // v119 the last minute of a tight one: it goes to the man with the gene
       tot += v; return v;
     });
     var r = m.R() * tot;
@@ -1536,7 +1541,7 @@
   };
   MP._ftRelease = function (p) {
     var m = this, F = m.ftS, A = p.act, T = m.teams[p.team], hx = T.s * HX;
-    var pr = clamp(0.56 + (g(p.a, 'ft') - 50) * 0.007, 0.42, 0.95);
+    var pr = clamp(0.56 + (g(p.a, 'ft') - 50) * 0.007 + (m._bigLift ? m._bigLift(p, 1) : 0), 0.42, 0.95);
     if (A.green) pr = Math.max(pr, 0.97);   // v57 a green free throw
     else if (A.timing != null) pr = clamp(pr * (A.timing >= 0.95 ? 1.12 : A.timing >= 0.6 ? Math.min(1, 0.82 + (A.timing - 0.6) * 0.5) : 0.6 + A.timing * 0.4), 0.2, 0.98);   // v86.1 outside the green costs something
     var make = m.R() < pr, b = m.ball;
@@ -1603,7 +1608,7 @@
         var t = segT(o.x, o.z, a.x, a.z, lx, lz);
         var lr = clamp(0.7 + 0.6 * (T_ - d / 14.5), 0.58, 0.9) + 0.15 * Math.max(0, tk(o, 'lanes'));   // v113 the longer it hangs, the further he can come                                         // v26: he jumps it from further away
         if (t.d < lr && t.t > 0.15 && t.t < 0.92 && !B.pass.pick) {
-          var pp = 0.5 * Math.pow(g(o.a, 'steal') / 70, 2) * (1 - t.d / lr) * clamp(1.4 - g(a.a, 'pass') / 100, 0.4, 1) * tm(o, 'lanes', 0.5, 1.4) * (1 - (kind === 'kick' ? 0.5 : 0.3) * a.mind + 0.3 * o.mind);   // v14: reading the lane is the Steal rating (v107: and who sees it first is IQ)
+          var pp = 0.5 * Math.pow(g(o.a, 'steal') / 70, 2) * (1 - t.d / lr) * clamp(1.4 - g(a.a, 'pass') / 100, 0.4, 1) * tm(o, 'lanes', 0.5, 1.4) * (1 - (kind === 'kick' ? 0.5 : 0.3) * a.mind + 0.3 * o.mind) * (1 + 0.35 * bw(o, 'lanes')) * (1 - 0.3 * bw(a, 'dimer'));   // v14: reading the lane is the Steal rating (v107: and who sees it first is IQ)
           if (m.R() < pp) B.pass.pick = o;
         }
       });
@@ -1846,7 +1851,7 @@
           if (st0.d < 0.75 && st0.t > 0.05 && st0.t < 0.95) {
             SC.hit = true;
             if (m.R() < 0.2 + (g(d.a, 'perD') - 70) / 90) d.hung = 0.12; else   // a good defender gets skinny and fights over it
-            d.hung = clamp(0.55 + (SC.by.big ? 0.15 : 0) + (SC.by.hIn - 78) * 0.02 - (g(d.a, 'perD') - 70) / 120 + ((SC.by.str || 60) - (d.str || 60)) * 0.006, 0.2, 1.0);   // v11.11 a strong screener holds you longer
+            d.hung = clamp(0.55 + (SC.by.big ? 0.15 : 0) + (SC.by.hIn - 78) * 0.02 - (g(d.a, 'perD') - 70) / 120 + ((SC.by.str || 60) - (d.str || 60)) * 0.006, 0.2, 1.0) + 0.2 * bw(SC.by, 'wall');   // v11.11 a strong screener holds you longer
           }
         }
         // ---- on the ball
@@ -4047,7 +4052,7 @@
         var base = g(d.a, 'steal') - g(a.a, 'dribble'), ps;
         if (A.opp == null) ps = clamp(0.2 + base / 100, 0.04, 0.5) * clamp(0.3 + m._stealOpp(d, a) * 0.95, 0.4, 1.5);   // yours: your timing is the read
         else ps = clamp((0.215 + base / 125) * (0.35 + A.opp), 0.03, 0.5);
-        ps = Math.min(0.85, ps * 1.15);   // right side, right arm: a cleaner swipe than the old blind reach
+        ps = Math.min(0.85, ps * 1.15 * (1 + 0.35 * bw(d, 'glove')) * (1 - 0.4 * bw(a, 'handle')));   // right side, right arm: a cleaner swipe than the old blind reach
         if (m.R() < ps) { m._steal(d, a); return; }
         var n = gd && gd.poss === m.possN ? gd.reaches : 0;
         if (gd) { gd.reaches = n + 1; gd.lungeT = m.time; }
@@ -6577,6 +6582,138 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   };
   // the other balls, for whoever draws them
   MP.warmBalls = function () { return this.warm ? this.all.filter(function (p) { return p.wb; }).map(function (p) { return p.wb; }) : []; };
+
+  // ------------------------------------------------------------------ v119 (Shine): BADGES, THE CLUTCH GENE, HALF-COURT THREES
+  // "add badges, clutch gene, one for contests being less effective on close outs, and more, without making composure,
+  // compassion and hustle useless or even intertwined"; "players above a 85 three should have a half court three shot tendency".
+  // badges.js says who has what (0..1 each, read once per player). Here is what each one does, always on the shot's own numbers
+  // (r.base, r.c), so the meter, the make chance and the computer's read of a shot all see the same thing.
+  //   a late contest (a closeout): `clo`, 0..1, is how much his man had to run to get there. The Closeout Killer takes away up to
+  //     half of that contest, the Closeout Artist puts up to 0.3 of it back. A man already on him is no closeout: neither counts
+  //   the Clutch Gene: GENE_UP in the clutch window, GENE_WIN more on a shot that ties or wins it in the last 24 seconds
+  //   composure and compassion do in a live game what they always did in a simmed one (the same numbers), badge or no badge
+  var CLO_KILL = 0.5, CLO_ART = 0.3, GENE_UP = 0.04, GENE_WIN = 0.03, GENE_BALL = 1.8, HEAT_MAX = 4, RANGE_K = 0.45, USUAL3 = 0.022, USUAL2 = 0.009;
+  MP._bdOn = function () { return !this.warm && !pcOf(this); };   // not at practice: the ratings you work on are your own
+  // under pressure: [composure's part, the gene's part] for a shot worth pts
+  MP._bigLift = function (p, pts, parts) {
+    var m = this; if (m.street || m.allstar || !m._bdOn()) return parts ? [0, 0] : 0;
+    var cl = m._clutch(), po = !!m.cfg.playoff, pr = po ? (cl ? 1.3 : 0.4) : cl ? 1 : 0, c = trait(p.pl, 'composure'), h = trait(p.pl, 'compassion');
+    var mind = pr ? (c + Math.max(0, h - c) * 0.35 - 50) * 0.0012 * pr : 0, gene = 0, down = m.score[1 - p.team] - m.score[p.team];
+    if (cl && bw(p, 'gene')) gene = GENE_UP + (m.clock <= 24 && down >= 0 && pts >= down ? GENE_WIN : 0);
+    return parts ? [mind, gene] : mind + gene;
+  };
+  var bdEV = MP._shotEV;
+  MP._shotEV = function (p, cb, kind) {
+    var m = this, r = bdEV.call(m, p, cb, kind); if (!r || !m._bdOn()) return r;
+    var A = p.act && p.act.type === 'shot' ? p.act : null, k = A ? A.kind : kind || (r.d < 1.6 ? 'layup' : 'jumper'), jump = k === 'jumper', cd = r.cd, b = 0, q = 1, on = [], stop = null, w, W;
+    var add = function (id, v) { if (v > 0) { b += v; on.push([id, v]); } };
+    if (jump && A && A.postShot) add('post', 0.045 * bw(p, 'post'));
+    else if (jump && r.d > 3.4) {
+      var c0 = A ? A.catchUp : (cb || 0) > 0, off = A ? !A.catchUp && (A.fade || A.offD) : (cb || 0) <= 0;
+      if (c0) add('catch', 0.027 * bw(p, 'catch')); else if (off) add('creator', 0.03 * bw(p, 'creator'));
+      if (r.three && r.d > 7.8) add('range', 0.07 * (Math.min(r.d, 13.5) - 7.8) * RANGE_K * bw(p, 'range'));
+      if (r.three && Math.abs(p.z) > C3Z - 0.7 && Math.abs(p.x) > HX - 2.6) add('corner', 0.03 * bw(p, 'corner'));
+      w = A && A.feeder; if (w) { W = 0.025 * bw(w, 'dimer'); if (W) { b += W; r.dimer = w; } }
+      if (cd && A) {   // a man still running at him when he goes up, or who only got there after
+        var clo = Math.max(A.clo || 0, 0);
+        if (clo && r.c > 0.03) { W = CLO_KILL * bw(p, 'closeout') * clo; if (W) { q *= 1 - W; on.push(['closeout', W * r.c * r.kc * r.base]); } W = CLO_ART * bw(cd, 'artist') * clo; if (W) { q *= 1 + W; stop = 'artist'; } }
+      }
+    } else if (!jump && cd && r.c > 0.03) {
+      w = k === 'dunk' ? 'poster' : 'acrobat'; W = (k === 'dunk' ? 0.3 : 0.26) * bw(p, w); if (W) { q *= 1 - W; on.push([w, W * r.c * r.kc * r.base]); }
+      W = 0.22 * bw(cd, 'rim'); if (W && !r.trail) { q *= 1 + W; stop = 'rim'; }
+    }
+    if ((p.heat || 0) >= 2) add('heat', 0.009 * Math.min(p.heat, HEAT_MAX) * bw(p, 'heat'));
+    var L = m._bigLift(p, r.three ? 3 : 2, true); b += L[0]; add('gene', L[1]);
+    if (m.quarter >= 4 && !m.street && !m.allstar) b += (trait(p.pl, 'compassion') - 50) * 0.0005;   // tired legs, as in a simmed game
+    r.bd = b; r.on = on; r.stop = stop;
+    if (jump && r.d > 3.4) b -= r.three ? USUAL3 : USUAL2;   // what the badges of the men who take these shots add up to, taken back out: the league shoots what it shot
+    if (!b && q === 1) return r;
+    var hi = jump ? 0.93 : 0.95, was = clamp(r.base * (1 - r.kc * r.c) + r.cb, 0.04, hi);
+    r.base += b; r.c *= q; if (r.cs != null) r.cs *= q;
+    r.dp = clamp(r.base * (1 - r.kc * r.c) + r.cb, 0.04, hi) - was; r.p = clamp(r.p + r.dp, 0.04, 0.95); r.ev = r.p * (r.three ? 3 : 2);
+    return r;
+  };
+  // what kind of look it was, settled as he goes up: off the catch or off the dribble, whose pass, and how far his man had to come
+  var bdShoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this, hold = p.hold, drib = p.dribT, cd = e && e.cd, dd = cd ? dist(cd, p) : 9, vt = cd && dd > 0.05 ? ((cd.vx || 0) * (p.x - cd.x) + (cd.vz || 0) * (p.z - cd.z)) / dd : 0;
+    var old = p.act, lead = m._assister(p), r0 = bdShoot.call(m, p, e, kind), A = p.act;
+    if (!A || A === old || A.type !== 'shot' || A.kind !== 'jumper') return r0;
+    A.catchUp = hold < 1 && !drib && !A.fade; A.offD = !A.catchUp; A.feeder = A.catchUp && lead ? lead : null;
+    // running at him, or (on a catch) not there yet when he goes up
+    A.clo = cd && !A.postShot ? Math.max(clamp((vt - 0.9) / 1.8, 0, 1), A.catchUp ? clamp((dd - 1.15) / 0.75, 0, 1) : 0) : 0;
+    return r0;
+  };
+  // a shooter who doesn't mind a closeout takes a few more over one
+  var bdLim = MP._openLim;
+  MP._openLim = function (H, e) { return bdLim.call(this, H, e) + (H.hold < 1 && this._bdOn() ? 0.07 * bw(H, 'closeout') : 0); };
+  // your meter: what a badge or the moment adds to the shot also makes the green bigger (or, with shaky nerves, smaller)
+  var bdGW = MP.greenWindow;
+  MP.greenWindow = function (kind) {
+    var m = this, w = bdGW.call(m, kind), p = m.me, A = p && p.act; if (!p || !m._bdOn()) return w;
+    var b = kind === 'ft' || (A && A.type === 'ft') ? m._bigLift(p, 1) : A && A.type === 'shot' ? (m._shotEV(p, 0, A.kind).bd || 0) : 0;
+    return b ? clamp(w * clamp(1 + 4 * b, 0.75, 1.5), 0.025, 0.25) : w;
+  };
+  // the call-out: the badge that did the most on a make, or the defender's on a miss
+  var bdRel = MP._releaseShot;
+  MP._releaseShot = function (p) {
+    var m = this, A = p.act, seen = null, ev0 = m._shotEV;
+    m._shotEV = function () { var r = ev0.apply(m, arguments); if (!seen && arguments[0] === p) seen = r; return r; };   // the numbers this shot was judged on
+    try { bdRel.call(m, p); } finally { delete m._shotEV; }
+    var S = m.ball.shot; if (!A || !S || !seen || !seen.on) return;
+    var best = null; seen.on.forEach(function (x) { if (x[1] >= 0.008 && (!best || x[1] > best[1] || x[0] === 'gene')) best = x[0] === 'gene' || !best || best[0] !== 'gene' ? x : best; });
+    if (S.make && best) m._badge(p, best[0]);
+    else if (S.make && seen.dimer && !best) m._badge(seen.dimer, 'dimer');
+    else if (!S.make && seen.stop && seen.cd && S.c > 0.16) m._badge(seen.cd, seen.stop);
+    if (S.make && best && best[0] === 'gene') S.gene = true;
+  };
+  MP._badge = function (p, id) {
+    var B = BDG && BDG.BY_ID[id]; if (!B) return;
+    var t = BDG.of(p.pl)[id] || 0; if (t) this._ev('badge', { id: id, tier: t, name: B.name, who: p.name, team: p.team, me: p.isMe && !this.autoMe });
+  };
+  // hot and cold: straight makes from the floor
+  var bdLand = MP._shotLands;
+  MP._shotLands = function () {
+    var S = this.ball.shot, p = S && !S.ft ? S.by : null, r = bdLand.apply(this, arguments);
+    if (p) { p.heat = S.make ? (p.heat || 0) + 1 : 0; if (S.gene) this._feed((p.isMe ? 'You have' : p.name + ' has') + ' the clutch gene. Nobody in the building is surprised.', p.team); }
+    return r;
+  };
+  // ankle breakers: his moves look more real
+  var bdFake = MP._hdlFake;
+  MP._hdlFake = function (H, d) {
+    var hd = H.hd, w = hd && this._bdOn() ? 0.2 * bw(H, 'ankles') : 0, s = hd && hd.sell;
+    if (!w) return bdFake.apply(this, arguments);
+    hd.sell = s + w; try { return bdFake.apply(this, arguments); } finally { hd.sell = s; }
+  };
+
+  // ---- the half-court three. Two times a man lets it go from out there:
+  //   the quarter is running out. Nobody walks it up with a few seconds left, and whoever has it far from the rim at the end lets
+  //     it fly: always when his team needs it, most of the time if he is that kind of shooter, seldom otherwise (it would only
+  //     cost him his percentage)
+  //   nobody picked him up. Now and then (LOGO_P a trip at a tendency of 100, more when he is hot, hardly ever while protecting a
+  //     lead late) a man with the tendency (Three above 85) stops at the logo and shoots it, but not with a man up on him
+  // The computer's shots only: your player's are yours.
+  var LOGO_P = 0.11;
+  function logoOf(p) { var v = p.tn ? +p.tn.logo : 0; return isFinite(v) ? v / 100 : 0; }
+  MP._deepLook = function (T) {
+    var m = this, off = m.off, H = m.ball.holder; if (!off || !H || H.team !== T.t || off.team !== T.t || m.street || m.allstar || !m._bdOn() || m.phase !== 'live' || !m.clockOn) return false;
+    var hx = T.s * HX, left = m.clock, lead = m.score[T.t] - m.score[1 - T.t], late = m.quarter >= 4, sit = late && lead > 0;
+    if (left < 7 && !sit && off.stage === 'advance') off.stage = 'push';
+    if ((H.isMe && !m.autoMe) || H.act && H.act.type !== 'sizeup' && H.act.type !== 'signal' || H.postUp || H.plant || H.y > 0 || H.hold < 0.12 || H.drive && left > 1) return false;
+    var d = dHoop(H, hx), v = logoOf(H), e;
+    if (left < 1.5 && !sit && d > R3 + 1.2) {
+      if (off.heave == null) { var need = late && lead <= 0 && lead >= -3; off.heave = need || m.R() < (v ? 0.55 + 0.45 * v : 0.12) ? 0.62 + 0.6 * m.R() : 0; }
+      if (!off.heave || left > off.heave || left < 0.56) return false;
+      H.drive = null; H.act = null; H.src = 'heave'; m._shoot(H, m._shotEV(H, 0, 'jumper'), 'jumper'); return true;
+    }
+    if (!v || left < 5 || m.shot < 6 || off.stage === 'action' && off.touches > 0 || T.s * H.x < -0.8 || d < R3 + 1.7) return false;
+    if (off.logo == null) off.logo = m.R() < LOGO_P * Math.pow(v, 1.2) * ((H.heat || 0) >= 2 ? 1.8 : 1) * (late && lead > 0 && left < m.qlen * 0.35 ? 0.2 : 1) ? lerp(R3, HX, 0.62 + 0.36 * m.R()) : 0;
+    if (!off.logo || d > off.logo) return false;
+    e = m._shotEV(H, 0, 'jumper'); if (e.c > 0.2 || m._cProj(H, e) > 0.3) return false;   // his man is off him, or giving him the room nobody gives up closer in
+    off.logo = 0; H.act = null; H.src = 'logo'; m._shoot(H, e, 'jumper'); return true;
+  };
+  var bdOff = MP._offense;
+  MP._offense = function (T, D, dt) { if (this._deepLook(T)) return; return bdOff.apply(this, arguments); };
 
   Match.NF = NF; Match.HX = HX; Match.COURT = { HX: HX, BASE: BASE, SIDE: SIDE, R3: R3, C3Z: C3Z, FTD: FTD, LANE_L: LANE_L, LANE_W: LANE_W }; Match.contestLabel = contestLabel;
   HR.Match = Match;
