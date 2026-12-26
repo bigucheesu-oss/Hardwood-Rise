@@ -6,7 +6,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const db = new Map(); global.localStorage = { getItem: k => db.get(k), setItem: (k, v) => db.set(k, v), removeItem: k => db.delete(k) };
-const S = require('../sim.js'), Match = require('../match.js'), Coach = require('../coach.js'), DT = 1 / 60, HX = 12.4, AHEAD = +process.argv[2] || 0;
+const S = require('../sim.js'), Match = require('../match.js'), Coach = require('../coach.js'), DT = 1 / 60, HX = Match.HX, AHEAD = +process.argv[2] || 0;
 const L = S.cmNew({ seed: 5 }); for (let y = 0; y < AHEAD; y++) { for (let i = 0; i < 400 && L.phase !== 'offseason'; i++) S.cmNight(L, { noSave: true, autoEnd: true }); S.cmOffseason(L); }
 const cp = o => JSON.parse(JSON.stringify(o)), teams = L.league.teams.map(t => t.roster.slice().sort((a, b) => b.ovr - a.ovr)), isG = p => /G|SF/.test(p.pos);
 function drives(me, him, n, seed, o, cross) {

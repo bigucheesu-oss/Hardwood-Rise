@@ -21,7 +21,7 @@ window.HR = window.HR || {};
   // sprite height = heightIn - 14 px, so a 6'6" (78in -> 64px) player stands 1.98m; a 7'2" centre 2.23m, a 6'0" guard 1.79m.
   var PXW = 1.98 / 64;                  // = 0.0309375 m per sprite pixel
   var LEGACY_H = 50;                    // canvases shorter than this are v1-style 24x40 sprites -> rescaled to the look's height
-  var HX = 12.4, RIM = 3.05;            // hoop x, rim height
+  var HX = 12.725, RIM = 3.05;          // hoop x, rim height (v113 the NBA floor, 28.65 x 15.24 m: match.js)
   var BALL_S = 10 * PXW, BR = BALL_S / 2;   // ball billboard size (10px ball sprite at character scale), radius
   var TARGET_W = 288;                   // v58.2 and never narrower than ~288px (what the short stage gets on a phone)
   var TARGET_H = 300;                   // internal render height (~300px: keeps the detailed v2 sprites crisp)
@@ -756,47 +756,7 @@ window.HR = window.HR || {};
   }
 
   // ------------------------------------------------------------------ ARENA
-  function courtCanvas(team) {
-    var P = 20, W = 36, H = 22, c = mk(W * P, H * P), g = ctx(c);
-    var hw = sp('texture', ['hardwood', {}]);
-    if (hw) { g.fillStyle = g.createPattern(hw, 'repeat'); g.fillRect(0, 0, c.width, c.height); }
-    else { g.fillStyle = '#d9893b'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#a8622a'; for (var y = 0; y < c.height; y += 8) g.fillRect(0, y, c.width, 1); }
-    var x0 = (W - 28) / 2 * P, z0 = (H - 15) / 2 * P, cw = 28 * P, ch = 15 * P, mx = x0 + cw / 2, mz = z0 + ch / 2;
-    g.fillStyle = 'rgba(40,14,30,0.55)';
-    g.fillRect(0, 0, c.width, z0); g.fillRect(0, z0 + ch, c.width, c.height - z0 - ch); g.fillRect(0, z0, x0, ch); g.fillRect(x0 + cw, z0, x0, ch);
-    // apron accent stripe in team colour
-    g.fillStyle = team.primary || '#ff5a4e'; g.fillRect(x0 - 8, z0 - 8, cw + 16, 4); g.fillRect(x0 - 8, z0 + ch + 4, cw + 16, 4);
-    // paint
-    var pc = sp('texture', ['paint', { color: team.primary }]), kl = 5.8 * P, kw = 4.9 * P;
-    g.fillStyle = pc ? g.createPattern(pc, 'repeat') : (team.primary || '#ff5a4e');
-    g.globalAlpha = pc ? 1 : 0.8;
-    g.fillRect(x0, mz - kw / 2, kl, kw); g.fillRect(x0 + cw - kl, mz - kw / 2, kl, kw);
-    g.beginPath(); g.arc(mx, mz, 1.8 * P, 0, Math.PI * 2); g.fill();
-    g.globalAlpha = 1;
-    // lines (thresholded => crisp pixels)
-    var L = mk(c.width, c.height), lg = L.getContext('2d');
-    lg.strokeStyle = '#ffffff'; lg.lineWidth = 2;
-    lg.strokeRect(x0 + 1, z0 + 1, cw - 2, ch - 2);
-    lg.beginPath(); lg.moveTo(mx, z0); lg.lineTo(mx, z0 + ch); lg.stroke();
-    lg.beginPath(); lg.arc(mx, mz, 1.8 * P, 0, Math.PI * 2); lg.stroke();
-    lg.beginPath(); lg.arc(mx, mz, 0.6 * P, 0, Math.PI * 2); lg.stroke();
-    [1, -1].forEach(function (s) {
-      var bx = s > 0 ? x0 : x0 + cw, rx = bx + s * 1.575 * P, ft = bx + s * kl;
-      lg.strokeRect(Math.min(bx, ft), mz - kw / 2, kl, kw);
-      lg.beginPath(); lg.arc(ft, mz, 1.8 * P, 0, Math.PI * 2); lg.stroke();
-      var r3 = 7.24 * P, cz = 6.6 * P, ang = Math.asin(cz / r3), cxx = rx + s * Math.cos(ang) * r3;
-      lg.beginPath(); lg.moveTo(bx, mz - cz); lg.lineTo(cxx, mz - cz); lg.stroke();
-      lg.beginPath(); lg.moveTo(bx, mz + cz); lg.lineTo(cxx, mz + cz); lg.stroke();
-      lg.beginPath();
-      if (s > 0) lg.arc(rx, mz, r3, -ang, ang); else lg.arc(rx, mz, r3, Math.PI - ang, Math.PI + ang);
-      lg.stroke();
-      lg.beginPath(); lg.arc(rx, mz, 1.25 * P, s > 0 ? -Math.PI / 2 : Math.PI / 2, s > 0 ? Math.PI / 2 : Math.PI * 1.5); lg.stroke();
-    });
-    hardAlpha(L); g.drawImage(L, 0, 0);
-    var lo = sp('logo', [team]);
-    if (lo) { g.imageSmoothingEnabled = false; g.drawImage(lo, mx - 48, mz - 48, 96, 96); }
-    return c;
-  }
+  function courtCanvas(team) { return window.HR.Bowl.court(team); }   // v113 (bowl.js)
   function ledCanvas(a, b) {
     var c = mk(64, 8), g = ctx(c);
     g.fillStyle = '#0a0814'; g.fillRect(0, 0, 64, 8);
@@ -1031,7 +991,7 @@ window.HR = window.HR || {};
       while (x < c.width) { var len = 30 + Math.floor(R() * 50); g.fillStyle = tones[Math.floor(R() * tones.length)]; g.fillRect(x, y, len, 5); g.fillStyle = '#7a5a30'; g.fillRect(x + len - 1, y, 1, 5); x += len; }
       g.fillStyle = 'rgba(70,48,22,0.55)'; g.fillRect(0, y + 4, c.width, 1);
     }
-    var x0 = (W - 28) / 2 * P, z0 = (H - 15) / 2 * P, cw = 28 * P, ch = 15 * P, mx = x0 + cw / 2, mz = z0 + ch / 2, kl = 5.8 * P, kw = 4.9 * P;
+    var x0 = (W - 28.65) / 2 * P, z0 = (H - 15.24) / 2 * P, cw = 28.65 * P, ch = 15.24 * P, mx = x0 + cw / 2, mz = z0 + ch / 2, kl = 5.8 * P, kw = 4.9 * P;
     // the varnish is gone where forty years of feet went: pale patches under the baskets and through the middle
     var worn = function (cx, cy, rx, ry, a) { g.fillStyle = 'rgba(214,196,150,' + a + ')'; for (var k = 0; k < 26; k++) { var ax = cx + (R() - 0.5) * rx * 1.6, ay = cy + (R() - 0.5) * ry * 1.6; g.fillRect(Math.round(ax - rx * 0.3), Math.round(ay / 5) * 5, Math.round(rx * (0.3 + R() * 0.5)), 5); } };
     worn(x0 + kl * 0.6, mz, 90, 60, 0.16); worn(x0 + cw - kl * 0.6, mz, 90, 60, 0.16); worn(mx, mz, 150, 70, 0.1); worn(x0 + cw - 150, mz, 120, 110, 0.09);
@@ -1053,7 +1013,7 @@ window.HR = window.HR || {};
     lg.beginPath(); lg.moveTo(mx, z0); lg.lineTo(mx, z0 + ch); lg.stroke();
     lg.beginPath(); lg.arc(mx, mz, 1.8 * P, 0, Math.PI * 2); lg.stroke();
     [1, -1].forEach(function (s) {
-      var bx = s > 0 ? x0 : x0 + cw, rx = bx + s * 1.575 * P, ft = bx + s * kl;
+      var bx = s > 0 ? x0 : x0 + cw, rx = bx + s * 1.6 * P, ft = bx + s * kl;
       lg.strokeRect(Math.min(bx, ft), mz - kw / 2, kl, kw);
       lg.beginPath(); lg.arc(ft, mz, 1.8 * P, 0, Math.PI * 2); lg.stroke();
       var r3 = 6.75 * P, cz = 6.2 * P, ang = Math.asin(cz / r3), cxx = rx + s * Math.cos(ang) * r3;
@@ -1475,8 +1435,8 @@ window.HR = window.HR || {};
     g.fillStyle = '#33353c'; g.fillRect(0, 0, c.width, c.height);
     for (i = 0; i < 9000; i++) { g.fillStyle = ['#2a2c32', '#3d3f47', '#45474f', '#26272c', '#4c4a48'][i % 5]; g.fillRect(Math.floor(R() * c.width), Math.floor(R() * c.height), 1, 1); }
     for (i = 0; i < 7; i++) { g.fillStyle = R() < 0.5 ? 'rgba(20,20,24,0.35)' : 'rgba(90,90,96,0.18)'; g.fillRect(Math.floor(R() * c.width), Math.floor(R() * c.height), 20 + Math.floor(R() * 60), 14 + Math.floor(R() * 40)); }
-    // the painted court: x from the half line (0) to the baseline (14), sidelines at z = +-7.5
-    var cx0 = X(0), cx1 = X(14), cz0 = Z(-7.5), cz1 = Z(7.5);
+    // the painted court: x from the half line (0) to the baseline (14.325), sidelines at z = +-7.62
+    var cx0 = X(0), cx1 = X(14.325), cz0 = Z(-7.62), cz1 = Z(7.62);
     g.fillStyle = '#2d5866'; g.fillRect(cx0, cz0, cx1 - cx0, cz1 - cz0);
     g.fillStyle = '#5a3a6a'; g.fillRect(X(-1.2), cz0 - 16, cx0 - X(-1.2), cz1 - cz0 + 32);   // a strip of the other half
     for (i = 0; i < 2600; i++) { var px = cx0 + R() * (cx1 - cx0), py = cz0 + R() * (cz1 - cz0); g.fillStyle = R() < 0.6 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.12)'; g.fillRect(Math.floor(px), Math.floor(py), 1 + Math.floor(R() * 2), 1); }
@@ -1494,7 +1454,7 @@ window.HR = window.HR || {};
     lg.strokeRect(cx1 - kl, mz - kw / 2, kl, kw);
     lg.beginPath(); lg.arc(cx1 - kl, mz, 1.8 * P, 0, Math.PI * 2); lg.stroke();
     lg.beginPath(); lg.arc(cx0, mz, 1.8 * P, -Math.PI / 2, Math.PI / 2); lg.stroke();
-    var rx = X(HX), r3 = 7.24 * P, cz = 6.6 * P, ang = Math.asin(cz / r3), ax = rx - Math.cos(ang) * r3;
+    var rx = X(HX), r3 = 7.24 * P, cz = 6.706 * P, ang = Math.asin(cz / r3), ax = rx - Math.cos(ang) * r3;
     lg.beginPath(); lg.moveTo(cx1, mz - cz); lg.lineTo(ax, mz - cz); lg.stroke();
     lg.beginPath(); lg.moveTo(cx1, mz + cz); lg.lineTo(ax, mz + cz); lg.stroke();
     lg.beginPath(); lg.arc(rx, mz, r3, Math.PI - ang, Math.PI + ang); lg.stroke();
@@ -1820,10 +1780,12 @@ window.HR = window.HR || {};
     rm.fanSets = []; rm.fanSigns = []; rm.fanFlags = []; rm.crowdCtl = { t: 0, hype: 0.6, hs: 0.6, burst: 0, rate: 1 };
     rm.renderer = { clear: 0x05040b };
     // floor: glossy, slightly transparent so the mirrored billboards below read as reflections
-    var ct = etex('court:' + JSON.stringify(team), function () { return courtCanvas(team); });
-    var floor = plane(rm, 36, 22, phong({ map: ct, color: ct ? 0xe6dcd8 : col('#d9893b'), shininess: 90, specular: 0x1c1712, transparent: true, opacity: 0.82 }), 0, 0, 0, -Math.PI / 2);
+    var plain = opts.gym || opts.street || opts.practice, BW = !CG && !plain && window.HR.Bowl && window.HR.Pregame && window.HR.Pregame.crowd;   // v113 the walk-in's building round the court; the flashbacks and the gyms bring their own
+    var ct = etex('court:' + JSON.stringify([team.abbr, team.city, team.name, team.primary, team.secondary, team.emblem]), function () { return courtCanvas(team); });
+    if (ct && !ct.generateMipmaps) { ct.generateMipmaps = true; ct.minFilter = T.LinearMipmapLinearFilter; ct.magFilter = T.LinearFilter; ct.anisotropy = 4; ct.needsUpdate = true; }   // inch-wide boards: they have to melt together far away, not shimmer
+    var floor = plane(rm, 36, 22, phong({ map: ct, color: BW ? 0xc8bfb8 : ct ? 0xe6dcd8 : col('#d9893b'), shininess: 90, specular: BW ? 0x100d0a : 0x1c1712, transparent: true, opacity: 0.82 }), 0, 0, 0, -Math.PI / 2);
     floor.renderOrder = -1;
-    plane(rm, 120, 40, phong({ color: 0x17122a, shininess: 30 }), 0, 0, 31, -Math.PI / 2);
+    if (!BW) plane(rm, 120, 40, phong({ color: 0x17122a, shininess: 30 }), 0, 0, 31, -Math.PI / 2);
     var ledT2 = etex('led2:' + team.primary, function () { return ledCanvas(team.secondary || '#ffd23f', team.primary || '#ff5a4e'); }, 10, 1);
     var tbl = box(rm, 16, 0.8, 0.7, [lambert({ color: 0x1a1630 }), lambert({ color: 0x1a1630 }), lambert({ color: 0x2a2650 }), lambert({ color: 0x1a1630 }), basic({ map: ledT2, color: ledT2 ? 0xffffff : col(team.primary) }), lambert({ color: 0x1a1630 })], 0, 0.43, 9.6);
     logoPlane(rm, team, 0.7, 0, 0.45, 9.96, 0);
@@ -1864,14 +1826,18 @@ window.HR = window.HR || {};
       });
       plane(rm, 80, 34, basic({ color: 0x0b0920, side: T.DoubleSide }), 0, 15, 25.5, 0, Math.PI);
       [-15, -5, 5, 15].forEach(function (x) { glow(rm, '#fff3dc', 2.4, x, 16.2, 19.5, 0.8); });
-    } else {
+    } else if (BW) {   // v113 (Shine: "make the crowd look like how it looks in the walkout"): the same stands and people, bowl.js
+      rm.scene.fog.near = 60; rm.scene.fog.far = 160;
+      rm.homeSide = opts.host && opts.team && opts.host.abbr !== opts.team.abbr ? 1 : 0;   // whose building: 0 yours, 1 theirs
+      rm.bowl = window.HR.Bowl.build({ host: team, guest: rm.homeSide ? opts.team : opp }); add(rm, rm.bowl.g);
+    } else if (!plain) {
     buildStand(rm, 46, 0, -10, 0, crowdT, mats);
     buildStand(rm, 26, 17.5, 0, -Math.PI / 2, crowdT2, mats);
     buildStand(rm, 26, -17.5, 0, Math.PI / 2, crowdT2, mats);
     }
     rm.crowdTex = [crowdT, crowdT2]; rm.crowdMats = mats.crowd;
     // far wall, rafters, banners
-    plane(rm, 80, 30, basic({ color: 0x0a0818 }), 0, 15, -24);
+    if (!BW) plane(rm, 80, 30, basic({ color: 0x0a0818 }), 0, 15, -24);
     var bn = [['#ff5a4e', '1998'], [team.primary, 'CHAMP'], ['#ffd23f', '2009'], [team.secondary, '2016'], ['#2ec4b6', '2021'], [team.primary, 'RETIRED']];
     if (CG && CG.banners) bn = CG.banners;   // v20: a flashback can hang its own (the high school state final)
     else if (CG) bn = [[CG.home.primary, CG.home.abbr + ' CONF CHAMPS'], [CG.away.primary, CG.away.abbr + ' CONF CHAMPS'], ['#1a2a6b', 'FINAL FOUR'], ['#c9a13a', 'TITLE GAME'], [CG.home.primary, 'SWEET 16 ' + CG.home.abbr], [CG.away.primary, 'ELITE EIGHT ' + CG.away.abbr]];
@@ -1880,6 +1846,7 @@ window.HR = window.HR || {};
       var m = plane(rm, 1.8, 3.6, t ? basic({ map: t, alphaTest: 0.5, side: T.DoubleSide, color: 0xb8b0d8 }) : basic({ color: col(b[0]) }), -11 + i * 4.4, 14.3, -18.5);
       m.rotation.y = Math.sin(i) * 0.05;
     });
+    if (!BW) {
     // scoreboard
     var sbT = stex('scoreboard', {});
     var sbFace = sbT ? basic({ map: sbT }) : basic({ color: 0x223 });
@@ -1891,6 +1858,7 @@ window.HR = window.HR || {};
     glow(rm, team.primary, 6, 0, 10.80, -1, 0.3);
     var lineG = new T.BufferGeometry().setFromPoints([new V3(-1, 12.7, -2), new V3(-2.5, 20, -3.5), new V3(1, 12.7, -2), new V3(2.5, 20, -3.5), new V3(-1, 12.7, 0), new V3(-2.5, 20, 1.5), new V3(1, 12.7, 0), new V3(2.5, 20, 1.5)]);
     add(rm, new T.LineSegments(lineG, new T.LineBasicMaterial({ color: 0x2a2650 })));
+    }
     // lights: ceiling fixtures with beams, real spotlights, coloured rims
     rm.scene.add(new T.HemisphereLight(0x6a64b0, 0x1a1020, 0.65));
     [-8, 0, 8].forEach(function (x) {
@@ -1898,17 +1866,17 @@ window.HR = window.HR || {};
       rm.scene.add(sl); rm.scene.add(sl.target);
     });
     var fixtures = [-12, -6, 6, 12];
-    fixtures.forEach(function (x) {
+    if (!BW) fixtures.forEach(function (x) {
       glow(rm, '#fff3dc', 2.2, x, 15.5, -3, 0.9); glow(rm, '#fff3dc', 2.2, x, 15.5, 4, 0.9);
       var c1 = cone(rm, '#ffeccc', 0.4, 3.4, 15.5, x, 15.5, -3, 0.05); c1.rotation.x = 0.15;
     });
     // mirror glows in the glossy floor
     fixtures.forEach(function (x) { glow(rm, '#fff3dc', 2.6, x, -15.5, -3, 0.5); });
     glow(rm, team.primary, 5, 0, -9.2, -1, 0.25);
-    add(rm, new T.PointLight(col(team.primary).getHex(), 1.6, 26, 1), -15, 5, -6);
-    add(rm, new T.PointLight(col(opp.primary).getHex(), 1.6, 26, 1), 15, 5, -6);
+    add(rm, new T.PointLight(col(team.primary).getHex(), BW ? 0.5 : 1.6, 26, 1), -15, 5, -6);
+    add(rm, new T.PointLight(col(opp.primary).getHex(), BW ? 0.5 : 1.6, 26, 1), 15, 5, -6);
     // camera flash sparkles in the stands
-    var N = 110, fp = new Float32Array(N * 3), fc = new Float32Array(N * 3);
+    var N = BW ? 0 : 110, fp = new Float32Array(N * 3), fc = new Float32Array(N * 3);
     for (var i = 0; i < N; i++) {
       var t = Math.random(), side = i % 4;
       if (side < 2) { fp[i * 3] = rnd(-21, 21); fp[i * 3 + 1] = 1.6 + t * 8.6; fp[i * 3 + 2] = -10.2 - t * 9.2; }
@@ -1982,7 +1950,8 @@ window.HR = window.HR || {};
       if (ledT2) ledT2.offset.x = (ledT2.offset.x - dt * (0.1 + f)) % 1;
       var rate = 0.006 + f * 0.22;
       for (var k = 0; k < N; k++) { var on = Math.random() < rate ? 1 : 0; fc[k * 3] = fc[k * 3 + 1] = fc[k * 3 + 2] = on; }
-      fgeo.attributes.color.needsUpdate = true;
+      if (N) fgeo.attributes.color.needsUpdate = true;
+      if (rm.bowl) bowlTick(rm, dt);
       // hoops: net swish + rim wobble
       [1, -1].forEach(function (s) {
         var h = rm.hoops[s], e = now - h.swT, w = now - h.wbT;
@@ -2089,6 +2058,27 @@ window.HR = window.HR || {};
     return rm;
   }
 
+  // v113 the building follows the game: who has the ball, how close it is, how late it is. Then it settles
+  function bowlTick(rm, dt) {
+    var M = rm.match, k = 0.1, W = rm.homeSide || 0;
+    if (M && M.score && !M.warm && !M.contest) {
+      var q = M.quarter || 1, late = q >= 4 ? clamp(1 - (M.clock || 0) / ((M.qlen || 720) * 0.3), 0, 1) : 0, close = clamp(1 - Math.abs(M.score[0] - M.score[1]) / 12, 0, 1);
+      k = 0.1 + 0.16 * close * (q / 4) + 0.6 * late * close + (M.off && M.phase === 'live' && M.off.team !== W ? 0.05 + 0.12 * late : 0);
+      rm.bowl.score(M.score[W] || 0, M.score[1 - W] || 0, q > 4 ? 'OT' : 'Q' + q);
+    }
+    if (rm.crowdCtl.burst > 0) { rm.bowl.cheer(Math.min(1, rm.crowdCtl.burst), 1); rm.crowdCtl.burst = 0; }
+    rm.bowl.idle(k); rm.bowl.tick(dt, cam);
+  }
+  function bowlEvent(rm, type, o) {
+    var B = rm.bowl, W = rm.homeSide || 0, ours = o.team === W, M = rm.match, late = M && M.quarter >= 4 && M.clock < (M.qlen || 720) * 0.2 ? 0.2 : 0;
+    if (type === 'score') {
+      var big = o.poster ? 1 : o.kind === 'dunk' ? 0.8 : o.three ? 0.72 : o.and1 ? 0.7 : o.kind === 'ft' ? 0.18 : 0.42;
+      if (M && M.contest) { B.cheer(o.pts > 1 ? 0.7 : 0.4, 0); return; }   // the three-point contest: a make every other second
+      B.cheer(ours ? big + late : big * 0.16, ours && big > 0.6 ? big : 0);
+      if (ours && big > 0.65) B.say(o.poster ? ['POSTER!', 'OH MY!'] : o.kind === 'dunk' ? ['SLAM DUNK', 'BOOM!'] : o.three ? ['FOR THREE!', 'SPLASH'] : ['AND ONE!', 'COUNT IT'], 3.2);
+    } else if (type === 'block' || type === 'steal' || type === 'ankles') B.cheer(ours ? (type === 'steal' ? 0.45 : 0.72) + late : 0.1, ours && type !== 'steal' ? 0.6 : 0);
+    else if (type === 'buzzer') B.cheer(o.final ? 1 : 0.4, 1);
+  }
   function posIdx(e) { var v = e && POS_I[String(e.pos || '').toUpperCase()]; return v == null ? 2 : v; }
   // -> { us:[5], them:[5] } entries or null; us[0] is the isMe entry (or null), them ordered to match us by position
   function lineupsFor(lu) {
@@ -2758,6 +2748,7 @@ window.HR = window.HR || {};
   function disposeRoom(rm) {
     if (!rm) return;
     rm.actors.forEach(function (a) { a.dispose(); });
+    if (rm.bowl) rm.bowl.dispose();
     if (rm.car && rm.car.dispose) { try { rm.car.dispose(); } catch (e) {} }
     rm.scene.traverse(function (o) {
       if (o.geometry && !(o.geometry.userData && o.geometry.userData.shared)) o.geometry.dispose();
@@ -3241,6 +3232,7 @@ window.HR = window.HR || {};
     var rm = room; if (!rm || !rm.match || !rm.hoops) return;
     o = o || {};
     var side = function (team) { return rm.match.teams[team].s; };
+    if (rm.bowl) bowlEvent(rm, type, o);   // v113
     if (rm.street) {   // v48 the park reacts
       var K = rm.street;
       if (type === 'score') K.burst = Math.max(K.burst, o.poster ? 3.0 : o.kind === 'dunk' ? 1.6 : o.three ? 1.3 : 0.9);

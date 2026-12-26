@@ -23,7 +23,9 @@
   // lo at 0, 1 for a typical player (the league median of that tendency), hi at 100; tk the same as a lean -1..1
   function tm(p, k, lo, hi) { if (!p || !p.tn || !TND) return 1; var l = TND.lean(p.tn[k], k); return l < 0 ? 1 + (1 - lo) * l : 1 + (hi - 1) * l; }
   function tk(p, k) { return p && p.tn && TND ? TND.lean(p.tn[k], k) : 0; }
-  var HX = 12.4, BASE = 14, SIDE = 7.5, R3 = 7.24, C3Z = 6.6, RIM = 3.05, FTD = 4.2;
+  // v113 (Shine: "make the court the realistic size"): the NBA floor to the inch. 94 x 50 ft, the rim 5'3" in from the baseline,
+  // the three 23'9" out and 22' in the corners, the line 15' from the glass, a lane 16 ft wide and 19 ft deep. Metres.
+  var HX = 12.725, BASE = 14.325, SIDE = 7.62, R3 = 7.24, C3Z = 6.706, RIM = 3.05, FTD = 4.19, LANE_L = 5.79, LANE_W = 2.44;
   var POS_H = { PG: 74.5, SG: 77, SF: 79, PF: 81, C: 83.8 };
   // frames per animation (must match sprites.js POSES)
   var NF = { idle: 4, ready: 2, help: 2, walk: 8, run: 8, sprint: 8, slide: 4, stance: 2, dribble: 4, dribwalk: 8, dribrun: 8, signal: 4, sizeup: 6,
@@ -496,7 +498,7 @@
     m._assignSpots(T, true);
   };
   // floor spots, relative to the attacked hoop: [metres out from the baseline, z]
-  var SPOTS = { top: [8.0, 0.4], lslot: [7.6, 2.6], rslot: [7.6, -2.6], lwing: [5.6, 5.2], rwing: [5.6, -5.2], lcorner: [0.9, 6.9], rcorner: [0.9, -6.9],
+  var SPOTS = { top: [8.0, 0.4], lslot: [7.6, 2.6], rslot: [7.6, -2.6], lwing: [5.6, 5.2], rwing: [5.6, -5.2], lcorner: [0.9, 7.0], rcorner: [0.9, -7.0],
     ldunk: [0.9, 3.1], rdunk: [0.9, -3.1], lblock: [1.9, 2.65], rblock: [1.9, -2.65], lelbow: [4.6, 2.5], relbow: [4.6, -2.5] };
   function spotXY(T, name) { var s = SPOTS[name] || SPOTS.top; return { x: T.s * HX - T.s * s[0], z: s[1] }; }
   MP._assignSpots = function (T, fresh) {
@@ -1217,7 +1219,7 @@
   // make chance for p from where he stands (or a spot) right now: distance, skill, the closest contest
   MP._shotEV = function (p, catchBonus, kind) {
     var m = this, T = m.teams[p.team], hx = T.s * HX, d = dHoop(p, hx);
-    var three = d > R3 - 0.05 || (Math.abs(p.z) > C3Z && T.s * p.x > T.s * hx - T.s * 4.3 && d > 6.6), a = p.a, base;
+    var three = d > R3 - 0.05 || Math.abs(p.z) > C3Z, a = p.a, base;   // v113 the corner three counts at both ends (it never did for the team going left)
     if (kind === 'dunk') base = 0.8 + (g(a, 'dunk') - 60) * 0.004;
     else if (d < 1.8 || kind === 'layup') base = 0.62 + (Math.max(g(a, 'layup'), p.canDunk ? g(a, 'dunk') * 0.95 : 0) - 60) * 0.0075;
     else if (d < 4.2) base = 0.4 + ((p.post ? g(a, 'inside') : 0.6 * g(a, 'mid') + 0.4 * g(a, 'inside')) - 60) * 0.005;
@@ -4325,7 +4327,7 @@
   //   defensive: a defender in there 3 s who isn't right on his man -> technical: one free throw, offense keeps it
   // The count stops while a shot is up or the ball is loose. Players know the rule: they step out at about 2 s, so a
   // call is rare; what changes is that the lane is open for the drive.
-  MP._inLane = function (p, team) { var sx = this.teams[team].s, ax = p.x * sx; return Math.abs(p.z) < 2.45 && ax >= BASE - 5.8 && ax <= BASE + 0.2; };
+  MP._inLane = function (p, team) { var sx = this.teams[team].s, ax = p.x * sx; return Math.abs(p.z) < LANE_W && ax >= BASE - LANE_L && ax <= BASE + 0.2; };
   MP._lane3Tick = function (dt) {
     var m = this, off = m.off, b = m.ball; if (!off || m.street || m.phase !== 'live') return;
     var T = m.teams[off.team], D = m.teams[1 - off.team], H = b.holder;
@@ -4394,7 +4396,7 @@
     var m = this, off = m.off, b = m.ball, H = b.holder;
     if (m.street || !off || m.phase !== 'live' || !H || H.team !== O.t || H.drive || H.postUp) return;
     if (off.stage === 'push' || off.stage === 'advance' || b.st === 'shot' || b.st === 'loose') return;
-    var sx = O.s, inT = function (x, z) { var ax = x * sx; return Math.abs(z) < 2.45 && ax >= BASE - 5.8 && ax <= BASE + 0.2; };
+    var sx = O.s, inT = function (x, z) { var ax = x * sx; return Math.abs(z) < LANE_W && ax >= BASE - LANE_L && ax <= BASE + 0.2; };
     var cand = D.p.filter(function (d) { var a = m._manOf(d); return a && a !== H && !(d.isMe && !m.autoMe) && !d.act && !m._inLane(a, O.t) && inT(d.tx, d.tz); });
     if (cand.length < 2) return;
     cand.sort(function (a, b2) { return (g(b2.a, 'intD') + (b2.big ? 8 : 0)) - (g(a.a, 'intD') + (a.big ? 8 : 0)); });
@@ -6046,7 +6048,7 @@
   // the other balls, for whoever draws them
   MP.warmBalls = function () { return this.warm ? this.all.filter(function (p) { return p.wb; }).map(function (p) { return p.wb; }) : []; };
 
-  Match.NF = NF; Match.HX = HX; Match.contestLabel = contestLabel;
+  Match.NF = NF; Match.HX = HX; Match.COURT = { HX: HX, BASE: BASE, SIDE: SIDE, R3: R3, C3Z: C3Z, FTD: FTD, LANE_L: LANE_L, LANE_W: LANE_W }; Match.contestLabel = contestLabel;
   HR.Match = Match;
   if (typeof module !== 'undefined' && module.exports) module.exports = Match;
 })();
