@@ -504,8 +504,10 @@
     m._assignSpots(T, true);
   };
   // floor spots, relative to the attacked hoop: [metres out from the baseline, z]
-  var SPOTS = { top: [8.0, 0.4], lslot: [7.6, 2.6], rslot: [7.6, -2.6], lwing: [5.6, 5.2], rwing: [5.6, -5.2], lcorner: [0.9, 7.0], rcorner: [0.9, -7.0],
-    ldunk: [0.9, 3.1], rdunk: [0.9, -3.1], lblock: [1.9, 2.65], rblock: [1.9, -2.65], lelbow: [4.6, 2.5], relbow: [4.6, -2.5] };
+  // v122 (Shine: "make it realistic spacing"): where they stand in the league now: a step behind the arc and as wide as the floor goes, the
+  // corners on the sideline, and a big without the ball outside the lane, not on the edge of it
+  var SPOTS = { top: [8.0, 0.4], lslot: [7.6, 3.5], rslot: [7.6, -3.5], lwing: [4.9, 6.3], rwing: [4.9, -6.3], lcorner: [0.5, 7.12], rcorner: [0.5, -7.12],
+    ldunk: [0.5, 4.1], rdunk: [0.5, -4.1], lblock: [1.9, 2.9], rblock: [1.9, -2.9], lelbow: [4.7, 2.9], relbow: [4.7, -2.9] };
   function spotXY(T, name) { var s = SPOTS[name] || SPOTS.top; return { x: T.s * HX - T.s * s[0], z: s[1] }; }
   MP._assignSpots = function (T, fresh) {
     var m = this, off = m.off, plan = T.plan, used = {}, eng = off.engine;
@@ -518,7 +520,7 @@
     // and the paint isn't four men deep (the better inside man stays)
     var inn = 0;
     others.filter(function (p) { return p.big; }).sort(function (a, b) { return tv(b, 'post') + g(b.a, 'inside') - g(b.a, 'three') - tv(a, 'post') - g(a.a, 'inside') + g(a.a, 'three'); }).forEach(function (p) {
-      if (inn && g(p.a, 'three') < 72) { take(p, g(p.a, 'three') >= 58 ? ['rwing', 'lwing', 'rslot', 'lslot', 'relbow', 'lelbow'] : ['relbow', 'lelbow', 'rdunk', 'ldunk']); return; }
+      if (inn && g(p.a, 'three') < 72) { take(p, ['rslot', 'lslot', 'rwing', 'lwing', 'relbow', 'lelbow']); return; }   // v122 out on the arc whether he can shoot it or not: he screens from there
       inn++;
       var r = role(p);
       var pt = tv(p, 'post');
@@ -4671,7 +4673,7 @@
     H.think = 0.3;
   };
   // the clear-out: his four teammates go to the far side, away from the man on the iso
-  SPOTS.ldeep = [3.4, 6.5]; SPOTS.rdeep = [3.4, -6.5];   // the deep wing, between the wing and the corner
+  SPOTS.ldeep = [2.8, 6.9]; SPOTS.rdeep = [2.8, -6.9];   // the deep wing, between the wing and the corner
   var CLEAR_SH = { top: ['lcorner', 'rcorner', 'ldeep', 'rdeep', 'top'], l: ['rcorner', 'rwing', 'rslot', 'lcorner', 'top'], r: ['lcorner', 'lwing', 'lslot', 'rcorner', 'top'] };
   var CLEAR_NS = { top: ['ldeep', 'rdeep', 'lcorner', 'rcorner', 'top'], l: ['rslot', 'rwing', 'rcorner', 'top', 'lcorner'], r: ['lslot', 'lwing', 'lcorner', 'top', 'rcorner'] };   // (v120: not standing next to him at the top)
   var CLEAR_BIG = { top: ['rdunk', 'ldunk', 'lcorner', 'rcorner', 'ldeep', 'rdeep'], l: ['rdunk', 'rcorner', 'rwing', 'lcorner'], r: ['ldunk', 'lcorner', 'lwing', 'rcorner'] };
@@ -5724,7 +5726,7 @@
     V.air = V.two ? (V.dunk ? 0.34 : 0.3) : clamp(need / Math.max(sp, 2.5), V.dunk ? Math.min(AIR[V.fin] || 0.32, Math.max(0.32, need / 3.2)) : 0.29, V.dunk ? clamp(0.44 + (need - 2) * 0.11, 0.44, 0.64) : 0.4);   // v113 the further out he goes up, the longer he is up there
     if (A.user) V.air = Math.max(V.air, 0.4 - A.t);
     var k = T.s * (p.x - hx) > 0.15 ? 1 : Math.min(1, (sp * 1.12 + 1.1) * V.air / (need || 1));                              // he can only float as far as he was going
-    V.vx = (at[0] - p.x) * k / V.air; V.vz = (at[1] - p.z) * k / V.air;
+    V.vx = (at[0] - p.x) * k / V.air; V.vz = (at[1] - p.z) * k / V.air; V.toX = at[0];
     var ath = clamp((g(p.a, 'dunk') - 60) / 38, 0, 1);
     V.hang = RIM + 0.01 - h;
     V.top = V.dunk ? Math.max(0.72, RIM + (V.fin === 'dunkweak' ? 0.03 : 0.1 + 0.07 * ath + (AIR[V.fin] ? 0.1 : 0)) - h) : clamp(0.44 + 0.14 * ath - (h - 1.98) * 0.35, 0.34, 0.6) * (V.two ? 0.85 : 1);
@@ -5834,7 +5836,10 @@
         want = A.stuck ? sp : Math.min(p.top, Math.max(V.v, 3.9)); var dv = [d[0] * want - p.vx, d[1] * want - p.vz], dl = hyp(dv[0], dv[1]), lim = p.accel * (V.euro ? 3 : 1.7) * dt;
         if (dl > lim) { dv[0] *= lim / dl; dv[1] *= lim / dl; } p.vx += dv[0]; p.vz += dv[1];
       }
-    } else if (V.st === 1) { p.vx = V.vx; p.vz = V.vz; }
+    } else if (V.st === 1) {
+      if (!A.rel && V.toX != null && T.s * (p.x - hx) > 0.15) V.vx = clamp((V.toX - p.x) / Math.max(dt, A.relT - A.t), -5, 5);   // v122 up from under the board with a body in his way: he still gets round to the front of it
+      p.vx = V.vx; p.vz = V.vz;
+    }
     else if (V.st === 2) { var ka = Math.exp(-dt * 1.6); V.vx *= ka; V.vz *= ka; p.vx = V.vx; p.vz = V.vz; }
     else if (V.st === 3) { p.vx = (V.hx - p.x) * 14; p.vz = (V.hz - p.z) * 14; }
     else { var kl = Math.exp(-dt * 7); p.vx *= kl; p.vz *= kl; }
@@ -6207,7 +6212,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
       if (c >= bc) return;
       if (i === men.length) { bc = c; best = pick.slice(); return; }
       if (use.length === want.length) { pick[i] = null; go(i + 1, use, c + 30, pick); return; }
-      want.forEach(function (n) { if (use.indexOf(n) >= 0) return; var s = spotXY(T, n), d = hyp(s.x - men[i].x, s.z - men[i].z); pick[i] = n; go(i + 1, use.concat(n), c + d * d, pick); });
+      want.forEach(function (n) { if (use.indexOf(n) >= 0) return; var s = spotXY(T, n), d = hyp(s.x - men[i].x, s.z - men[i].z) + (m._thruLane(T, men[i], s) ? 6 : 0); pick[i] = n; go(i + 1, use.concat(n), c + d * d, pick); });
     })(0, [], 0, []);
     men.forEach(function (p, i) { if (best && best[i] && m._moFree(p)) m._moGo(p, best[i]); });
   };
@@ -6305,6 +6310,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     T.p.forEach(function (p) { if (p.next && m.time >= p.next.t) { if (m._moFree(p)) p.spot = p.next.s; p.next = null; } });
     // a cut is over and the ball didn't come: out the other side, to whatever is open
     T.p.forEach(function (p) {
+      if (p.cutT > 0 && p !== H && !p.big && !p.finishNow && dHoop(p, T.s * HX) < 1.9 && !(m.ball.pass && m.ball.pass.to === p)) p.cutT = Math.min(p.cutT, 0.12);   // v122 he got there and it didn't come: he keeps going, he doesn't wait under the rim
       if (p.cutT > 0) { if (!p.moCut) { p.moCut = true; if (M.at && !H.drive) m._fill(T, M.at); } }
       else if (p.moCut) { p.moCut = false; if (p !== H && !p.big && m._moFree(p)) { var n = m._outTo(T, p, M.at || 'top'); if (n) { p.next = null; p.spot = n; } } }
     });
@@ -6396,6 +6402,64 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
         if (off.stage === 'action' && dist(a, H) < 8 && g(a.a, 'three') >= 72 && dHoop(a, hx) > 6) setT(d, lerp(d.tx, a.x, 0.18), lerp(d.tz, a.z, 0.18), d.gait);   // a shooter a pass away: up a step
         if (sp > 2.2 && hyp(d.tx - d.x, d.tz - d.z) > 0.9) d.gait = 'sprint';
       }
+    });
+  };
+
+  // ------------------------------------------------------------------ v122 (Shine): AN OPEN PAINT
+  // "the spacing is really bad and the paint is always crowded". Two halves:
+  //   the offense  nobody walks through the lane to get somewhere else. A man on his way to a spot goes round the top, or along the
+  //                baseline, whichever is shorter; one who is caught in there gets out first. In the lane: a cutter, a roller, a post man.
+  //   the defense  one man may stand in there, the low man. Everybody else helps from the edge of it, on his own man's side, and comes
+  //                in when the ball does
+  // Lane coordinates: u = metres out from the rim, z = across. The box is the paint and a shoulder's width around it.
+  var BOXU = 4.75, BOXZ = 2.95;
+  MP._thruLane = function (T, p, q) {
+    var hx = T.s * HX, u0 = (hx - p.x) * T.s, u1 = (hx - q.x) * T.s, i, u, z;
+    for (i = 1; i < 10; i++) { u = lerp(u0, u1, i / 10); z = lerp(p.z, q.z, i / 10); if (u < BOXU && u > -0.7 && Math.abs(z) < BOXZ) return true; }
+    return false;
+  };
+  MP._goRound = function (T, p) {
+    var m = this, hx = T.s * HX, u0 = (hx - p.x) * T.s, u1 = (hx - p.tx) * T.s, z0 = p.z, z1 = p.tz;
+    if (Math.abs(z1) < BOXZ && u1 < BOXU) return;                                         // that is where he is going
+    var at = function (u, z) { setT(p, hx - T.s * u, z, 'run'); };
+    if (Math.abs(z0) < BOXZ - 0.15 && u0 < BOXU - 0.15 && u0 > -0.7) {                    // he is in it: the short way out, toward where he is going
+      var side = Math.abs(z0) > 1.2 && z0 * z1 > 0 ? (z0 > 0 ? 1 : -1) : z1 > 0 ? 1 : -1, across = Math.abs(side * BOXZ - z0), up = BOXU - u0;
+      if (u1 > BOXU && up < across) at(BOXU + 0.3, z0); else if (u0 < 1.2 && z0 * side < 0) at(-0.95, side * (BOXZ + 0.3)); else at(u0, side * (BOXZ + 0.35)); p.gait = 'sprint'; return;
+    }
+    if (!m._thruLane(T, p, { x: p.tx, z: p.tz })) return;
+    var s0 = z0 > 0 ? 1 : -1, s1 = z1 > 0 ? 1 : -1, zz = BOXZ + 0.3, top = hyp(Math.max(0, BOXU + 0.4 - u0), 0) + 2 * zz + Math.max(0, BOXU + 0.4 - u1), base = Math.max(0, u0 + 0.95) + 2 * zz + Math.max(0, u1 + 0.95);
+    if (base < top) { if (u0 > -0.6) at(-0.95, s0 * zz); else at(-0.95, s1 * zz); }
+    else if (u0 < BOXU + 0.1) at(BOXU + 0.4, s0 * zz); else at(BOXU + 0.4, s1 * zz);
+  };
+  var cSPOB = MP._offBall;
+  MP._offBall = function (T, p, dt) {
+    var was = p.cutT > 0; cSPOB.call(this, T, p, dt); var m = this, off = m.off, P = off && off.mo && off.mo.pin, S = off && off.screen;
+    // a cut needs an empty side to cut to: the big over there goes across first, and if he is posting up, or somebody is already in there, it waits
+    if (!was && p.cutT > 0 && m._moOn(T) && !m._yours(p)) {
+      var hx0 = T.s * HX, side = p.z > 0 ? 1 : -1, full = T.p.some(function (q) { return q !== p && (q.cutT > 0 || q.post && q.z * side > 0 || dHoop(q, hx0) < 3 && q !== m.ball.holder && !m._moFree(q)); });
+      if (full) { p.cutT = 0; return; }
+      T.p.forEach(function (q) { if (q !== p && /dunk|block/.test(q.next ? q.next.s : q.spot) && q.z * side > 0 && m._moFree(q)) m._moGo(q, (side > 0 ? 'r' : 'l') + 'dunk', 0); });
+    }
+    if (!off || !m._moOn(T) || m._yours(p) || p.act || p.cutT > 0 || p.post || p.finishNow || p.oopRun || S && S.by === p || P && P.by === p || m.ball.pass && m.ball.pass.to === p) return;
+    m._goRound(T, p);
+  };
+  var cSPDef = MP._defense;
+  MP._defense = function (D, O, dt) {
+    cSPDef.call(this, D, O, dt);
+    var m = this, off = m.off, H = m.ball.holder; if (!off || !m._moOn(O) || !H || H.team !== O.t) return;
+    var hx = O.s * HX, low = null, lv = 1e9, L = D.p.filter(function (d) { var a = m._manOf(d); return a && a !== H && !d.guardBall && !d.act && !m._yours(d) && !(m.time - m.helpT < 0.3 && m.helpLast === d) && !(d.tagOn && m.time < d.tagT); });
+    // the low man: whoever's man is closest to the rim, a good rim protector before a poor one
+    L.forEach(function (d) { var a = m._manOf(d), v = dHoop(a, hx) - (g(d.a, 'intD') + g(d.a, 'block') - 120) / 25 - (d.big ? 1 : 0) - (off.lowD === d ? 0.8 : 0); if (v < lv) { lv = v; low = d; } });
+    off.lowD = low;
+    L.forEach(function (d) {
+      var a = m._manOf(d), u = (hx - d.tx) * O.s, z = d.tz, au = (hx - a.x) * O.s, in_ = Math.abs(a.z) < BOXZ && au < BOXU;
+      if (d === low || in_ || a.cutT > 0 || a.post || !(u < BOXU + 0.15 && Math.abs(z) < BOXZ + 0.2)) return;
+      if (Math.abs(a.z) > 2.6) d.tz = (a.z > 0 ? 1 : -1) * (BOXZ + 0.25); else d.tx = hx - O.s * (BOXU + 0.2);
+    });
+    // and two of them don't guard one man: a helper gives another man's defender room, back toward his own
+    L.forEach(function (d) {
+      var a = m._manOf(d), k, i, q; if (d === low || a.cutT > 0) return;
+      for (k = 0; k < 5; k++) { for (i = 0; i < 5; i++) { q = O.p[i]; if (q !== a && q !== H && hyp(d.tx - q.x, d.tz - q.z) < 2.3) break; } if (i === 5) return; d.tx = lerp(d.tx, a.x, 0.22); d.tz = lerp(d.tz, a.z, 0.22); }
     });
   };
 
