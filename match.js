@@ -889,7 +889,7 @@
   };
   // v93 how far the nearest defender will be from him when a pass from H gets there
   MP._roomAt = function (p, H) {
-    var r = 9, t = dist(p, H) / 14 + 0.1, D = this._opp(p).p, i;
+    var r = 9, t = dist(p, H) / (14 * this._zip(H)) + 0.1, D = this._opp(p).p, i;
     for (i = 0; i < D.length; i++) { var o = D[i]; if (o.stun > 0) continue; r = Math.min(r, hyp(o.x + clamp(o.vx, -3, 3) * 0.2 - p.x, o.z + clamp(o.vz, -3, 3) * 0.2 - p.z) - (this._manOf(o) === p ? t * 2.4 : t * 1.2)); }
     return r;
   };
@@ -1187,7 +1187,7 @@
         T.p.forEach(function (q) { if (q === H || q.act || !m._laneClear(H, q)) return; var qe = m._shotEV(q, 0.25); if (qe.c < dq) { dq = qe.c; dump = q; } });
         if (dump) { m._passTo(H, dump, 'kick'); return; }
       }
-      var dunk = H.canDunk && m._guardDunk(H, (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) * (help ? tm(H, 'dunk', 1.5, 0.3) : 1) + 0.22 * tk(H, 'dunk') +
+      var dunk = !dr.lay && H.canDunk && m._guardDunk(H, (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) * (help ? tm(H, 'dunk', 1.5, 0.3) : 1) + 0.22 * tk(H, 'dunk') +
         (help ? 0.22 * tk(H, 'poster') + clamp((hyp(H.vx, H.vz) - 4) / 10, 0, 0.18) : 0)) > m.R();   // v61.1 a posterizer with a head of steam goes up at the help
       H.src = 'drive'; m._shoot(H, m._shotEV(H, 0), dunk ? 'dunk' : 'layup');
       return;
@@ -1329,7 +1329,7 @@
     bx.x = p.x + p.fx * 0.2; bx.z = p.z + p.fz * 0.2; bx.y = p.h + 0.25 + p.y;
     var T_ = A.kind === 'dunk' ? 0.16 : A.kind === 'layup' ? 0.45 : 0.85 + e.d * 0.06;
     bx.shot = { by: p, make: make, three: e.three, t: 0, T: T_, ax: bx.x, ay: bx.y, az: bx.z, apex: A.kind === 'dunk' ? 0 : A.kind === 'layup' ? RIM + 0.7 : RIM + 1.4 + e.d * 0.22,
-      foul: foul, fouler: foul ? e.cd : null, blk: blk, kind: A.kind, fin: A.fin || null, pts: e.three ? 3 : 2, ast: m._assister(p), cdef: e.cd && e.c >= 0.18 ? e.cd : null, c: e.c };
+      foul: foul, fouler: foul ? e.cd : null, blk: blk, kind: A.kind, fin: A.fin || null, from: A.v94 && A.v94.dunk && A.v94.jd ? A.v94.jd : null, pts: e.three ? 3 : 2, ast: m._assister(p), cdef: e.cd && e.c >= 0.18 ? e.cd : null, c: e.c };
     p.line.fga++; if (e.three) p.line.tpa++;
     if (e.cd && e.c >= 0.18) e.cd.line.dfga++;                    // a shot he made difficult
     if (blk) {
@@ -1351,10 +1351,10 @@
       m.score[p.team] += S.pts; p.line.pts += S.pts; p.line.fgm++; if (S.three) p.line.tpm++;
       if (S.cdef) S.cdef.line.dfgm++;
       if (S.ast) S.ast.line.ast++;
-      var txt = (p.isMe ? 'You ' : p.name + ' ') + (p.isMe ? (S.kind === 'dunk' ? 'throw it down' : S.kind === 'layup' ? 'finish at the rim' : S.three ? 'drain a three' : 'hit the jumper') : (S.kind === 'dunk' ? 'throws it down' : S.kind === 'layup' ? 'finishes at the rim' : S.three ? 'drains a three' : 'hits the jumper')) +
+      var txt = (p.isMe ? 'You ' : p.name + ' ') + (p.isMe ? (S.kind === 'dunk' ? (SHOWY[S.fin] ? 'throw down ' + SHOWY[S.fin] : 'throw it down') : S.kind === 'layup' ? 'finish at the rim' : S.three ? 'drain a three' : 'hit the jumper') : (S.kind === 'dunk' ? (SHOWY[S.fin] ? 'throws down ' + SHOWY[S.fin] : 'throws it down') : S.kind === 'layup' ? 'finishes at the rim' : S.three ? 'drains a three' : 'hits the jumper')) +
         (S.ast ? ' (' + (S.ast.isMe ? 'your' : S.ast.name + "'s") + ' assist)' : '') + (S.foul ? ' — and one!' : '');
       m._feed(txt, p.team);
-      m._ev('score', { team: p.team, pts: S.pts, who: p.name, kind: S.kind, fin: S.fin || null, poster: S.poster ? S.poster.name : null, three: S.three, me: p.isMe, and1: S.foul });
+      m._ev('score', { team: p.team, pts: S.pts, who: p.name, kind: S.kind, fin: S.fin || null, poster: S.poster ? S.poster.name : null, from: S.from || null, show: !!SHOWY[S.fin], three: S.three, me: p.isMe, and1: S.foul });
       b.st = 'dead'; b.x = hx; b.y = RIM - 0.4; b.z = 0; b.vx = -T.s * 0.6; b.vy = -1; b.vz = (m.R() - 0.5) * 0.6;
       if (S.foul) { m._foul(S.fouler, p, 1); return; }
       if (m.endAfterShot) { m._endPeriod(); return; }
@@ -1581,12 +1581,12 @@
   // ---- passes
   MP._passTo = function (a, b, kind) {
     var m = this, B = m.ball;
-    var d = dist(a, b), sp = kind === 'tip' ? 9 : kind === 'inbound' || kind === 'outlet' ? 13 : 14.5;
+    var d = dist(a, b), zip = kind === 'tip' ? 1 : m._zip(a), sp = (kind === 'tip' ? 9 : kind === 'inbound' || kind === 'outlet' ? 13 : 14.5) * zip;   // v113 how hard he throws it is the Pass rating
     // lead the receiver
-    var T_ = clamp(d / sp, 0.18, 1.1), lx = b.x + b.vx * T_ * 0.7, lz = b.z + b.vz * T_ * 0.7;
+    var T_ = clamp(d / sp, 0.18 / zip, 1.1 / Math.min(1, zip)), lx = b.x + b.vx * T_ * 0.7, lz = b.z + b.vz * T_ * 0.7;
     B.holder = null; B.st = 'pass'; B.last = a;
     B.pass = { from: a, to: b, t: 0, T: T_, ax: B.x, ay: kind === 'tip' ? Math.max(B.y, 3.2) : 1.15, az: B.z, bx: lx, bz: lz, kind: kind,
-      apex: kind === 'tip' ? 3.4 : d > 9 ? 2.4 : 1.2 };
+      apex: kind === 'tip' ? 3.4 : d > 9 ? clamp(2.4 - (zip - 1) * 3, 1.6, 3.1) : clamp(1.2 - (zip - 1) * 1.6, 1.2, 1.6) };   // v113 a hard one goes on a line, a soft one floats
     if (a && kind !== 'tip') { a.act = { type: 'pose', pose: 'pass', t: 0, T: 0.28, frame: 0 }; a.lookAt = b; }
     b.lookAt = a; b.want = true;
     // v15.1 (Shine: "they pass to the corner to the key to the corner, over and over"): who gave it to him, and how many
@@ -1599,7 +1599,7 @@
     if (kind === 'pass' || kind === 'kick' || kind === 'outlet') {
       m._opp(a).p.forEach(function (o) {
         var t = segT(o.x, o.z, a.x, a.z, lx, lz);
-        var lr = 0.7 + 0.15 * Math.max(0, tk(o, 'lanes'));                                         // v26: he jumps it from further away
+        var lr = clamp(0.7 + 0.6 * (T_ - d / 14.5), 0.58, 0.9) + 0.15 * Math.max(0, tk(o, 'lanes'));   // v113 the longer it hangs, the further he can come                                         // v26: he jumps it from further away
         if (t.d < lr && t.t > 0.15 && t.t < 0.92 && !B.pass.pick) {
           var pp = 0.5 * Math.pow(g(o.a, 'steal') / 70, 2) * (1 - t.d / lr) * clamp(1.4 - g(a.a, 'pass') / 100, 0.4, 1) * tm(o, 'lanes', 0.5, 1.4) * (1 - 0.45 * a.gift.iq + 0.3 * o.gift.iq);   // v14: reading the lane is the Steal rating (v107: and who sees it first is IQ)
           if (m.R() < pp) B.pass.pick = o;
@@ -2169,8 +2169,8 @@
     if (st === 'ball' || st === 'drive') {
       if (me.act && me.act.type === 'stepb') { if (cmd === 'shoot') { me.act.then = 'shoot'; return true; } return false; }
       if (cmd === 'shoot') {
-        var e = m._shotEV(me, me.hold < 0.6 ? 0.3 : 0), run = !!me.drive || !!(me.hd && me.hd.free && m._hdlOn(me) && hyp(me.vx, me.vz) > 3), kind = e.d < 1.7 || (run && e.d < 3.4) || (run && m._atRim(me, e.d)) ? 'layup' : 'jumper';
-        if (kind === 'layup' && me.canDunk && e.d < 2.7 && (g(me.a, 'dunk') - 40) / 60 + (run ? 0.1 : -0.1) > m.R()) kind = 'dunk';
+        var e = m._shotEV(me, me.hold < 0.6 ? 0.3 : 0), run = !!me.drive || !!(me.hd && me.hd.free && m._hdlOn(me) && hyp(me.vx, me.vz) > 3), kind = e.d < 1.7 || (run && e.d < 3.4) || (run && m._atRim(me, e.d)) ? 'layup' : 'jumper', up = run && me.canDunk && g(me.a, 'dunk') >= 70 && m._atRim(me, e.d, false, m._dunkFrom(me) + 1.2) && m._canLaunch(me, e.d, 1.2);   // v113 up: in range for his Dunk rating
+        if ((up || (kind === 'layup' && me.canDunk && e.d < 2.7)) && (g(me.a, 'dunk') - 40) / 60 + (run ? 0.1 : -0.1) > m.R()) kind = 'dunk';
         if (run) me.src = kind === 'jumper' ? 'pullup' : 'drive'; else if (me.dribT) me.src = 'offdrib';
         me.drive = null; m._shoot(me, e, kind); return true;
       }
@@ -4203,6 +4203,8 @@
   //   nobody there: a dunker shows off (tomahawk, reverse, windmill: the better the dunker the more often), a layup is a
   //     layup or a finger roll
   // Everybody gets these, you included: what you see is what the defence gave you.
+  var SHOWY = { windmill: 'a windmill', dunkrev: 'a reverse jam', clutch: 'a double clutch jam', cradle: 'a rock the cradle', btl: 'one between the legs', spin360: 'a 360', spinmill: 'a 360 windmill', glide: 'one from way out' };   // v113
+  var POSTER = { poster: 1, poster2: 1, posthawk: 1 };
   Object.assign(NF, { dunk2: 4, tomahawk: 4, windmill: 4, dunkrev: 4, poster: 4, scoop: 4, revlay: 4, euro: 6 });
   Object.assign(BALL_IN_SPRITE, { dunk2: 1, tomahawk: 1, windmill: 1, dunkrev: 1, poster: 1, scoop: 1, revlay: 1, euro: 1 });
   MP._finRead = function (p) {
@@ -4215,6 +4217,17 @@
     if (fwd > 0 && dHoop(best, hx) < 1.7) where = 'rim';
     return { d: best, dist: bd, fwd: fwd, lat: lat, where: where, ux: ux, uz: uz, away: lat >= 0 ? [uz, -ux] : [-uz, ux] };
   };
+  MP._posterOdds = function (p, d, rim) {
+    var m = this, T = m.teams[p.team], dk = g(p.a, 'dunk'), sp = hyp(p.vx, p.vz);
+    var mo = clamp((sp - 3.5) / 3, 0, 1), hlp = d !== m._defOf(p), atRim = rim || dHoop(d, T.s * HX) < 2.2;
+    var pc = clamp((dk - 70) / 28, 0, 1) * 0.5 + clamp(((p.str || 60) - (d.str || 60)) / 120, -0.15 + 0.08 * mo, 0.2) + clamp((p.h - d.h) * 0.8, -0.25 + 0.1 * mo, 0.15)
+      - clamp((g(d.a, 'block') - 65) / 140, 0, 0.25) + 0.08 * tk(p, 'dunk') + 0.2 * tk(p, 'poster')   // v59 his posterizer tendency
+      + 0.18 * mo + (atRim ? 0.08 : 0) + (hlp && atRim ? 0.08 : 0);
+    if (!atRim) pc *= 0.45;
+    if (!d.big && !hlp) pc *= 0.6;   // his own small man trailing into him: less of a poster than the big who came over
+    if ((p.hIn || 78) < 80) pc *= 0.8;   // v61.4 a guard going through a big is the highlight of the night, not every night
+    return pc;
+  };
   MP._pickFin = function (p, kind, user) {
     var m = this, F = m._finRead(p), a = p.a, dk = g(a, 'dunk'), ly = g(a, 'layup'), sp = hyp(p.vx, p.vz), near = F.d && F.dist < 2.3;
     var T = m.teams[p.team], dh = dHoop(p, T.s * HX), r = { fin: kind, F: F, away: null, on: null };
@@ -4224,13 +4237,7 @@
         // v61.1 (Shine: "explosive guards that get into the paint with momentum", "posters usually should happen on people
         // near the rim like rotating bigs"): a head of steam counts as much as size, and the man to dunk on is the one
         // at the rim or the help coming over, not a defender standing out in front
-        var mo = clamp((sp - 3.5) / 3, 0, 1), hlp = F.d !== m._defOf(p), atRim = F.where === 'rim' || dHoop(F.d, T.s * HX) < 2.2;
-        var pc = clamp((dk - 70) / 28, 0, 1) * 0.5 + clamp(((p.str || 60) - (F.d.str || 60)) / 120, -0.15 + 0.08 * mo, 0.2) + clamp((p.h - F.d.h) * 0.8, -0.25 + 0.1 * mo, 0.15)
-          - clamp((g(F.d.a, 'block') - 65) / 140, 0, 0.25) + 0.08 * tk(p, 'dunk') + 0.2 * tk(p, 'poster')   // v59 his posterizer tendency
-          + 0.18 * mo + (atRim ? 0.08 : 0) + (hlp && atRim ? 0.08 : 0);
-        if (!atRim) pc *= 0.45;
-        if (!F.d.big && !hlp) pc *= 0.6;   // his own small man trailing into him: less of a poster than the big who came over
-        if ((p.hIn || 78) < 80) pc *= 0.8;   // v61.4 a guard going through a big is the highlight of the night, not every night
+        var pc = m._posterOdds(p, F.d, F.where === 'rim');
         if (dk >= 72 && m.R() < pc) { r.fin = 'poster'; r.on = F.d; return r; }
         r.fin = dk >= 75 || m.R() < 0.5 ? 'dunk2' : 'dunkweak'; return r;   // through traffic: two hands, protect it
       }
@@ -4296,7 +4303,7 @@
     if (!A || A.type !== 'shot' || !A.fin || (A.kind !== 'dunk' && A.kind !== 'layup')) return r;
     var sk = clamp((g(p.a, 'layup') - 55) / 40, 0, 1), c = r.c, prox = r.prox, base = r.base;
     if (A.fin === 'scoop' || A.fin === 'revlay' || A.fin === 'euro') { var k = 0.8 - 0.22 * sk; c *= k; prox *= k; base -= A.fin === 'revlay' ? 0.03 : 0.015; }
-    else if (A.fin === 'poster') { c *= 0.3; prox = 0; base = Math.max(base, 0.84); }
+    else if (POSTER[A.fin]) { c *= 0.3; prox = 0; base = Math.max(base, 0.84); }
     else if (A.fin === 'dunk2') c *= 0.85;
     else if (A.fin === 'windmill' || A.fin === 'dunkrev') base -= 0.03;   // showtime costs a little
     r.c = c; r.prox = prox; r.base = base; r.p = clamp(base * (1 - r.kc * c) + r.cb, 0.04, 0.95); r.ev = r.p * (r.three ? 3 : 2);
@@ -4307,7 +4314,7 @@
   MP._releaseShot = function (p) {
     var m = this, A = p.act; c59Rel.call(this, p);
     var S = m.ball.shot;
-    if (!A || A.fin !== 'poster' || !A.posterOn || !S || !S.make) return;
+    if (!A || !POSTER[A.fin] || !A.posterOn || !S || !S.make) return;
     var d = A.posterOn, T = m.teams[p.team], hx = T.s * HX, ux = hx - p.x, uz = -p.z, ul = hyp(ux, uz) || 1, dir = [ux / ul, uz / ul];
     S.poster = d;
     if (dist(d, p) < 2.4 && !(d.act && d.act.type === 'ankle') && !(d.isMe && !m.autoMe && m.R() < 0.4)) {
@@ -4821,7 +4828,7 @@
     if (!m.allstar || kind !== 'dunk') return r;
     var dk = g(p.a, 'dunk');
     if (p.oopNow) { p.oopNow = false; r.fin = dk >= 84 && m.R() < 0.45 ? 'windmill' : dk >= 78 && m.R() < 0.5 ? 'dunkrev' : m.R() < 0.6 ? 'tomahawk' : 'dunk2'; r.on = null; r.oop = true; return r; }
-    if (r.fin === 'poster') return r;
+    if (POSTER[r.fin]) return r;
     var q = m.R();
     if (dk >= 82 && q < 0.35) r.fin = 'windmill';
     else if (dk >= 76 && q < 0.62) r.fin = 'dunkrev';
@@ -4967,11 +4974,11 @@
   var FIN_FAR = 4.8, FIN_AUTO = 3.9, FIN_LAY = 1.25, FIN_DUNK = 0.8;   // where a finish can start, where he gathers by himself, and how far from the rim it leaves his hand
   // is he attacking the rim: moving, and moving at it (round his man and turning in counts; along the baseline or away doesn't)
   // and with nobody standing square in the way of his next two steps: cut off, it's still the pull-up
-  MP._atRim = function (p, d, straight) {
+  MP._atRim = function (p, d, straight, lim) {   // v113 lim: how far out counts, for a dunker who goes up from further
     var hx = this.teams[p.team].s * HX, f = unit2(hx - p.x, -p.z), sp = hyp(p.vx, p.vz);
     // (slowed by a man on his hip, it's the way he's driving that counts, not the speed he has left)
     var u = sp > 3 ? [p.vx / sp, p.vz / sp] : !straight && p.drive && p.drive.dir ? p.drive.dir : null;
-    if (!u || !(d < FIN_FAR && u[0] * f[0] + u[1] * f[1] > (straight ? 0.6 : 0.3))) return false;
+    if (!u || !(d < (lim || (p.drive && p.drive.up ? Math.max(FIN_FAR, p.drive.up.from + 3) : FIN_FAR)) && u[0] * f[0] + u[1] * f[1] > (straight ? 0.6 : 0.3))) return false;
     var ux = u[0], uz = u[1], cut = false;
     this._opp(p).p.forEach(function (o) {
       var rx = o.x - p.x, rz = o.z - p.z, fw = rx * ux + rz * uz, lat = rx * uz - rz * ux;
@@ -5035,7 +5042,7 @@
   var c70UD = MP._userDrive;
   MP._userDrive = function (T, D, H, dt) {
     var m = this, dr = H.drive, hx = T.s * HX, dh = dHoop(H, hx);
-    if (dr && dr.t > 0.2 && dh < FIN_AUTO && dh > 2.2 && !H.plant && m._atRim(H, dh, true)) {
+    if (dr && dr.t > 0.2 && dh < Math.max(FIN_AUTO, !dr.lay && H.canDunk && g(H.a, 'dunk') >= 72 ? m._dunkFrom(H) + 0.6 : 0) && dh > 2.2 && !H.plant && m._atRim(H, dh, true, Math.max(FIN_FAR, m._dunkFrom(H) + 0.7))) {
       var f = unit2(hx - H.x, -H.z), open = true, help = null;
       D.p.forEach(function (d) {
         var rx = d.x - H.x, rz = d.z - H.z, fw = rx * f[0] + rz * f[1], lat = Math.abs(rx * f[1] - rz * f[0]);
@@ -5043,7 +5050,8 @@
         if (d !== m._defOf(H) && dist(d, H) < 1.6) help = d;
       });
       if (open) {
-        var dunk = H.canDunk && g(H.a, 'dunk') >= 60 && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) + 0.22 * tk(H, 'dunk') > m.R();
+        var dunk = H.canDunk && g(H.a, 'dunk') >= 60 && (g(H.a, 'dunk') - 40) / 60 + (help ? -0.3 : 0.15) + 0.22 * tk(H, 'dunk') > m.R() && !dr.lay;
+        if (!dunk && dh >= FIN_AUTO) { dr.lay = true; return c70UD.call(this, T, D, H, dt); }   // v113 too far out to lay it up: he keeps coming
         H.drive = null; H.src = 'drive'; m._shoot(H, m._shotEV(H, 0), dunk ? 'dunk' : 'layup');
         return;
       }
@@ -5602,8 +5610,8 @@
   // One rule for everybody, worked out from his height, his speed and where he is. p.fq is the moment he is in (HR.Sprites.finish).
   var PXM = 1.98 / 64, STEP = 1.35, G_IN = 2.9;                 // metres a sprite pixel; a step of the run-up; how far before the jump the ball comes up
   var FR = { layup: 0.8, scoop: 0.95, euro: 0.85, revlay: 0.35, hook: 1.5 }, FR_DUNK = 0.52;   // how far his body is from the middle of the rim when it leaves his hand
-  var HANG = { poster: 0.62, dunk2: 0.5, dunk: 0.4, tomahawk: 0.42, windmill: 0.42, dunkrev: 0.36 };
-  var ONE = { dunk: 1, tomahawk: 1, windmill: 1, poster: 1 }, ARM = 0.27;                         // one-handed; how far out to the side that hand is
+  var HANG = { poster: 0.62, dunk2: 0.5, dunk: 0.4, tomahawk: 0.42, windmill: 0.42, dunkrev: 0.36, toma2: 0.5, clutch: 0.44, glide: 0.5, cradle: 0.44, btl: 0.46, spin360: 0.42, spinmill: 0.42, poster2: 0.7, posthawk: 0.62 };
+  var ONE = { dunk: 1, tomahawk: 1, windmill: 1, poster: 1, glide: 1, cradle: 1, btl: 1, spin360: 1, spinmill: 1, posthawk: 1 }, ARM = 0.27;                         // one-handed; how far out to the side that hand is
   function tall(p) { return ((p.hIn || 78) - 14) * PXM; }        // as he is drawn: his hand gets to here stretched right up
   function rightPh(u, hand) { return (((u / 2 + (hand < 0 ? 0.5 : 0)) % 1) + 1) % 1; }
   // which foot he goes up off, and so which hand: whichever comes out right from the step he is on and the floor he has left (his
@@ -5616,7 +5624,7 @@
     });
     return best;
   };
-  MP._takeoff = function (p) { return p.canDunk && g(p.a, 'dunk') >= 60 ? 2.35 : 2.05; };   // where a drive turns into a finish (see _drive)
+  MP._takeoff = function (p) { return p.drive && p.drive.up ? p.drive.up.from : p.canDunk && g(p.a, 'dunk') >= 60 ? 2.35 : 2.05; };   // where a drive turns into a finish (see _drive)
   MP._gath = function (H, dt) {
     var m = this, hx = m.teams[H.team].s * HX, G = H.g94, dd = dHoop(H, hx), sp = hyp(H.vx, H.vz), cos = sp > 0.5 ? (H.vx * (hx - H.x) - H.vz * H.z) / (sp * (dd || 1)) : 0, D = dd - m._takeoff(H), fr = m.teams[H.team].s * (hx - H.x);
     if (!G) {
@@ -5670,17 +5678,17 @@
     p.vx = v[0]; p.vz = v[1];
     var f = unit2(hx - p.x, -p.z), cos = sp > 0.5 ? (v[0] * f[0] + v[1] * f[1]) / sp : 0;
     V.R = V.fin === 'dunkrev' ? 0.5 : dunk ? FR_DUNK : FR[V.fin] || FR.layup;
-    var from = V.R + clamp(sp, 3, 6) * (dunk ? 0.33 : 0.3), D = dd - from;                 // where he goes up from, and the floor he still has to cover
+    var from = dunk ? m._goUpFrom(p, A, V, dd) : V.R + clamp(sp, 3, 6) * 0.3, D = dd - from;                 // where he goes up from, and the floor he still has to cover
     if (G) { V.hand = G.hand; V.u = G.u; V.left = V.n = G.left; V.D = Math.max(D, G.left * 0.9); }
-    else if ((sp > 2.4 && cos > 0.2 && dd > 1.3) || dd > 2.1 || euro || T.s * (p.x - hx) > 0.3) {
+    else if ((sp > 2.4 && cos > 0.2 && dd > 1.3) || dd > (dunk ? 1.5 : 2.1) || euro || T.s * (p.x - hx) > 0.3) {
       var S = m._steps(p, euro ? Math.max(D, 2.1) : D); V.hand = S.hand; V.u = S.u; V.left = V.n = S.left; V.D = Math.max(D, S.left * (euro ? 0.8 : 0.45));
       if (euro) V.euro = A.away;
     } else { V.two = true; V.left = 0; V.hand = p.z * T.s >= 0 ? 1 : -1; V.gT = dunk ? 0.17 : 0.15; }
-    if (dunk && (V.fin === 'dunk2' || V.fin === 'dunkweak') && V.left < 0.5 && sp < 3.4) { V.two = true; V.gT = V.gT || 0.12; }
+    if (dunk && (V.fin === 'dunk2' || V.fin === 'dunkweak') && V.left < 0.5 && sp < 3.4 && dd < 1.6) { V.two = true; V.gT = V.gT || 0.12; }
     if (A.away && !dunk) {   // carried on the side away from the man
       var rt = -f[1] * A.away[0] + f[0] * A.away[1]; if (V.two && Math.abs(rt) > 0.3) V.hand = rt > 0 ? 1 : -1;
     }
-    V.v = Math.max(sp, 3.9); V.air = dunk ? 0.33 : 0.31; m._finTime(p, A, V, dd);
+    V.v = Math.max(sp, 3.9); V.air = dunk ? clamp((from - V.R) / Math.max(sp, 4.5), 0.33, 0.62) : 0.31; m._finTime(p, A, V, dd);
     var cd = e && e.cd, dT = A.relT - old;                                                   // his man goes up when he does
     if (cd && cd.act && cd.act.type === 'contest' && cd.act.t === 0) { cd.act.jumpAt = Math.max(0.02, cd.act.jumpAt + dT); cd.act.T = Math.max(0.45, cd.act.T + dT); }
     return r;
@@ -5704,13 +5712,13 @@
       if (T.s * (at[0] - hx) > 0.1) at[0] = hx + T.s * 0.1;
     }
     need = hyp(at[0] - p.x, at[1] - p.z);
-    V.air = V.two ? (V.dunk ? 0.34 : 0.3) : clamp(need / Math.max(sp, 2.5), V.dunk ? 0.32 : 0.29, V.dunk ? 0.44 : 0.4);
+    V.air = V.two ? (V.dunk ? 0.34 : 0.3) : clamp(need / Math.max(sp, 2.5), V.dunk ? Math.min(AIR[V.fin] || 0.32, Math.max(0.32, need / 3.2)) : 0.29, V.dunk ? clamp(0.44 + (need - 2) * 0.11, 0.44, 0.64) : 0.4);   // v113 the further out he goes up, the longer he is up there
     if (A.user) V.air = Math.max(V.air, 0.4 - A.t);
     var k = T.s * (p.x - hx) > 0.15 ? 1 : Math.min(1, (sp * 1.12 + 1.1) * V.air / (need || 1));                              // he can only float as far as he was going
     V.vx = (at[0] - p.x) * k / V.air; V.vz = (at[1] - p.z) * k / V.air;
     var ath = clamp((g(p.a, 'dunk') - 60) / 38, 0, 1);
     V.hang = RIM + 0.01 - h;
-    V.top = V.dunk ? Math.max(0.72, RIM + (V.fin === 'dunkweak' ? 0.03 : 0.1 + 0.07 * ath) - h) : clamp(0.44 + 0.14 * ath - (h - 1.98) * 0.35, 0.34, 0.6) * (V.two ? 0.85 : 1);
+    V.top = V.dunk ? Math.max(0.72, RIM + (V.fin === 'dunkweak' ? 0.03 : 0.1 + 0.07 * ath + (AIR[V.fin] ? 0.1 : 0)) - h) : clamp(0.44 + 0.14 * ath - (h - 1.98) * 0.35, 0.34, 0.6) * (V.two ? 0.85 : 1);
     var up = V.air / (V.dunk ? 0.94 : 0.9); V.gv = 2 * V.top / (up * up); p.vy = V.gv * up; A.relT = A.t + V.air;
   };
   var c94Act = MP._act;
@@ -5830,7 +5838,7 @@
     else { p.y = 0; p.vy = 0; }
     // he faces the way he is going; a reverse turns his back to the rim on the way up; hanging, he looks at it
     var fx = p.vx, fz = p.vz, tr = 9; sp = hyp(fx, fz);
-    if (V.st >= 1 && V.dunk) { fx = hx - p.x; fz = -p.z; if (V.fin === 'dunkrev' && V.st < 4) { fx = -fx; fz = -fz; tr = 14; } }
+    if (V.st >= 1 && V.dunk) { fx = hx - p.x; fz = -p.z; if (V.fin === 'dunkrev' && V.st < 4) { fx = -fx; fz = -fz; tr = 14; } if (SPIN[V.fin] && V.st === 1) { m._spin(p, V, fx, fz); fx = p.fx; fz = p.fz; } }
     else if (V.two || sp < 0.8) { fx = V.st >= 2 ? p.fx : hx - p.x; fz = V.st >= 2 ? p.fz : -p.z; }
     a = Math.atan2(p.fz, p.fx); var da = Math.atan2(fz, fx) - a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
     a += clamp(da, -tr * dt, tr * dt); p.fx = Math.cos(a); p.fz = Math.sin(a);
@@ -5862,6 +5870,126 @@
       p.fq = { k: 'hook', st: !j ? 0 : A.rel ? (p.y <= 0 && R > 0.5 ? 4 : 2) : 1, ph: 0, s: 1, r: clamp(A.rel ? (p.y <= 0 && R > 0.5 ? (R - 0.5) * 2 : R) : q, 0, 1), hand: p.hookH || (p.hookH = p.z * m.teams[p.team].s >= 0 ? 1 : -1), two: 1, lean: 0 };
     } else p.hookH = 0;
     p.gs = p.fq && p.fq.st === 0 ? p.fq.s : 0;
+  };
+
+  // ------------------------------------------------------------------ v113 (Shine): THE PASS AND DUNK RATINGS YOU CAN SEE
+  // "pass rating effects how fast the pass is too, dunk rating effects how far the player can dunk from ... add more for
+  // flashy dunks, tomahawks, 360s windmills, and posters". Rules for everybody, from ratings, speed and tendencies only.
+  //   1. _zip: how hard he throws it. A 69 Pass is the old speed; a 45 floats it at three quarters of that and a 99 throws it
+  //      a third harder, on a line. The slower it goes, the further a defender can come into the lane (_passTo), and the more
+  //      ground the closeout makes up (_roomAt)
+  //   2. _dunkFrom: how far from the rim he can go up and still dunk it, at a run. A 60 needs to be right there, an 80 goes from
+  //      about 3 m, a 99 from the free throw line. Standing still nobody flies
+  //   3. the computer looks for it: a clear lane from his spot, or one man at the rim he thinks he can go over (_launch)
+  //   4. what he does up there (_show): room, the Dunk rating, the flashy tendency, and the moment
+  var AIR = { windmill: 0.4, clutch: 0.42, cradle: 0.44, spin360: 0.48, spinmill: 0.5, btl: 0.5 };   // how long each one takes up there
+  var SPIN = { spin360: 1, spinmill: 1 }, HARD = { dunkrev: 0.03, windmill: 0.03, clutch: 0.03, cradle: 0.045, spin360: 0.06, spinmill: 0.08, btl: 0.09, glide: 0.02 };
+  Object.assign(NF, { toma2: 4, clutch: 4, glide: 4, cradle: 4, btl: 4, spin360: 4, spinmill: 4, poster2: 4, posthawk: 4 });
+  Object.assign(BALL_IN_SPRITE, { toma2: 1, clutch: 1, glide: 1, cradle: 1, btl: 1, spin360: 1, spinmill: 1, poster2: 1, posthawk: 1 });
+  MP._zip = function (p) { return p ? clamp(1 + (g(p.a, 'pass') - 69) * 0.0115, 0.72, 1.33) : 1; };
+  MP._dunkFrom = function (p, sp) {
+    var r = FR_DUNK + 1.45 + 2.35 * Math.pow(clamp((g(p.a, 'dunk') - 55) / 44, 0, 1), 1.4);
+    return sp == null ? r : lerp(Math.min(r, FR_DUNK + 0.95), r, clamp((sp - 2.4) / 2.8, 0, 1));
+  };
+  // what is between him and the rim: null nothing, a defender standing at the rim, or false (somebody in the way further out)
+  MP._flightPath = function (p) {
+    var m = this, hx = m.teams[p.team].s * HX, dh = dHoop(p, hx) || 1, ux = (hx - p.x) / dh, uz = -p.z / dh, on = null, no = false;
+    m._opp(p).p.forEach(function (d) {
+      if (d.stun > 0 || (d.act && d.act.type === 'ankle')) return;
+      var rx = d.x + clamp(d.vx, -4, 4) * 0.25 - p.x, rz = d.z + clamp(d.vz, -4, 4) * 0.25 - p.z, fw = rx * ux + rz * uz, lat = Math.abs(rx * uz - rz * ux);
+      if (fw < 0.35 || fw > dh + 0.5 || lat > 0.62) return;
+      if (dHoop(d, hx) < 1.9 && !on) on = d; else no = true;
+    });
+    return no ? false : on;
+  };
+  // can he go up from out there (within more metres of it): going at the rim with a dunk in range and nobody in the way short of it
+  MP._canLaunch = function (p, dd, more) {
+    return p.canDunk && dd < this._dunkFrom(p, hyp(p.vx, p.vz)) + more && this._flightPath(p) !== false;
+  };
+  // where this dunk goes up from
+  MP._goUpFrom = function (p, A, V, dd) {
+    var m = this, up = p.upNow, sp = hyp(p.vx, p.vz), far = m._dunkFrom(p, Math.max(sp, 3));
+    if (up && up.from) return Math.max(V.R + 0.9, Math.min(up.from, far));
+    return A.user ? far : Math.min(far, Math.max(V.R + clamp(sp, 3, 6) * 0.33, far * (0.72 + 0.2 * m.R())));
+  };
+  // on the way in: does he go up from out here? Asked once a drive, when he is a couple of steps from as far as he can go
+  MP._launch = function (H) {
+    var m = this, dr = H.drive, hx = m.teams[H.team].s * HX, dh = dHoop(H, hx), dk = g(H.a, 'dunk'), sp = hyp(H.vx, H.vz), T = m.teams[H.team];
+    if (!H.canDunk || dk < 70 || (H.isMe && !m.autoMe) || H.act || (dr.mode && dr.mode !== 'full')) return;
+    var on = null;
+    if (dr.up) {
+      on = m._flightPath(H); var reach = m._dunkFrom(H, sp), now = dh <= dr.up.from + 0.3, shut = on === false || (on && on !== dr.up.on);
+      if (shut && dh <= reach + 0.2 && m._atRim(H, dh, true)) { now = true; if (on && m.R() < m._posterOdds(H, on, true)) dr.up.on = on; dr.up.from = Math.min(reach, Math.max(dr.up.from, dh - 0.2)); }   // somebody is coming over and he is already in range: he goes now
+      else if (shut || sp < 2.8 || (!dr.up.on && dh > dr.up.from + 0.8 && !m._atRim(H, dh, true))) { dr.up = null; dr.asked = (dr.asks = (dr.asks || 0) + 1) > 1; return; }   // it closed on him: he plays on (and may look once more)
+      if (now) {
+        H.upNow = dr.up; H.drive = null; H.src = 'drive'; m._shoot(H, m._shotEV(H, 0, 'dunk'), 'dunk'); H.upNow = null;
+      }
+      return;
+    }
+    if (dr.asked || dr.t < 0.25 || sp < 3.8 || T.s * (hx - H.x) < 0.9) return;
+    var far = m._dunkFrom(H, sp); if (dh > far + 1.9 || dh < 2.7) return;
+    if (!m._atRim(H, dh, true, far + 2) || (on = m._flightPath(H)) === false) return;
+    dr.asked = true;
+    if (on) {   // somebody waiting for him: only if he fancies it
+      if (dk < 76 || m.R() > m._posterOdds(H, on, true) * 0.9) return;
+      dr.up = { from: Math.min(far, 2.5 + 0.9 * m.R()), on: on }; return;
+    }
+    if (m._guardDunk(H, (dk - 40) / 60 + 0.15 + 0.22 * tk(H, 'dunk')) > m.R()) dr.up = { from: Math.max(2.35, far * (0.76 + 0.24 * m.R() * tm(H, 'flashy', 0.6, 1.2))), on: null };
+    else dr.lay = true;
+    if (dr.up) dr.up.from = Math.min(dr.up.from, far);
+  };
+  var c113D = MP._drive;
+  MP._drive = function (T, D, H, dt) {
+    if (H.drive && !H.act && this.ball.holder === H && this.phase === 'live') { this._launch(H); if (!H.drive || H.act) return; }
+    c113D.call(this, T, D, H, dt);
+  };
+  var c113Shoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this, up = p.upNow, r = c113Shoot.call(m, p, e, kind), A = p.act, d = A && A.type === 'shot' && A.posterOn;
+    if (d && !d.act && !(d.stun > 0) && !(d.isMe && !m.autoMe) && A.relT) d.act = { type: 'contest', pose: 'reach', t: 0, T: A.relT + 0.35, frame: 0, jumpAt: Math.max(0.05, A.relT - 0.3) };   // he goes up with him
+    p.upNow = null; void up; return r;
+  };
+  // the dunk itself
+  function pickW(m, W) { var t = 0, k, q; for (k in W) t += W[k]; q = m.R() * t; for (k in W) { q -= W[k]; if (q <= 0) return k; } return 'dunk'; }
+  MP._show = function (p, F) {
+    var m = this, dk = g(p.a, 'dunk'), hx = m.teams[p.team].s * HX, sp = hyp(p.vx, p.vz), dd = dHoop(p, hx), far = p.upNow && p.upNow.from ? p.upNow.from : Math.min(dd, m._dunkFrom(p, sp));
+    var room = !F.d || F.dist > 2.3 || F.where === 'behind' ? 0.9 : F.where === 'hip' && F.dist > 1.1 ? 0.5 : 0, tight = m.quarter >= 4 && m.clock < 60 && Math.abs(m.score[0] - m.score[1]) <= 6;
+    var s = tm(p, 'flashy', 0.3, 1.9) * (!F.d ? 1.7 : room) * (tight ? 0.3 : 1) * (m.allstar ? 4 : 1), fly = sp > 3.4 && far > 2 ? 1 : 0, k = function (at) { return dk < at ? 0 : clamp(0.35 + (dk - at) / 16, 0, 1.1) * s; };
+    var W = { dunk: m.allstar ? 0.2 : 1.1, dunk2: (m.allstar ? 0.2 : 0.9) * (p.big ? 1.5 : 0.9), tomahawk: 1.2, toma2: dk >= 76 ? 0.9 : 0.3 };
+    W.dunkrev = 0.8 * k(78); W.clutch = 0.8 * k(78); W.windmill = 1.2 * k(80) * (fly || (far > 1.5 ? 0.5 : 0)); W.cradle = 0.9 * k(82) * fly;
+    if (fly && far > 2.3) { W.spin360 = 1.1 * k(84); W.spinmill = 0.8 * k(88); W.btl = 0.9 * k(90); }
+    if (far > 3.3) W.glide = 1.6 + 2.2 * clamp((far - 3.3) / 0.8, 0, 1);
+    return pickW(m, W);
+  };
+  var c113Pick = MP._pickFin;
+  MP._pickFin = function (p, kind, user) {
+    var m = this, r = c113Pick.call(m, p, kind, user), dk = g(p.a, 'dunk'), F = r.F, up = p.upNow, on;
+    if (kind !== 'dunk' || r.oop) return r;
+    if (up && up.on) { r.fin = 'poster'; r.on = up.on; }
+    else if (user && !POSTER[r.fin] && dk >= 72 && (on = m._flightPath(p)) && dist(on, p) >= 1.8 && m.R() < m._posterOdds(p, on, true)) { r.fin = 'poster'; r.on = on; }   // you went up from way out with a man waiting at the rim
+    if (POSTER[r.fin]) { r.fin = pickW(m, { poster: 1, poster2: p.big || p.str >= 78 ? 1.3 : 0.6, posthawk: dk >= 80 ? 0.6 + clamp((dk - 80) / 15, 0, 1) : 0.2 }); return r; }
+    if (dk < 75 || (F && F.d && F.dist < 1.8 && (F.where === 'front' || F.where === 'rim'))) return r;   // no bounce to spare, or a man right there: as it was
+    if (F && F.d && F.dist < 1.1 && F.where === 'hip') { r.fin = pickW(m, { dunk: 1, tomahawk: 1, toma2: 0.5 }); return r; }
+    r.fin = m._show(p, F || { d: null }); return r;
+  };
+  var c113EV = MP._shotEV;
+  MP._shotEV = function (p, cb, kind) {
+    var r = c113EV.call(this, p, cb, kind), A = p.act, V = A && A.type === 'shot' && A.kind === 'dunk' ? A.v94 : null, h;
+    if (!V) return r;
+    h = (HARD[A.fin] || 0) * (1.3 - clamp((g(p.a, 'dunk') - 75) / 24, 0, 1) * 0.8) - (A.fin === 'windmill' || A.fin === 'dunkrev' ? 0.03 : 0) + 0.03 * Math.max(0, (V.jd || 0) - 2.6);   // showtime costs a little, and so does going up from way out
+    r.base -= h; r.p = clamp(r.base * (1 - r.kc * r.c) + r.cb, 0.04, 0.95); r.ev = r.p * 2; return r;
+  };
+  var c113Jump = MP._finJump;
+  MP._finJump = function (p, A, V) {
+    V.jd = dHoop(p, this.teams[p.team].s * HX);
+    // going too slowly to get there from here: he takes another step (two at most) before he goes up
+    if (V.dunk && !V.two && !A.stuck && (V.more || 0) < 2 && A.t < 1.1 && V.jd - V.R > (hyp(p.vx, p.vz) * 1.12 + 1.1) * 0.5 + 0.1) { V.more = (V.more || 0) + 1; V.left = 0.9; V.D = 0.75; V.n += 0.9; this._finTime(p, A, V, V.jd); return; }
+    c113Jump.call(this, p, A, V);
+    if (V.dunk) this._ev('takeoff', { who: p.name, team: p.team, d: V.jd, fin: V.fin, me: p.isMe && !this.autoMe });
+  };
+  // once round on the way up, toward the hand that finishes, and square to the rim again to put it down
+  MP._spin = function (p, V, fx, fz) {
+    var u = clamp((V.r - 0.04) / 0.82, 0, 1), a = Math.atan2(fz, fx) + (V.hand > 0 ? -1 : 1) * 2 * Math.PI * u * u * (3 - 2 * u) * 1; p.fx = Math.cos(a); p.fz = Math.sin(a);
   };
 
   // ------------------------------------------------------------------ v98 (Shine): THE SHOOTAROUND
