@@ -2587,12 +2587,36 @@ const FIN = {
   poster: { s: [[0, 0.4, -0.15, -0.05], [0.35, 0, 0.8, 0.25], [0.7, -0.4, 0.92, 0.2], [0.88, 0, 1, 0.05], [1, 0.45, 0.95, 0]], g: [[0, 0.45, -0.15, -0.2], [0.35, 0.7, 0.2, 0.2], [1, 0.75, 0.05, 0.25]], b: 0.25, knee: 1 }
 };
 FIN.euro = FIN.layup;
-const DUNKS = { dunk: 1, dunk2: 1, dunkweak: 1, tomahawk: 1, windmill: 1, dunkrev: 1, poster: 1 };
+// v113 (Shine: "add more for flashy dunks, tomahawks, 360s windmills, and posters"). bt: where the ball is over time when it
+// changes hands (0 the finishing hand, 1 between both, 2 the other one). legs: the shape his legs make at the top, in leg
+// lengths [the knee he drives: ahead, down, the leg he went up off: ahead, down]. arch: how far his chest leans (back is minus) on the way up.
+// A spin is the engine turning him round.
+Object.assign(FIN, {
+  // both hands, the ball cocked right behind his head
+  toma2: { both: 1, s: [[0, 0.45, -0.1, -0.15], [0.3, 0.35, 0.7, -0.1], [0.6, -0.42, 0.72, -0.05], [0.8, -0.3, 0.92, -0.08], [1, 0.45, 0.92, -0.12]], b: 1, legs: [0.3, 0.6, -0.5, 0.62], arch: [[0, 0], [0.6, -3.4], [0.8, -2], [1, 2]] },
+  // up with it, down to the waist and up again
+  clutch: { both: 1, s: [[0, 0.45, -0.1, -0.15], [0.28, 0.35, 0.72, -0.1], [0.55, 0.5, -0.4, -0.15], [0.8, 0.2, 0.92, -0.1], [1, 0.42, 0.93, -0.12]], b: 1, legs: [0.42, 0.45, -0.3, 0.6], arch: [[0, 0], [0.55, 2.4], [0.8, -1], [1, 1]] },
+  // the glide from way out: the ball held up behind him in one hand, legs wide open
+  glide: { s: [[0, 0.4, -0.2, -0.05], [0.25, 0.1, 0.55, 0.25], [0.45, -0.35, 0.85, 0.2], [0.8, -0.3, 0.95, 0.15], [1, 0.48, 0.92, 0]], g: [[0, 0.45, -0.2, -0.2], [0.3, 0.65, 0.2, 0.25], [0.8, 0.6, -0.15, 0.5], [1, 0.4, -0.1, 0.5]], b: 0.25, legs: [0.62, 0.42, -0.6, 0.5], arch: [[0, 0], [0.4, 1.5], [0.75, -1.5], [1, 2]] },
+  // cupped against the forearm, rocked down past the hip and up over the top
+  cradle: { s: [[0, 0.5, -0.2, -0.2], [0.22, 0.4, 0.5, 0.1], [0.45, -0.1, -0.2, 0.6], [0.62, -0.6, -0.25, 0.4], [0.82, -0.35, 0.85, 0.25], [1, 0.45, 0.93, 0]], g: [[0, 0.45, -0.2, -0.2], [0.3, 0.55, 0.3, 0.2], [1, 0.4, 0, 0.65]], b: 0.3, legs: [0.4, 0.42, -0.45, 0.56], arch: [[0, 0], [0.62, -2], [0.85, -2], [1, 1.5]] },
+  // between the legs: under the knee from one hand to the other, then up and in
+  btl: { s: [[0, 0.45, -0.3, -0.05], [0.28, 0.4, -0.7, 0.05], [0.46, 0.45, -0.98, -0.05], [0.6, 0.05, -0.55, 0.3], [0.72, -0.45, 0.3, 0.35], [0.86, -0.25, 0.95, 0.15], [1, 0.45, 0.93, 0]], g: [[0, 0.45, -0.3, -0.15], [0.28, 0.6, -0.65, 0.1], [0.44, 0.5, -0.98, -0.05], [0.62, 0.55, -0.2, 0.3], [1, 0.4, 0.05, 0.6]], b: 0.6, bt: [[0, 1], [0.2, 2], [0.42, 2], [0.5, 0], [1, 0]], legs: [0.5, 0.2, -0.25, 0.72], arch: [[0, 0], [0.42, 4], [0.7, -1.5], [1, 1.5]] },
+  // all the way round in the air, then thrown down
+  spin360: { s: [[0, 0.42, -0.15, -0.1], [0.3, 0.4, 0.15, -0.05], [0.6, 0.2, 0.55, 0.15], [0.82, -0.2, 0.98, 0.12], [1, 0.45, 0.93, 0]], g: [[0, 0.45, -0.15, -0.2], [0.3, 0.42, 0.12, -0.15], [0.62, 0.45, 0.25, 0.2], [1, 0.4, 0.05, 0.6]], b: 0.5, legs: [0.36, 0.5, -0.3, 0.6] },
+  // the same turn with the ball going round as well
+  spinmill: { s: [[0, 0.45, -0.3, 0], [0.25, 0.2, -0.85, 0.2], [0.45, -0.55, -0.45, 0.4], [0.65, -0.65, 0.4, 0.35], [0.85, -0.2, 1, 0.1], [1, 0.45, 0.93, 0]], g: [[0, 0.45, -0.25, -0.15], [0.3, 0.55, 0.1, 0.25], [1, 0.4, 0.05, 0.6]], b: 0.2, legs: [0.4, 0.46, -0.4, 0.6] },
+  // over somebody: both hands and a knee in his chest, or the ball cocked back behind one ear
+  poster2: { both: 1, s: [[0, 0.45, -0.1, -0.15], [0.35, 0.1, 0.85, -0.05], [0.65, -0.4, 0.85, -0.05], [0.85, -0.15, 1, -0.1], [1, 0.45, 0.93, -0.12]], b: 1, knee: 1, legs: [0.55, 0.3, -0.45, 0.62], arch: [[0, 0], [0.62, -3], [0.82, -2], [1, 2.6]] },
+  posthawk: { s: [[0, 0.4, -0.2, -0.05], [0.3, 0.05, 0.65, 0.3], [0.62, -0.62, 0.72, 0.28], [0.85, -0.25, 1, 0.12], [1, 0.48, 0.92, 0]], g: [[0, 0.45, -0.2, -0.2], [0.35, 0.8, 0.25, 0.15], [0.8, 0.85, 0.1, 0.2], [1, 0.7, 0, 0.35]], b: 0.25, knee: 1, legs: [0.6, 0.34, -0.55, 0.55], arch: [[0, 0], [0.62, -3.6], [0.84, -2], [1, 2.6]] }
+});
+const DUNKS = { dunk: 1, dunk2: 1, dunkweak: 1, tomahawk: 1, windmill: 1, dunkrev: 1, poster: 1, toma2: 1, clutch: 1, glide: 1, cradle: 1, btl: 1, spin360: 1, spinmill: 1, poster2: 1, posthawk: 1 };
 function along(T, t) {
   let i = 0; while (i < T.length - 1 && T[i + 1][0] <= t) i++;
   const a = T[i], b = T[Math.min(i + 1, T.length - 1)], d = b[0] - a[0], u = d > 0 ? clamp((t - a[0]) / d, 0, 1) : 0, k = u * (0.35 + 0.65 * u * (3 - 2 * u));
   return [1, 2, 3].map(j => lerpN(a[j], b[j], Math.min(1, k + (u >= 1 ? 1 : 0))));
 }
+function onTrack(T, t) { let i = 0; while (i < T.length - 1 && T[i + 1][0] <= t) i++; const a = T[i], b = T[Math.min(i + 1, T.length - 1)], d = b[0] - a[0]; return lerpN(a[1], b[1], d > 0 ? clamp((t - a[0]) / d, 0, 1) : 0); }
 // a leg folded to put its foot f ahead of the hip and dn below it
 function legTo(D, f, dn) {
   const mx = D.legLen - 0.3, d = Math.hypot(f, dn); if (d > mx) { f *= mx / d; dn *= mx / d; }
@@ -2617,12 +2641,14 @@ function finBody(D, q) {
     const ph = (q.hand < 0 ? 0.5 : 0) + 0.88, T0 = two ? legTo(D, -wide, Lg - 1) : legAt(D, ph + (gi ? 0.5 : 0), 1, Lg - 1), K0 = two ? legTo(D, wide, Lg - 1) : legAt(D, ph + (si ? 0.5 : 0), 1, Lg - 1);
     const u = st === 1 ? sstep(0, 0.4, r) : 1, w = st === 2 ? sstep(0.25, 1, r) : st >= 3 ? 1 : 0;
     const kn = two ? 0.12 : F.knee ? 0.5 : dunk ? 0.4 : 0.36, kd = two ? 0.86 : F.knee ? 0.36 : dunk ? 0.52 : 0.5;
-    let T1 = dunk ? legTo(D, -0.34 * Lg, 0.76 * Lg) : legTo(D, -0.2 * Lg, 0.96 * Lg), K1 = legTo(D, kn * Lg * 0.9, kd * Lg);
+    const lg = F.legs && !two ? F.legs : null;
+    let T1 = lg ? legTo(D, lg[2] * Lg, lg[3] * Lg) : dunk ? legTo(D, -0.34 * Lg, 0.76 * Lg) : legTo(D, -0.2 * Lg, 0.96 * Lg), K1 = lg ? legTo(D, lg[0] * Lg, lg[1] * Lg) : legTo(D, kn * Lg * 0.9, kd * Lg);
     let T = legMix(D, T0, T1, u), K = legMix(D, K0, K1, u);
     if (st === 2) { T = legMix(D, T1, legTo(D, -0.05 * Lg, Lg), w); K = legMix(D, K1, legTo(D, 0.16 * Lg, 0.97 * Lg), w); }
     if (st === 3) { const sw = r * Lg; T = legTo(D, sw * 0.55 - 0.08 * Lg, 0.9 * Lg); K = legTo(D, sw * 0.62 + 0.1 * Lg, 0.8 * Lg); }   // on the rim: his legs carry on under it and come back
     if (st === 4) { const d = Math.sin(Math.PI * clamp(0.25 + 0.75 * r, 0, 1)); B.c = 4 * d; B.lean = 3 * d; B.tl = d; T = legTo(D, -0.1 * Lg, Lg - B.c); K = legTo(D, 0.2 * Lg, Lg - B.c); }
     else { B.c = st === 1 ? lerpN(1, -1, u) : st === 2 ? lerpN(-1, 0, w) : -1; B.lean = st === 1 ? lerpN(2.6, dunk ? -0.6 : 0, u) + (dunk ? 3.2 * sstep(0.8, 1, r) : 0) : st === 2 ? (dunk ? 2.6 * (1 - w) : 0) + w : lerpN(1.5, -3, clamp(r + 0.3, 0, 1)); }
+    if (F.arch && st === 1) B.lean += onTrack(F.arch, r);
     B.legs[si] = K; B.legs[gi] = T;
   }
   // the arms
@@ -2635,7 +2661,7 @@ function finBody(D, q) {
     B.ball = { b: lerpN(0.1, F.b, u) };
   } else {
     S = along(F.s, dunk ? Math.min(t, 1) : t); G = F.both ? S.slice() : along(F.g, dunk ? Math.min(t, 1) : t);
-    if (st === 1) B.ball = { b: F.b * (F.both ? 1 : 1 - sstep(0.15, 0.6, r)) };
+    if (st === 1) B.ball = { b: F.bt ? onTrack(F.bt, r) : F.b * (F.both ? 1 : 1 - sstep(0.15, 0.6, r)) };
     if (dunk && (st === 2 || st === 4)) { const w = st === 4 ? 1 : sstep(0.05, 0.8, r), dn = [0.28, -0.5, 0.34]; S = S.map((v, j) => lerpN(v, dn[j], w)); G = G.map((v, j) => lerpN(v, dn[j], w)); }
     if (st === 3) { S = [q.k === 'dunkrev' ? -0.3 : 0.4, 1, F.both ? -0.05 : 0]; G = F.both ? S.slice() : [0.3, 0.2 - 0.3 * r, 0.45]; }
   }
@@ -2666,7 +2692,7 @@ function finP(q) {
     if (B.ball) {
       const S = hand[B.si], G = hand[B.gi], up = sstep(-0.35, 0.35, B.arms[B.si][1]), k = B.ball.b * 0.5, bx = lerpN(S[0], G[0], k), by = lerpN(S[1], G[1], k);
       P.ball = { ab: [clamp(Math.round(bx), 5, W - 5), clamp(Math.round(by - (FIN[q.k] && FIN[q.k].palm ? 4 : lerpN(-2.5, 4.5, up))), 5, D.H - 5)], dep: B.arms[B.si][0] < -0.3 && B.arms[B.si][1] < 0.7 ? -1 : 0 };
-      if (B.ball.b >= 0.5) { const w = Math.abs(S[0] - P.ball.ab[0]); P.h.forEach((h, i) => { const s = i ? 1 : -1; if (w < 5) h.p[0] = lerpN(h.p[0], P.ball.ab[0] + s * 4, Math.min(1, B.ball.b)); }); }
+      if (B.ball.b >= 0.5 && B.ball.b <= 1.5) { const w = Math.abs(S[0] - P.ball.ab[0]); P.h.forEach((h, i) => { const s = i ? 1 : -1; if (w < 5 || (FIN[q.k] && FIN[q.k].both && q.st === 1)) h.p[0] = lerpN(h.p[0], P.ball.ab[0] + s * 4, Math.min(1, B.ball.b)); }); }
     }
     return P;
   };
@@ -2679,7 +2705,7 @@ function finS(q) {
     const P = { cx, c: oy, lean, tl, hd: B.hd < 0 ? 0 : 1, hdx: B.lean > 2 ? 1 : 0, ft: ord.map(i => [B.legs[i].f, D.ankleY - (D.hipY + oy + B.legs[i].dn)]), kp: ord.map(i => [B.legs[i].kf, B.legs[i].kd]), ah: ord.map(i => side(B.arms[i])) };
     if (B.ball) {
       const S = B.arms[B.si], G = B.arms[B.gi], k = B.ball.b * 0.5, up = sstep(-0.35, 0.35, S[1]);
-      P.ball = { at: [lean + lerpN(S[0], G[0], k) * A + (up < 0.5 ? 1 : 0), shY - lerpN(S[1], G[1], k) * A - (FIN[q.k] && FIN[q.k].palm ? 4 : lerpN(-2.5, 4.5, up))], far: q.near ? 0 : 1 };
+      P.ball = { at: [lean + lerpN(S[0], G[0], k) * A + (up < 0.5 ? 1 : 0), shY - lerpN(S[1], G[1], k) * A - (FIN[q.k] && FIN[q.k].palm ? 4 : lerpN(-2.5, 4.5, up))], far: (B.ball.b > 1.5 ? !q.near : q.near) ? 0 : 1 };
     }
     return P;
   };
