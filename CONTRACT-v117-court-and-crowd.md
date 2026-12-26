@@ -1,4 +1,4 @@
-# v116 the real court and the walkout crowd
+# v117 the real court and the walkout crowd
 
 Shine: "make the court the realistic size" and "make the crowd look like how it looks in the walkout unless it would cause too
 much performance issues".
@@ -19,3 +19,6 @@ much performance issues".
   breakers get people up, the visitors' hardly do, a close fourth quarter keeps them standing. On the road it is their building.
 
 Test: `node tests/court.js [summers ahead] [games]`, and `tests/pregame.js` for the walk-in.
+
+## Threes, after the IQ update
+The left-going team's corner threes used to be scored as twos. Counting them is most of the rise in the share of shots that are threes: over six 12-minute games on rosters 5 summers on it went 33% (main), 47% (main with only the counting fixed), 51% (this court). Over ten full 48-minute games a set it is 28% today and 40% five summers on. tests/motion.js had a 50% ceiling set under the old count; it is 66 now because its default is only two or three short games.

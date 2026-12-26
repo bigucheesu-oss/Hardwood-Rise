@@ -161,7 +161,9 @@
   function setOvr(k, tgt) {
     if (tgt <= k.o) return;
     var at = dec(k.A), pk = dec(k.K), p = { attrs: at, peak: pk, pos: k.p, ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq, look: decLook(k.lk), age: k.a, origin: k.og };
-    H.growTo(p, tgt); k.A = enc(p.attrs); k.o = H.ovrFor(dec(k.A), k.p);
+    var p0 = at.pass, A0; H.growTo(p, tgt); A0 = enc(p.attrs);
+    p.attrs.pass = clamp(p.attrs.pass + TL.feel(p, p.attrs.pass - p0), p0, Math.max(p.attrs.pass, 95));   // v116: Passing follows how he reads the game
+    k.A = enc(p.attrs); if (H.ovrFor(dec(k.A), k.p) > k.T) k.A = A0; k.o = H.ovrFor(dec(k.A), k.p);
   }
 
   // ------------------------------------------------------------------ making people
@@ -451,7 +453,7 @@
     var T = TL.off(asP(k));   // v107
     x = { use: Math.exp((k.o - 55) * 0.024 + (score - 54) * 0.014 + (pe(k, 'ego') - 0.5) * 0.35), s3: clamp(0.35 + (a.three - fin) * 0.009 + P3_POS[i], 0.01, 0.68), p3: clamp(0.332 + (a.three - 55) * 0.003 + T.iq * 0.012, 0.14, 0.44),
       p2: clamp(0.492 + (fin - 55) * 0.0029 + T.ath * 0.03 + T.iq * 0.012 + T.build * 0.012 + (i >= 3 ? 0.03 : 0), 0.33, 0.68), ft: clamp(0.725 + (a.ft - 56) * 0.0055, 0.42, 0.94), fr: clamp(0.25 + (fin - 55) * 0.005 + T.build * 0.05 + T.ath * 0.03 + (i >= 3 ? 0.03 : 0), 0.12, 0.5),
-      to: clamp(0.15 - (a.dribble - 52) * 0.0016 - (k.tr[0] - 50) * 0.0006 + (k.y === 1 ? 0.012 : 0) - T.iq * 0.03, 0.05, 0.25), ast: Math.exp((a.pass - 55) * 0.036) * W_AST[i], reb: Math.exp((a.reb - 55) * 0.021) * W_REB[i], stl: Math.exp((a.steal - 52) * 0.03) * W_STL[i],
+      to: clamp(0.15 - (a.dribble - 52) * 0.0016 - (k.tr[0] - 50) * 0.0006 + (k.y === 1 ? 0.012 : 0) - T.iq * 0.03, 0.05, 0.25), ast: Math.exp((a.pass - 55) * 0.036) * W_AST[i] * (1 + 0.2 * TL.mind(asP(k))), reb: Math.exp((a.reb - 55) * 0.021) * W_REB[i], stl: Math.exp((a.steal - 52) * 0.03) * W_STL[i],
       blk: Math.exp((a.block - 50) * 0.038) * W_BLK[i], d: i <= 1 ? a.perD * 0.72 + a.steal * 0.18 + a.intD * 0.1 : i === 2 ? a.perD * 0.5 + a.intD * 0.3 + a.steal * 0.1 + a.block * 0.1 : a.intD * 0.6 + a.block * 0.22 + a.perD * 0.18, pass: a.pass, ps: a.reb, val: k.o };
     x.ast *= Math.pow(clamp(x.use, 0.4, 3), AST_USE);
     m.set(k, x); return x;

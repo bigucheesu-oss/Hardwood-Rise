@@ -3713,7 +3713,7 @@ window.HR = window.HR || {};
   function mcBubbles(g, on) {
     const box = $('#mc-bub', ui); if (!box || g.street) return;
     if (!on) { if (box.childElementCount) box.innerHTML = ''; return; }
-    const M = g.M, me = M.me, T = M.teams[me.team], tgs = M.passTargets(), best = M.bestPass();
+    const M = g.M, me = M.me, T = M.teams[me.team], tgs = M.passTargets(), best = M.bestPass(), read = M.readMan ? M.readMan() : -1;   // read (v116): the man your player's IQ sees coming open right now
     if (!box.childElementCount) box.innerHTML = tgs.map(t => `<button class="mcbub" data-bub="${t.i}"><b>${esc(t.pos || '')}</b><small>${esc(String(t.name || '').slice(0, 9))}</small></button>`).join('');
     const now = performance.now();
     if (!g.boxes || now - g.boxes.t > 400) { const cv = $('#scene'); g.boxes = { t: now, ar: app.getBoundingClientRect(), cr: cv && cv.getBoundingClientRect() }; }   // v67 the page isn't measured every frame
@@ -3725,7 +3725,7 @@ window.HR = window.HR || {};
       el.style.visibility = '';
       const x = clamp(cr.left - ar.left + q.x * cr.width, 24, ar.width - 24), y = clamp(cr.top - ar.top + q.y * cr.height, 96, ar.height - 40);
       el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-      const cls = 'mcbub ' + (t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'lane') + (t.i === best ? ' best' : '');
+      const cls = 'mcbub ' + (t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'lane') + (t.i === best ? ' best' : '') + (t.i === read ? ' read' : '');
       if (el.className !== cls) el.className = cls;
     });
   }
@@ -3787,6 +3787,7 @@ window.HR = window.HR || {};
       if (!o.post) Snd.play('tap');
       return true;
     }
+    if (t === 'read') { if (o.me) mcCue(g, 'GREAT READ', false); else if (o.toMe && M.me && !M.autoMe) mcCue(g, "YOU'RE OPEN", false); return true; }   // v116
     if (t === 'crossed') { if (o.byMe) mcCue(g, 'CROSSED', false); else if (o.me) mcCue(g, 'CROSSED', true); return true; }   // v56.2
     if (t === 'reachteach') {   // v56 a reach on the wrong side: the same small call as any other freeze, no banner (Shine)
       if (o.byMe) mcCue(g, 'FROZE HIM', false); else if (o.me) mcCue(g, 'FROZEN', true);

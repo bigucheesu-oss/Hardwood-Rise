@@ -2556,7 +2556,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function upgradeCost(player, key) {
     var v = (player && player.attrs && player.attrs[key]) || 0;
-    return v < 60 ? 1 : v < 75 ? 2 : v < 90 ? UP_COST_HI[0] : UP_COST_HI[1]; // v4: cheaper at the top, the attribute budget is the long-run limit
+    var c = v < 60 ? 1 : v < 75 ? 2 : v < 90 ? UP_COST_HI[0] : UP_COST_HI[1]; // v4: cheaper at the top, the attribute budget is the long-run limit
+    return key === 'pass' && player && player.iq != null ? Math.max(1, c - ToolsMod().passOff(player)) : c;   // v116: Passing comes easier to a man who reads the game
   }
   function gainXP(st, n) {   // n: XP as shown (xpAmt)
     var before = level(st).level;
@@ -3790,7 +3791,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // v109 (Shine: "kobe is one of the biggest ball hogs in nba history and he averaged like 4 assists a game"): whoever has the
   // ball finds people. AST_USE: how much a man's part of the offense, next to his teammates', adds to his Passing
   var AST_K = 2.6, AST_USE = 0.32;
-  function astPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.pass) || 50) / 60, AST_K); }
+  function astPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.pass) || 50) / 60, AST_K) * (1 + 0.2 * ToolsMod().mind(p)); }   // v116: and he sees the open man in time
   // Blocks (v106, Shine: "a 99 block should be around the 3's, 3.4's, with height having a slight role"). A man's blocks
   // are his own, not a cut of a fixed team total: of the two-pointers the other team takes while he is on the floor, a 99
   // Block gets a hand on BLK_99 of them, and it falls away steeply below that (BLK_K). His height moves it a little
@@ -5043,6 +5044,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (!down) tgt = Math.max(tgt, ob);   // whatever the ceilings above say, he does not get worse in his prime
         var before = p.cmCaps && copy(p.attrs), was = copy(p.attrs);
         if (p.peak) growTo(p, tgt); else developAttrs(p.attrs, p.look, p.pos, tgt, p.age, p.origin, ToolsMod().pull(p, tgt >= ob));
+        if (!down && !before) p.attrs.pass = clamp(p.attrs.pass + ToolsMod().feel(p, p.attrs.pass - was.pass), was.pass, Math.max(was.pass, p.attrs.pass, capWithOrigin(p.look, 'pass', p.pos, p.origin)));   // v116: Passing follows how he reads the game
         if (!down && ovrFor(p.attrs, p.pos) < ovrFor(was, p.pos)) p.attrs = was;   // the attribute budget took more than the summer gave
         if (before) cmGrowSkills(p, before);
         p.ovr = ovrFor(p.attrs, p.pos);
@@ -5210,7 +5212,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function growTo(p, tgt) {
     if (p.peak && tgt > p.ovr && p.ovr < ovrFor(p.peak, p.pos)) {
-      var a = scaleAttrs(p.attrs, p.peak, p.pos, tgt);
+      var a, top = copy(p.peak); ATTR_KEYS.forEach(function (k) { top[k] = Math.max(top[k], p.attrs[k]); });   // v116: a rating already past his projection (Passing, for a smart one) stays, and counts
+      a = scaleAttrs(p.attrs, top, p.pos, tgt);
       ATTR_KEYS.forEach(function (k) { p.attrs[k] = Math.max(p.attrs[k], a[k]); });
       if (ovrFor(p.attrs, p.pos) >= tgt) return;
     }
