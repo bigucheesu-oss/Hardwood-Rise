@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '83749244d4e8';
+const VERSION = 'be7528e7f255';
 const FILES = {
 "./": "a87f5e53afa86875",
 "index.html": "a87f5e53afa86875",
@@ -44,8 +44,8 @@ const FILES = {
 "tweeterui.js": "75675c69394e56fb",
 "endorseui.js": "59b040e993b02d17",
 "arrival.js": "174301e50b512406",
-"city.js": "0c89a565d1aeaf28",
-"stores.js": "3dc2f60fda0312f4",
+"city.js": "ff96f4437846c1b8",
+"stores.js": "f0fdc6475896a894",
 "kicks.js": "4ec9eb35889614fa",
 "jewels.js": "8fd1e97e9f50af73",
 "homes.js": "9d993b16d94f713e",
@@ -61,25 +61,25 @@ const FILES = {
 "love.js": "77a0d0fe1b9f7c1a",
 "lovedates.js": "1d7dd3802cdcfe22",
 "datepov.js": "2207462ffb2e5c11",
-"actscene.js": "59eaae87bd8b4648",
-"loveui.js": "7be0ccce44e409a3",
+"actscene.js": "a1822f335a5ef72a",
+"loveui.js": "3fa3a757a59078ea",
 "practice.js": "36a8bf34b6cf51f7",
 "beats.js": "fa91c653ed14fe41",
 "songtext.js": "7d51dfcf08a59858",
 "songs.js": "2745c5fdd182e976",
 "messages.js": "6ece6fe1ebbd862f",
-"session.js": "16b2f143a0b789e2",
+"session.js": "4ebf7f20709736d3",
 "phone.js": "8c7aecd1d356ee6b",
-"offday.js": "e62c83d072626eb0",
+"offday.js": "b74899c89c0845e0",
 "awards.js": "562a411854ecc4b2",
 "lottery.js": "5af264de13c0e559",
-"tour.js": "27641a7e61d36c58",
+"tour.js": "acd339af7229961f",
 "backstage.js": "8a5f4e9ccedd1eb3",
-"pregame.js": "b4bd3b991c4897e6",
+"pregame.js": "5b761045a9514d38",
 "collegeui.js": "b6cdd0fc0b488f98",
-"ui.js": "cc9b52006ee3f2dd",
-"style.css": "74b57dc1008dd2ba",
-"hall.css": "d16e955dcfd96f83",
+"ui.js": "0acaa345646af46f",
+"style.css": "66f3ab790e4c3318",
+"hall.css": "284987ed2b251c2b",
 "music/arena.mp3": "ebc129d0dcc1ac03",
 "music/chosen.mp3": "f2426b747af2d21d",
 "music/crowd_bed.mp3": "1a8560e8129673b4",
@@ -272,7 +272,10 @@ const FILES = {
 "icons/icon-1024.png": "a8b0d43157ee8875",
 "icons/icon-192.png": "d30c3104ed22cdf9",
 "icons/icon-512.png": "2ffd3f6acc271ae9",
-"manifest.webmanifest": "a6d150ba875e3db9"
+"manifest.webmanifest": "a6d150ba875e3db9",
+"vendor/fonts/hardwood-text-OFL.txt": "436d5836064cec79",
+"vendor/fonts/hardwood-text-latin-ext.woff2": "6ae2e072e4f43494",
+"vendor/fonts/hardwood-text-latin.woff2": "6e3bcf2bc4efafc8"
 };
 const CACHE = 'hardwood-rise-' + VERSION;
 const HASH_HDR = 'x-hr-hash';

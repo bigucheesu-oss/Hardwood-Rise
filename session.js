@@ -55,7 +55,7 @@
     const D = SP().bodyDims(look); return { x, y: y0 + (D.headTop + 5) * s, top: y0 + D.headTop * s, s };
   }
   const BG = {}; function still0(k, f) { if (BG[k]) return BG[k]; const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); f(g, HR.DatePOV.P(g)); return BG[k] = c; }
-  const FONT = '"Pixelify Sans",monospace';
+  const FONT = '"Hardwood Text",monospace';
   function roomBG(g, p) {
     p.r(0, 0, W, 134, '#33222a'); for (let y = 0; y < 132; y += 12) for (let x = (y / 12 % 2) * 6 - 6; x < W; x += 12) { p.r(x + 1, y + 1, 10, 10, '#3c2932'); p.r(x + 3, y + 3, 6, 6, '#472f38'); p.r(x + 3, y + 3, 6, 1, '#583c44'); }
     p.r(0, 132, W, 3, '#1c1218'); p.r(0, 135, W, 61, '#5a3a26'); for (let y = 138; y < H; y += 9) { p.r(0, y, W, 1, '#4a2e1e'); for (let x = (y * 7) % 50; x < W; x += 58) p.r(x, y - 8, 1, 8, '#4a2e1e'); }
