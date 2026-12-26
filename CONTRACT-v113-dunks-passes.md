@@ -9,6 +9,8 @@ All of it is a rule for everybody: ratings, speed, room and tendencies. Nothing 
 - Pass 69 is the old speed (14.5 m/s). 45: 10.5, 60: 13, 75: 15.5, 90: 18, 99: 19.3. Hard ones go on a line, soft ones float.
 - The longer it hangs, the further a defender can come into the lane, and the more ground the closeout makes up. A computer passer
   knows his own arm when he looks for an open shooter.
+- Checking the ball (one on one) and feeding a shooter in practice are tosses: the same speed from anybody. When the check ball followed the
+  Pass rating, the catch came at a different moment and `tests/cutoff.js` 5 and 7 seasons ahead lost what P DEF is worth on a crossover.
 
 ## Takeoff (match.js v113 block)
 - `_dunkFrom(p, speed)`: how far from the middle of the rim he can go up. At a run 60: 2.2 m, 70: 2.5, 80: 2.8 to 3, 90: 3.5, 99: 4.1 to 4.3
