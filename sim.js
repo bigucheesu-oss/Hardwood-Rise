@@ -1562,6 +1562,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function leaveLeague(st, p, t, why) { var Hl = HallMod(); if (!Hl) return null; try { return Hl.leave(st, p, t, why); } catch (e) { if (typeof console !== 'undefined') console.warn('hall', e); return null; } }
   function findRetired(st, id) { var Hl = HallMod(); return Hl ? Hl.find(st, id) : null; }
   function hallView(st) { var Hl = HallMod(); return Hl ? Hl.view(st) : null; }
+  var nodeLoy = null;   // v117: loyalty (loyalty.js)
+  function LoyMod() { if (typeof window !== 'undefined' && window.HR && window.HR.Loyalty) return window.HR.Loyalty; return nodeLoy || (nodeLoy = require('./loyalty.js')); }
   function FOMod() { var F = (typeof window !== 'undefined' && window.HR && window.HR.FO) || nodeFO; return F && F.ensure ? F : null; }
   function planPace(st, t) { var pl = teamPlan(st, t); return pl ? Math.sqrt(pl.pace) : 1; }
   function planFit(st, t) { var pl = teamPlan(st, t), C = CoachMod(); return pl && C ? C.fitBonus(pl) : 0; }
@@ -5798,6 +5800,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (creating) { delete p.ath; delete p.iq; setTools(p); }
     else { p.ath = clamp(Math.round(th + TL.athPar(lv()) - TL.athPar(l0)), 25, 99); p.iq = clamp(Math.round(tq + TL.iqPar(lv(), p.age) - TL.iqPar(l0, a0)), 25, 99); }
     ['ath', 'iq'].forEach(function (k) { if (ch[k] != null && isFinite(+ch[k])) p[k] = clamp(Math.round(+ch[k]), 25, 99); });
+    if (ch.loyalty != null && isFinite(+ch.loyalty)) LoyMod().set(p, ch.loyalty);   // v117
   }
   function cmEdit(st, id, ch) {
     var hit = cmFind(st, id); if (!hit || !ch) return null;
@@ -5940,7 +5943,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v24: contracts, the cap and aprons, GMs, coach + GM relationships (null without frontoffice.js)
     FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foLottery: foCall('lotteryView'), foLotterySeen: foCall('lotterySeen', true), foNotices: foCall('takeNotices', true),
     extView: foCall('extensionView'), extAct: foCall('extensionAct', true), requestTrade: foCall('requestTrade', true),
-    financeView: foCall('financeView'), gmView: foCall('gmView'), relView: foCall('relView'), myContract: foCall('myContractView'),
+    loyaltyView: foCall('loyaltyView'), financeView: foCall('financeView'), gmView: foCall('gmView'), relView: foCall('relView'), myContract: foCall('myContractView'),
     foMoves: foCall('movesView'), leagueFinance: foCall('leagueFinance'), playerContract: foCall('playerContract'), myRole: myRole,
     // v66 commissioner mode
     OVR_MODEL: OVR_MODEL,
