@@ -781,9 +781,9 @@
       }
       return;
     }
-    H.think = m.shot < 5 ? 0.15 : 0.45 + m.R() * 0.55;
+    H.think = m.shot < 5 ? 0.15 : (0.45 + m.R() * 0.55) * (m.shot > 12 ? 1.35 : 1);
     if (m.shot < 2.8 && m.clock > m.shot) forced = true;   // the jumper now takes ~0.5s to get up: decide in time
-    var sc = m.shot, thr = forced || sc < 3 ? 0 : sc < 7 ? 0.8 : sc < 13 ? 0.96 : 1.05;
+    var sc = m.shot, thr = forced || sc < 3 ? 0 : sc < 7 ? 0.8 : sc < 13 ? 0.98 : sc < 17 ? 1.06 : 1.14;   // v118 (0.96, 1.05): there is more coming than there was, so early on they run it
     var me = m._shotEV(H, 0), mev = me.ev;
     // v11.8 (Shine: "passing the ball and chucking it up contested"): a hand in the face is a reason not to shoot, not just
     // a lower make chance. Early in the clock he wants it clean; late he'll live with some of a contest.
@@ -4666,7 +4666,7 @@
   // the clear-out: his four teammates go to the far side, away from the man on the iso
   SPOTS.ldeep = [3.4, 6.5]; SPOTS.rdeep = [3.4, -6.5];   // the deep wing, between the wing and the corner
   var CLEAR_SH = { top: ['lcorner', 'rcorner', 'ldeep', 'rdeep', 'top'], l: ['rcorner', 'rwing', 'rslot', 'lcorner', 'top'], r: ['lcorner', 'lwing', 'lslot', 'rcorner', 'top'] };
-  var CLEAR_NS = { top: ['top', 'ldeep', 'rdeep', 'lcorner', 'rcorner'], l: ['rslot', 'top', 'rwing', 'rcorner', 'lcorner'], r: ['lslot', 'top', 'lwing', 'lcorner', 'rcorner'] };
+  var CLEAR_NS = { top: ['ldeep', 'rdeep', 'lcorner', 'rcorner', 'top'], l: ['rslot', 'rwing', 'rcorner', 'top', 'lcorner'], r: ['lslot', 'lwing', 'lcorner', 'top', 'rcorner'] };   // (v118: not standing next to him at the top)
   var CLEAR_BIG = { top: ['rdunk', 'ldunk', 'lcorner', 'rcorner', 'ldeep', 'rdeep'], l: ['rdunk', 'rcorner', 'rwing', 'lcorner'], r: ['ldunk', 'lcorner', 'lwing', 'rcorner'] };
   MP._clearSpots = function (T, L) {
     var m = this, off = m.off, side = Math.abs(L.z) < 1.8 ? 'top' : L.z > 0 ? 'l' : 'r', c0 = off.clear;
@@ -6142,6 +6142,255 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   };
   var c116BP = MP.bestPass;
   MP.bestPass = function () { var i = this.warm ? -1 : this.readMan(); return i >= 0 ? i : c116BP.call(this); };
+
+  // ------------------------------------------------------------------ v118 (Shine): OFF THE BALL
+  // "players should move around more realistically off ball like a actual basketball team". They had a spot each and stood on it.
+  // Now the four without the ball play off it, by the rules every team is taught, whoever is on the floor:
+  //   fill      the ball has a place on the arc, and the spots around it belong to that place (FILL). When the ball moves, or
+  //             somebody cuts or goes to screen, the men still out there move up and fill in, and the last one through takes the far corner
+  //   pass and  the passer doesn't admire it: he cuts, screens away for a shooter, or steps into the next open spot
+  //   the drive the man behind the ball fills in behind it, the wing in its way slides down to the corner, the big on that side
+  //             goes round to the other one
+  //   screens   a man comes over and screens for a shooter off the ball (`mo.pin`). His defender gets caught on it, or fights over it
+  //             (Perimeter D, strength, IQ), and the passer finds the shooter as soon as he has seen him (`_offRead`, the IQ rule)
+  //   the rest  weak side men swap, a big flashes up to the ball, and a man on his spot works: a step in and back out to the ball
+  // Your own player is left alone: he counts as standing where he stands, and nobody fills on top of him. Isos stay cleared out.
+  var RING = ['lcorner', 'lwing', 'lslot', 'top', 'rslot', 'rwing', 'rcorner'];
+  // where the men around the ball belong, the ones closest to the play first (the ball on the left; the right is the mirror)
+  var FILL = { top: ['lwing', 'rwing', 'lcorner', 'rcorner'], lslot: ['rslot', 'lcorner', 'rwing', 'rcorner'], lwing: ['top', 'lcorner', 'rwing', 'rcorner'], lcorner: ['lwing', 'top', 'rwing', 'rcorner'],
+    lin: ['lwing', 'top', 'rwing', 'rcorner'] };
+  function flip(n) { return n === 'top' ? n : (n.charAt(0) === 'l' ? 'r' : 'l') + n.slice(1); }
+  function onRing(n) { return RING.indexOf(n) >= 0; }
+  MP._mine118 = function (p) { return p.isMe && !this.autoMe; };
+  // the place on the arc this man is at ('lin' / 'rin': inside it). It takes a real step toward the next one to change it
+  MP._ringAt = function (T, p, was) {
+    var hx = T.s * HX, b = 'top', bd = 1e9;
+    if (dHoop(p, hx) < 4.4) return p.z >= 0 ? 'lin' : 'rin';
+    RING.forEach(function (n) { var s = spotXY(T, n), d = hyp(s.x - p.x, s.z - p.z) - (n === was ? 1.1 : 0); if (d < bd) { bd = d; b = n; } });
+    return b;
+  };
+  MP._moOn = function (T) {
+    var m = this, off = m.off;
+    return !(m.street || m.warm || m.phase !== 'live' || !off || off.team !== T.t || T.p.length < 5 || off.stage !== 'set' && off.stage !== 'action' || m.ball.st === 'shot' || m.ball.st === 'loose');
+  };
+  // may the motion move him: not the ball, not you, not a man who already has a job
+  MP._moFree = function (p) {
+    var m = this, off = m.off, M = off.mo, S = off.screen, P = M && M.pin;
+    return p !== m.ball.holder && !m._mine118(p) && !p.act && !p.post && !p.finishNow && !(p.cutT > 0) && !(S && S.by === p) && !(P && (P.by === p || P.to === p)) && !(m.ball.pass && m.ball.pass.to === p);
+  };
+  MP._moGo = function (p, spot, wait) { p.next = { s: spot, t: this.time + (wait == null ? 0.12 + 0.3 * this.R() - 0.1 * p.mind : wait) }; };
+  function goal(p) { return p.next ? p.next.s : p.spot; }
+  // everybody on the arc takes one of the spots that go with where the ball is. The men already on one of them stay there.
+  MP._fill = function (T, at) {
+    var m = this, off = m.off, M = off.mo, H = m.ball.holder, left = at.charAt(0) !== 'r', L = FILL[left ? at : flip(at)] || FILL.top, taken = [], hx = T.s * HX;
+    if (M.low === 'l' && at === 'top') L = ['lwing', 'rwing', 'rcorner', 'lcorner'];   // the big is on the left: the corner man goes right
+    var want = left ? L.slice() : L.map(flip), men = [];
+    T.p.forEach(function (p) {
+      if (p === H) return;
+      if (m._mine118(p)) { taken.push(m._ringAt(T, p)); taken.push(p.spot); return; }
+      var P = M.pin; if (P && P.to === p) { taken.push(P.spot); return; }
+      if (P && P.by === p && !P.big) return;
+      if (onRing(goal(p)) && !p.post && !(off.screen && off.screen.by === p) && !(p.cutT > 0)) men.push(p);
+    });
+    want = want.filter(function (n) { return taken.indexOf(n) < 0; }).slice(0, men.length);
+    men = men.filter(function (p) { var i = want.indexOf(goal(p)); if (i < 0) return true; want.splice(i, 1); return false; });
+    // the rest: whoever is nearest, all of them together walking the least
+    var best = null, bc = 1e9;
+    (function go(i, use, c, pick) {
+      if (c >= bc) return;
+      if (i === men.length) { bc = c; best = pick.slice(); return; }
+      if (use.length === want.length) { pick[i] = null; go(i + 1, use, c + 30, pick); return; }
+      want.forEach(function (n) { if (use.indexOf(n) >= 0) return; var s = spotXY(T, n), d = hyp(s.x - men[i].x, s.z - men[i].z); pick[i] = n; go(i + 1, use.concat(n), c + d * d, pick); });
+    })(0, [], 0, []);
+    men.forEach(function (p, i) { if (best && best[i] && m._moFree(p)) m._moGo(p, best[i]); });
+  };
+  // the open spot for a man coming back out after a cut: far from the ball, near him
+  MP._outTo = function (T, p, at) {
+    var m = this, H = m.ball.holder, used = T.p.filter(function (o) { return o !== p; }).map(function (o) { return o === H ? at : m._mine118(o) ? m._ringAt(T, o) : goal(o); }), b = null, bc = 1e9;
+    RING.forEach(function (n, i) {
+      if (used.indexOf(n) >= 0) return;
+      var s = spotXY(T, n), c = hyp(s.x - p.x, s.z - p.z) - 0.5 * (H ? hyp(s.x - H.x, s.z - H.z) : 0);
+      T.p.forEach(function (o) { if (o === p) return; var q = o === H ? o : spotXY(T, goal(o)); c += 6 * Math.max(0, 3.6 - hyp(q.x - s.x, q.z - s.z)); });
+      if (c < bc) { bc = c; b = n; }
+    });
+    return b;
+  };
+  // he has just passed it to H
+  MP._passed = function (T, p, H, at) {
+    var m = this, hx = T.s * HX, d = m._defOf(p), dh = dHoop(p, hx), r = m.R();
+    if (!m._moFree(p) || m.shot < 4) return;
+    var cut = p.big ? 0.06 : clamp((0.24 + 0.1 * p.mind) * tm(p, 'cut', 0.4, 1.9), 0.05, 0.55);
+    if (dh > 4.5 && dh < 10 && r < cut && !T.p.some(function (o) { return o !== p && (o.cutT > 0 || o.post); })) { p.cutT = 1.5; m._ev('offball', { k: 'cut', who: p.name, team: T.t }); return; }
+    if (r < cut + 0.2 && m._pin(T, H, at, p)) return;
+  };
+  // a screen away from the ball. by: a certain man sets it (or whoever is best placed). True if it is on
+  MP._pin = function (T, H, at, by) {
+    var m = this, M = m.off.mo, hx = T.s * HX; if (M.pin || m.off.screen || m.shot < 6) return false;
+    var best = null, bw = 0;
+    T.p.forEach(function (s) {
+      var v = Math.max(g(s.a, 'three'), g(s.a, 'mid') - 6), n = goal(s); if (s === by || v < 70 || !onRing(n) || !m._moFree(s) || dist(s, H) < 4) return;
+      // where he comes to: a step along the arc toward the ball, if nobody is there
+      var i = RING.indexOf(n), h = RING.indexOf(at); if (h < 0) h = H.z >= 0 ? 1 : 5;
+      [1, 2].forEach(function (k) {
+        var j = i + (h > i ? k : -k), to = RING[j]; if (!to || (h > i ? j >= h : j <= h)) return;
+        var q = spotXY(T, to); if (hyp(q.x - H.x, q.z - H.z) < 3.2 || hyp(q.x - s.x, q.z - s.z) < 2.4) return;
+        if (T.p.some(function (o) { return o !== s && o !== H && o !== by && hyp(spotXY(T, goal(o)).x - q.x, spotXY(T, goal(o)).z - q.z) < 2.4 && m._moFree(o) === false; })) return;
+        T.p.forEach(function (b) {
+          if (b === s || b === H || by && b !== by || !m._moFree(b) || dist(b, s) > 8) return;
+          if (!b.big && g(b.a, 'three') > v + 4) return;   // the shooter isn't the one who screens
+          var w = Math.exp((v - 78) / 9) * (b.big ? 1.6 : 1) * (1.3 - dist(b, s) / 9) * (0.6 + 0.8 * m.R());
+          if (w > bw) { bw = w; best = { by: b, to: s, spot: to, big: !onRing(goal(b)), from: n }; }
+        });
+      });
+    });
+    if (!best) return false;
+    best.t = 0; best.st = 0; M.pin = best; best.by.next = best.to.next = null; if (!best.big) best.by.spot = goal(best.by);
+    m._ev('offball', { k: 'screen', who: best.by.name, to: best.to.name, team: T.t }); return true;
+  };
+  MP._pinEnd = function (T) {
+    var m = this, M = m.off.mo, P = M.pin; if (!P) return; M.pin = null;
+    P.by.anchor = P.by.scr = false;
+    if (P.st > 0) P.to.spot = P.spot; if (!P.big && P.st > 0) m._moGo(P.by, P.from, 0); M.again = m.time + 0.5;   // he fills the spot the shooter came from
+  };
+  // the men in a screen: where each of them goes this tick. p is the screener or the shooter
+  MP._pinTick = function (T, p, P) {
+    var m = this, hx = T.s * HX, s = P.to, d = m._defOf(s), q = spotXY(T, P.spot), ux = q.x - s.x, uz = q.z - s.z, l = hyp(ux, uz) || 1;
+    if (P.st === 0) {   // he comes over and gets in the way of the man guarding the shooter; the shooter takes his man down a step first
+      var X = { x: lerp(d.x, s.x, 0.25) + ux / l * 0.95, z: lerp(d.z, s.z, 0.25) + uz / l * 0.95 };
+      if (p === P.by) { setT(p, X.x, X.z, 'run'); p.lookAt = d; if (hyp(p.x - X.x, p.z - X.z) < 0.4) { P.st = 1; P.t = 0; p.vx = p.vz = 0; } }
+      else { var h = dHoop(s, hx) || 1, s0 = spotXY(T, P.from); setT(s, s0.x + (hx - s.x) / h * 0.9, s0.z - s.z / h * 0.9, 'jog'); }
+      return;
+    }
+    var b = P.by;
+    if (p === b) { p.anchor = p.scr = P.t < 1.15; if (p.scr) { p.vx = p.vz = 0; setT(p, p.x, p.z, 'walk'); p.lookAt = d; } else if (P.big) { setT(p, hx - T.s * 1.5, (p.z >= 0 ? 1 : -1) * 1.3, 'run'); } return; }
+    // round his shoulder, on the side away from the rim, and up to the spot
+    var ox = b.x - hx, oz = b.z, ol = hyp(ox, oz) || 1, wx = b.x + ox / ol * 0.75, wz = b.z + oz / ol * 0.75;
+    if (!P.by1 && ((s.x - wx) * ux + (s.z - wz) * uz > 0 || hyp(s.x - wx, s.z - wz) < 0.45)) { P.by1 = true; P.off = m.time; }
+    if (P.by1) setT(s, q.x, q.z, 'sprint'); else setT(s, wx, wz, 'sprint');
+    s.lookAt = m.ball.holder || s.lookAt;
+  };
+  // the defender chasing him runs into it, once
+  MP._pinHit = function (P) {
+    var m = this, d = m._defOf(P.to), b = P.by; if (P.hit || P.st !== 1 || P.t > 1.15 || !d || d.act || dist(d, b) > 1.1) return;
+    var k = segT(b.x, b.z, d.x, d.z, P.to.x, P.to.z); if (k.d > 0.75 || k.t < 0.05 || k.t > 0.95) return;
+    P.hit = true;
+    d.hung = Math.max(d.hung || 0, clamp(0.55 + (b.big ? 0.12 : 0) - (g(d.a, 'perD') - 70) / 150 - 0.12 * d.mind + ((b.str || 60) - (d.str || 60)) * 0.004, 0.12, 0.95));
+  };
+  // somebody drives: the other four make room and make themselves available
+  MP._driveSpace = function (T, H, at) {
+    var m = this, hx = T.s * HX, M = m.off.mo, side = Math.abs(H.z) > 1.4 ? (H.z > 0 ? 'l' : 'r') : H.vz < 0 ? 'r' : 'l', o = side === 'l' ? 'r' : 'l', used = T.p.map(function (p) { return p === H ? '' : goal(p); });
+    var see = function (p) { return clamp(0.32 - 0.2 * p.mind + 0.15 * m.R(), 0.05, 0.6); };
+    var go = function (p, n) { if (!p || used.indexOf(n) >= 0) return; used[used.indexOf(goal(p))] = n; m._moGo(p, n, see(p)); };
+    var men = T.p.filter(function (p) { return p !== H && m._moFree(p); }), arc = men.filter(function (p) { return onRing(goal(p)); });
+    // the wing on that side is in the way unless the corner is his
+    if (at !== side + 'wing' && at !== side + 'corner') arc.forEach(function (p) { if (goal(p) === side + 'wing' || goal(p) === side + 'slot') go(p, used.indexOf(side + 'corner') < 0 ? side + 'corner' : side + 'deep'); });
+    // somebody comes in behind the ball, for the pass back out
+    if (onRing(at) && !/corner/.test(at)) { var f = null, fd = 7.5, s = spotXY(T, at); arc.forEach(function (p) { if (/corner|deep/.test(goal(p))) return; var d = hyp(p.x - s.x, p.z - s.z); if (d < fd) { fd = d; f = p; } }); if (f) go(f, at); }
+    // and the far corner is worth the most to a driver: it should have somebody in it
+    if (used.indexOf(o + 'corner') < 0) { var w = arc.filter(function (p) { return goal(p) === o + 'wing'; })[0]; if (w && arc.length > 2) go(w, o + 'corner'); }
+    men.forEach(function (p) { var n = goal(p); if (n === side + 'dunk' || n === side + 'block') go(p, o + 'dunk'); });
+  };
+  MP._motionTick = function (T, dt) {
+    var m = this, off = m.off, H = m.ball.holder, M = off.mo;
+    if (!M) M = off.mo = { at: null, H: null, pin: null, next: m.time + 0.5 + m.R(), dr: null, low: '' };
+    if (!H || H.team !== T.t) return;
+    var big = T.p.filter(function (p) { return p !== H && /dunk|block/.test(goal(p)); })[0]; M.low = big ? goal(big).charAt(0) : '';
+    T.p.forEach(function (p) { if (p.next && m.time >= p.next.t) { if (m._moFree(p)) p.spot = p.next.s; p.next = null; } });
+    // a cut is over and the ball didn't come: out the other side, to whatever is open
+    T.p.forEach(function (p) {
+      if (p.cutT > 0) { if (!p.moCut) { p.moCut = true; if (M.at && !H.drive) m._fill(T, M.at); } }
+      else if (p.moCut) { p.moCut = false; if (p !== H && !p.big && m._moFree(p)) { var n = m._outTo(T, p, M.at || 'top'); if (n) { p.next = null; p.spot = n; } } }
+    });
+    var iso = m._isoLead(H), P = M.pin;
+    if (P) {
+      P.t += dt; m._pinHit(P);
+      if (H === P.to || H === P.by || H.drive || iso || off.screen || P.by.act || P.to.act || P.st === 0 && P.t > 2.4 || P.st === 1 && P.t > 2.1) { if (P.off && H !== P.to) M.came = null; m._pinEnd(T); P = null; }
+      else if (P.off && !M.came) M.came = { p: P.to, t: P.off };
+    }
+    if (M.came && (m.time - M.came.t > 1.6 || H === M.came.p)) M.came = null;
+    // the ball has moved
+    if (H !== M.H) {
+      var from = M.H; M.H = H; M.at = m._ringAt(T, H); M.cand = null; M.dr = null;
+      if (from && from !== H && from.team === T.t && !iso) { m._passed(T, from, H, M.at); if (M.pin) P = M.pin; }
+      if (!iso) m._fill(T, M.at); return;
+    }
+    if (H.drive) { if (M.dr !== H.drive) { M.dr = H.drive; if (!iso || m.off.t > 0) m._driveSpace(T, H, M.at || 'top'); } return; }
+    M.dr = null; if (iso) return;
+    var now = m._ringAt(T, H, M.at);
+    if (now !== M.at) { if (!M.cand || M.cand.n !== now) M.cand = { n: now, t: m.time }; else if (m.time - M.cand.t > 0.35) { M.at = now; M.cand = null; m._fill(T, now); } } else M.cand = null;
+    if (m.time < M.next || off.stage !== 'action' || P || off.screen || H.postUp || m.shot < 4) return;
+    // nothing is happening: something should. Quicker teams and smarter ones don't wait as long
+    var wit = 0; T.p.forEach(function (p) { wit += p.mind / 5; }); M.next = m.time + clamp(1.7 - 0.5 * wit + (off.call === 'post' || off.call === 'elbow' ? 0.8 : off.call === 'motion' || off.call === 'cut' || off.call === 'floppy' ? -0.4 : 0), 0.7, 2.6) + m.R() * 1.1;
+    var r = m.R();
+    if (r < 0.5 && m._pin(T, H, M.at)) return;
+    if (r < 0.72) {   // two men on the far side trade places
+      var A = T.p.filter(function (p) { return m._moFree(p) && !p.next && onRing(p.spot) && dist(p, H) > 5; });
+      for (var i = 0; i < A.length; i++) for (var j = i + 1; j < A.length; j++) if (Math.abs(RING.indexOf(A[i].spot) - RING.indexOf(A[j].spot)) <= 2 && A[i].z * A[j].z > 0) {
+        var s0 = A[i].spot; m._moGo(A[i], A[j].spot, 0); m._moGo(A[j], s0, 0.35); m._ev('offball', { k: 'swap', who: A[i].name, team: T.t }); return; }
+    }
+    if (big && m._moFree(big) && !big.next) {
+      var hs = H.z >= 0 ? 'l' : 'r';
+      var use = clamp(0.35 + (Math.max(g(big.a, 'mid'), g(big.a, 'pass')) - 60) / 45, 0.15, 0.95);   // (a big who can't do anything up there stays home)
+      if (!/in$/.test(M.at) && m.R() < use) { m._ev('offball', { k: 'flash', who: big.name, team: T.t }); big.flash = m.time + 1.5 + m.R() * 0.8; big.flashAt = hs + 'elbow'; }   // up to the ball: something to pass to in the middle
+      else if (goal(big).charAt(0) === hs) m._moGo(big, (hs === 'l' ? 'r' : 'l') + 'dunk', 0);
+    }
+  };
+  var c118Off = MP._offense;
+  MP._offense = function (T, D, dt) { if (this._moOn(T)) this._motionTick(T, dt); return c118Off.call(this, T, D, dt); };
+  var c118OB = MP._offBall;
+  MP._offBall = function (T, p, dt) {
+    var m = this, off = m.off, M = off && off.mo; c118OB.call(m, T, p, dt);
+    if (!M || !m._moOn(T) || m._mine118(p)) return;
+    var P = M.pin, H = m.ball.holder;
+    if (P && (P.by === p || P.to === p) && !p.act && !(m.ball.pass && m.ball.pass.to === p)) { m._pinTick(T, p, P); return; }
+    if (!H || H.team !== T.t || H.drive || !m._moFree(p)) { p.fid = null; return; }
+    if (p.flash > m.time) { var e = spotXY(T, p.flashAt); setT(p, e.x, e.z, 'run'); return; }
+    // on his spot: he keeps his man busy. A step in and hard back out to the ball when he is the next pass, a slide along the arc if not
+    if (!onRing(p.spot) && !/dunk|elbow/.test(p.spot) || hyp(p.x - p.tx, p.z - p.tz) > 0.8 && !p.fid) { p.fid = null; return; }
+    var F = p.fid, hx = T.s * HX, dh = dHoop(p, hx) || 1, ix = (hx - p.tx) / dh, iz = -p.tz / dh;
+    if (!F || m.time > F.t) {
+      var near = dist(p, H) < 7.5 && onRing(p.spot), d = m._defOf(p), r = m.R();
+      if (F && F.k === 'in') F = { k: 'out', t: m.time + 0.9 + m.R(), i: -0.15, s: F.s, g: 'run' };
+      else if (near && d && dist(d, p) < 2.6 && r < 0.4) F = { k: 'in', t: m.time + 0.5, i: 1.2, s: (m.R() - 0.5) * 0.8, g: 'jog' };
+      else F = { k: 'at', t: m.time + 1 + 1.3 * m.R(), i: 0.35 * (m.R() - 0.4), s: (m.R() - 0.5) * (onRing(p.spot) ? 1.7 : 1), g: 'jog' };
+      p.fid = F;
+    }
+    var x = p.tx + ix * F.i - iz * F.s, z = p.tz + iz * F.i + ix * F.s;
+    if (Math.abs(z) > SIDE - 0.45) z = (z > 0 ? 1 : -1) * (SIDE - 0.45); if (Math.abs(x) > BASE - 0.45) x = (x > 0 ? 1 : -1) * (BASE - 0.45);
+    setT(p, x, z, F.g);
+  };
+  // the passer sees the shooter come off the screen after his own delay
+  MP._offRead = function (T, H) {
+    var m = this, M = m.off && m.off.mo, C = M && M.came; if (!C || H === C.p || H.act || H.drive || H.postUp || m._mine118(H) || H.hold < 0.15) return false;
+    if (C.eye !== H) { C.eye = H; C.see = Math.max(m.time, C.t) + m._lag(H, 0.42, 0.36); }
+    if (m.time < C.see || C.p.act || !m._laneClear(H, C.p)) return false;
+    var w = m._passWorth(H, C.p, T.s * HX); M.came = null; if (w.v < 0.9 || w.room < 0.9) return false;
+    m._passTo(H, C.p, 'pass'); var q = m.ball.pass; if (q) C.p.fed = { t: m.time + q.T, by: H }; m._ev('offball', { k: 'hit', who: H.name, to: C.p.name, team: T.t }); return true;
+  };
+  var c118H = MP._handler;
+  MP._handler = function (T, D, H, dt, forced) { if (!forced && this._moOn(T) && this._offRead(T, H)) return; return c118H.apply(this, arguments); };
+  var c118Me = MP._meant;
+  MP._meant = function (p, q) { var P = this.off && this.off.mo && this.off.mo.pin; return !!(P && P.by === p && P.st === 0 && q === this._defOf(P.to)) || c118Me.call(this, p, q); };
+  var c118NP = MP._newPoss;
+  MP._newPoss = function () { this.all.forEach(function (p) { p.next = p.fid = null; p.moCut = false; p.flash = 0; }); return c118NP.apply(this, arguments); };
+
+  // the other side of it: a man who runs has to be run with, and a shooter coming off a screen is chased, not watched. How soon
+  // the defender knows it is coming is his IQ
+  var c118Def = MP._defense;
+  MP._defense = function (D, O, dt) {
+    c118Def.call(this, D, O, dt);
+    var m = this, off = m.off, M = off && off.mo, H = m.ball.holder; if (!M || !m._moOn(O) || !H || H.team !== O.t || H.drive || H.postUp) return;
+    var hx = O.s * HX, P = M.pin;
+    D.p.forEach(function (d) {
+      var a = m._manOf(d); if (!a || a === H || d.guardBall || d.act || d.stun > 0 || m._mine118(d) || a.cutT > 0) return;
+      var sp = hyp(a.vx, a.vz), dd = dist(d, a), chase = P && P.to === a && P.t > 0.35 - 0.3 * d.mind || M.came && M.came.p === a;
+      if (chase) { var h = dHoop(a, hx) || 1, k = clamp(1.25 - (g(a.a, 'three') - 75) / 60, 0.8, 1.4); setT(d, a.x + a.vx * 0.12 + (hx - a.x) / h * k, a.z + a.vz * 0.12 - a.z / h * k, dd > 1.6 ? 'sprint' : 'run'); }
+      else {
+        if (off.stage === 'action' && dist(a, H) < 8 && g(a.a, 'three') >= 72 && dHoop(a, hx) > 6) setT(d, lerp(d.tx, a.x, 0.18), lerp(d.tz, a.z, 0.18), d.gait);   // a shooter a pass away: up a step
+        if (sp > 2.2 && hyp(d.tx - d.x, d.tz - d.z) > 0.9) d.gait = 'sprint';
+      }
+    });
+  };
 
   // ------------------------------------------------------------------ v98 (Shine): THE SHOOTAROUND
   // "when i go from the tunnel to the court when im shooting around the camera should just pan and become the regular
