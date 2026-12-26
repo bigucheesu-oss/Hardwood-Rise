@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   var HR = window.HR = window.HR || {};
-  var HX = 12.725, RIM = 3.05, FTD = 4.19;   // v115 (match.js)
+  var HX = 12.725, RIM = 3.05, FTD = 4.19;   // v116 (match.js)
   var DONE_KEY = 'hr_tut_seen_chosen';
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }

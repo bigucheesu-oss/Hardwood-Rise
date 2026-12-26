@@ -170,7 +170,8 @@ const textW = (s, sc) => (String(s).length * 4 - 1) * (sc || 1);
 // ---------------------------------------------------------------- v2 palettes & body constants
 let W = 40, CX = 20, TOP = 0;                 // canvas width of a full-body sprite and its centre (v11.2: wide poses use 56/28); TOP: headroom for overhead poses (v11.4)
 const SKINS = ['#f6d3b3', '#e6b48c', '#c98d5f', '#a1683f', '#78482b', '#4f2e1c'];
-const HAIRS = ['buzz', 'afro', 'flat', 'braids', 'mohawk', 'bald', 'long', 'puffs'];
+const HAIRS = ['buzz', 'afro', 'flat', 'braids', 'mohawk', 'bald', 'long', 'puffs', 'waves', 'fade', 'caesar', 'curls', 'twists', 'locs', 'topknot', 'cornrows', 'frohawk', 'bun', 'quiff', 'slick', 'part', 'shag', 'mullet', 'thinning'];
+const HAIRS8 = HAIRS.slice(0, 8);   // the first eight: seeded looks were rolled on these, and still are
 const HAIR_COLORS = ['#1a1a1a', '#3b2416', '#5a3a22', '#8a5a2b', '#d9a441', '#c2452d', '#e8e4da', '#3a5fcd'];
 const POSES = { idle: 4, run: 6, dribble: 4, shoot: 4, dunk: 4, celebrate: 4, defend: 2, signal: 4, sizeup: 6, triple: 2, post: 4 };
 const SHOE_COLORS = ['#ffffff', '#23232e', '#e8423a', '#2ec4b6', '#ffd23f', '#3a6df0', '#f08a24', '#8e4bc7', '#ffffff', '#23232e'];
@@ -836,81 +837,213 @@ function drawBall(b, cx, cy) {
 }
 
 // head-unit masks. Head interior is 14x14 units (u 0..13, v 0..13) + ears at u -1 / 14, v 6..8
-const HEAD_ROWS = [[3, 10], [1, 12], [0, 13], [0, 13], [0, 13], [0, 13], [0, 13], [0, 13], [0, 13], [0, 13], [0, 13], [1, 12], [2, 11], [3, 10]];
-function headMask(m, X, Y, s) {
-  HEAD_ROWS.forEach((r, v) => rect(m, X + r[0] * s, Y + v * s, (r[1] - r[0] + 1) * s, s));
-  rect(m, X - s, Y + 6 * s, s, 3 * s); rect(m, X + 14 * s, Y + 6 * s, s, 3 * s);
+// v115 (Shine: "slightly variating head shapes"): the skull is the same for everybody, so every haircut, headband and hat
+// still fits; the jaw, the chin and the ears are his own. look.head picks one. rows: [first u, last u] from v 0 down.
+const SKULL = [[3, 10], [1, 12], [0, 13], [0, 13], [0, 13], [0, 13], [0, 13], [0, 13], [0, 13]];
+const HEADS = [
+  { id: 'classic', j: [[0, 13], [0, 13], [1, 12], [2, 11], [3, 10]], e: [6, 3] },
+  { id: 'narrow', j: [[1, 12], [1, 12], [2, 11], [3, 10], [4, 9]], e: [6, 3] },
+  { id: 'square', j: [[0, 13], [0, 13], [0, 13], [1, 12], [2, 11]], e: [6, 3] },
+  { id: 'round', j: [[0, 13], [0, 13], [1, 12], [3, 10]], e: [6, 2] },
+  { id: 'long', j: [[0, 13], [1, 12], [1, 12], [2, 11], [2, 11], [4, 9]], e: [5, 4] },
+  { id: 'strong chin', j: [[0, 13], [1, 12], [1, 12], [2, 11], [2, 11]], e: [6, 3] }
+];
+HEADS.forEach(h => { h.rows = SKULL.concat(h.j); h.bot = h.rows.length - 1; });
+function headOf(L) { return HEADS[(L && L.head) | 0] || HEADS[0]; }
+function headMask(m, X, Y, s, H) {
+  H = H || HEADS[0];
+  H.rows.forEach((r, v) => rect(m, X + r[0] * s, Y + v * s, (r[1] - r[0] + 1) * s, s));
+  rect(m, X - s, Y + H.e[0] * s, s, H.e[1] * s); rect(m, X + 14 * s, Y + H.e[0] * s, s, H.e[1] * s);
 }
-function hairCap(R, side) { R(3, 0, 8, 1); R(1, 1, 12, 1); R(0, 2, 14, 1); R(0, 3, 2, 1); R(12, 3, 2, 1); R(0, 4, 1, side); R(13, 4, 1, side); }
-function hairShape(style, layer, R, E) {
-  if (layer === 'back') {
-    if (style === 'afro') E(6.5, 2.2, 9.4, 7.3);
-    else if (style === 'long') { R(-1, 3, 16, 10); R(0, 13, 14, 1); }
-    else if (style === 'braids') { R(-2, 4, 2, 9); R(14, 4, 2, 9); }
-    else if (style === 'puffs') { E(-1.2, 0.8, 3.4, 3.4); E(15.2, 0.8, 3.4, 3.4); }
-    else if (style === 'balding') { E(-1.9, 6.0, 2.5, 3.7); E(15.9, 6.0, 2.5, 3.7); }   // v19 curls over the ears, nothing on top
-    return;
+// ---------------------------------------------------------------- v115 hair
+// Every haircut is a small grid of tones in head units, one for each layer: f the front, h what hangs behind the head (seen
+// from the front), s side-on (face to the right), k from behind. Tones: 1 hair, 2 its shade, 3 its light, 4 a dark fade,
+// 5 a light fade (mostly skin), 6 a parting (skin), 7 a tie or a bead. R(u, v, w, h, tone), E an ellipse, T a texture:
+// fn(u, v) over what is already there, a tone to change it.
+const GW = 30, GH = 30, GU = 8, GV = 10;   // grid size, and where u 0 / v 0 sit in it
+function cap14(R, side, t) { R(3, 0, 8, 1); R(1, 1, 12, 1); R(0, 2, 14, 1); R(0, 3, 1, 1, t); R(13, 3, 1, 1, t); if (side > 1) { R(0, 4, 1, side - 1, t); R(13, 4, 1, side - 1, t); } }
+function capS(R, low, t) { R(2, 0, 7, 1); R(0, 1, 10, 1); R(0, 2, 9, 1); R(0, 3, 8, 1); R(0, 4, 4, 2); if (low > 6) { R(0, 6, 4, 1, t); R(0, 7, 4, low - 7, t && 5); } }
+function capK(R, low, t) { R(3, 0, 8, 1); R(1, 1, 12, 1); R(0, 2, 14, 5); R(0, 7, 14, 1, t); R(0, 8, 14, low - 8, t && 5); }
+// the sides of a fade: shorter the lower it goes
+function fadeF(R) { R(0, 2, 1, 1, 4); R(13, 2, 1, 1, 4); R(0, 3, 1, 2, 5); R(13, 3, 1, 2, 5); }
+function fadeS(R) { R(2, 0, 7, 1); R(0, 1, 10, 1); R(0, 2, 9, 1); R(0, 3, 8, 1, 4); R(0, 4, 4, 1, 4); R(0, 5, 4, 2, 5); }
+function fadeK(R) { R(3, 0, 8, 1); R(1, 1, 12, 1); R(0, 2, 14, 2); R(0, 4, 14, 1, 4); R(0, 5, 14, 2, 5); }
+const curlT = (u, v) => { const n = nz(u, v, 71); return n < 0.24 ? 3 : n < 0.46 ? 2 : 0; };
+const rope = (u, v) => md(u, 2) ? 2 : (md(v + (md(u, 4) ? 1 : 0), 3) === 0 ? 3 : 0);   // twisted strands, one unit wide with a gap between
+const fine = (u, v) => nz(u, v >> 1, 72) < 0.2 ? 3 : nz(u, v, 73) < 0.14 ? 2 : 0;
+const HAIRG = {
+  buzz: { f(R, E, T) { cap14(R, 2, 4); T((u, v) => v < 2 && u > 6 && u < 11 && (u + v) % 2 ? 3 : 0); }, s(R, E, T) { capS(R, 8, 4); T((u, v) => v === 1 && u > 4 && u < 9 && u % 2 ? 3 : 0); }, k(R) { capK(R, 9, 4); } },
+  waves: { f(R, E, T) { cap14(R, 2, 4); T((u, v) => v < 3 && md(Math.round(Math.abs(u - 6.5)) + v * 2, 4) === 0 ? 3 : 0); }, s(R, E, T) { capS(R, 8, 4); T((u, v) => v < 4 && md(u + v * 2, 4) === 0 ? 3 : 0); }, k(R, E, T) { capK(R, 9, 4); T((u, v) => v < 6 && md(Math.round(Math.hypot(u - 6.5, (v - 2) * 1.4)), 3) === 0 ? 3 : 0); } },
+  caesar: { f(R, E, T) { cap14(R, 2); R(1, 3, 12, 1); R(1, -1, 12, 1); R(2, 3, 1, 1, 2); T((u, v) => v === 3 ? (u % 3 === 1 ? 2 : 0) : fine(u, v)); }, s(R, E, T) { capS(R, 8); R(1, -1, 8, 1); R(8, 2, 2, 2); T(fine); }, k(R, E, T) { capK(R, 9); R(2, -1, 10, 1); T(fine); } },
+  fade: { f(R, E, T) { fadeF(R); R(3, 0, 8, 1); R(1, 1, 12, 1); R(1, 2, 12, 1); R(1, -1, 12, 2); R(2, -2, 10, 1); T((u, v) => v < 2 && u % 3 === 1 ? 3 : v === 0 && u % 3 === 2 ? 2 : 0); }, s(R, E, T) { fadeS(R); R(1, -1, 9, 1); R(2, -2, 8, 1); T((u, v) => v < 1 && u % 3 === 1 ? 3 : 0); }, k(R, E, T) { fadeK(R); R(1, -1, 12, 1); R(2, -2, 10, 1); T((u, v) => v < 2 && u % 3 === 1 ? 3 : 0); } },
+  flat: { f(R, E, T) { fadeF(R); R(1, 0, 12, 3); R(1, -4, 12, 4); T((u, v) => v === -4 ? (u % 2 ? 3 : 0) : v < 2 && nz(u, v, 74) < 0.16 ? 2 : 0); }, s(R, E, T) { fadeS(R); R(1, -4, 9, 5); T((u, v) => v === -4 ? (u % 2 ? 3 : 0) : v < 1 && nz(u, v, 74) < 0.16 ? 2 : 0); }, k(R, E, T) { fadeK(R); R(1, -4, 12, 5); T((u, v) => v === -4 ? (u % 2 ? 3 : 0) : v < 2 && nz(u, v, 74) < 0.16 ? 2 : 0); } },
+  curls: { f(R, E, T) { fadeF(R); R(1, -2, 12, 4); R(0, -1, 14, 3); R(2, -3, 4, 1); R(7, -3, 5, 1); R(2, 2, 3, 1); R(6, 2, 2, 1); R(9, 2, 3, 1); R(3, 3, 1, 1); R(10, 3, 1, 1); T(curlT); }, s(R, E, T) { fadeS(R); R(0, -2, 10, 4); R(2, -3, 4, 1); R(7, -3, 2, 1); R(9, 1, 2, 2); T((u, v) => v < 3 ? curlT(u, v) : 0); }, k(R, E, T) { fadeK(R); R(0, -1, 14, 4); R(1, -2, 12, 1); R(2, -3, 4, 1); R(7, -3, 5, 1); T((u, v) => v < 3 ? curlT(u, v) : 0); } },
+  afro: { h(R, E, T) { E(6.5, 2.2, 9.4, 7.3); T(curlT); }, f(R, E, T) { cap14(R, 3); R(1, -1, 12, 2); T(curlT); }, s(R, E, T) { E(3.6, 2.6, 7.0, 6.6); T(curlT); }, k(R, E, T) { E(6.5, 2.2, 9.4, 7.3); R(1, 8, 12, 2); T(curlT); } },
+  twists: { f(R, E, T) { fadeF(R); R(1, -1, 12, 4); [0, 3, 6, 9, 12].forEach((u, i) => R(u, [-2, -3, -4, -3, -2][i], 2, 4)); R(2, 3, 1, 1); R(7, 3, 1, 1); R(11, 3, 1, 1); T((u, v) => v > 2 ? 0 : md(u, 3) === 2 ? 2 : (v & 1) ? 3 : 0); }, s(R, E, T) { fadeS(R); [0, 3, 6, 9].forEach((u, i) => R(u, [-2, -3, -4, -3][i], 2, 5)); R(0, -1, 10, 3); T((u, v) => v > 2 ? 0 : md(u, 3) === 2 ? 2 : (v & 1) ? 3 : 0); }, k(R, E, T) { fadeK(R); R(0, -1, 14, 4); [0, 3, 6, 9, 12].forEach((u, i) => R(u, [-2, -3, -4, -3, -2][i], 2, 4)); T((u, v) => v > 2 ? 0 : md(u, 3) === 2 ? 2 : (v & 1) ? 3 : 0); } },
+  braids: { h(R, E, T) { R(-2, 3, 3, 9); R(13, 3, 3, 9); T((u, v) => u === 0 || u === 13 ? 0 : v === 11 ? 7 : md(u, 2) ? 2 : md(v + (md(u, 4) ? 1 : 0), 3) === 0 ? 3 : 0); }, f(R, E, T) { cap14(R, 4); R(2, -1, 10, 1); T((u, v) => u === 6 && v < 2 ? 6 : md(u, 2) ? 2 : md(v + (md(u, 4) ? 1 : 0), 3) === 0 ? 3 : 0); }, s(R, E, T) { capS(R, 8); R(1, -1, 9, 1); R(-2, 4, 6, 9); T((u, v) => v === 12 ? 7 : md(u, 2) ? 2 : md(v + (md(u, 4) ? 1 : 0), 3) === 0 ? 3 : 0); }, k(R, E, T) { capK(R, 11); R(2, -1, 10, 1); R(-2, 4, 18, 9); T((u, v) => v === 12 ? (md(u, 2) ? 0 : 7) : md(u, 2) ? 2 : md(v + (md(u, 4) ? 1 : 0), 3) === 0 ? 3 : 0); } },
+  locs: { h(R, E, T) { R(-2, 2, 4, 13); R(12, 2, 4, 13); R(-3, 5, 1, 8); R(16, 5, 1, 8); T(rope); }, f(R, E, T) { cap14(R, 5); R(1, -1, 12, 1); R(3, -2, 8, 1); R(1, 3, 1, 3); R(12, 3, 1, 3); R(3, 3, 1, 1); R(10, 3, 1, 1); T(rope); }, s(R, E, T) { capS(R, 9); R(1, -1, 9, 1); R(3, -2, 5, 1); R(-3, 3, 7, 12); R(9, 2, 1, 2); T(rope); }, k(R, E, T) { capK(R, 11); R(1, -1, 12, 1); R(3, -2, 8, 1); R(-2, 2, 18, 13); R(-3, 5, 20, 8); T(rope); } },
+  topknot: { f(R, E, T) { fadeF(R); R(1, 0, 12, 3); R(4, -1, 6, 1, 7); R(3, -3, 8, 2); R(1, -4, 3, 3); R(10, -4, 3, 3); R(4, -4, 2, 1); R(8, -4, 2, 1); R(0, -2, 1, 2); R(13, -2, 1, 2); T((u, v) => v === -1 ? 0 : v < 0 ? rope(u, v) : md(u, 2) ? 2 : 0); }, s(R, E, T) { fadeS(R); R(0, 0, 10, 3); R(1, -1, 5, 1, 7); R(-1, -3, 8, 2); R(-3, -3, 3, 4); R(1, -4, 2, 1); R(5, -4, 2, 1); R(-2, -4, 2, 1); T((u, v) => v === -1 && u > 0 ? 0 : v < 0 ? rope(u, v) : v < 3 && md(u + v, 2) ? 2 : 0); }, k(R, E, T) { fadeK(R); R(0, 1, 14, 3); R(4, -1, 6, 1, 7); R(3, -3, 8, 2); R(1, -4, 3, 4); R(10, -4, 3, 4); R(4, -4, 2, 1); R(8, -4, 2, 1); T((u, v) => v === -1 && u > 3 && u < 10 ? 0 : v < 0 ? rope(u, v) : v < 4 && md(u, 2) ? 2 : 0); } },
+  cornrows: { f(R, E, T) { cap14(R, 3); T((u, v) => v > 2 ? 0 : md(u, 3) === 2 ? 6 : md(u, 3) === 0 && (v & 1) ? 3 : 0); }, s(R, E, T) { capS(R, 9); R(-1, 9, 4, 2); T((u, v) => v > 8 ? (u & 1 ? 2 : 0) : md(v + (u >> 2), 3) === 2 ? 6 : md(v + (u >> 2), 3) === 0 && (u & 1) ? 3 : 0); }, k(R, E, T) { capK(R, 10); R(1, 10, 2, 4); R(4, 10, 2, 4); R(8, 10, 2, 4); R(11, 10, 2, 4); T((u, v) => v === 13 ? 7 : v > 9 ? (v & 1 ? 3 : 0) : md(u, 3) === 2 ? 6 : md(u, 3) === 0 && (v & 1) ? 3 : 0); } },
+  mohawk: { f(R, E, T) { cap14(R, 2, 5); R(1, 1, 4, 1, 5); R(9, 1, 4, 1, 5); R(3, 0, 2, 1, 5); R(9, 0, 2, 1, 5); R(0, 2, 5, 1, 5); R(9, 2, 5, 1, 5); R(5, -4, 4, 7); T((u, v) => u > 4 && u < 9 ? (u === 7 && v < 2 ? 3 : v === -4 && u % 2 ? 2 : 0) : (u + v) % 2 ? 4 : 0); }, s(R, E, T) { capS(R, 8, 5); R(0, 4, 4, 2, 5); R(0, 1, 10, 3, 5); R(1, -3, 8, 3); R(3, -4, 5, 1); R(-1, -2, 3, 6); R(0, 4, 2, 5); T((u, v) => v < 0 && u % 3 === 2 ? 3 : v > 0 && u > 1 && (u + v) % 2 ? 0 : 0); }, k(R, E, T) { capK(R, 9, 5); R(1, 1, 12, 7, 5); R(0, 2, 14, 6, 5); R(5, -4, 4, 14); T((u, v) => u > 4 && u < 9 ? (u === 7 && v % 3 ? 3 : 0) : (u + v) % 2 ? 4 : 0); } },
+  frohawk: { f(R, E, T) { fadeF(R); R(1, 1, 2, 2, 4); R(11, 1, 2, 2, 4); R(3, -3, 8, 6); R(4, -4, 6, 1); R(2, -2, 10, 3); T(curlT); }, s(R, E, T) { fadeS(R); R(0, 2, 9, 1, 4); R(0, -3, 10, 5); R(2, -4, 6, 1); R(-1, -2, 2, 6); T((u, v) => v < 2 || u < 1 ? curlT(u, v) : 0); }, k(R, E, T) { capK(R, 8, 5); R(0, 4, 14, 4, 5); R(0, 2, 14, 3, 4); R(3, -3, 8, 11); R(4, -4, 6, 1); R(2, -2, 10, 3); T((u, v) => u > 1 && u < 12 && v < 8 && (u > 2 && u < 11 || v < 1) ? curlT(u, v) : 0); } },
+  long: { h(R, E, T) { R(-1, 3, 16, 10); R(0, 13, 14, 1); T((u, v) => md(u, 4) === 1 ? 2 : u === 15 || u === -1 ? 0 : nz(u, 0, 75) < 0.2 ? 3 : 0); }, f(R, E, T) { cap14(R, 7); R(2, -1, 10, 1); R(1, 3, 2, 1); R(11, 3, 2, 1); R(1, 4, 1, 2); R(12, 4, 1, 2); T((u, v) => u === 6 && v < 3 ? (v < 2 ? 2 : 0) : (u === 3 || u === 10) && v < 2 ? 3 : 0); }, s(R, E, T) { capS(R, 9); R(1, -1, 9, 1); R(-1, 3, 6, 11); R(5, 3, 1, 5); T((u, v) => md(u + (v >> 2), 3) === 0 ? 2 : nz(u, v >> 2, 75) < 0.2 ? 3 : 0); }, k(R, E, T) { capK(R, 11); R(2, -1, 10, 1); R(-1, 3, 16, 10); R(0, 13, 14, 1); T((u, v) => md(u, 4) === 1 ? 2 : md(u, 4) === 3 && v < 9 ? 3 : 0); } },
+  puffs: { h(R, E, T) { E(-1.2, 0.8, 3.4, 3.4); E(14.2, 0.8, 3.4, 3.4); T(curlT); }, f(R, E, T) { cap14(R, 2); R(2, -1, 10, 1); T((u, v) => u === 6 && v < 3 ? 6 : md(u, 3) === 0 ? 2 : 0); R(1, 1, 1, 1, 7); R(12, 1, 1, 1, 7); }, s(R, E, T) { R(1, 0, 9, 2); R(0, 2, 9, 1); R(0, 3, 8, 1); R(0, 4, 4, 5); T((u, v) => (u + v) % 3 === 0 ? 2 : 0); E(0.5, 0.5, 3.4, 3.4, 1); T((u, v) => Math.hypot(u - 0.5, v - 0.5) < 3.5 ? curlT(u, v) : 0); }, k(R, E, T) { capK(R, 10); R(2, -1, 10, 1); T((u, v) => u === 6 ? 6 : 0); E(-1.2, 0.8, 3.4, 3.4); E(14.2, 0.8, 3.4, 3.4); T((u, v) => u < 3 && v < 5 || u > 10 && v < 5 ? curlT(u, v) : 0); } },
+  bun: { f(R, E, T) { cap14(R, 2, 4); R(5, -1, 4, 1, 7); R(4, -3, 6, 2); R(5, -4, 4, 1); T((u, v) => v === -1 ? 0 : v < 0 ? (u === 8 && v < -1 ? 3 : u === 5 ? 2 : 0) : md(u + (u < 7 ? v : -v), 3) === 0 ? 2 : 0); }, s(R, E, T) { capS(R, 8); R(-1, -1, 3, 2, 7); R(-4, -3, 5, 3); R(-3, -4, 3, 1); T((u, v) => u < 1 && v < 0 ? (u === -2 && v === -3 ? 3 : 0) : v >= 0 && md(u + v, 3) === 0 ? 2 : 0); }, k(R, E, T) { capK(R, 9); R(5, -1, 4, 2, 7); R(4, -3, 6, 3); R(5, -4, 4, 1); T((u, v) => v < 0 ? (u === 8 ? 3 : u === 5 ? 2 : 0) : md(u + (u < 7 ? v : -v), 3) === 0 ? 2 : 0); } },
+  quiff: { f(R, E, T) { fadeF(R); R(1, -1, 12, 4); R(2, -3, 11, 2); R(5, -4, 7, 1); R(1, 2, 3, 1, 2); T((u, v) => v > 2 ? 0 : md(u + v, 4) === 0 ? 3 : md(u + v, 4) === 2 && v > -1 ? 2 : 0); }, s(R, E, T) { fadeS(R); R(1, -2, 9, 3); R(5, -4, 6, 3); R(9, -2, 2, 3); T((u, v) => v < 2 && md(u + v, 4) === 0 ? 3 : v < 2 && md(u + v, 4) === 2 ? 2 : 0); }, k(R, E, T) { fadeK(R); R(1, -2, 12, 3); R(3, -3, 9, 1); T((u, v) => v < 3 && u % 4 === 1 ? 3 : 0); } },
+  slick: { f(R, E, T) { R(2, -1, 10, 1); R(1, 0, 12, 1); R(0, 1, 14, 1); R(0, 2, 3, 1); R(11, 2, 3, 1); R(6, 2, 2, 1); R(0, 3, 1, 2); R(13, 3, 1, 2); T((u, v) => v < 2 && u % 4 === 1 ? 3 : v < 2 && u % 4 === 3 ? 2 : 0); }, s(R, E, T) { capS(R, 9); R(1, -1, 8, 1); R(-1, 5, 3, 5); T((u, v) => md(v + (u >> 2), 2) === 0 && v > -1 ? (md(u, 5) === 1 ? 0 : 3) : 0); }, k(R, E, T) { capK(R, 11); R(2, -1, 10, 1); T((u) => u % 4 === 1 ? 3 : u % 4 === 3 ? 2 : 0); } },
+  part: { f(R, E, T) { cap14(R, 3); R(2, -1, 10, 1); R(5, -2, 7, 1); R(9, 3, 4, 1); R(11, 4, 2, 1); T((u, v) => u === 4 && v < 2 && v > -2 ? 6 : v < 3 && md(u - v, 4) === 2 ? 3 : 0); }, s(R, E, T) { capS(R, 9); R(1, -1, 9, 1); R(3, -2, 6, 1); R(8, 2, 2, 2); T((u, v) => v < 4 && md(u - v, 4) === 2 ? 3 : 0); }, k(R, E, T) { capK(R, 10); R(2, -1, 10, 1); T((u, v) => v < 5 && md(u + v, 4) === 2 ? 3 : 0); } },
+  shag: { h(R) { R(-1, 3, 1, 5); R(14, 3, 1, 5); }, f(R, E, T) { cap14(R, 5); R(1, -1, 12, 1); R(2, -2, 4, 1); R(7, -2, 4, 1); R(1, 3, 3, 1); R(5, 3, 3, 1); R(9, 3, 4, 1); R(2, 4, 1, 1); R(12, 4, 1, 1); T((u, v) => md(u * 2 + v, 5) === 0 ? 3 : md(u + v * 2, 5) === 3 ? 2 : 0); }, s(R, E, T) { capS(R, 9); R(0, -1, 9, 1); R(2, -2, 3, 1); R(6, -2, 2, 1); R(-1, 4, 5, 6); R(4, 4, 2, 2); R(8, 2, 2, 2); T((u, v) => md(u * 2 + v, 5) === 0 ? 3 : md(u + v * 2, 5) === 3 ? 2 : 0); }, k(R, E, T) { capK(R, 11); R(1, -1, 12, 1); R(2, -2, 4, 1); R(7, -2, 4, 1); R(-1, 3, 16, 6); R(2, 11, 2, 1); R(6, 11, 3, 1); R(10, 11, 2, 1); T((u, v) => md(u * 2 + v, 5) === 0 ? 3 : md(u + v * 2, 5) === 3 ? 2 : 0); } },
+  mullet: { h(R, E, T) { R(-1, 8, 16, 6); R(0, 14, 14, 1); T((u) => md(u, 3) === 0 ? 2 : 0); }, f(R, E, T) { cap14(R, 4); R(2, -1, 10, 1); R(2, 3, 2, 1); R(6, 3, 2, 1); R(10, 3, 2, 1); T(fine); }, s(R, E, T) { capS(R, 9); R(1, -1, 9, 1); R(-2, 8, 5, 6); R(-1, 6, 4, 3); T((u, v) => v > 6 ? (md(u, 2) ? 2 : 0) : fine(u, v)); }, k(R, E, T) { capK(R, 11); R(2, -1, 10, 1); R(-1, 8, 16, 6); R(0, 14, 14, 1); T((u, v) => v > 7 ? (md(u, 3) === 0 ? 2 : 0) : fine(u, v)); } },
+  thinning: { f(R) { R(0, 2, 1, 3, 4); R(13, 2, 1, 3, 4); R(4, 0, 2, 1, 5); R(8, 0, 2, 1, 5); R(1, 1, 2, 1, 5); R(11, 1, 2, 1, 5); }, s(R) { R(0, 3, 4, 5, 4); R(0, 5, 3, 3); R(1, 1, 4, 1, 5); R(4, 3, 2, 1, 5); }, k(R) { R(0, 4, 14, 2, 4); R(0, 6, 14, 3); R(3, 2, 8, 1, 5); } },
+  balding: { h(R, E, T) { E(-1.4, 5.6, 2.2, 3.4); E(14.4, 5.6, 2.2, 3.4); T((u, v) => (u + v * 2) % 3 === 0 ? 2 : 0); }, f(R) { R(-1, 4, 1, 2); R(14, 4, 1, 2); }, s(R) { R(-1, 5, 5, 6); }, k(R) { R(-1, 5, 16, 5); R(0, 10, 14, 2); } },   // v19 curls over the ears, nothing on top (the uncle)
+  bald: { f() { }, s() { }, k() { } }
+};
+const hairGrids = {};
+// one layer of a haircut as a grid; line 1-2: the hairline going back at the temples, then right across
+function hairGrid(style, layer, line) {
+  const key = style + layer + (line | 0); if (hairGrids[key]) return hairGrids[key];
+  const g = new Uint8Array(GW * GH), I = (u, v) => (v + GV) * GW + u + GU, H = HAIRG[style] || HAIRG.buzz, fn = H[layer];
+  const R = (u, v, w, h, t) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) g[I(u + i, v + j)] = t || 1; };
+  const E = (cu, cv, ru, rv) => { for (let v = -GV; v < GH - GV; v++) for (let u = -GU; u < GW - GU; u++) if (((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2 <= 1) g[I(u, v)] = 1; };
+  const T = (f) => { for (let v = -GV; v < GH - GV; v++) for (let u = -GU; u < GW - GU; u++) { const t = g[I(u, v)]; if (t === 1) { const k = f(u, v); if (k) g[I(u, v)] = k; } } };
+  if (fn) fn(R, E, T);
+  const X = (u, v) => { g[I(u, v)] = 0; };
+  if (layer === 'f' && line) {
+    for (let u = 1; u < 13; u++) for (let v = 3; v < 5; v++) X(u, v);
+    [2, 3, 4, 9, 10, 11].forEach(u => X(u, 2)); if (line > 1) for (let u = 1; u < 13; u++) { X(u, 2); if (u < 5 || u > 8) X(u, 1); }
   }
-  switch (style) {
-    case 'buzz': hairCap(R, 1); return;
-    case 'flat': hairCap(R, 2); R(1, -4, 12, 4); return;
-    case 'afro': hairCap(R, 2); R(1, -1, 12, 1); return;
-    case 'braids': hairCap(R, 2); R(2, -1, 10, 1); return;
-    case 'mohawk': hairCap(R, 1); R(5, -4, 4, 4); return;
-    case 'long': hairCap(R, 2); R(0, 5, 2, 4); R(12, 5, 2, 4); R(2, -1, 10, 1); return;
-    case 'puffs': hairCap(R, 1); R(2, -1, 10, 1); return;
-    case 'balding': R(-1, 4, 1, 2); R(14, 4, 1, 2); return;
+  if (layer === 's') {
+    for (let v = 4; v < GH - GV; v++) for (let u = 6; u < GW - GU; u++) X(u, v);   // never over the face
+    for (let v = 2; v < 4; v++) for (let u = 10; u < GW - GU; u++) X(u, v);
+    if (line) for (let v = 1; v < 4; v++) for (let u = 9 - v - (line > 1 ? 1 : 0); u < GW - GU; u++) X(u, v);
+  }
+  return (hairGrids[key] = g);
+}
+// the colours of his hair: black hair is lifted a touch off the outline so a braid or a wave can be seen in it at all
+function hairPal(L, sk, own) {
+  let hc = hx(own && L.hc0 ? L.hc0 : L.hairColor, 0x1a1a1a); const dark = lum(hc) < 48, c = dark ? mix(hc, 0x6a5a78, 0.12) : hc;
+  const p = [0, c, dark ? mix(hc, 0x08060c, 0.55) : dk(c), dark ? mix(hc, 0x9a8ab0, 0.34) : mix(c, WHITE, 0.3), mix(c, sk, 0.42), mix(c, sk, 0.74), mix(skinDk(sk), c, 0.18), L.tie != null ? hx(L.tie) : 0xe8c060];
+  // grey 1-3: a few at the temples, salt and pepper, nearly all of it
+  const G = [0, 0.16, 0.46, 0.86][clamp(L.grey | 0, 0, 3)], gw = 0xc4c1bd;
+  p.at = (t, u, v, temple) => {
+    const q = p[t] === undefined ? c : p[t]; if (!G || t === 6 || t === 7) return q;
+    const k = Math.min(0.94, G * (temple ? 1.9 : 0.8)); return nz(u, v, 77) < k ? mix(q, t === 2 ? 0x8f8c8a : t === 3 ? 0xe6e4e0 : gw, t > 3 ? 0.5 : 0.82) : q;
+  };
+  p.base = G > 0.8 ? mix(c, gw, 0.7) : G > 0.4 ? mix(c, gw, 0.3) : c;
+  return p;
+}
+// paint a hair grid: ol 1 outlines the parts of it that stick out past the head (hm)
+function paintHair(b, X, Y, s, g, pal, hm, all) {
+  const at = (u, v) => u < -GU || v < -GV || u >= GW - GU || v >= GH - GV ? 0 : g[(v + GV) * GW + u + GU];
+  const px = (u, v, c) => { for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) b.s(X + u * s + i, Y + v * s + j, c); };
+  if (all || hm) for (let y = Y - GV * s; y < Y + (GH - GV) * s; y++) for (let x = X - GU * s; x < X + (GW - GU) * s; x++) {
+    const U = Math.floor((x - X) / s), V = Math.floor((y - Y) / s); if (at(U, V) || (hm && hm.g(x, y))) continue;
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(d => at(Math.floor((x + d[0] - X) / s), Math.floor((y + d[1] - Y) / s)) && !(hm && hm.g(x + d[0], y + d[1])))) b.s(x, y, OL);
+  }
+  for (let v = -GV; v < GH - GV; v++) for (let u = -GU; u < GW - GU; u++) {
+    let t = at(u, v); if (!t) continue;
+    if (t === 1 && !at(u - 1, v) && (v < 3 || all)) t = 2;   // the shade side
+    px(u, v, pal.at(t, u, v, v > 2 || u < 2 || u > 11));
   }
 }
+function hairTop(L) { const g = hairGrid(L.hair, 'f', 0), h = hairGrid(L.hair, 'h', 0); for (let i = 0; i < g.length; i++) if (g[i] || h[i]) return Math.floor(i / GW) - GV; return 0; }
 function drawHairBack(b, X, Y, L, s) {
-  const m = new Mask(b.w, b.h), R = (u, v, w, h) => rect(m, X + u * s, Y + v * s, w * s, h * s);
-  const E = (cu, cv, ru, rv) => ellipse(m, X + cu * s, Y + cv * s, ru * s, rv * s);
-  hairShape(L.hair, 'back', R, E);
-  if (L.mom) { R(-2, 5, 2, 12); R(14, 5, 2, 12); }   // v20
-  const hc = hx(L.hairColor, 0x1a1a1a), r = rng(hash(L.hair) + 3);
-  part(b, m, hc, s, (x, y) => {
-    const u = Math.floor((x - X) / s), v = Math.floor((y - Y) / s);
-    if (L.hair === 'afro' && r() < 0.09 && m.g(x + s, y)) return dk(hc);
-    if (L.hair === 'puffs' && r() < 0.09) return dk(hc);
-    if (L.hair === 'balding' && ((x + y * 2) % 3 === 0)) return dk(hc);
-    if (L.hair === 'braids') { if ((v & 1) === 0) return dk(hc); if (v === 12) return 0xffd23f; }
-    if (L.hair === 'long' && (u === 3 || u === 10) && v > 4) return dk(hc);
-    return hc;
-  });
+  const g = hairGrid(L.hair, 'h', 0), sk = SK(L.skin);
+  if (L.mom) {   // v20 hers falls past the shoulders
+    const m = new Mask(b.w, b.h), hc = hx(L.hairColor, 0x1a1a1a); rect(m, X - 2 * s, Y + 5 * s, 2 * s, 12 * s); rect(m, X + 14 * s, Y + 5 * s, 2 * s, 12 * s); part(b, m, hc, s, null, 0);
+  }
+  if ((HAIRG[L.hair] || {}).h) paintHair(b, X, Y, s, g, hairPal(L, sk), null, true);
 }
+// ---------------------------------------------------------------- v115 facial hair, for any jaw
+// A tone (as above) for every head unit, worked out from the edge of his own jaw. mouth(u, v): 1 where the mouth is.
+const BEARDS = ['none', 'stubble', 'mustache', 'horseshoe', 'goatee', 'chin', 'chinstrap', 'sideburns', 'short', 'full', 'long'];
+function beardTone(kind, u, v, H, open) {
+  const r = H.rows[v], bot = H.bot;
+  if (v > bot) { if (kind !== 'long') return 0; const w = [[2, 11], [3, 10], [4, 9], [6, 7]][v - bot - 1]; return w && u >= w[0] && u <= w[1] ? (md(u + v, 3) === 0 ? 2 : nz(u, v, 78) < 0.2 ? 3 : 1) : 0; }
+  if (!r || u < r[0] || u > r[1]) return 0;
+  const e = Math.min(u - r[0], r[1] - u), lip = v === 9 && u >= 4 && u <= 9, chin = v >= (open ? 13 : 12);
+  switch (kind) {
+    case 'stubble': return v >= 9 && (e <= 1 || chin || lip || (v === 11 && e <= 2)) ? 5 : 0;
+    case 'mustache': return lip ? 1 : v === 10 && (u === 3 || u === 10) ? 4 : 0;
+    case 'horseshoe': return lip || (v >= 9 && v <= 12 && (u === 3 || u === 10)) ? 1 : 0;
+    case 'goatee': return lip || (v >= 10 && v <= 12 && (u === 3 || u === 10)) || (chin && u >= 4 && u <= 9) ? 1 : 0;
+    case 'chin': return chin && u >= 5 && u <= 8 ? 1 : v === 11 && !open && (u === 6 || u === 7) ? 4 : 0;
+    case 'chinstrap': return (v >= 5 && e === 0) || v === bot || (v === bot - 1 && e <= 1) ? 1 : 0;
+    case 'sideburns': return v >= 4 && v <= 9 && e <= (v >= 7 ? 1 : 0) ? (v === 9 ? 4 : 1) : 0;
+    case 'short': return v >= 5 && v < 9 ? (e === 0 ? 4 : 0) : lip ? 4 : v >= 9 && (e === 0 || chin) ? 1 : v >= 9 && (e === 1 || (v === 11 && e <= 2)) ? 4 : 0;
+    case 'full': case 'long': return v >= 5 && v < 8 ? (e === 0 ? 1 : 0) : v === 8 ? (e <= 1 ? 1 : 0) : lip || (v >= 9 && (u === 3 || u === 10)) || (v >= 9 && e <= 2) || (v === 11 && e <= 3) || chin ? (v < 12 && e === 2 && nz(u, v, 78) < 0.3 ? 3 : 1) : 0;
+  }
+  return 0;
+}
+function drawBeard(b, X, Y, L, s, H, pal, mouth, open) {
+  const kind = L.fh; if (!kind || kind === 'none') return;
+  const T = (u, v) => v < 0 || (mouth && mouth(u, v)) ? 0 : beardTone(kind, u, v, H, open), px = (u, v, c) => rect(col(b, c), X + u * s, Y + v * s, s, s);
+  if (kind === 'long') { const m = new Mask(b.w, b.h); for (let v = H.bot + 1; v < H.bot + 5; v++) for (let u = 0; u < 14; u++) if (T(u, v)) rect(m, X + u * s, Y + v * s, s, s); rect(m, X + 3 * s, Y + H.bot * s, 8 * s, s); olMask(b, m, 0); }
+  for (let v = 4; v < H.bot + 5; v++) for (let u = 0; u < 14; u++) { const t = T(u, v); if (t) px(u, v, pal.at(t === 1 && !T(u - 1, v) && u < 3 ? 2 : t, u, v, true)); }
+}
+// v115 the years on a face. look.age 1-4: tired eyes, then lines by the mouth and across the forehead, then deeper ones
+function drawYears(P, L, sk, face) {
+  const n = clamp(L.age | 0, 0, 4); if (!n) return;
+  const k = 0.10 + n * 0.035 + (L.skin > 3 ? 0.06 : 0), a = mix(sk, SHADOW, k), c = mix(sk, SHADOW, k * 0.6);
+  P(3, 8, n > 1 ? a : c, 2, 1); P(9, 8, n > 1 ? a : c, 2, 1);
+  if (n > 1) { P(3, 9, c); P(10, 9, c); P(4, 3, c, 2, 1); P(8, 3, c, 2, 1); }
+  if (n > 2) { P(4, 3, a, 6, 1); P(2, 6, a); P(11, 6, a); P(3, 9, a); P(10, 9, a); P(2, 10, c); P(11, 10, c); }
+  if (n > 3) { P(2, 8, c); P(11, 8, c); P(2, 10, a); P(11, 10, a); P(5, 2, c, 4, 1); if (face !== 'open') P(5, 12, c, 4, 1); }
+}
+// v115 headbands: 0 the usual one, 1 thin, 2 tied at the back with the tails hanging, 3 wide
+function drawBand(P, L, view) {
+  if (!L.headband) return;
+  const hb = hx(L.headband), hd = dk(hb), hl = mix(hb, WHITE, 0.28), k = L.hbs | 0, w = view === 's' ? 12 : 14, v0 = k === 3 ? 1 : k === 1 ? 3 : 2, h = k === 3 ? 3 : k === 1 ? 1 : 2;
+  P(0, v0, hb, w, h); P(0, v0, hd, 1, h); if (h > 1) { P(0, v0 + h - 1, hd, w, 1); P(view === 's' ? 6 : 8, v0, hl, 3, 1); }
+  if (view === 's') { P(-1, v0 + (h > 1 ? 1 : 0), hb, 1, k === 2 ? 1 : Math.min(2, h)); if (k === 2) { P(-2, 3, hb, 2, 1); P(-3, 4, hb, 2, 1); P(-4, 5, hd, 2, 2); P(-2, 5, hd, 1, 3); } }
+  if (view === 'f' && k === 2) { P(-2, 3, hb, 2, 1); P(-3, 4, hd, 2, 2); P(-2, 6, hb, 1, 1); }
+  if (view === 'k') { if (k === 2) { P(6, 2, hd, 2, 2); P(5, 4, hb, 2, 3); P(8, 4, hb, 1, 5); P(5, 7, hd, 1, 1); } else if (k !== 1) { P(6, v0 + h, hb, 2, 1); P(5, v0 + h, hd); P(8, v0 + h, hd); } }
+}
+// v115 what a player wears on the court: a short string, 'sl1w wr3k' = a white sleeve on his right arm, black wristbands on
+// both. sl arm sleeve, el elbow pad, wr wristband, tp taped fingers, ls leg sleeve, kn knee pad, hs high socks, gg goggles;
+// 1 his right, 2 his left, 3 both; w white, k black, p the team's colour, s its second one.
+const GEARS = ['sl', 'el', 'wr', 'tp', 'ls', 'kn', 'hs', 'gg'], gearC = {};
+function gearOf(str) {
+  if (!str) return null; if (gearC[str]) return gearC[str];
+  const o = {}; String(str).split(' ').forEach(q => { const m = /^([a-z]{2})([123])([wkps])$/.exec(q); if (m && GEARS.indexOf(m[1]) >= 0) o[m[1]] = [+m[2], m[3]]; });
+  return (gearC[str] = o);
+}
+function gearCol(fit, c) { return c === 'w' ? 0xf4f2f6 : c === 'k' ? 0x1d1c24 : c === 's' ? hx(fit.c2) : lum(hx(fit.c1)) > 215 ? hx(fit.c2) : hx(fit.c1); }
+const onSide = (q, right) => !!q && (q[0] === 3 || q[0] === (right ? 1 : 2));
 
 // face expressions & accessories in head units; o = { s, face, glasses, cap, seed }
 // v38 (Shine's redesign): a small, stable variation per player, from his look (brow length, which side the shirt folds)
-function lookVar(L) { return Math.abs((L.heightIn | 0) * 7 + (L.weightLb | 0) * 3 + (L.skin | 0) * 11 + HAIRS.indexOf(L.hair) * 5 + (L.beard ? 13 : 0)) % 4; }
+// v115: nothing that can change from year to year goes into it, so his eyebrows stay his own when he cuts his hair
+function lookVar(L) { return Math.abs((L.heightIn | 0) * 7 + (L.skin | 0) * 11 + (L.head | 0) * 5 + (L.nose | 0) * 3) % 4; }
 // v38: the face has no dark outline any more; only the top of the head (the hair) keeps one
-function olHairOnly(b, hm, fm, Y, s) {
-  const m = union(hm, fm), lim = Y + 2 * s;
-  for (let y = 0; y < m.h && y < lim; y++) for (let x = 0; x < m.w; x++) {
-    if (m.g(x, y) || !(m.g(x + 1, y) || m.g(x - 1, y) || m.g(x, y + 1) || m.g(x, y - 1))) continue;
+function olTop(b, hm, Y, s) {
+  const lim = Y + 2 * s;
+  for (let y = 0; y < hm.h && y < lim; y++) for (let x = 0; x < hm.w; x++) {
+    if (hm.g(x, y) || !(hm.g(x + 1, y) || hm.g(x - 1, y) || hm.g(x, y + 1) || hm.g(x, y - 1))) continue;
     b.s(x, y, OL);
   }
 }
 function drawHead(b, X, Y, L, o) {
   const s = o.s || 1, sk = SK(L.skin), skd = skinDk(sk), hc = hx(L.hairColor, 0x1a1a1a);
   const P = (u, v, c, w, h) => rect(col(b, c), X + u * s, Y + v * s, (w || 1) * s, (h || 1) * s);
-  const hm = new Mask(b.w, b.h); headMask(hm, X, Y, s);
+  const H = L.uncle ? HEADS[0] : headOf(L), hm = new Mask(b.w, b.h), pal = hairPal(L, sk), pal2 = L.hc0 ? hairPal(L, sk, 1) : pal; headMask(hm, X, Y, s, H);
   if (L.uncle) { rect(hm, X - s, Y + 4 * s, s, 8 * s); rect(hm, X + 14 * s, Y + 4 * s, s, 8 * s); rect(hm, X - 2 * s, Y + 6 * s, s, 3 * s); rect(hm, X + 15 * s, Y + 6 * s, s, 3 * s); rect(hm, X + 2 * s, Y + 13 * s, 10 * s, s); }   // v19 a broad, round face
   const fm = new Mask(b.w, b.h), R = (u, v, w, h) => rect(fm, X + u * s, Y + v * s, w * s, h * s);
   const style = L.hair;
   if (o.cap) { R(1, -2, 12, 2); R(0, 0, 14, 3); R(0, 3, 15, 1); }
-  else hairShape(style, 'front', R, () => 0);
-  if (o.cap) olMask(b, union(hm, fm), 0); else olHairOnly(b, hm, fm, Y, s);
+  if (o.cap) olMask(b, union(hm, fm), 0); else olTop(b, hm, Y, s);
   // skin with one shade step: left cheek column + jaw
   for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (hm.g(x, y)) {
     const u = Math.floor((x - X) / s), v = Math.floor((y - Y) / s);
     const shd = L.uncle ? (u === -2 || (u === -1 && (v >= 9 || v < 6)) || (u === 0 && v >= 11) || (u === 1 && v >= 12) || (u === 15 && v === 7))
-      : u === -1 || (u === 0 && v >= 2) || (u === 1 && v >= 10) || (u === 2 && v >= 12) || (u === 3 && v === 13) || (u === 14 && v === 7);
+      : u === -1 || (u === 0 && v >= 2) || (v >= 9 && u === H.rows[v][0]) || (v >= 10 && u === H.rows[v][0] + (H.rows[v][0] ? 0 : 1)) || (v >= 12 && u <= 2) || (u === 14 && v === 7);
     b.s(x, y, shd ? skd : sk);
   }
-  if ((style === 'bald' || style === 'balding') && !o.cap) { P(9, 1, mix(sk, WHITE, 0.45)); P(10, 2, mix(sk, WHITE, 0.3)); }
+  if ((style === 'bald' || style === 'balding' || style === 'thinning') && !o.cap) { P(9, 1, mix(sk, WHITE, 0.45)); P(10, 2, mix(sk, WHITE, 0.3)); }
   if (style === 'balding' && !o.cap) { P(3, 0, dk(hc)); P(5, 1, hc); P(7, 0, hc); P(10, 0, dk(hc)); P(2, 2, hc); P(11, 2, hc); }   // v19 what is left on top
+  if (style === 'bald' && !o.cap && !L.uncle) { P(0, 3, mix(sk, hc, 0.12)); P(13, 3, mix(sk, hc, 0.12)); }
   // brows, eyes, nose, mouth
-  const browC = (style === 'bald' || o.cap) ? mix(skd, OL, 0.35) : mix(hc === 0xe8e4da ? 0x9a948a : hc, OL, 0.3);
+  const browC = (style === 'bald' || o.cap) ? mix(mix(skd, OL, 0.35), 0xb8b4b0, (L.grey | 0) * 0.12) : mix(hc === 0xe8e4da && !L.hc0 ? 0x9a948a : pal2.base, OL, 0.3);
   // v12.3: a face may carry a mood: 'moved' (brows up, a tear), 'flat' (half-closed eyes), 'smirk'; '_open' opens the mouth
   const face0 = o.face || 'smile', mood = face0.split('_')[0], isOpen = /open$/.test(face0);
   // v19: 'laugh' (eyes shut, mouth wide open) and 'frown' (brows down, mouth turned down)
@@ -937,7 +1070,8 @@ function drawHead(b, X, Y, L, o) {
     if (mood === 'moved') { P(3, 8, 0xd6f0ff); P(3, 9, 0x8fd0ff); }
     if (s > 1) { const ey = L.uncle || L.teen || L.mom || mood === 'shock' || mood === 'sorry' ? 6 : 7; b.s(X + 4 * s + 1, Y + ey * s, mix(OL, WHITE, 0.6)); b.s(X + 9 * s + 1, Y + ey * s, mix(OL, WHITE, 0.6)); }
   }
-  P(6, 7, skd, 1, 2); P(7, 8, skd);                                 // nose shadow
+  if (!o.glasses) drawYears(P, L, sk, face);
+  const ns = L.nose | 0; if (ns === 2) P(6, 8, skd, 2, 1); else { P(6, ns === 3 ? 6 : 7, skd, 1, ns === 3 ? 3 : 2); P(7, 8, skd); } if (ns === 1) { P(5, 8, skd); P(8, 8, mix(sk, skd, 0.5)); }   // nose shadow (v115: regular, wide, small, long)
   if (L.uncle) { P(6, 8, skd, 2, 2); P(5, 9, mix(skd, OL, 0.25)); P(8, 9, mix(skd, OL, 0.25)); }   // v19 a big nose
   const lip = L.mom ? 0xc41e48 : mix(skd, 0x5a1010, 0.35);
   if (mood === 'sleep') { if (isOpen) { P(5, 10, 0x5c1418, 3, 2); P(6, 11, 0xc4505a, 1, 1); } else P(6, 10, 0x5c1418, 2, 1); }
@@ -964,14 +1098,13 @@ function drawHead(b, X, Y, L, o) {
     P(4, 13, skd, 6, 1);
     const rosy = mix(sk, 0xe0705c, 0.42); P(1, 8, rosy, 2, 2); P(11, 8, rosy, 2, 2); P(6, 9, mix(sk, 0xe0705c, 0.3), 2, 1);   // a ruddy face
   }
-  // beard
-  if (L.beard) {
-    const bc = hc, bd = dk(hc), bm = new Mask(b.w, b.h), B_ = (u, v, w, h) => rect(bm, X + u * s, Y + v * s, w * s, h * s);
-    B_(0, 5, 1, 6); B_(13, 5, 1, 6); B_(1, 9, 2, 3); B_(11, 9, 2, 3); B_(4, 9, 6, 1); B_(2, 12, 10, 1); B_(3, 13, 8, 1); B_(1, 11, 3, 1); B_(10, 11, 3, 1);
-    if (face === 'open') { B_(3, 11, 1, 1); B_(10, 11, 1, 1); } else B_(4, 12, 6, 1);
-    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (bm.g(x, y) && hm.g(x, y)) b.s(x, y, !bm.g(x - s, y) ? bd : bc);
-    if (face !== 'open') P(4, 10, face === 'focus' ? lip : WHITE, 6, 1);
+  // v115 facial hair: everything but the mouth itself
+  if (L.fh && L.fh !== 'none') {
+    const wide = mood === 'laugh', big = face === 'open' || wide;
+    drawBeard(b, X, Y, L, s, H, pal2, (u, v) => wide ? v >= 10 && v <= 12 && u >= 3 && u <= 10 : big ? (v === 10 || v === 11) && u >= 4 && u <= 9 || v === 12 && u >= 5 && u <= 8 : face === 'focus' ? v === 10 && u >= 4 && u <= 9 : v === 10 && u >= 4 && u <= 9 || v === 11 && u >= 5 && u <= 8, big);
+    if (face === 'focus' && !/^(moved|frown|mad|fond|sorry|sleep|shock)$/.test(mood)) P(4, 10, lip, 6, 1);
   }
+  const gg = !L.casual && !o.glasses && gearOf(L.gear); if (gg && gg.gg) drawGoggles(P, 'f', gg.gg[1]);
   // front hair / cap
   if (o.cap) {
     const c = hx(o.cap), cd = dk(c);
@@ -981,17 +1114,16 @@ function drawHead(b, X, Y, L, o) {
     }
     P(6, -1, WHITE, 2, 2);
   } else {
-    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (fm.g(x, y)) {
-      const u = Math.floor((x - X) / s), v = Math.floor((y - Y) / s);
-      let c = hc;
-      if (!fm.g(x - s, y) || (style === 'braids' && (u & 1))) c = dk(hc);
-      if (style === 'mohawk' && (u < 5 || u > 8)) c = ((u + v) & 1) ? mix(sk, hc, 0.45) : mix(sk, hc, 0.2);
-      if (style === 'flat' && v === -4 && u > 2 && u < 11 && (u & 1)) c = dk(hc);
-      if ((style === 'long' || style === 'puffs') && u === 6 && v < 2) c = dk(hc);
-      b.s(x, y, c);
-    }
-    if (L.headband) { const hb = hx(L.headband); P(0, 2, hb, 14, 2); P(0, 2, dk(hb), 1, 2); P(0, 3, dk(hb), 14, 1); P(0, 2, dk(hb), 1, 1); }
+    paintHair(b, X, Y, s, hairGrid(style, 'f', L.line), pal, hm);
+    drawBand(P, L, 'f');
   }
+}
+// v115 sports goggles: a wrap frame with clear lenses, the strap round the head
+function drawGoggles(P, view, c) {
+  const f = c === 'k' || c === 'p' ? 0x1d1c24 : c === 's' ? 0xb83232 : 0xe4e6ec, l = 0xcfe6f4;
+  if (view === 's') { P(0, 6, f, 8, 1); P(8, 5, f, 4, 1); P(8, 6, f, 1, 2); P(10, 6, l, 2, 2); P(8, 8, mix(f, l, 0.55), 4, 1); return; }
+  if (view === 'k') { P(0, 6, f, 14, 1); return; }
+  P(0, 6, f, 2, 1); P(12, 6, f, 2, 1); P(2, 5, f, 10, 1); P(6, 6, f, 2, 1); P(2, 6, f, 1, 2); P(11, 6, f, 1, 2); [3, 5, 8, 10].forEach(u => P(u, 7, l)); P(3, 8, mix(f, l, 0.55), 3, 1); P(8, 8, mix(f, l, 0.55), 3, 1);
 }
 
 function drawArm(b, a, fit, sk, D, behind) {
@@ -1016,26 +1148,49 @@ function drawArm(b, a, fit, sk, D, behind) {
     rect(m, sx0 - 1, a.top, D.armW + 2, 3);
   }
   const trim = fit.trim != null ? hx(fit.trim) : null;
+  // v115 what is on a bare arm: ink, a shooting sleeve, an elbow pad, wristbands, tape (right: his own right arm)
+  const right = a.far !== undefined ? !a.far : a.side < 0, G = fit.top === 'tank' && !sleeve ? gearOf(fit.gear) : null, tat = fit.tat | 0, ink = tat ? mix(sk, 0x141a30, 0.42) : null;
+  const slv = G && onSide(G.sl, right) ? gearCol(fit, G.sl[1]) : null, elb = G && onSide(G.el, right) ? gearCol(fit, G.el[1]) : null, wrb = G && onSide(G.wr, right) ? gearCol(fit, G.wr[1]) : null, tape = G && onSide(G.tp, right);
+  const inked = ink != null && (tat === 1 ? right : tat === 2 ? !right : true), full = tat > 2;
+  const inkAt = (x, y, al, up) => al > (full ? l1 * 0.2 : l1 * 0.75) && nz(Math.round(al / 1.7), Math.round(x - (up ? a.s[0] : a.h[0])), 82 + (right ? 1 : 0)) < 0.48;
   part(b, m, sk, 1, (x, y) => {
-    if (!sleeve) return sk;
+    if (!sleeve) {
+      if (!G && !inked) return sk;
+      const q0 = segT(x + 0.5, y + 0.5, a.s[0], a.s[1], a.e[0], a.e[1]), q1 = segT(x + 0.5, y + 0.5, a.e[0], a.e[1], a.h[0], a.h[1]), al = q0.d <= q1.d ? q0.t * l1 : l1 + q1.t * l2, end = l1 + l2 - hr;
+      const hand = Math.hypot(x + 0.5 - hc[0], y + 0.5 - hc[1]) <= hr && al > end - 0.6;
+      if (hand) return tape && nz(x - hc[0], y - hc[1], 81) < 0.45 ? 0xf0ece4 : sk;
+      if (wrb != null && al > end - 2.2) return wrb;
+      if (slv != null && al > l1 * 0.38) return al < l1 * 0.38 + 1.1 ? mix(slv, SHADOW, 0.25) : slv;
+      if (elb != null && Math.abs(al - l1) < 2.4) return elb;
+      if (inked && inkAt(x, y, al, q0.d <= q1.d)) return ink;
+      return sk;
+    }
     const p0 = segT(x + 0.5, y + 0.5, a.s[0], a.s[1], a.e[0], a.e[1]), p1 = segT(x + 0.5, y + 0.5, a.e[0], a.e[1], a.h[0], a.h[1]);
     const along = p0.d <= p1.d ? p0.t * l1 : l1 + p1.t * l2;
     const fat = thin && !thin.g(x, y);
     if (!cov && !fat && Math.hypot(x + 0.5 - hc[0], y + 0.5 - hc[1]) <= hr && along > l1 + l2 - hr - 0.6) return sk;
     const inS = fat || along < sEnd;
-    if (!inS) return sk;
+    if (!inS) return inked && inkAt(x, y, along, p0.d <= p1.d) ? ink : sk;
     if (fit.top === 'ref' && ((x + 1) % 3 === 0)) return 0x18181e;
     if (trim != null && along > sEnd - 2.2) return clothC(FURRY[fit.tex] ? 'fur' : 'shearling', trim, mix(trim, WHITE, 0.4), mix(trim, SHADOW, 0.35), x, y);   // a fur / knit cuff
     return topC(fit, sc, x, y);
   }, behind ? 2 : 0);
 }
 
+// v115 a leg sleeve from mid-thigh to the sock, or a knee pad; high socks are longer ones
+function highSock(fit, D) { const G = fit.top === 'tank' && !fit.pants && gearOf(fit.gear); return G && G.hs ? Math.round(D.shinLen * 0.36) : 0; }
+function legGear(fit, L, right, x, y, sk) {
+  const G = fit.top === 'tank' ? gearOf(fit.gear) : null; if (!G) return sk;
+  if (onSide(G.ls, right)) return gearCol(fit, G.ls[1]);
+  if (onSide(G.kn, right) && Math.hypot(x + 0.5 - L.knee[0], y + 0.5 - L.knee[1]) < 3.1) return gearCol(fit, G.kn[1]);
+  return sk;
+}
 function drawLeg(b, L, fit, sk, D) {
   const pb = fit.pants && fit.pbag ? fit.pbag : 0, m = new Mask(b.w, b.h), sr = fit.pants ? 2.05 + pb * 0.95 : D.shinR;
   capsule(m, L.hip, L.knee, D.thighR + pb * 0.9); capsule(m, L.knee, L.ank, sr);
   // v42 baggy pants: the legs hang straight and wide and the hem stacks on top of the sneaker
   if (pb) slab(m, [L.ank[0] + L.s * 0.5, L.ank[1] - 2], [L.ank[0] + L.s * 0.5, L.ank[1] + 2.2], sr + 0.45);
-  const ay = L.ank[1], top = ay - D.sockLen + 1, ky = Math.round(L.knee[1]);
+  const ay = L.ank[1], top = ay - D.sockLen + 1 - highSock(fit, D), ky = Math.round(L.knee[1]);
   const outer = (x, y) => { let k = 1; while (k < 5 && m.g(x + L.s * k, y)) k++; return k; };   // px to the outside seam
   part(b, m, fit.pants ? fit.botC : sk, 1, (x, y) => {
     if (fit.pants) {
@@ -1048,7 +1203,7 @@ function drawLeg(b, L, fit, sk, D) {
     }
     const onShin = segT(x + 0.5, y + 0.5, L.knee[0], L.knee[1], L.ank[0], L.ank[1]).d <= sr + 0.01;
     if (onShin && y >= top) return y === top + 1 ? hx(fit.stripe) : hx(fit.sock);
-    return sk;
+    return legGear(fit, L, L.s < 0, x, y, sk);
   }, 0);
 }
 
@@ -1293,31 +1448,24 @@ function drawNeck(b, R, D, sk, fit) {
 
 // v10 back of the head: hair (or skin) where the face was, ears, headband knot
 function drawHeadBack(b, X, Y, L, o) {
-  const sk = SK(L.skin), skd = skinDk(sk), hc = hx(L.hairColor, 0x1a1a1a), style = L.hair;
-  const hm = new Mask(b.w, b.h); headMask(hm, X, Y, 1);
+  const sk = SK(L.skin), skd = skinDk(sk), H = headOf(L), P = (u, v, c, w, h) => rect(col(b, c), X + u, Y + v, w || 1, h || 1);
+  const hm = new Mask(b.w, b.h); headMask(hm, X, Y, 1, H);
   const fm = new Mask(b.w, b.h), R = (u, v, w, h) => rect(fm, X + u, Y + v, w, h);
-  if (o.cap) { R(1, -2, 12, 2); R(0, 0, 14, 6); }
-  else if (style === 'mohawk') { R(5, -4, 4, 4); R(5, 0, 4, 11); }
-  else if (style === 'balding') { R(-1, 5, 16, 5); R(0, 10, 14, 2); }   // v19 a ring of hair under a bare crown
-  else if (style !== 'bald') { hairShape(style, 'front', R, () => 0); R(0, 2, 14, style === 'buzz' ? 8 : 9); R(1, 11, 12, style === 'long' || style === 'braids' ? 2 : 0); }
-  if (o.cap) olMask(b, union(hm, fm), 0); else olHairOnly(b, hm, fm, Y, 1);
+  if (o.cap) { R(1, -2, 12, 2); R(0, 0, 14, 6); olMask(b, union(hm, fm), 0); } else olTop(b, hm, Y, 1);
   for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (hm.g(x, y)) {
     const u = x - X, v = y - Y;
     b.s(x, y, u === -1 || u === 14 || u === 0 && v >= 2 || v >= 12 ? skd : sk);
   }
-  const hcol = o.cap ? hx(o.cap) : hc;
-  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (fm.g(x, y)) {
-    const u = x - X, v = y - Y;
-    let c = hcol;
-    if (!fm.g(x - 1, y) || (!o.cap && style === 'braids' && (u & 1)) || !fm.g(x, y + 1) && !o.cap) c = dk(hcol);
-    if (!o.cap && style === 'flat' && v === -4 && u > 2 && u < 11 && (u & 1)) c = dk(hcol);
-    if (o.cap && v === 5 && u > 4 && u < 9) c = 0x24202a;    // the cap strap
-    b.s(x, y, c);
+  if (o.cap) {
+    const c0 = hx(o.cap);
+    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (fm.g(x, y)) b.s(x, y, y - Y === 5 && x - X > 4 && x - X < 9 ? 0x24202a : fm.g(x - 1, y) ? c0 : dk(c0));   // the cap strap
+    return;
   }
-  if (L.headband && !o.cap) {
-    const hb = hx(L.headband), P = (u, v, c, w, h) => rect(col(b, c), X + u, Y + v, w || 1, h || 1);
-    P(0, 2, hb, 14, 2); P(0, 3, dk(hb), 14, 1); P(6, 4, hb, 2, 1); P(5, 5, dk(hb)); P(8, 5, dk(hb));
-  }
+  if (L.fh === 'long') P(3, H.bot + 1, skd, 8, 1);
+  const G = !L.casual && gearOf(L.gear);
+  paintHair(b, X, Y, 1, hairGrid(L.hair, 'k', 0), hairPal(L, sk), hm);
+  if (G && G.gg) drawGoggles(P, 'k', G.gg[1]);
+  drawBand(P, L, 'k');
 }
 // v10 a fingers-up hand sign above a raised hand (n: 0 fist, 1-3 fingers)
 function drawSign(b, a, n, sk) {
@@ -1346,10 +1494,10 @@ function personBack(L, fit, P, extra, D, b, R, sk) {
   if (ballOnBody) drawBall(b, R.ball[0], R.ball[1]);
   // v11.2 leaning forward away from the camera: the head drops in front of the shoulders, so the back covers its base
   const tuck = (P.hd || 0) > 1;
-  if (tuck) { if (P.look) turnHead(b, R.head[0], R.head[1], L, -P.look, extra.cap); else { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, R.head[0], R.head[1], L, 1); } }
+  if (tuck) { if (P.look) turnHead(b, R.head[0], R.head[1], L, -P.look, extra.cap); else { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); } }
   else drawNeck(b, R, D, sk, fit);
   drawTorso(b, R, fit, sk, D, true);
-  if (!tuck) { if (P.look) turnHead(b, R.head[0], R.head[1], L, -P.look, extra.cap); else { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, R.head[0], R.head[1], L, 1); } }
+  if (!tuck) { if (P.look) turnHead(b, R.head[0], R.head[1], L, -P.look, extra.cap); else { drawHeadBack(b, R.head[0], R.head[1], L, { cap: extra.cap }); } }
   if (fit.fhood && !extra.cap) drawFurHood(b, R.head[0], R.head[1], fit, true);   // v42 the hood up, from behind
   else if (L.casual && L.casual.hat && !extra.cap) drawBeanie(b, R.head[0], R.head[1], 1, L.casual);   // v44 (the back of a beanie looks like the front)
   R.arms.forEach(a => lay(a) === 'm' && drawArm(b, a, fit, sk, D));
@@ -1421,25 +1569,14 @@ Object.assign(SIDE, {
 });
 // side head: 12 wide x 14 tall, face to the right
 const SHEAD = [[3, 9], [1, 10], [0, 11], [0, 11], [0, 11], [0, 11], [0, 12], [0, 12], [0, 12], [0, 11], [1, 11], [1, 11], [2, 10], [3, 9]];
+const SJAW = [null, { 11: [2, 10], 12: [3, 10], 13: [5, 9] }, { 11: [1, 11], 12: [1, 11], 13: [2, 10] }, { 12: [3, 9], 13: null }, { 13: [2, 10], 14: [4, 9] }, { 12: [2, 11], 13: [3, 11] }];   // v115 the same jaws side-on
+const SHEADS = SJAW.map(j => { const r = SHEAD.slice(); if (j) Object.keys(j).forEach(v => { r[+v] = j[v]; }); return r.filter(Boolean); });
 function drawHeadSide(b, X, Y, L, o) {
-  const sk = SK(L.skin), skd = skinDk(sk), hc = hx(L.hairColor, 0x1a1a1a), style = L.hair, cap = o.cap;
-  const hm = new Mask(b.w, b.h); SHEAD.forEach((r, v) => rect(hm, X + r[0], Y + v, r[1] - r[0] + 1, 1));
-  const fm = new Mask(b.w, b.h), R = (u, v, w, h) => rect(fm, X + u, Y + v, w, h), E = (cu, cv, ru, rv) => ellipse(fm, X + cu, Y + cv, ru, rv);
-  if (cap) { R(1, -1, 10, 1); R(0, 0, 12, 4); R(9, 3, 5, 1); }
-  else switch (style) {
-    case 'buzz': R(2, 0, 7, 1); R(0, 1, 10, 1); R(0, 2, 8, 2); R(0, 4, 4, 5); break;
-    case 'flat': R(1, -4, 9, 4); R(0, 0, 10, 2); R(0, 2, 8, 2); R(0, 4, 4, 5); break;
-    case 'afro': E(3.6, 3.2, 6.4, 5.4); break;
-    case 'braids': R(1, -1, 9, 1); R(0, 0, 10, 2); R(0, 2, 8, 2); R(-1, 4, 5, 9); break;
-    case 'mohawk': R(2, -4, 6, 4); R(0, 0, 3, 7); break;
-    case 'long': R(1, -1, 9, 1); R(0, 0, 10, 2); R(0, 2, 8, 2); R(-1, 4, 5, 10); break;
-    case 'puffs': R(1, 0, 9, 2); R(0, 2, 7, 2); E(-0.5, 1.5, 3.2, 3.2); break;
-    case 'balding': R(-1, 5, 6, 6); break;
-    default: break;
-  }
-  for (let v = 4; v < 16; v++) for (let u = 6; u < 16; u++) if (!cap) fm.a[(Y + v) * fm.w + X + u] = 0;
-  for (let v = 2; v < 4; v++) for (let u = 10; u < 16; u++) if (!cap && style === 'afro') fm.a[(Y + v) * fm.w + X + u] = 0;
-  if (o.cap) olMask(b, union(hm, fm), 0); else olHairOnly(b, hm, fm, Y, 1);
+  const sk = SK(L.skin), skd = skinDk(sk), style = L.hair, cap = o.cap, pal = hairPal(L, sk), pal2 = L.hc0 ? hairPal(L, sk, 1) : pal, rows = SHEADS[L.head | 0] || SHEAD, bot = rows.length - 1;
+  const hm = new Mask(b.w, b.h); rows.forEach((r, v) => rect(hm, X + r[0], Y + v, r[1] - r[0] + 1, 1));
+  const fm = new Mask(b.w, b.h), R = (u, v, w, h) => rect(fm, X + u, Y + v, w, h);
+  if (cap) { R(1, -1, 10, 1); R(0, 0, 12, 4); R(9, 3, 5, 1); for (let v = 4; v < 16; v++) for (let u = 6; u < 16; u++) if (X + u < fm.w && Y + v < fm.h) fm.a[(Y + v) * fm.w + X + u] = 0; olMask(b, union(hm, fm), 0); }
+  else olTop(b, hm, Y, 1);
   for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (hm.g(x, y)) {
     const u = x - X, v = y - Y;
     b.s(x, y, (u <= 1 || v >= 12) ? skd : sk);
@@ -1447,19 +1584,35 @@ function drawHeadSide(b, X, Y, L, o) {
   const P = (u, v, c, w, h) => rect(col(b, c), X + u, Y + v, w || 1, h || 1);
   // ear, eye, brow, nose, mouth
   P(4, 6, skd, 2, 3); P(5, 7, mix(skd, OL, 0.3));
-  P(9, 6, OL, 1, 2); P(8, 4, mix(skd, OL, 0.4), 3, 1);
+  const yr = L.age | 0; if (yr) { const a = mix(sk, SHADOW, 0.1 + yr * 0.04 + (L.skin > 3 ? 0.06 : 0)); P(9, 8, a, 2, 1); if (yr > 1) P(9, 9, a); if (yr > 2) { P(8, 6, a); P(9, 3, a, 2, 1); } }
+  P(9, 6, OL, 1, 2); P(8, 4, style === 'bald' || cap ? mix(skd, OL, 0.4) : mix(pal2.base, OL, 0.3), 3, 1);
   P(12, 7, sk); P(12, 8, skd); b.s(X + 13, Y + 7, OL); b.s(X + 13, Y + 8, OL);
   P(10, 10, mix(skd, 0x5a1010, 0.35), 2, 1);
-  if (L.beard && !cap) { P(3, 9, hc, 2, 3); P(4, 11, hc, 7, 2); P(9, 10, hc); }
-  const hcol = cap ? hx(cap) : hc;
-  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (fm.g(x, y)) {
-    const u = x - X, v = y - Y;
-    let c = hcol;
-    if (!cap && (!fm.g(x, y + 1) || (style === 'braids' && (u & 1)) || (style === 'afro' && ((u * 7 + v * 3) % 11 === 0)))) c = dk(hcol);
-    if (cap && v === 3 && u >= 9) c = dk(hcol);
-    b.s(x, y, c);
+  const f = L.fh;
+  if (f && f !== 'none' && !cap) {   // the same beards in profile
+    const B = (u, v, t, w, h) => { for (let j = 0; j < (h || 1); j++) for (let i = 0; i < (w || 1); i++) if (v + j > bot || (rows[v + j] && u + i >= rows[v + j][0] && u + i <= rows[v + j][1])) b.s(X + u + i, Y + v + j, pal2.at(t, u + i, v + j, true)); };
+    if (f === 'stubble') { B(4, 9, 5, 2, 2); B(5, 11, 5, 6, 3); B(9, 9, 5, 2, 1); }
+    if (f === 'mustache' || f === 'horseshoe' || f === 'goatee') B(9, 9, 1, 3, 1);
+    if (f === 'horseshoe' || f === 'goatee') B(9, 10, 1, 1, 3);
+    if (f === 'goatee') B(9, 11, 1, 3, 3);
+    if (f === 'chin') B(9, 12, 1, 3, 2);
+    if (f === 'chinstrap') { B(5, 9, 1, 1, 3); B(5, 12, 1, 2, 1); B(5, bot, 1, 6, 1); }
+    if (f === 'sideburns') { B(5, 4, 1, 1, 2); B(6, 6, 1, 1, 4); B(5, 9, 1, 3, 1); }
+    if (f === 'short') { B(5, 9, 4, 3, 2); B(6, 11, 4, 3, 1); B(7, 12, 1, 5, 2); B(9, 9, 4, 3, 1); B(9, 11, 1, 3, 1); }
+    if (f === 'full' || f === 'long') { B(5, 9, 1, 3, 2); B(5, 11, 1, 7, 3); B(8, 9, 1, 4, 1); B(8, 10, 1, 1, 1); }
+    if (f === 'long') {   // hanging off the chin, forward of the chest
+      const W_ = [[6, 11], [7, 11], [8, 10]]; W_.forEach((r, i) => { for (let u = r[0] - 1; u <= r[1] + 1; u++) if (i === 2 || u < W_[i + 1][0] || u > W_[i + 1][1]) b.s(X + u, Y + bot + 1 + i + (u >= r[0] && u <= r[1] ? 1 : 0), OL); });
+      W_.forEach((r, i) => { for (let u = r[0]; u <= r[1]; u++) b.s(X + u, Y + bot + 1 + i, pal2.at(md(u + i, 3) === 0 ? 3 : 1, u, bot + 1 + i, true)); });
+    }
   }
-  if (L.headband && !cap) { const hb = hx(L.headband); P(0, 2, hb, 12, 2); P(0, 3, dk(hb), 12, 1); P(-1, 3, hb, 1, 2); }
+  if (cap) {
+    const hcol = hx(cap);
+    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (fm.g(x, y)) b.s(x, y, y - Y === 3 && x - X >= 9 ? dk(hcol) : hcol);
+    return;
+  }
+  const G = !L.casual && gearOf(L.gear); if (G && G.gg) drawGoggles(P, 's', G.gg[1]);
+  paintHair(b, X, Y, 1, hairGrid(style, 's', L.line), pal, hm);
+  drawBand(P, L, 's');
 }
 function personSide(L, fit, P, extra) {
   const D = dims(L), b = new Buf(W, D.H), sk = SK(L.skin), skd = skinDk(sk);
@@ -1494,12 +1647,12 @@ function personSide(L, fit, P, extra) {
   const legSide = (l, far) => {
     const f = far ? dim.fit : fit, s_ = far ? dim.skin : sk, m = new Mask(b.w, b.h), pb = fit.pants && fit.pbag ? fit.pbag : 0, sr = pb ? 2.05 + pb * 0.8 : D.shinR;
     capsule(m, l.hip, l.knee, D.thighR + pb * 0.7); capsule(m, l.knee, l.ank, sr);   // v95 street clothes in profile: the wide leg, the cloth, a coat's length
-    const top = l.ank[1] - D.sockLen + 1;
+    const top = l.ank[1] - D.sockLen + 1 - highSock(fit, D);
     if (fit.pants) { const pc = far ? dk(hx(fit.botC)) : hx(fit.botC); part(b, m, pc, 1, fit.ptex || fit.track ? (x, y) => fit.track && !far && m.g(x - 1, y) && !m.g(x - 2, y) ? 0xe9e6dc : botC(fit, pc, x, y) : null, 0); }   // v11.5 long trousers (the refs)
     else part(b, m, s_, 1, (x, y) => {
       const onShin = segT(x + 0.5, y + 0.5, l.knee[0], l.knee[1], l.ank[0], l.ank[1]).d <= sr + 0.01;
       if (onShin && y >= top) return y === top + 1 ? hx(f.stripe) : hx(f.sock);
-      return s_;
+      return legGear(f, l, !far, x, y, s_);
     }, 0);
     // shoe, toe forward; tipped up when the foot is in the air behind
     const ax = l.ank[0], ay = l.ank[1], up = hx(f.shoes), sole = far ? dk(hx(fit.sole)) : hx(fit.sole), sm = new Mask(b.w, b.h);
@@ -1559,7 +1712,7 @@ function personSide(L, fit, P, extra) {
       if (c !== -1) b.s(x, y, c);
     }
   } else if (P.look > 0) { if (!extra.cap) drawHairBack(b, hdX - 1, hdY, L, 1); drawHead(b, hdX - 1, hdY, L, { s: 1, face: 'focus', cap: extra.cap }); }   // v93 toward the camera
-  else if (P.look < 0) { drawHeadBack(b, hdX - 1, hdY, L, { cap: extra.cap }); if (!extra.cap) drawHairBack(b, hdX - 1, hdY, L, 1); }
+  else if (P.look < 0) { drawHeadBack(b, hdX - 1, hdY, L, { cap: extra.cap }); }
   else drawHeadSide(b, hdX, hdY, L, { cap: extra.cap });
   if (L.casual && L.casual.hat && !extra.cap && !P.nod) { const hc = hx(L.casual.hatC, 0xf2f0ea), bm = new Mask(b.w, b.h); rect(bm, hdX + 1, hdY - 2, 9, 3); rect(bm, hdX, hdY + 1, 11, 3); part(b, bm, hc, 1, (x, y) => (x & 1) ? mix(hc, SHADOW, 0.2) : hc, 1); }
   if (ball && !P.ball.far) drawBall(b, ball[0], ball[1]);
@@ -2053,8 +2206,17 @@ function normLook(l) {
     headband: l.headband ? hex6(hx(l.headband, 0xffffff)) : null, shoes: hex6(hx(l.shoes, 0xffffff)),
     heightIn: heightIn(l), weightLb: weightLb(l), wingspanIn: wingspanIn(l), beard: !!l.beard
   };
+  // v115: the rest of a face, only what is set (see looks.js, which deals it out and ages it)
+  if (l.hair === 'balding') o.hair = 'balding';
+  const fh = BEARDS.indexOf(l.fh) > 0 ? l.fh : l.fh == null && l.beard ? 'full' : null; if (fh) o.fh = fh; o.beard = !!fh && fh !== 'stubble';
+  if (HEADS[l.head | 0] && (l.head | 0)) o.head = l.head | 0;
+  if (l.hc0) o.hc0 = hex6(hx(l.hc0, 0x1a1a1a));   // his own colour under a dye: the beard and the brows keep it
+  if (l.nose) o.nose = clamp(l.nose | 0, 0, 3); if (l.age > 0) o.age = clamp(l.age | 0, 0, 4); if (l.grey) o.grey = clamp(l.grey | 0, 0, 3); if (l.line) o.line = clamp(l.line | 0, 0, 2);
+  if (o.headband && l.hbs) o.hbs = clamp(l.hbs | 0, 0, 3); if (o.headband && l.hbT) o.hbT = 1;
+  if (l.tat) o.tat = clamp(l.tat | 0, 0, 4); if (typeof l.gear === 'string' && l.gear) o.gear = l.gear;
   // v19 (the La Liga flashback): two looks the league never generates. `teen`: you at about fourteen (same face and hair,
   // no beard, a smaller and thinner frame, a T-shirt). `uncle`: the uncle (balding, a barrel in a white undershirt).
+  if (l.teen || l.uncle || l.mom) ['fh', 'age', 'grey', 'line', 'tat', 'gear', 'hbs', 'hbT'].concat(l.uncle ? ['head', 'nose'] : []).forEach(k => { delete o[k]; });
   if (l.teen) { o.teen = 1; o.beard = false; }
   if (l.uncle) { o.uncle = 1; o.hair = 'balding'; o.beard = false; o.headband = null; }
   // v20 (the Chosen One flashback): `mom`: the mother (long hair, gold hoops, a blouse, a smaller frame). `hood`: you off
@@ -2063,6 +2225,7 @@ function normLook(l) {
     // v46 (Findr): a woman in her own clothes: { top, bot } colours (and the same long/puffs/braids/afro hair the league has)
     if (typeof l.mom === 'object') o.mom = { top: hex6(hx(l.mom.top, 0xb5245f)), bot: hex6(hx(l.mom.bot, 0x1d1c2b)), sl: l.mom.sl === 'short' ? 'short' : 'long' }; }
   if (l.hood) { o.hood = 1; o.headband = null; }
+  if (l.hood || l.casual) { delete o.gear; delete o.hbs; delete o.hbT; }
   // v38 (Shine, off-court customization): `casual`: everyday clothes, a short-sleeve T-shirt and long pants. `true` for
   // the default (white tee, blue jeans), or { tee, pants } colours.
   // v39 (Shine): jewelry being worn: { chain, necklace, ears, ring } -> piece ids from JEWELS (see jewels.js for the store)
@@ -2137,7 +2300,8 @@ function kitFit(L, K) {
   const acc = Math.abs(lum(s) - lum(WHITE)) < 40 ? (lum(p) > 150 ? 0x23232e : dk(p)) : WHITE;
   const sole = lum(shoes) > 200 ? (Math.abs(lum(p) - 230) > 40 ? p : s) : WHITE;
   const stripe = Math.abs(lum(s) - 240) > 30 ? s : p;
-  return { top: 'tank', c1: p, c2: s, acc, num: K.number, numMir: K.mir, botC: K.bot != null ? K.bot : p, shoes, sole, shoeAcc: lum(shoes) > 200 ? (lum(p) > 200 ? s : p) : mix(shoes, WHITE, 0.55), sock: WHITE, stripe };
+  if (L.hbT && L.headband) L.headband = hex6(lum(p) > 215 ? s : p);   // v115 a headband in his team's colour follows him to the next team
+  return { gear: L.gear, tat: L.tat, top: 'tank', c1: p, c2: s, acc, num: K.number, numMir: K.mir, botC: K.bot != null ? K.bot : p, shoes, sole, shoeAcc: lum(shoes) > 200 ? (lum(p) > 200 ? s : p) : mix(shoes, WHITE, 0.55), sock: WHITE, stripe };
 }
 function poseOf(pose, frame) {
   const fr = POSE[pose] || POSE.idle, f = ((frame | 0) % fr.length + fr.length) % fr.length;
@@ -2765,7 +2929,7 @@ function official(seed, pose, frame) {
 function randomLook(seed, ov) {
   try {
     const r = rng((seed | 0) * 7919 + 13), sk = Math.floor(r() * 6);
-    let hair = pick(r, HAIRS); if (hair === 'puffs' && r() < 0.5) hair = 'buzz';
+    let hair = pick(r, HAIRS8); if (hair === 'puffs' && r() < 0.5) hair = 'buzz';
     const hcI = r() < 0.86 ? (sk < 2 ? Math.floor(r() * 6) : Math.floor(r() * 3)) : 6 + Math.floor(r() * 2);
     const band = r() < 0.25 ? (r() < 0.5 ? '#ffffff' : pick(r, ['#e8423a', '#2ec4b6', '#ffd23f', '#23232e', '#3a6df0'])) : null;
     const shoes = pick(r, SHOE_COLORS);
@@ -2871,7 +3035,7 @@ function figure(kind, arg) {
       return person(L, fit, { h: [HANG, [0.12, -0.92]] }, {});
     }
     // fan
-    L.hair = pick(r, HAIRS); L.hairColor = pick(r, HAIR_COLORS); L.shoes = pick(r, SHOE_COLORS);
+    L.hair = pick(r, HAIRS8); L.hairColor = pick(r, HAIR_COLORS); L.shoes = pick(r, SHOE_COLORS);
     const shirt = pick(r, TEE_COLORS), cheer = r() < 0.5, cap = !cheer && r() < 0.4 ? pick(r, TEE_COLORS) : null;
     const pants = pick(r, ['#3b4f8a', '#2a2a3a', '#6b5a48', '#4a6a9a']);
     const fit = { top: 'tee', c1: shirt, c2: shirt, acc: shirt, botC: pants, pants: 1, sleeve: 'short', sleeveC: shirt, shoes: L.shoes, sole: lum(hx(L.shoes)) > 200 ? 0x9a96a8 : WHITE, print: r() < 0.6 ? pick(r, TEE_COLORS) : null };
@@ -2892,7 +3056,7 @@ function portrait(look, kit) {
     const bg0 = mix(p, 0x15131f, 0.72), bg1 = mix(p, 0x15131f, 0.55);
     for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) b.s(x, y, ((x + y) >> 2) % 2 ? bg0 : mix(bg0, bg1, 0.5));
     disc(col(b, bg1), 20, 19, 17);
-    const fig = new Buf(40, 40), X = 6, Y = 3, T = 30, fit = kitFit(L, K);
+    const up = hairTop(L), dn = up <= -3 ? 4 : up <= -2 ? 2 : 0, fig = new Buf(40, 40), X = 6, Y = 3 + dn, T = 30 + dn, fit = kitFit(L, K);   // v115 tall hair gets headroom
     drawHairBack(fig, X, Y, L, 2);
     // shoulders (arms) + tank top
     let m = new Mask(40, 40); poly(m, [-1, 40, 0, T + 3, 3, T + 0.5, 11, T, 29, T, 37, T + 0.5, 40, T + 3, 41, 40]); part(fig, m, sk, 2, null, 0);
@@ -2904,7 +3068,7 @@ function portrait(look, kit) {
     for (let x = 13; x < 27; x++) { if (fig.g(x, T + 1) === p) fig.s(x, T + 1, s2); if (fig.g(x, T + 2) === p) fig.s(x, T + 2, s2); }
     for (let x = 15; x < 25; x++) fig.s(x, T + 3, s2);
     olMask(fig, m, 1);
-    if (K.number !== '') { const n = String(K.number).replace(/[^0-9]/g, '').slice(0, 2); if (n) text(fig, n, 20 - Math.round(textW(n) / 2), T + 5, readable(s2, p)); }
+    if (K.number !== '' && T < 34) { const n = String(K.number).replace(/[^0-9]/g, '').slice(0, 2); if (n) text(fig, n, 20 - Math.round(textW(n) / 2), T + 5, readable(s2, p)); }
     if (L.casual && L.casual.neck === 'turtle') {   // v77 the coach: a turtleneck up to the chin, the whistle on its cord
       const tc = hx(L.casual.tee, 0x17161d), hi = mix(tc, WHITE, 0.2);
       m = new Mask(40, 40); poly(m, [-1, 40, 0, T + 3, 3, T + 0.5, 11, T - 1, 29, T - 1, 37, T + 0.5, 40, T + 3, 41, 40]); part(fig, m, tc, 2, null, 0);
@@ -3947,7 +4111,7 @@ function workout(look, kit, kind, frame) {
 }
 
 HR.Sprites = {
-  stride, finish, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
+  stride, finish, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
   heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
   ICONS: Object.keys(ICONS)
 };

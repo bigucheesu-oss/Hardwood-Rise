@@ -1133,9 +1133,10 @@ window.HR = window.HR || {};
   }
   const hintHTML = (look, pos) => { const b = bodyHint(look, pos); return `<b>${esc(b.head)}:</b> <span>${esc(b.text)}</span>`; };
   function newDraft() {
-    const S = spr('SKINS', SKIN_FB), H = spr('HAIRS', ['buzz']), C = spr('HAIR_COLORS', ['#1a1a1a']), pos = pick(['PG', 'SG', 'SF', 'PF', 'C']);
+    const S = spr('SKINS', SKIN_FB), H = spr('HAIRS', ['buzz']).filter(h => h !== 'thinning'), C = spr('HAIR_COLORS', ['#1a1a1a']), pos = pick(['PG', 'SG', 'SF', 'PF', 'C']);
+    const fh = Math.random() < 0.5 ? 'none' : pick(['stubble', 'mustache', 'goatee', 'chin', 'chinstrap', 'short', 'full']);
     return { name: '', number: rint(100), position: pos,
-      look: Object.assign({ skin: rint(S.length), hair: pick(H), hairColor: pick(C), headband: Math.random() < 0.4 ? pick(HEADBANDS.slice(1)) : null, shoes: pick(SHOES), beard: false }, bodyFor(pos)) };
+      look: Object.assign({ skin: rint(S.length), hair: pick(H), hairColor: pick(C), headband: Math.random() < 0.4 ? pick(HEADBANDS.slice(1)) : null, shoes: pick(SHOES), beard: !['none', 'stubble', 'mustache', 'chin'].includes(fh), fh, head: rint(6), nose: rint(4) }, bodyFor(pos)) };
   }
   const draftKit = () => kitOf(PREVIEW_TEAM, draft.number);
 
@@ -1157,6 +1158,61 @@ window.HR = window.HR || {};
       <button class="btn sq" data-act="${id}" data-arg="-${step}" aria-label="${label} down">−</button>
       <input type="range" class="rng" id="cr-${id}" min="${min}" max="${max}" step="${step}" aria-label="${label}">
       <button class="btn sq" data-act="${id}" data-arg="${step}" aria-label="${label} up">+</button></div>`;
+  }
+  // v115 (looks.js): the rest of a look, as steppers. Used by the creator and by the barber on the PLAYER tab.
+  const LKS = () => window.HR.Looks;
+  const LK_COL = { w: 'White', k: 'Black', p: 'Team', s: 'Accent' }, LK_GEAR = { sl: ['1w', '1k', '1p', '2w', '2k', '2p', '3w', '3k', '3p'], el: ['1k', '1w', '2k', '2w', '3k'], wr: ['3w', '3k', '3p', '1w', '2w', '1k', '2k'], tp: ['1w', '2w', '3w'], ls: ['1k', '1w', '1p', '2k', '2w', '2p', '3k', '3w'], kn: ['1k', '1w', '2k', '2w', '3k', '3w'], hs: ['3w'], gg: ['3w', '3k', '3s'] };
+  function lookOpts(k) {
+    const N = LKS().NAMES;
+    if (k === 'hair') return Object.keys(LKS().CUTS).filter(h => h !== 'thinning').map(h => [h, N.hair[h]]);
+    if (k === 'fh') return LKS().FACES.map(f => [f, N.fh[f]]);
+    if (k === 'dye') return [[0, 'Let it show'], [1, 'Dyed']];
+    if (k.startsWith('g_')) { const g = k.slice(2), side = g === 'gg' || g === 'hs' ? { 3: '' } : { 1: 'Right', 2: 'Left', 3: 'Both' };
+      return [['', 'None']].concat(LK_GEAR[g].map(q => [g + q, [side[q[0]], g === 'tp' ? '' : g === 'hs' ? 'On' : LK_COL[q[1]]].filter(Boolean).join(' · ')])); }
+    return N[k].map((n, i) => [i, n]);
+  }
+  function lookVal(L, k) { return k === 'fh' ? L.fh || (L.beard ? 'full' : 'none') : k === 'hair' ? L.hair : k.startsWith('g_') ? LKS().parse(L.gear)[k.slice(2)] || '' : L[k] | 0; }
+  function lookName(L, k) { const v = lookVal(L, k), o = lookOpts(k).find(q => q[0] === v); return o ? o[1] : k === 'hair' ? String(v) : 'Custom'; }
+  function lookRow(L, k, lab) {
+    return `<div class="lk-row"><label class="lab">${lab}</label><div class="stepper wide"><button class="btn sq" data-act="lk" data-arg="${k}:-1" aria-label="${lab} back">${glyph('arrowL')}</button><b data-lk="${k}">${esc(lookName(L, k))}</b><button class="btn sq" data-act="lk" data-arg="${k}:1" aria-label="${lab} next">${glyph('arrowR')}</button></div></div>`;
+  }
+  function lookRows(L, where) {
+    if (!LKS()) return '';
+    const G = LKS().NAMES.gear, face = [['fh', 'FACIAL HAIR'], ['head', 'HEAD SHAPE'], ['nose', 'NOSE'], ['tat', 'TATTOOS']], gear = LKS().GK.map(k => ['g_' + k, G[k].toUpperCase()]);
+    return `<div class="lk-grid">${(where === 'barber' ? [['hair', 'HAIR']] : []).concat(face, where === 'barber' && L.age > 0 ? [['dye', 'GREY HAIR']] : []).map(r => lookRow(L, r[0], r[1])).join('')}</div>
+      <details class="lk-gear" ${where === 'barber' ? 'open' : ''}><summary>GAME GEAR</summary><div class="lk-grid">${[['hbs', 'HEADBAND STYLE']].concat(gear).map(r => lookRow(L, r[0], r[1])).join('')}</div></details>`;
+  }
+  function lookStep(L, k, d) {
+    const o = lookOpts(k), i = o.findIndex(q => q[0] === lookVal(L, k)), v = o[(i + d + o.length) % o.length][0];
+    LKS().restyle(L, k.startsWith('g_') ? { gear: { [k.slice(2)]: v } } : { [k]: v });
+  }
+  function lookNames(L, root) { if (LKS()) $$('[data-lk]', root).forEach(b => { b.textContent = lookName(L, b.dataset.lk); }); }
+  // the barber: your own look, any time in your career. Nothing is kept until DONE.
+  let barb = null;
+  function barberDraw() {
+    const m = $('.modal.barber', app); if (!m || !barb) return;
+    $('.bb-pf', m).src = portraitURL(barb, myKit()); $('.bb-fig', m).innerHTML = bodyImg(barb, myKit(), 2); lookNames(barb, m);
+    const C = spr('HAIR_COLORS', []), on = { hc: C.indexOf(barb.hairColor), hb: HEADBANDS.indexOf(barb.headband) };
+    $$('[data-bb]', m).forEach(b => b.classList.toggle('on', on[b.dataset.bb] === +b.dataset.i));
+  }
+  async function openBarber() {
+    const p = state.player; barb = Object.assign({}, p.look);
+    const sw = (g, list) => `<div class="sws">${list.map((c, i) => `<button class="sw ${c == null ? 'none' : ''}" data-act="bb" data-bb="${g}" data-i="${i}" data-arg="${g}:${i}" style="--sw:${c || 'transparent'}" aria-label="${g === 'hc' ? 'Hair colour' : 'Headband'} ${i + 1}">${c == null ? '<s></s>' : ''}</button>`).join('')}</div>`;
+    const r = modal({ title: 'BARBER & GEAR', cls: 'barber', html: `<div class="bb-top"><img class="pf big bb-pf" alt=""><div class="bb-fig"></div></div>
+      ${lookRows(barb, 'barber')}
+      <label class="lab">HAIR COLOUR</label>${sw('hc', spr('HAIR_COLORS', []))}<label class="lab">HEADBAND</label>${sw('hb', HEADBANDS)}`,
+      buttons: [{ label: 'CANCEL', value: false }, { label: 'DONE', value: true, cls: 'gold' }] });
+    barberDraw();
+    const ok = await r, L = barb; barb = null; if (!ok) return;
+    p.look = L; LKS().mine(p); save(); renderTop(); renderTab(true); toast('Looking sharp');
+  }
+  function lookAct(arg) {
+    const [k, d] = arg.split(':');
+    if (barb) { lookStep(barb, k, +d); barberDraw(); } else if (draft) { lookStep(draft.look, k, +d); refreshCreate(); }
+  }
+  function barbSwatch(arg) {
+    if (!barb) return; const [g, i] = arg.split(':');
+    LKS().restyle(barb, g === 'hc' ? { hairColor: spr('HAIR_COLORS', [])[+i] } : { headband: HEADBANDS[+i] || 'none' }); barberDraw();
   }
   // v12: the creator's markup, shared by the old create screen and draft night (which shows one group at a time)
   function createMarkup() {
@@ -1188,8 +1244,9 @@ window.HR = window.HR || {};
         <div class="cg-look">
         <div class="cr-row2">
           <div><label class="lab">NUMBER</label><div class="stepper"><button class="btn sq" data-act="num" data-arg="-1">−</button><b id="cr-num">${draft.number}</b><button class="btn sq" data-act="num" data-arg="1">+</button></div></div>
-          <div class="grow"><label class="lab">HAIR</label><div class="stepper wide"><button class="btn sq" data-act="hair" data-arg="-1">${glyph('arrowL')}</button><b id="cr-hair"></b><button class="btn sq" data-act="hair" data-arg="1">${glyph('arrowR')}</button></div></div>
+          <div class="grow"><label class="lab">HAIR</label><div class="stepper wide"><button class="btn sq" data-act="hair" data-arg="-1" aria-label="Previous haircut">${glyph('arrowL')}</button><b id="cr-hair"></b><button class="btn sq" data-act="hair" data-arg="1" aria-label="Next haircut">${glyph('arrowR')}</button></div></div>
         </div>
+        ${lookRows(draft.look, 'create')}
         <label class="lab">SKIN</label><div class="sws" data-group="skin">${swatches('skin', S, null)}</div>
         <label class="lab">HAIR COLOUR</label><div class="sws" data-group="hc">${swatches('hc', C, null)}</div>
         <label class="lab">HEADBAND</label><div class="sws" data-group="hb">${swatches('hb', HEADBANDS, null, true)}</div>
@@ -2166,7 +2223,8 @@ window.HR = window.HR || {};
     const sel = { btype: ph.build, pos: draft.position, skin: String(L.skin), hc: String(C.indexOf(L.hairColor)), hb: String(HEADBANDS.indexOf(L.headband)), shoe: String(SHOES.indexOf(L.shoes)) };
     $$('[data-group]', ui).forEach(gr => $$('[data-arg]', gr).forEach(b => b.classList.toggle('on', b.dataset.arg === sel[gr.dataset.group])));
     $('#cr-num', ui).textContent = draft.number;
-    $('#cr-hair', ui).textContent = String(L.hair).toUpperCase();
+    $('#cr-hair', ui).textContent = LKS() ? lookName(L, 'hair') : String(L.hair).toUpperCase();
+    lookNames(L, $('.cg-look', ui) || ui);
     $('#cr-pf', ui).src = portraitURL(L, draftKit());
     // body
     const hr = $('#cr-ht', ui), wr = $('#cr-wt', ui);
@@ -2209,7 +2267,7 @@ window.HR = window.HR || {};
   function createAct(kind, arg) {
     const L = draft.look;
     if (kind === 'num') draft.number = (draft.number + +arg + 100) % 100;
-    if (kind === 'hair') { const H = spr('HAIRS', ['buzz']); L.hair = H[(H.indexOf(L.hair) + +arg + H.length) % H.length]; }
+    if (kind === 'hair') { if (LKS()) lookStep(L, 'hair', +arg); else { const H = spr('HAIRS', ['buzz']); L.hair = H[(H.indexOf(L.hair) + +arg + H.length) % H.length]; } }
     if (kind === 'pos') { draft.position = arg; if (!draft.bodySet) Object.assign(L, bodyFor(arg)); }
     if (kind === 'ht' || kind === 'wt' || kind === 'ws' || kind === 'btype') draft.bodySet = true;
     if (kind === 'btype') { const nw = simQ('weightForBuild', L.heightIn || 78, arg); if (nw) setBody(L, 'weightLb', nw); }
@@ -2881,7 +2939,7 @@ window.HR = window.HR || {};
       <p class="dim sm center">Level up by playing and training to earn skill points. ${B ? 'Your build sets each rating\'s ceiling: reach all of them and you are a 99.' : 'Your body sets each rating\'s ceiling.'}</p>`;
     return subPages('player', [
       ['ratings', 'RATINGS', me_ + ratings],
-      ['profile', 'PROFILE', `${arch_}<div class="card">${toolsBlock({ isMe: true })}</div>${originCardHTML(p)}${myTendCard()}`],
+      ['profile', 'PROFILE', `${LKS() ? `<button class="btn wide bb-open" data-act="barber"><span>BARBER &amp; GEAR</span><small>HAIR, BEARD, TATTOOS, SLEEVES</small></button>` : ''}${arch_}<div class="card">${toolsBlock({ isMe: true })}</div>${originCardHTML(p)}${myTendCard()}`],
       ['stats', 'STATS', myStatsHTML()],
       ['career', 'CAREER', careerHTML()],
     ]);
@@ -5491,6 +5549,7 @@ window.HR = window.HR || {};
     openCreate, startCareer, openDraft: () => openDraft(), dnInfo: () => dnInfo(), dnOrigin: a => dnAct('origin', a), dnGo: () => dnAct('go'), dnSkip: () => { DN.skip = !DN.skip; const b = $('.dn-skip', ui); if (b) b.classList.toggle('on', DN.skip); if (DN.skip && window.HR && window.HR.Voice) window.HR.Voice.stop(0); if (DN.typing) DN.typing(); },
     crStep: a => setStep(a), bdAuto: () => buildAct('fill'), bdFill: () => buildAct('fill'), bdReset: () => buildAct('reset'),
     crSpend: () => { draft.warn = null; renderGo(); const c = $('#create', ui), r = $('.bd-row .pl:not(.off)', ui); if (c && r) r.closest('.bd-row').scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' }); retrigger($('#bd-head', ui), 'bump'); },
+    lk: a => lookAct(a), bb: a => barbSwatch(a), barber: () => openBarber(),
     dice: () => createAct('dice'), num: a => createAct('num', a), hair: a => createAct('hair', a), pos: a => createAct('pos', a),
     skin: a => createAct('skin', a), hc: a => createAct('hc', a), hb: a => createAct('hb', a), shoe: a => createAct('shoe', a),
     ht: a => createAct('ht', a), wt: a => createAct('wt', a), ws: a => createAct('ws', a), btype: a => createAct('btype', a),
@@ -6062,7 +6121,7 @@ window.HR = window.HR || {};
     const label = (text, control, now) => `<label class="cm-f ${text === 'Origin' || text === 'Nickname' ? 'full' : ''}"><small>${esc(text.toUpperCase())}${now ? `<span data-now="${now}"></span>` : ''}</small>${control}</label>`;
     const num = (key, text, v, min = 25, max = 99, group = '', auto, now) => label(text,
       `<input type="number" inputmode="numeric" data-cm="${key}" data-group="${group}" min="${min}" max="${max}" value="${esc(v)}" placeholder="Auto${auto == null ? '' : ' · ' + auto}">`, now);
-    const select = (key, text, v, options) => label(text, `<select data-cm="${key}">
+    const select = (key, text, v, options, group = '') => label(text, `<select data-cm="${key}" data-group="${group}">
       ${v == null ? '<option value="">Auto</option>' : ''}${options.map(([id, name]) => `<option value="${esc(id)}" ${id === v ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`);
     const section = (title, fields, hint, open) => `<details class="full cm-detail" ${open ? 'open' : ''}><summary>${title}</summary>
       ${hint ? `<p class="sm dim">${hint}</p>` : ''}<div class="cm-attrs">${fields}</div></details>`;
@@ -6100,11 +6159,14 @@ window.HR = window.HR || {};
       section('TEAM CONTRACT', num('salary', 'Salary ($K)', years ? p.ct.amt : null, 1500, 60000) +
         num('years', 'Years left', years || null, 1, 5), 'For team rosters only. Enter annual pay in thousands (1500–60000, rounded to the nearest 50) and 1–5 years.') +
       section('APPEARANCE', select('skin', 'Skin tone', l.skin, Array.from({length: 6}, (_, i) => [i, 'Tone ' + (i + 1)])) +
-        select('hair', 'Hair', l.hair, Sim().HAIRS.map(h => [h, h])) +
+        select('hair', 'Hair', l.hair, Sim().HAIRS.map(h => [h, LKS() ? LKS().NAMES.hair[h] : h])) +
         select('hairColor', 'Hair color', l.hairColor, Sim().HAIR_COLORS.map((c, i) => [c, colors[i]])) +
-        select('beard', 'Beard', p ? +!!l.beard : null, [[0, 'Off'], [1, 'On']]) +
+        select('fh', 'Facial hair', p ? lookVal(l, 'fh') : null, lookOpts('fh')) +
+        select('head', 'Head shape', p ? l.head | 0 : null, lookOpts('head')) + select('nose', 'Nose', p ? l.nose | 0 : null, lookOpts('nose')) + select('tat', 'Tattoos', p ? l.tat | 0 : null, lookOpts('tat')) +
         select('headband', 'Headband', p ? l.headband || 'none' : null, [['none','Off'], ...gear]) +
-        select('shoes', 'Shoes', l.shoes, gear));
+        select('hbs', 'Headband style', p ? l.hbs | 0 : null, lookOpts('hbs')) + select('shoes', 'Shoes', l.shoes, gear) +
+        LKS().GK.map(k => { const v = p ? lookVal(l, 'g_' + k) : null, o = lookOpts('g_' + k).map(q => [q[0] || 'none', q[1]]); if (v && !o.some(q => q[0] === v)) o.push([v, 'Now']); return select(k, LKS().NAMES.gear[k], p ? v || 'none' : null, o, 'gear'); }).join(''),
+        'Hair, beard and gear you change here stay the way you set them. Only his age keeps showing.');
   }
   function cmRead(box, changes) {
     $$('[data-cm]', box).forEach(el => {

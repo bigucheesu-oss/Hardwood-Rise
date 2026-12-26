@@ -1,4 +1,4 @@
-// v115 the NBA floor: node tests/court.js [summers ahead] [games]. The engine's floor is 94 x 50 ft with everything on it where
+// v116 the NBA floor: node tests/court.js [summers ahead] [games]. The engine's floor is 94 x 50 ft with everything on it where
 // the rule book has it, a corner three is a three at both ends, the contest and the moments use the same rim, nobody plays off
 // the floor, and whole games on it (today's rosters or the ones seasons ahead) still look like basketball.
 'use strict';

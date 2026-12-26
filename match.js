@@ -23,7 +23,7 @@
   // lo at 0, 1 for a typical player (the league median of that tendency), hi at 100; tk the same as a lean -1..1
   function tm(p, k, lo, hi) { if (!p || !p.tn || !TND) return 1; var l = TND.lean(p.tn[k], k); return l < 0 ? 1 + (1 - lo) * l : 1 + (hi - 1) * l; }
   function tk(p, k) { return p && p.tn && TND ? TND.lean(p.tn[k], k) : 0; }
-  // v115 (Shine: "make the court the realistic size"): the NBA floor to the inch. 94 x 50 ft, the rim 5'3" in from the baseline,
+  // v116 (Shine: "make the court the realistic size"): the NBA floor to the inch. 94 x 50 ft, the rim 5'3" in from the baseline,
   // the three 23'9" out and 22' in the corners, the line 15' from the glass, a lane 16 ft wide and 19 ft deep. Metres.
   var HX = 12.725, BASE = 14.325, SIDE = 7.62, R3 = 7.24, C3Z = 6.706, RIM = 3.05, FTD = 4.19, LANE_L = 5.79, LANE_W = 2.44;
   var POS_H = { PG: 74.5, SG: 77, SF: 79, PF: 81, C: 83.8 };
@@ -1219,7 +1219,7 @@
   // make chance for p from where he stands (or a spot) right now: distance, skill, the closest contest
   MP._shotEV = function (p, catchBonus, kind) {
     var m = this, T = m.teams[p.team], hx = T.s * HX, d = dHoop(p, hx);
-    var three = d > R3 - 0.05 || Math.abs(p.z) > C3Z, a = p.a, base;   // v115 the corner three counts at both ends (it never did for the team going left)
+    var three = d > R3 - 0.05 || Math.abs(p.z) > C3Z, a = p.a, base;   // v116 the corner three counts at both ends (it never did for the team going left)
     if (kind === 'dunk') base = 0.8 + (g(a, 'dunk') - 60) * 0.004;
     else if (d < 1.8 || kind === 'layup') base = 0.62 + (Math.max(g(a, 'layup'), p.canDunk ? g(a, 'dunk') * 0.95 : 0) - 60) * 0.0075;
     else if (d < 4.2) base = 0.4 + ((p.post ? g(a, 'inside') : 0.6 * g(a, 'mid') + 0.4 * g(a, 'inside')) - 60) * 0.005;

@@ -21,7 +21,7 @@ window.HR = window.HR || {};
   // sprite height = heightIn - 14 px, so a 6'6" (78in -> 64px) player stands 1.98m; a 7'2" centre 2.23m, a 6'0" guard 1.79m.
   var PXW = 1.98 / 64;                  // = 0.0309375 m per sprite pixel
   var LEGACY_H = 50;                    // canvases shorter than this are v1-style 24x40 sprites -> rescaled to the look's height
-  var HX = 12.725, RIM = 3.05;          // hoop x, rim height (v115 the NBA floor, 28.65 x 15.24 m: match.js)
+  var HX = 12.725, RIM = 3.05;          // hoop x, rim height (v116 the NBA floor, 28.65 x 15.24 m: match.js)
   var BALL_S = 10 * PXW, BR = BALL_S / 2;   // ball billboard size (10px ball sprite at character scale), radius
   var TARGET_W = 288;                   // v58.2 and never narrower than ~288px (what the short stage gets on a phone)
   var TARGET_H = 300;                   // internal render height (~300px: keeps the detailed v2 sprites crisp)
@@ -757,7 +757,7 @@ window.HR = window.HR || {};
   }
 
   // ------------------------------------------------------------------ ARENA
-  function courtCanvas(team) { return window.HR.Bowl.court(team); }   // v115 (bowl.js)
+  function courtCanvas(team) { return window.HR.Bowl.court(team); }   // v116 (bowl.js)
   function ledCanvas(a, b) {
     var c = mk(64, 8), g = ctx(c);
     g.fillStyle = '#0a0814'; g.fillRect(0, 0, 64, 8);
@@ -1781,7 +1781,7 @@ window.HR = window.HR || {};
     rm.fanSets = []; rm.fanSigns = []; rm.fanFlags = []; rm.crowdCtl = { t: 0, hype: 0.6, hs: 0.6, burst: 0, rate: 1 };
     rm.renderer = { clear: 0x05040b };
     // floor: glossy, slightly transparent so the mirrored billboards below read as reflections
-    var plain = opts.gym || opts.street || opts.practice, BW = !CG && !plain && window.HR.Bowl && window.HR.Pregame && window.HR.Pregame.crowd;   // v115 the walk-in's building round the court; the flashbacks and the gyms bring their own
+    var plain = opts.gym || opts.street || opts.practice, BW = !CG && !plain && window.HR.Bowl && window.HR.Pregame && window.HR.Pregame.crowd;   // v116 the walk-in's building round the court; the flashbacks and the gyms bring their own
     var ct = etex('court:' + JSON.stringify([team.abbr, team.city, team.name, team.primary, team.secondary, team.emblem]), function () { return courtCanvas(team); });
     if (ct && !ct.generateMipmaps) { ct.generateMipmaps = true; ct.minFilter = T.LinearMipmapLinearFilter; ct.magFilter = T.LinearFilter; ct.anisotropy = 4; ct.needsUpdate = true; }   // inch-wide boards: they have to melt together far away, not shimmer
     var floor = plane(rm, 36, 22, phong({ map: ct, color: BW ? 0xc8bfb8 : ct ? 0xe6dcd8 : col('#d9893b'), shininess: 90, specular: BW ? 0x100d0a : 0x1c1712, transparent: true, opacity: 0.82 }), 0, 0, 0, -Math.PI / 2);
@@ -1827,7 +1827,7 @@ window.HR = window.HR || {};
       });
       plane(rm, 80, 34, basic({ color: 0x0b0920, side: T.DoubleSide }), 0, 15, 25.5, 0, Math.PI);
       [-15, -5, 5, 15].forEach(function (x) { glow(rm, '#fff3dc', 2.4, x, 16.2, 19.5, 0.8); });
-    } else if (BW) {   // v115 (Shine: "make the crowd look like how it looks in the walkout"): the same stands and people, bowl.js
+    } else if (BW) {   // v116 (Shine: "make the crowd look like how it looks in the walkout"): the same stands and people, bowl.js
       rm.scene.fog.near = 60; rm.scene.fog.far = 160;
       rm.homeSide = opts.host && opts.team && opts.host.abbr !== opts.team.abbr ? 1 : 0;   // whose building: 0 yours, 1 theirs
       rm.bowl = window.HR.Bowl.build({ host: team, guest: rm.homeSide ? opts.team : opp }); add(rm, rm.bowl.g);
@@ -2059,7 +2059,7 @@ window.HR = window.HR || {};
     return rm;
   }
 
-  // v115 the building follows the game: who has the ball, how close it is, how late it is. Then it settles
+  // v116 the building follows the game: who has the ball, how close it is, how late it is. Then it settles
   function bowlTick(rm, dt) {
     var M = rm.match, k = 0.1, W = rm.homeSide || 0;
     if (M && M.score && !M.warm && !M.contest) {
@@ -3233,7 +3233,7 @@ window.HR = window.HR || {};
     var rm = room; if (!rm || !rm.match || !rm.hoops) return;
     o = o || {};
     var side = function (team) { return rm.match.teams[team].s; };
-    if (rm.bowl) bowlEvent(rm, type, o);   // v115
+    if (rm.bowl) bowlEvent(rm, type, o);   // v116
     if (rm.street) {   // v48 the park reacts
       var K = rm.street;
       if (type === 'score') K.burst = Math.max(K.burst, o.poster ? 3.0 : o.show ? 2.4 : o.kind === 'dunk' ? 1.6 : o.three ? 1.3 : 0.9);
