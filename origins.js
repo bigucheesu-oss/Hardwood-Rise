@@ -30,6 +30,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   // w = weight inside its tier. t = intangibles (points on the 25-99 scale). caps = attribute ceilings (points).
   // fame = starting fame for YOUR player. neg = an origin with only downsides.
+  // loy = Loyalty (v117, loyalty.js): how he feels about staying in one place, in points on the same 25-99 scale.
   // long = longevity (v75): how the body holds up, in the same points as Compassion. It only counts for WHEN the decline
   // starts (sim.js, declineOdds): fresh legs and a looked-after body buy time, early mileage and old injuries cost it.
   var LIST = [
@@ -38,21 +39,21 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       desc: 'Nothing special. Got drafted through the usual hard work: early mornings, summer camps and a lot of gym time.' },
     { id: 'college4', name: 'Four-Year College', rarity: 'common', w: 12.5,
       desc: 'Stayed in school all four years and played in front of 15,000 screaming students. Big crowds do not faze him.',
-      t: { composure: 5, compassion: -2 }, caps: { mid: 2 } },
+      t: { composure: 5, compassion: -2 }, caps: { mid: 2 }, loy: 5 },
     { id: 'oneanddone', name: 'One-and-Done', rarity: 'common', w: 12.5,
       desc: 'One season of college, then straight to the draft. Raw, but the upside is real.',
-      t: { composure: -4, compassion: 2 }, caps: { dunk: 2, layup: 2 } },
+      t: { composure: -4, compassion: 2 }, caps: { dunk: 2, layup: 2 }, loy: -5 },
     { id: 'smalltown', name: 'Small-Town Hero', rarity: 'common', w: 12.5,
       desc: 'Biggest name in a town of 900 people. The whole town drives in for his games.',
-      t: { hustle: 4, compassion: 3, composure: -3 } },
+      t: { hustle: 4, compassion: 3, composure: -3 }, loy: 8 },
     { id: 'latebloomer', name: 'Late Bloomer', rarity: 'common', w: 12.5,
       desc: 'Cut from his high school team twice. Grew six inches at 17 and never looked back.',
-      t: { compassion: 5, hustle: 2, composure: -2 }, long: 4 },
+      t: { compassion: 5, hustle: 2, composure: -2 }, long: 4, loy: 6 },
 
     // ---------------------------------------------------------------- UNCOMMON
     { id: 'liga', name: 'Liga', rarity: 'uncommon', w: 10,
       desc: 'Turned pro in a European league at 16, fighting grown men for minutes. Heard this league is a cakewalk.',
-      t: { composure: 8, hustle: -4, compassion: -3 }, caps: { pass: 3, mid: 2 }, long: -4 },
+      t: { composure: 8, hustle: -4, compassion: -3 }, caps: { pass: 3, mid: 2 }, long: -4, loy: -4 },
     { id: 'streetballer', name: 'Streetballer', rarity: 'uncommon', w: 10,
       desc: 'Grew up and shined on the blacktop. Handles first, questions later.',
       t: { composure: 4 }, caps: { dribble: 5, layup: 2, perD: -2 } },
@@ -61,19 +62,19 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       t: { hustle: 5, compassion: 4 }, caps: { three: 2, ft: 2 }, long: 4 },
     { id: 'hoopfamily', name: 'Basketball Family', rarity: 'uncommon', w: 10,
       desc: 'Dad played pro overseas, mom starred in college. He could shoot before he could ride a bike.',
-      t: { composure: 4, hustle: -3 }, caps: { three: 3, ft: 2, pass: 1 } },
+      t: { composure: 4, hustle: -3 }, caps: { three: 3, ft: 2, pass: 1 }, loy: 3 },
     { id: 'juco', name: 'JUCO Grinder', rarity: 'uncommon', w: 10,
       desc: 'Two years at a junior college, riding a bus to every gym in the state, before a big school finally called.',
-      t: { hustle: 6, compassion: 4, composure: -2 } },
+      t: { hustle: 6, compassion: 4, composure: -2 }, loy: -3 },
     { id: 'football', name: 'Football Convert', rarity: 'uncommon', w: 10,
       desc: 'A star linebacker until the basketball coach saw him jump. Still plays like he is wearing pads.',
       t: { hustle: 7, composure: -2 }, caps: { reb: 3, dunk: 3, intD: 2, ft: -3, dribble: -2 }, long: -4 },
     { id: 'prep', name: 'Prep School Star', rarity: 'uncommon', w: 10,
       desc: 'Played for a national prep powerhouse on TV every week. Polished, but he has never had to fight for a spot.',
-      t: { composure: 6, hustle: -4 }, caps: { pass: 2, mid: 2 } },
+      t: { composure: 6, hustle: -4 }, caps: { pass: 2, mid: 2 }, loy: -4 },
     { id: 'armybrat', name: 'Army Brat', rarity: 'uncommon', w: 10,
       desc: 'New base, new school, new team every two years. Learned to win a spot wherever he landed.',
-      t: { hustle: 5, composure: 3 }, caps: { perD: 2 } },
+      t: { hustle: 5, composure: 3 }, caps: { perD: 2 }, loy: -5 },
 
     // ---------------------------------------------------------------- RARE
     { id: 'tournament', name: 'Tournament Legend', rarity: 'rare', w: 10,
@@ -81,20 +82,20 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       t: { composure: 12, compassion: 3, hustle: -2 } },
     { id: 'undrafted', name: 'Undrafted Chip', rarity: 'rare', w: 10,
       desc: 'Went undrafted. He can still name all 60 players picked ahead of him.',
-      t: { compassion: 10, hustle: 7, composure: -2 } },
+      t: { compassion: 10, hustle: 7, composure: -2 }, loy: 9 },
     { id: 'coachskid', name: 'Coach\'s Kid', rarity: 'rare', w: 10,
       desc: 'Grew up on the sideline with a clipboard. Sees the play before it happens.',
       t: { composure: 5 }, caps: { pass: 4, steal: 2, dunk: -3 } },
     { id: 'mixtape', name: 'Viral Mixtape', rarity: 'rare', w: 10,
       desc: 'His highlight videos have millions of views. Nobody has ever seen him play defence.',
-      t: { composure: -6, hustle: -5 }, caps: { dribble: 3, dunk: 3, perD: -2 }, fame: 10 },
+      t: { composure: -6, hustle: -5 }, caps: { dribble: 3, dunk: 3, perD: -2 }, fame: 10, loy: -6 },
     { id: 'comeback', name: 'Comeback Kid', rarity: 'rare', w: 10,
       desc: 'Doctors said a knee injury ended his career at 17. He disagreed.',
-      t: { compassion: 12, composure: 4 }, caps: { dunk: -3, perD: -2 }, long: -4 },
+      t: { compassion: 12, composure: 4 }, caps: { dunk: -3, perD: -2 }, long: -4, loy: 6 },
     // rare, and only bad news
     { id: 'prodigy', name: 'Spoiled Prodigy', rarity: 'rare', w: 10, neg: true,
       desc: 'Told he was the next big thing since he was 12. He has never had to work for anything, and it shows.',
-      t: { hustle: -8, compassion: -6, composure: -3 }, long: -4 },
+      t: { hustle: -8, compassion: -6, composure: -3 }, long: -4, loy: -10 },
     { id: 'burnout', name: 'Burnt Out', rarity: 'rare', w: 10, neg: true,
       desc: 'Has played year-round since he was eight. Somewhere along the way the game stopped being fun.',
       t: { compassion: -10, hustle: -4, composure: -2 }, long: -4 },
@@ -108,13 +109,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // ---------------------------------------------------------------- EPIC
     { id: 'homeless', name: 'Homeless', rarity: 'epic', w: 10,
       desc: 'Spent years without a home: shelters, friends\' couches, and a rec center that let him stay until closing. The court was the one place that was always his. He is hungry.',
-      t: { composure: 8, hustle: 12, compassion: 12 } },
+      t: { composure: 8, hustle: 12, compassion: 12 }, loy: 10 },
     { id: 'dirtcourt', name: 'Dirt-Court Discovery', rarity: 'epic', w: 10,
       desc: 'Did not pick up a basketball until he was 16. A scout found him playing barefoot on a dirt court and booked him a flight the next week.',
-      t: { hustle: 8, compassion: 8 }, caps: { block: 4, reb: 3, intD: 2, dribble: -3, three: -3 }, long: 6 },
+      t: { hustle: 8, compassion: 8 }, caps: { block: 4, reb: 3, intD: 2, dribble: -3, three: -3 }, long: 6, loy: 9 },
     { id: 'legacy', name: 'Second Generation', rarity: 'epic', w: 10,
       desc: 'His father is a legend in this league. Grew up in locker rooms, with the jumper and the bloodline to prove it.',
-      t: { composure: 7, hustle: -4 }, caps: { three: 3, mid: 3, pass: 2 }, fame: 8 },
+      t: { composure: 7, hustle: -4 }, caps: { three: 3, mid: 3, pass: 2 }, fame: 8, loy: 4 },
 
     // ---------------------------------------------------------------- LEGENDARY
     { id: 'chosen', name: 'The Chosen One', rarity: 'legendary', w: 10,
@@ -123,7 +124,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       caps: { layup: 2, dunk: 2, inside: 2, mid: 2, three: 2, ft: 2, dribble: 2, pass: 2, reb: 2, perD: 2, intD: 2, steal: 2, block: 2 }, fame: 12 },
     { id: 'gymborn', name: 'Born in the Gym', rarity: 'legendary', w: 10,
       desc: 'His mom went into labour courtside at a high school game. He has not left the gym since.',
-      t: { composure: 8, hustle: 10, compassion: 14 }, caps: { three: 3, mid: 3, ft: 3 }, long: 4 }
+      t: { composure: 8, hustle: 10, compassion: 14 }, caps: { three: 3, mid: 3, ft: 3 }, long: 4, loy: 5 }
   ];
 
   // v12 (Shine): YOUR career origin is picked on draft night: Normal, La Liga or The Chosen One. The two new ones are
@@ -139,7 +140,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   CAREER.forEach(function (o) { LIST.push(o); });
   var BY_ID = {}, BY_RARITY = {}, RAR = {};
   RARITIES.forEach(function (r, i) { RAR[r.id] = r; r.rank = i; BY_RARITY[r.id] = []; });
-  LIST.forEach(function (o) { o.t = o.t || {}; o.caps = o.caps || {}; o.fame = o.fame || 0; o.long = o.long || 0; BY_ID[o.id] = o; if (!o.career) BY_RARITY[o.rarity].push(o); });
+  LIST.forEach(function (o) { o.t = o.t || {}; o.caps = o.caps || {}; o.fame = o.fame || 0; o.long = o.long || 0; o.loy = o.loy || 0; BY_ID[o.id] = o; if (!o.career) BY_RARITY[o.rarity].push(o); });
 
   function get(id) { return BY_ID[id] || BY_ID.normal; }
   function rarity(id) { return RAR[(get(id)).rarity]; }
@@ -167,6 +168,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function traitMod(id, key) { return get(id).t[key] || 0; }
   function capMod(id, key) { return get(id).caps[key] || 0; }
   function longevity(id) { return id ? get(id).long || 0 : 0; }
+  function loyalty(id) { return id ? get(id).loy || 0 : 0; }
   // short "+8 Composure · +5 Dribble ceiling" style list of effects (attribute labels come from the caller)
   function effects(id, labels) {
     var o = get(id), out = [];
@@ -174,13 +176,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var ck = Object.keys(o.caps);
     if (ck.length === 13 && ck.every(function (k) { return o.caps[k] === o.caps[ck[0]]; })) out.push({ kind: 'cap', key: 'all', label: 'Every ceiling', v: o.caps[ck[0]] });
     else ck.forEach(function (k) { out.push({ kind: 'cap', key: k, label: ((labels && labels[k]) || k) + ' ceiling', v: o.caps[k] }); });
+    if (o.loy) out.push({ kind: 'loy', key: 'loyalty', label: 'Loyalty', v: o.loy });
     if (o.long) out.push({ kind: 'age', key: 'long', label: 'Longevity', v: o.long });
     if (o.fame) out.push({ kind: 'fame', key: 'fame', label: 'Starting fame', v: o.fame });
     return out;
   }
 
   var Origins = { TRAITS: TRAITS, RARITIES: RARITIES, LIST: LIST, BY_ID: BY_ID, BY_RARITY: BY_RARITY, get: get, rarity: rarity,
-    chanceOf: chanceOf, roll: roll, pickable: pickable, traitMod: traitMod, capMod: capMod, longevity: longevity, effects: effects, ROLLS: 3 };
+    chanceOf: chanceOf, roll: roll, pickable: pickable, traitMod: traitMod, capMod: capMod, longevity: longevity, loyalty: loyalty, effects: effects, ROLLS: 3 };
   if (typeof window !== 'undefined') window.HR.Origins = Origins;
   if (typeof module !== 'undefined' && module.exports) module.exports = Origins;
 })();

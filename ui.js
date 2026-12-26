@@ -475,7 +475,7 @@ window.HR = window.HR || {};
           </div>
         </div>
         ${cmEd ? cmDecline(x.raw) : ''}
-        ${retired ? '' : honorsHTML(x, t) + pcFront(x)}
+        ${retired ? '' : honorsHTML(x, t) + pcFront(x) + pcLoy(x)}
         ${retired ? '' : toolsBlock(x.raw)}
         ${collegeBlock(x)}
         <div class="pc-orig">${originChip(x.raw.origin)}${traitsHTML(x.raw, x.isMe)}</div>
@@ -629,7 +629,7 @@ window.HR = window.HR || {};
     const ex = extra.map(t => `<span class="o-eff up k-note">${esc(t)}</span>`).join('');
     if (!v.effects.length && !ex) return `<div class="o-effs ${cls || ''}"><span class="o-eff none">NO BONUSES · NO DRAWBACKS</span></div>`;
     return `<div class="o-effs ${cls || ''}">${ex}${v.effects.map(e => {
-      const lab = e.kind === 'trait' ? e.label.toUpperCase() : e.kind === 'fame' ? 'FAME' : e.kind === 'age' ? 'LONGEVITY' : e.key === 'all' ? 'ALL CEILINGS' : (SHORT[e.key] || e.key) + ' CEILING';
+      const lab = e.kind === 'trait' ? e.label.toUpperCase() : e.kind === 'fame' ? 'FAME' : e.kind === 'age' ? 'LONGEVITY' : e.kind === 'loy' ? 'LOYALTY' : e.key === 'all' ? 'ALL CEILINGS' : (SHORT[e.key] || e.key) + ' CEILING';
       return `<span class="o-eff ${e.v > 0 ? 'up' : 'dn'} k-${e.kind}">${e.v > 0 ? '+' : '−'}${Math.abs(e.v)} ${esc(lab)}</span>`; }).join('')}</div>`;
   }
   // tappable origin chip (opens the origin's story)
@@ -644,10 +644,11 @@ window.HR = window.HR || {};
         <div class="om-name">${esc(v.name)}</div><p class="om-desc">“${esc(v.desc)}”</p>${effChips(v)}
         <div class="om-odds">About ${pctTxt(v.chance)} of players come from here.</div></div>` });
   }
+  const LOY = () => window.HR.Loyalty;   // v117
   function openTraitInfo() {
     const T = (ORI() && ORI().TRAITS) || [];
     modal({ title: 'INTANGIBLES', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
-      html: `<div class="ti-list">${T.map(t => `<div class="ti"><b>${esc(t.label.toUpperCase())}</b><p>${esc(t.desc)}</p></div>`).join('')}
+      html: `<div class="ti-list">${T.map(t => `<div class="ti"><b>${esc(t.label.toUpperCase())}</b><p>${esc(t.desc)}</p></div>`).join('')}<div class="ti"><b>LOYALTY</b><p>${esc(LOY().ABOUT)}</p></div>
         <p class="dim sm">Scale 25-99, league average 50. Your origin sets where you start. Composure grows with experience (and clutch plays); hustle fades late in a career. Compassion moves with the career: honours and titles raise it, losing seasons and missed playoffs lower it, and it fades a little after 33. They are separate from your 13 ratings.</p>
         <p class="dim sm">Every player's decline starts at an age from 32 to 36, the later ages rarer. High compassion and an origin with longevity push it later.</p>
         <p class="dim sm">Other players' intangibles show as scouting grades (A+ to F).</p></div>` });
@@ -891,7 +892,7 @@ window.HR = window.HR || {};
     const f = t ? simQ('financeView', state, t.id) : null;
     if (!f) return '';
     const mine = t.id === state.player.teamId && !(kMine() || {}).exact, $T = k => mine ? '~$' + Math.round(k / 1000) + 'M' : $M(k);   // v35
-    const S = f.season, row = c => `<tr class="${c.isMe ? 'me' : ''} ${c.end === S ? 'exp' : ''}"><td class="l">${esc(c.isMe ? 'You' : c.name)}${c.rookie ? ' <span class="tag mini">ROOKIE</span>' : ''}${c.opt ? ` <span class="tag mini">${c.opt === 'P' ? 'PLAYER OPT' : 'TEAM OPT'}</span>` : ''}</td><td class="n">${c.ovr}</td><td class="n g">${c.isMe ? esc(kShort(kMine())) : $M(c.amt)}</td><td class="n">${c.yrs}</td></tr>`;
+    const S = f.season, row = c => `<tr class="${c.isMe ? 'me' : ''} ${c.end === S ? 'exp' : ''}"><td class="l">${esc(c.isMe ? 'You' : c.name)}${c.rookie ? ' <span class="tag mini">ROOKIE</span>' : ''}${c.opt ? ` <span class="tag mini">${c.opt === 'P' ? 'PLAYER OPT' : 'TEAM OPT'}</span>` : ''}${c.req ? ' <span class="tag mini coral">WANTS OUT</span>' : ''}</td><td class="n">${c.ovr}</td><td class="n g">${c.isMe ? esc(kShort(kMine())) : $M(c.amt)}</td><td class="n">${c.yrs}</td></tr>`;
     const list = full ? f.contracts : f.contracts.slice(0, 5);
     return `<div class="card fo-pay" style="--tc:${t.primary}"><small class="co-lab">${ico('coin', 'sm')} PAYROLL · SEASON ${S} (${yr(S)})</small>
       <div class="fp-head"><b>${$T(f.payroll)}</b><span class="tag ${TIER_CLS[f.tier]}">${esc(f.tierInfo.short)}</span></div>
@@ -902,7 +903,7 @@ window.HR = window.HR || {};
       ${f.champ >= 0.02 ? `<p class="fp-note">Title odds about ${Math.round(f.champ * 100)}%</p>` : ''}
       <table class="tbl ct-tbl"><thead><tr><th class="l">CONTRACT</th><th>OVR</th><th>PER YR</th><th>YRS</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>
       ${!full && f.contracts.length > 5 ? `<p class="dim sm">+${f.contracts.length - 5} more contracts</p>` : ''}
-      ${f.expiring.length ? `<p class="fp-note"><b>Expiring after this season:</b> ${f.expiring.map(c => esc(c.isMe ? 'you' : c.name)).join(', ')}</p>` : ''}
+      ${f.expiring.length ? `<p class="fp-note"><b>Expiring after this season:</b> ${f.expiring.map(c => esc(c.isMe ? 'you' : c.name + (c.stay ? ' (' + c.stay + ')' : ''))).join(', ')}</p>` : ''}
       ${f.dead.length ? `<p class="fp-note"><b>Dead money ${$M(f.deadTotal)}:</b> ${f.dead.map(d => esc(d.name) + ' ' + $M(d.amt) + ' through ' + yr(d.end)).join(', ')}</p>` : ''}
       <p class="fp-note"><b>First-round picks:</b> ${f.picks.length ? f.picks.map(p => yr(p.s) + (p.own ? '' : ' (from ' + esc((teamById(p.orig) || {}).abbr || '?') + ')')).join(', ') : 'none'}${f.picksOut.length ? ' · traded away: ' + f.picksOut.map(p => yr(p.s) + ' to ' + esc((teamById(p.to) || {}).abbr || '?')).join(', ') : ''}</p>
     </div>`;
@@ -949,6 +950,23 @@ window.HR = window.HR || {};
       <div class="of-deal"><div><b>${kBig(kExt(e))}</b><small>PER SEASON</small></div><div><b>${e.yrs}</b><small>SEASONS</small></div><div><b>${esc(kTot(kExt(e), e.yrs))}</b><small>TOTAL</small></div></div>
       ${e.mood ? `<p class="fo-line">${esc(e.mood === 'annoyed' || e.mood === 'angry' ? 'He did not love that counter.' : e.mood === 'open' ? 'He moved a little.' : '')}</p>` : ''}
       <div class="row3"><button class="btn sm" data-act="extNo">DECLINE</button><button class="btn sm teal" data-act="extCtr">${agentNow() ? 'AGENT: NEGOTIATE' : 'COUNTER'}</button><button class="btn sm gold" data-act="extOk">SIGN IT</button></div></div>`;
+  }
+  // v117: loyalty (loyalty.js), on every player card and on your CAREER page
+  const loyCol = v => v >= 68 ? '#2ec4b6' : v >= 46 ? '#ffd23f' : '#ff5a4e';
+  const loyBar = L => `<div class="loy-top"><small>LOYALTY</small><span class="bar"><i style="width:${L.v}%;--c:${loyCol(L.v)}"></i></span><b style="color:${loyCol(L.v)}">${esc(L.word)}</b></div>`;
+  function pcLoy(x) {
+    if (x.raw.hof) return '';
+    const L = simQ('loyaltyView', state, x.isMe ? 'me' : x.raw.id); if (!L) return '';
+    const tags = [L.req ? '<span class="tag coral">WANTS OUT</span>' : '', L.disc ? `<span class="tag teal">TOOK ${L.disc}% LESS TO STAY</span>` : '',
+      ...(L.home || []).map(t => `<span class="tag loy-home"><img class="logo xs" src="${logoURL(t)}" alt="">${esc(t.name.toUpperCase())}: HOME STATE</span>`)].join('');
+    return `<div class="pc-loy">${loyBar(L)}<p>${esc(L.line)}</p>${tags ? `<div class="loy-tags">${tags}</div>` : ''}</div>`;
+  }
+  function loyaltyCard() {
+    const L = simQ('loyaltyView', state, 'me'); if (!L) return '';
+    return `<div class="card fo-rel loy-card"><small class="co-lab">${glyph('star', '#9d97c9')} YOUR LOYALTY</small>${loyBar(L)}
+      <p class="rel-fx">${esc(L.line)}</p>
+      ${L.log.length ? `<div class="rel-log">${L.log.map(e => `<div><i class="${e.d > 0 ? 'up' : 'dn'}">${e.d > 0 ? '+' : '−'}${Math.abs(e.d)}</i><span>${esc(e.why)}</span><small>S${e.s}</small></div>`).join('')}</div>`
+        : '<p class="dim sm">It moves with what you do. Seasons with one team, extensions, re-signing and titles raise it. Asking for a trade, testing the market and leaving lower it.</p>'}</div>`;
   }
   // a player card's business side: contract and both relationships (every player in the league has them)
   function pcFront(x) {
@@ -3193,7 +3211,7 @@ window.HR = window.HR || {};
         <div><b data-count="${p.fame || 0}">${p.fame || 0}</b><small>FAME</small></div>
         ${p.fans != null ? `<div><b>${fansTxt(p.fans)}</b><small>FANS</small></div>` : ''}
       </div>
-      ${contractCard()}
+      ${contractCard()}${loyaltyCard()}
       <div class="sec">TEAM RESULTS</div>
       <div class="card flush"><table class="tbl career"><thead><tr><th>YEAR</th><th>TM</th><th>W-L</th><th class="l">FINISH</th></tr></thead><tbody>
         ${past.map(s => row(s)).join('')}${row(curRow, 'cur')}
@@ -5421,7 +5439,7 @@ window.HR = window.HR || {};
     } else {
       body += contractCard() + `<button class="btn big gold" data-act="foStart">${ico('play')} START SEASON ${state.season + 1}</button>`;
     }
-    const mkt = v.market.length ? `<div class="sec">TOP FREE AGENTS</div><div class="card fo-fa">${v.market.map(p => `<div class="fa-row"><b>${esc(p.name)}</b><small>${esc(p.pos)} · ${p.ovr} OVR · ${p.age}</small><span>${p.top ? `${p.offers} offer${p.offers === 1 ? '' : 's'} · best ${esc((teamById(p.top.tid) || {}).abbr || '')} ${$M(p.top.amt)}×${p.top.yrs}` : 'no offers'}</span></div>`).join('')}</div>` : '';
+    const mkt = v.market.length ? `<div class="sec">TOP FREE AGENTS</div><div class="card fo-fa">${v.market.map(p => `<div class="fa-row"><b>${esc(p.name)}</b><small>${esc(p.pos)} · ${p.ovr} OVR · ${p.age}${p.loy ? ` · ${esc(p.loy)}` : ''}</small><span>${p.top ? `${p.offers} offer${p.offers === 1 ? '' : 's'} · best ${esc((teamById(p.top.tid) || {}).abbr || '')} ${$M(p.top.amt)}×${p.top.yrs}` : 'no offers'}</span></div>`).join('')}</div>` : '';
     // v63: two rounds, 60 picks, with each prospect's potential (POT) and why his team took him
     const drRow = d => `<div class="fa-row ${d.tid === state.player.teamId ? 'me' : ''}"><b>#${d.pick}${d.round === 2 ? ' R2' : ''} ${esc((teamById(d.tid) || {}).abbr || '')}</b><small>${d.u != null && Cg() ? Cg().logo(d.u, 'xs') + ' ' : ''}${esc(d.name)} · ${esc(d.pos)}${d.from ? ` · ${esc(d.from)}` : ''}<em>${d.ovr} OVR${d.pot ? ` · POT ${d.pot}` : ''} · AGE ${d.age}</em></small><span>${[d.pot >= 90 ? 'franchise talent' : '', d.why === 'need' ? 'filled a need' : d.why === 'steal' ? `a steal (#${d.board} on the board)` : d.why === 'reach' ? `a reach (#${d.board} on the board)` : '', d.flag === 'question' ? 'controversial pick' : d.flag === 'raw' ? 'raw teenager' : d.flag === 'polished' ? 'ready now' : '', d.moved ? 'moved back by the apron' : ''].filter(Boolean).join(' · ')}</span></div>`;
     const drTop = v.draft.filter(d => d.pick <= 5 || d.pot >= 90 || d.tid === state.player.teamId);
@@ -6154,7 +6172,7 @@ window.HR = window.HR || {};
             p ? Math.max(p.attrs[k], p.peak ? p.peak[k] : Sim().capWithOrigin(p.look, k, p.pos, p.origin)) : null, k)).join('')}</div>
         </div>
       </details>` +
-      section('PERSONALITY', Sim().TRAIT_KEYS.map(k => num(k, k, p && p.traits && p.traits[k], 25, 99, 'traits')).join(''), 'Traits range from 25–99.') +
+      section('PERSONALITY', Sim().TRAIT_KEYS.map(k => num(k, k, p && p.traits && p.traits[k], 25, 99, 'traits')).join('') + num('loyalty', 'loyalty', p && LOY().of(p)), 'Traits range from 25–99. Loyalty: how much less he takes to stay, and whether he ever asks out.') +
       section('TENDENCIES', TND().KEYS.map(k => num(k.id, k.label, p && p.tendOv && p.tendOv[k.id], 0, 100, 'tendOv', tends && tends[k.id])).join(''),
         'Set each tendency from 0–100. Clear a value to follow the player’s natural style.') +
       section('TEAM CONTRACT', num('salary', 'Salary ($K)', years ? p.ct.amt : null, 1500, 60000) +

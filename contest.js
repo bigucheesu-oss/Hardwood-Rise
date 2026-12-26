@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   var HR = typeof window !== 'undefined' ? (window.HR = window.HR || {}) : {};
-  var HX = 12.725, RIM = 3.05, BASE = 14.325, SIDE = 7.62, BR = 0.155;   // v117 the NBA floor (match.js)
+  var HX = 12.725, RIM = 3.05, BASE = 14.325, SIDE = 7.62, BR = 0.155;   // v118 the NBA floor (match.js)
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function hyp(x, z) { return Math.sqrt(x * x + z * z); }

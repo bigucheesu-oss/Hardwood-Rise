@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path'), assert = require('node:assert/strict');
 const db = new Map(); global.localStorage = { getItem: k => db.get(k) || null, setItem: (k, v) => db.set(k, v), removeItem: k => db.delete(k) };
-const S = require(path.join(__dirname, '..', 'sim.js')), SEED = +process.argv[2] || 5, YEARS = process.argv[3] == null ? 7 : +process.argv[3], K = S.ATTR_KEYS;
+const S = require(path.join(__dirname, '..', 'sim.js')), SEED = +process.argv[2] || 7, YEARS = process.argv[3] == null ? 7 : +process.argv[3], K = S.ATTR_KEYS;
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length, sd = a => Math.sqrt(mean(a.map(x => (x - mean(a)) ** 2))), between = (v, lo, hi, what) => assert(v >= lo && v <= hi, `${what}: ${(+v).toFixed(2)}, wanted ${lo} to ${hi}`);
 const made = (...v) => Object.fromEntries(K.map((k, i) => [k, v[i]]));   // layup dunk inside mid three ft dribble pass reb perD intD steal block
 
