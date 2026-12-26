@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   var HR = window.HR = window.HR || {};
-  var HX = 12.725;   // v114 (match.js)
+  var HX = 12.725;   // v115 (match.js)
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function hyp(x, z) { return Math.sqrt(x * x + z * z); }

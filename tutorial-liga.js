@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   var HR = window.HR = window.HR || {};
-  var HX = 12.725, RIM = 3.05;   // v114 (match.js)
+  var HX = 12.725, RIM = 3.05;   // v115 (match.js)
   var TOP = { x: 5.5, z: 0 };                       // the top of the key, and how far in front of you he stands
   var GAP_TALK = 2.2, GAP_NEAR = 1.45, GAP_GUARD = 1.95;
   var CEIL = { x: 2.2, y: 7.1, z: -8.35, d: 1.75, h: -6.55, yaw: 0.2 };   // the last shot: the roof, the broken basket bottom right (scene.js GYM.broken)
