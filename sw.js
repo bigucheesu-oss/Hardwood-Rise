@@ -2,27 +2,27 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = 'ab778ed3a8c5';
+const VERSION = 'a2ca8ece7a38';
 const FILES = {
-"./": "a87f5e53afa86875",
-"index.html": "a87f5e53afa86875",
-"sprites.js": "6b3b59a30366d957",
+"./": "dabb7389f1e6d426",
+"index.html": "dabb7389f1e6d426",
+"sprites.js": "7ad8f78cf8589d40",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
 "cityvoice.js": "8e8243bf0560dd25",
 "tendencies.js": "1b7d865116f60e07",
 "coach.js": "b14878c4eb598af5",
 "money.js": "655cc80a184c4167",
-"frontoffice.js": "5824a739e47487b6",
+"frontoffice.js": "eec76fded5dea0e8",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "a04416618bfe7d05",
 "hall.js": "06de21e05827d059",
 "saves.js": "77901d2e7e0ba578",
 "tools.js": "b3703feb22aa8038",
 "collegedata.js": "e4eb948100a94d96",
-"college.js": "18688e347edff07c",
+"college.js": "734284c029141f91",
 "collegestory.js": "5f632e2973af8365",
-"sim.js": "60b6570e377ab6e6",
+"sim.js": "ad6ad502b87ea957",
 "dynamite.js": "9c2daf6f4eff496b",
 "tweeter.js": "bbcc3d913fa70830",
 "endorse.js": "847d6764db123715",
@@ -77,8 +77,8 @@ const FILES = {
 "backstage.js": "8a5f4e9ccedd1eb3",
 "pregame.js": "5b761045a9514d38",
 "collegeui.js": "b6cdd0fc0b488f98",
-"ui.js": "fc53cfc15babd53a",
-"style.css": "8891613b6ed4399c",
+"ui.js": "2349e24962ba9e31",
+"style.css": "b45c09413608f6b4",
 "hall.css": "284987ed2b251c2b",
 "music/arena.mp3": "ebc129d0dcc1ac03",
 "music/chosen.mp3": "f2426b747af2d21d",
@@ -275,7 +275,8 @@ const FILES = {
 "manifest.webmanifest": "a6d150ba875e3db9",
 "vendor/fonts/hardwood-text-OFL.txt": "436d5836064cec79",
 "vendor/fonts/hardwood-text-latin-ext.woff2": "6ae2e072e4f43494",
-"vendor/fonts/hardwood-text-latin.woff2": "6e3bcf2bc4efafc8"
+"vendor/fonts/hardwood-text-latin.woff2": "6e3bcf2bc4efafc8",
+"looks.js": "59787450532b2048"
 };
 const CACHE = 'hardwood-rise-' + VERSION;
 const HASH_HDR = 'x-hr-hash';

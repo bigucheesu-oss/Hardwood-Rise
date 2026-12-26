@@ -131,7 +131,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       risk: clamp(Math.round(50 + gauss(st) * 24), 4, 96), ego: clamp(Math.round(50 + gauss(st) * 24), 4, 96), biz: clamp(Math.round(50 + gauss(st) * 24), 4, 96),
       rep: clamp(Math.round(50 + gauss(st) * 9), 30, 70), hired: seasonHired,
       rec: { trades: 0, tradeScore: 0, overpays: 0, bargains: 0, titles: 0, finals: 0, playoffs: 0, seasons: 0, poor: 0 } };
-    g.look.beard = g.look.beard && chance(st, 0.5);
+    g.look.beard = g.look.beard && chance(st, 0.5); if (!g.look.beard) g.look.fh = 'none';
     return g;
   }
   var MARKETS = { small: 184000, mid: 199000, big: 214000 };
