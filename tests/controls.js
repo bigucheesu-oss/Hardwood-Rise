@@ -56,7 +56,7 @@ for (let n = 0; n < 8; n++) {
   const us = five(n), them = five(n + 7); us[0].isMe = true;
   let seed = n + 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const m = new Match({ us, them, coach: Coach, qlen: 180, mc: true, rnd, onEvent() {} }), me = m.me, s = m.teams[me.team].s;
-  const rim = () => Math.hypot(me.x - s * 12.4, me.z);
+  const rim = () => Math.hypot(me.x - s * Match.HX, me.z);
   for (let i = 0; i < 24000 && !(m.phase === 'live' && m.off && m.off.team === me.team && m.off.stage === 'advance' && m.ball.st === 'held' && s * m.ball.holder.x < -6); i++) m.tick(DT);
   const h = m.ball.holder;
   if (h !== me) { [me.x, me.z, h.x, h.z] = [h.x, h.z, me.x, me.z]; m.ball.holder = me; }
@@ -115,7 +115,7 @@ for (const press of [true, false]) {
     const five = t => JSON.parse(JSON.stringify(rosters[t % rosters.length]));
     const us = five(n), them = five(n + 7); us[0].isMe = true;
     let seed = n + 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const m = new Match({ us, them, coach: Coach, qlen: 180, mc: true, rnd, onEvent() {} }), me = m.me, s = m.teams[me.team].s, hx = s * 12.4;
+    const m = new Match({ us, them, coach: Coach, qlen: 180, mc: true, rnd, onEvent() {} }), me = m.me, s = m.teams[me.team].s, hx = s * Match.HX;
     for (let i = 0; i < 24000 && !(m.phase === 'live' && m.off && m.off.team === me.team && m.off.stage === 'action' && m.ball.st === 'held' && m.ball.holder === me && !me.act); i++) m.tick(DT);
     if (m.ball.holder !== me || m.phase !== 'live') continue;
     const rim = () => Math.hypot(me.x - hx, me.z), clear = () => m.teams[1 - me.team].p.forEach((d, i) => { d.x = hx - s * (9 + i); d.z = 6; d.vx = d.vz = 0; });

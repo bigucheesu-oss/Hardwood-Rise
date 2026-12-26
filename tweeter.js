@@ -2654,6 +2654,14 @@
       post(C, 'memes', 'meme', fill('{T} fans refreshing the app every 4 seconds after the {S} news:', { T: T0.name, S: sur(P.name) }), o({ dd: 60, k: 'meme', img: { m: 'cry', tid: T0.id, t1: T0.name.toUpperCase() + ' FANS', t2: 'REFRESHING THE APP' }, ab: ['me'], mag: 1.8 }));
       return;
     }
+    if (e.k === 'req' && A) {   // v117: a league player asks out (loyalty.js)
+      var nmR = p ? p.name : (/^(.+?) asks the /.exec(e.txt) || [])[1], bigR = p && p.ovr >= 80, whyR = (/for a trade\. (.+)$/.exec(e.txt) || [])[1];
+      if (!nmR) return;
+      post(C, bigR ? 'kaplan' : 'b:' + A.id, 'news', line(C, 'lgreq', ['Sources: {P} has asked the {T} for a trade. {why}.', '{P} wants a new team. He told the {T} front office this week, per sources. {why}.', 'The {T} have a problem: {P} has requested a trade, sources say. {why}.'], { P: nmR, T: A.name, why: whyR || 'He wants a fresh start' }),
+        o({ k: 'report', bk: bigR ? 1 : null, ab: ['p:' + e.pid, 't:' + A.id], g: ['#TradeRequest'], x: { gm: A.id }, mag: bigR ? 2 : 1.3 }));
+      if (bigR) post(C, 'f:panic', 'ana', fill('{S} wants out of {C}?? Nobody loves anybody anymore.', { S: sur(nmR), C: A.city }), o({ dd: 30, k: 'fan', ab: ['p:' + e.pid] }));
+      return;
+    }
     if (e.k === 'fire' && A) {
       var fm = /fire GM (.+?) and hire (.+)$/.exec(e.txt); if (!fm) return;
       post(C, 't:' + A.id, 'news', fill('The {T} have relieved general manager {old} of his duties. {neu} has been named general manager. We thank {oldS} for his service.', { T: A.name, old: fm[1], oldS: sur(fm[1]), neu: fm[2] }), o({ rx: 'gmfire', k: 'official', ab: ['t:' + A.id], g: ['t:' + A.id] }));
@@ -2769,6 +2777,12 @@
       } else if ((m = /^UNSIGNED: (.+?) \((\d+) OVR\) finds no deal and heads overseas/.exec(tx))) {
         post(C, 'wire', 'news', fill('{P} did not sign with a Hardwood League team and will play overseas next season.', { P: m[1] }), { k: 'final' });
         if (C.R.chance(0.5)) post(C, 'tripp', 'ana', fill('{P} going overseas is a power move. new league new him. i would also leave if this league kept asking me questions', { P: sur(m[1]) }), { dt: 60, k: 'take' });
+      } else if ((m = /^HOMETOWN DISCOUNT: (.+?) (gives|turns down) (.+)$/.exec(tx))) {   // v117
+        var hp = byName(C, m[1]), hab = hp ? ['p:' + hp.id] : [];
+        post(C, 'kaplan', 'news', m[1] + ' ' + m[2] + ' ' + m[3] + ', sources tell HTV.', { k: 'report', ab: hab, mag: 1.4 });
+        if (C.R.chance(0.6)) post(C, 'duke', 'ana', dukeSay(C, ['{P} took less to stay put. You can\'t teach that.', '{P} left money on the table for his team. That\'s an old-school man right there.'], { P: m[1], city: 'town' }), { dt: 60, k: 'take', ab: hab });
+      } else if ((m = /^(REUNION|COMING HOME|END OF AN ERA|STAYING PUT): (.+)$/.exec(tx))) {   // v117
+        post(C, 'htv', 'news', m[2] + '.', { k: 'final', mag: 1.4 });
       } else if ((m = /^FACE OF THE LEAGUE: (.+)$/.exec(tx))) {
         post(C, 'dyn', 'news', '🚨 ' + m[1] + '. 🚨', { rx: '-', dt: 12, k: 'breaking', bk: 1, g: ['#Draft'], mag: 2.4 });
       } else if ((m = /^COLLEGE: ([A-Z .]+): (.+)$/.exec(tx))) {   // v103: the biggest stories of the college season
@@ -3215,7 +3229,8 @@
       t.roster.forEach(function (p) {
         if (p.ovr < 68) return;
         var sc = 0, why = null;
-        if ((p.gr || 0) <= -30) { sc += 2.2; why = 'gm'; }
+        if (p.req) { sc += 3; why = 'req'; }   // v117
+        if (!why && (p.gr || 0) <= -30) { sc += 2.2; why = 'gm'; }
         if (bad && p.age >= 29 && p.ovr >= 72) { sc += 2; why = why || 'sell'; }
         if (tier >= 2 && p.ct && p.ct.amt >= 15000) { sc += 1.5; why = why || 'money'; }
         if ((p.cr || 0) <= -35) { sc += 1; why = why || 'coach'; }
@@ -3244,7 +3259,8 @@
     var near = week >= dl - 4 && week <= dl, M = function (c) { var a = avg(C, c.p); return { P: c.p.name, S: sur(c.p.name), T: c.t.name, C: c.t.city, amt: c.p.ct ? money(c.p.ct.amt) : '', ppg: a ? f1(a.pts) : '?', coach: c.t.coach ? sur(c.t.coach.name) : 'the coach', GM: c.t.gm ? c.t.gm.name : 'the GM' }; };
     if (week >= 4 && week <= dl && fresh.length && C.R.chance(near ? 0.95 : 0.45)) {
       var c = fresh[0], m = M(c);
-      var txt = { gm: ['Sources describe the relationship between {P} and the {T} front office as strained. Don\'t be surprised if his name comes up before the deadline.'],
+      var txt = { req: ['Teams have been calling the {T} about {P} since he asked out, sources say. The {T} want a real offer before they do anything.', 'Sources: {P} still wants a trade, and the {T} are listening.'],
+        gm: ['Sources describe the relationship between {P} and the {T} front office as strained. Don\'t be surprised if his name comes up before the deadline.'],
         sell: ['Sources: The {T} have started taking calls on {P} as they figure out what the rest of this season is.', 'The {T} are listening on veterans, including {P}, sources tell HTV. Nothing is close.'],
         money: ['The {T} want to get under the second apron, and {P}\'s {amt} salary is the one teams are asking about, sources say.'],
         coach: ['Word around the {T} is that {P} and Coach {coach} haven\'t been on the same page lately. Worth watching as the deadline gets close.'],

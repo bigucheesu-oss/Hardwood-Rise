@@ -4422,3 +4422,13 @@ body.mode-hub:has(.modal-bg, .cy, .ph, .cg, .lv, .tw-app) #save-ind.saving { vis
 .bb-top { display: flex; align-items: flex-end; justify-content: center; gap: 22px; padding: 6px 0 10px; position: sticky; top: 0; z-index: 3; background: var(--panel); border-bottom: 2px solid var(--line); margin-bottom: 6px; }
 .bb-top .bb-pf { width: 96px; height: 96px; image-rendering: pixelated; } .bb-fig { min-height: 130px; display: flex; align-items: flex-end; } .bb-fig .body { image-rendering: pixelated; }
 .bb-open { display: flex; flex-direction: column; align-items: center; gap: 5px; height: auto; padding: 11px 10px; margin-bottom: 14px; } .bb-open small { font: 16px/1.1 var(--bd); color: var(--ink); opacity: .85; }
+
+/* v117 loyalty: the row on every player card, and your card on PLAYER > CAREER */
+.loy-top { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+.loy-top small { font: 13px var(--bd); color: var(--dim); }
+.loy-top b { font: 15px var(--bd); }
+.pc-loy { margin: -8px 0 12px; padding: 10px; background: var(--deep); border-top: 2px solid var(--line); }
+.pc-loy p { font: 14px/1.3 var(--bd); color: var(--ink); margin: 6px 0 0; }
+.loy-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.loy-home .logo { width: 14px; height: 14px; }
+.loy-card .loy-top { margin: 8px 0; }

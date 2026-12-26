@@ -43,6 +43,7 @@
   function wpick(C, a, wf) { var w = a.map(function (x) { return Math.max(0, wf(x)); }), tot = 0, i; for (i = 0; i < w.length; i++) tot += w[i]; var r = rnd(C) * tot; for (i = 0; i < a.length; i++) { r -= w[i]; if (r <= 0 && w[i] > 0) return a[i]; } return a[a.length - 1]; }
   // v107: Athleticism, IQ and Build (tools.js). A college player the way that file reads anybody
   var TL = isBrowser ? window.HR.Tools : require('./tools.js');
+  var LY = isBrowser ? window.HR.Loyalty : require('./loyalty.js');
   function asP(k) { return { kid: 1, id: k.id, seed: k.sd, pos: k.p, age: k.a, look: decLook(k.lk), ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq }; }
   function gift(k) { if (k.ath == null || k.iq == null) { var p = asP(k); p.attrs = dec(k.A); p.peak = dec(k.K); p.traits = { composure: k.tr[0] }; TL.set(p); k.ath = p.ath; k.iq = p.iq; } return k; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -1022,6 +1023,7 @@
       seed: k.sd, flavor: k.fl, yrs: 0, as: 0, rings: 0, origin: proOrigin(C, k), traits: { composure: k.tr[0], hustle: k.tr[1], compassion: k.tr[2] }, pot: k.T, peak: dec(k.K), potX: k.X, exp: 0 };
     if (k.o >= k.T) delete p.peak;
     if (p.origin !== k.og) { var t = H.makeTraits(p.origin, p.traits); p.traits = t; }
+    LY.fromCollege(p, pe(k, 'loyal'));   // v117
     p.ath = k.ath; p.iq = k.iq; p.pc = Math.round(clamp(x.c, k.o, 97)); p.now = Math.round(x.now); p.tl = r1(x.t); p.pf = x.form ? r1(x.form.v) : 0; p.eff = Math.round(x.eff * 1000) / 10; p.tov = Math.round(x.tov * 1000) / 10;
     p.flag = k.a <= 19 && p.pc - k.o >= 19 ? 'raw' : k.tr[0] <= 34 ? 'question' : k.a >= 22 ? 'polished' : null;
     p.col = colOf(C, k, true); H.setArch(p, p.pos);

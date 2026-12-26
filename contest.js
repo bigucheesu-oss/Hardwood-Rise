@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   var HR = typeof window !== 'undefined' ? (window.HR = window.HR || {}) : {};
-  var HX = 12.4, RIM = 3.05, BASE = 14, SIDE = 7.5, BR = 0.155;
+  var HX = 12.725, RIM = 3.05, BASE = 14.325, SIDE = 7.62, BR = 0.155;   // v118 the NBA floor (match.js)
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function hyp(x, z) { return Math.sqrt(x * x + z * z); }
@@ -23,13 +23,13 @@
   // ---- the floor: where the shooter stands at each station, measured from the rim (angle 0 = straight out to the top)
   function spotAt(ang, r) { var a = ang * Math.PI / 180; return { x: HX - r * Math.cos(a), z: r * Math.sin(a) }; }
   var STATIONS = [
-    { kind: 'rack', rack: 0, x: HX - 0.85, z: 6.95, name: 'LEFT CORNER' },
+    { kind: 'rack', rack: 0, x: HX - 0.85, z: 7.0, name: 'LEFT CORNER' },
     { kind: 'rack', rack: 1, ang: 52, r: 7.65, name: 'LEFT WING' },
     { kind: 'deep', deep: 0, ang: 26, r: 9.15, name: 'DEEP LEFT' },
     { kind: 'rack', rack: 2, ang: 0, r: 7.7, name: 'TOP OF THE KEY' },
     { kind: 'deep', deep: 1, ang: -26, r: 9.15, name: 'DEEP RIGHT' },
     { kind: 'rack', rack: 3, ang: -52, r: 7.65, name: 'RIGHT WING' },
-    { kind: 'rack', rack: 4, x: HX - 0.85, z: -6.95, name: 'RIGHT CORNER' }
+    { kind: 'rack', rack: 4, x: HX - 0.85, z: -7.0, name: 'RIGHT CORNER' }
   ];
   STATIONS.forEach(function (s) {
     if (s.ang != null) { var p = spotAt(s.ang, s.r); s.x = p.x; s.z = p.z; }

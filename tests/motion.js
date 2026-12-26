@@ -38,6 +38,6 @@ function watch(name, teams) {
   assert(r.overlap < 2.5, 'bodies inside each other ' + r.overlap.toFixed(1) + ' s a minute'); assert(r.deep < 0.4, 'one man standing in another');   // it was 13 and 5
   assert(r.through < 1, 'walked through each other ' + r.through.toFixed(1) + ' times a minute');   // it was 20
   assert(r.skate < 8, 'running one way, facing another: ' + r.skate.toFixed(0) + '% of the ground');
-  assert(r.fg > 38 && r.fg < 62, 'FG ' + r.fg.toFixed(0) + '%'); assert(r.threes > 8 && r.threes < 50, 'threes ' + r.threes.toFixed(0) + '% of the shots');
+  assert(r.fg > 38 && r.fg < 62, 'FG ' + r.fg.toFixed(0) + '%'); assert(r.threes > 8 && r.threes < 66, 'threes ' + r.threes.toFixed(0) + '% of the shots');   // v118 it was 50 while one team's corner threes were counted as twos; a couple of short games swing 13 points around the usual 28 to 51
 }
 watch('today', now); watch(AHEAD + ' summers on', L.league.teams); console.log('OK');
