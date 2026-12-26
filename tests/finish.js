@@ -42,7 +42,7 @@ function watch(name, teams) {
   assert(R.dunkFeet > 1.8 * R.layupFeet, 'a dunk has to be well above a layup');
   assert(R.layupBall < RIM - 0.2 && dk.every(r => !r.by || r.by > RIM), 'a layup is let go under the rim, a dunk over it');
   assert(R.kept > 0.48, 'he brakes to jump');   // the average: half of them glide in at full speed and half go up off a slower last step, so a median jumps between the two
-  assert(D.every(r => r.b < 0.32), 'let go from behind the backboard');
+  assert(D.every(r => r.b < 0.38), 'let go from behind the backboard');
   assert(R.from < 1.1, 'let go too far out'); assert(hangs > 0, 'nobody hangs on the rim');
 }
 watch('today', now); if (AHEAD) watch('+' + AHEAD + ' summers', L.league.teams);

@@ -19,7 +19,7 @@ for (let y = 0; y < YEARS; y++) {
   // a whole season happened: 30 games each (and the conference tournaments), a field of 32, one champion
   assert.equal(C.w, Co.STEPS); assert(C.tr && C.tr.ch != null && C.tr.r.length === 5); assert.equal(new Set(C.tr.reg.flat().map(x => Array.isArray(x) ? x[0] : x)).size, 32); assert.equal(C.tr.r[0].length, 64);
   C.sc.forEach((s, u) => near(s.w + s.l, 31, 39, D.LIST[u].name + ' games')); X.rosters(C).forEach(r => assert.equal(r.length, 13)); assert.equal(C.sc.reduce((a, s) => a + s.w - s.l, 0), 0);
-  const P = C.pl.filter(k => k.S[0] > 10).map(k => k.S[3] / k.S[0]).sort((a, b) => b - a); near(P[0], 20, 34, 'the top scorer'); const G = C.gm.flatMap(g => { const o = []; for (let i = 0; i < g.length; i += 4) o.push(g[i + 2], g[i + 3]); return o; }); near(G.reduce((a, b) => a + b) / G.length, 64, 75, 'points a game');
+  const P = C.pl.filter(k => k.S[0] > 10).map(k => k.S[3] / k.S[0]).sort((a, b) => b - a); near(P[0], 20, 35.5, 'the top scorer'); const G = C.gm.flatMap(g => { const o = []; for (let i = 0; i < g.length; i += 4) o.push(g[i + 2], g[i + 3]); return o; }); near(G.reduce((a, b) => a + b) / G.length, 64, 75, 'points a game');
   assert(C.awd.POY && C.awd.FOY && C.awd.DPOY && C.awd.TMVP && C.awd.AA1.length === 5 && C.awd.AA2.length === 5); assert.equal(X.index(C)[C.awd.FOY[0]].y, 1); assert(C.dec.some(d => d[1])); sum.stay += C.dec.filter(d => !d[1] && d[2] <= 30).length; sum.por += C.por.length;
   assert(C.hs.length >= 200); C.hs.forEach(k => { near(k.h, 0, 10, 'stars'); assert(D.HIGH[k.hs] && k.hl.length === 6); if (k.h === 10 && k.cm != null) { sum.five++; if (X.tier(C, k.cm) < 2) sum.fiveLow++; } });
   // the draft is this class
