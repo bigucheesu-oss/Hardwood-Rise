@@ -127,7 +127,7 @@
       r.hof = st.season;
       // Keep the box-score history and final ratings only for inductees.
       r.cx = copy(p.cx || []);
-      ['sx', 'gl', 'attrs', 'traits', 'archetype', 'tendOv'].forEach(function (k) {
+      ['sx', 'gl', 'attrs', 'traits', 'archetype', 'tendOv', 'bdOv'].forEach(function (k) {
         if (p[k] != null) r[k] = copy(p[k]);
       });
       addNews(st, 'HALL OF FAME: ' + p.name + (p.nickname ? " '" + p.nickname + "'" : '') + ' is inducted into the Hall of Fame (' + pts + ' pts: ' + resume(h) + ')');

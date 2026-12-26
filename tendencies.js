@@ -1,6 +1,6 @@
 // Hardwood Rise — HR.Tend (contract v26): player tendencies (Shine).
 // "Obviously these tendencies aren't law, in the moment different stuff can happen. It's their tendency, not law."
-// Every player has 39 tendencies (v59: 26 + spins, behind the back, fadeaways, posters, flashy dunks, scoops, reverses, euros;
+// Every player has 40 tendencies (v119: half-court threes; v59: 26 + spins, behind the back, fadeaways, posters, flashy dunks, scoops, reverses, euros;
 // v60: the post game, with hooks, drop steps, post spins, face-ups and post fades), 0..100. They are what he LIKES to do: they weight the choices the game AI already
 // makes (HR.DribbleAI, HR.Match, the box-score sim) and never replace the read of the moment. A pure slasher still
 // crosses back when his man over-commits; a kick-out passer still lays it in when nobody comes.
@@ -39,6 +39,8 @@
     { id: 'shootMid', mid: 35, g: 'play', kind: 'tend', label: 'Mid-range', desc: 'How much he likes the shot inside the arc.' },
     { id: 'pullup', mid: 10, g: 'play', kind: 'tend', label: 'Pull-up jumpers', desc: 'Rising off his own dribble instead of waiting for a catch-and-shoot.' },
     { id: 'contested', mid: 27, g: 'play', kind: 'tend', label: 'Contested shots', desc: 'Lives with a hand in his face. Low: only takes clean looks.' },
+    // v119 (Shine: "players above a 85 three should have a half court three shot tendency"): nobody at 85 or under has any
+    { id: 'logo', mid: 0, g: 'play', kind: 'tend', label: 'Half-court threes', desc: 'Lets it go from the logo: when the quarter is running out, and now and then when nobody picks him up. Only for a Three above 85.' },
     { id: 'fade', mid: 24, g: 'play', kind: 'tend', label: 'Fadeaways', desc: 'Leans away from the contest on his jumper off the dribble. (From the post, see Post fades.)' },
     // ---- driving
     { id: 'drive', mid: 31, g: 'drive', kind: 'tend', label: 'Attacks the rim', desc: 'Puts it on the floor and goes downhill instead of settling for a jumper.' },
@@ -116,6 +118,7 @@
       // has. A shooter who can also beat his man off the bounce and finish hunts it less than one who can't (the three is
       // what the defence gives him, not the plan), and a lights-out shooter is no longer automatically a 99
       shoot3: 0.03 + 0.9 * Math.pow(thr, 1.25) - 0.4 * thr * Math.max(0, (0.45 * rim + 0.3 * qk + 0.25 * hnd) - 0.45) - (big ? 0.08 * (1 - thr) : 0),
+      logo: at(a, 'three') > 85 ? 0.2 + 0.5 * n(at(a, 'three'), 85, 99) + 0.1 * hnd + 0.12 * flair : 0,
       shootMid: 0.06 + 0.82 * mid - 0.3 * Math.max(0, thr - mid) - 0.2 * Math.max(0, rim - mid - 0.15),
       pullup: -0.12 + 0.55 * hnd + 0.6 * jump * (0.5 + 0.5 * hnd) - (big ? 0.12 : 0) + 0.06 * flair,
       contested: 0.02 + 0.42 * Math.max(jump, rim * 0.85) + 0.26 * star + 0.1 * cmp + 0.1 * cps + 0.12 * agg,
@@ -180,7 +183,7 @@
     KEYS.forEach(function (K) {
       var v = B0.o[K.id] * 100;
       if (K.id !== 'side') v += TWIST * bell(B0.id + ':' + K.id);
-      v = Math.round(clamp(v, 1, 99));
+      v = K.id === 'logo' && !B0.o.logo ? 0 : Math.round(clamp(v, K.id === 'logo' ? 10 : 1, 99));
       if (ov && ov[K.id] != null && isFinite(+ov[K.id])) v = Math.round(clamp(+ov[K.id], 0, 100));
       out[K.id] = v;
     });
@@ -189,7 +192,7 @@
   }
   // what his game says, without the hand-set ones (for your "reset to my game" button)
   function natural(pl) { if (!pl) return neutral(); var c = {}; for (var k in pl) if (k !== 'tendOv') c[k] = pl[k]; return of(c); }
-  function neutral() { var o = {}; KEYS.forEach(function (K) { o[K.id] = 50; }); return o; }
+  function neutral() { var o = {}; KEYS.forEach(function (K) { o[K.id] = K.id === 'logo' ? 0 : 50; }); return o; }
   // multiplier: lo at 0, 1 at 50, hi at 100 (a tendency is a lean, never a switch)
   function mul(v, lo, hi) { v = +v; if (!isFinite(v)) return 1; return v < 50 ? lo + (1 - lo) * v / 50 : 1 + (hi - 1) * (v - 50) / 50; }
   function k(v) { v = +v; return isFinite(v) ? clamp((v - 50) / 50, -1, 1) : 0; }
@@ -205,7 +208,7 @@
     finish: ['Drive and kick', 'Finishes through contact'], dunk: [null, 'Tries to dunk everything'], driveCross: [null, 'Crosses back when cut off'],
     driveHesi: [null, 'Mid-drive hesitation'], driveSnatch: [null, 'Snatch-back artist'], sizeDrive: [null, 'Sizes up and explodes'], sizeCross: [null, 'Size-up crossover'],
     chain: ['One move and gone', 'Strings moves together'], stepback: [null, 'Step-back shooter'], spin: [null, 'Spin move artist'], btb: [null, 'Behind-the-back handle'],
-    fade: [null, 'Fadeaway shooter'], hook: [null, 'Hook shot'], dropstep: [null, 'Drop steps'], postSpin: [null, 'Post spins'],
+    logo: [null, 'Shoots from the logo'], fade: [null, 'Fadeaway shooter'], hook: [null, 'Hook shot'], dropstep: [null, 'Drop steps'], postSpin: [null, 'Post spins'],
     faceUp: [null, 'Faces up'], postFade: [null, 'Post fadeaway'], poster: [null, 'Posterizer'], flashy: [null, 'Flashy dunker'], scoop: [null, 'Underhand finisher'],
     reverse: [null, 'Reverse layups'], euro: [null, 'Euro stepper'], cut: [null, 'Backdoor cutter'], crash: [null, 'Crashes the glass'],
     push: [null, 'Pushes the pace'], steal: ['Disciplined on the ball', 'Gambles for steals'], lanes: [null, 'Jumps passing lanes'], block: ['Stays vertical', 'Goes for blocks'],

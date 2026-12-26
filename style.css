@@ -4432,3 +4432,25 @@ body.mode-hub:has(.modal-bg, .cy, .ph, .cg, .lv, .tw-app) #save-ind.saving { vis
 .loy-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .loy-home .logo { width: 14px; height: 14px; }
 .loy-card .loy-top { margin: 8px 0; }
+/* v119: badges and the Clutch Gene */
+.bd-sec { margin-top: 12px; } .card > .bd-sec:first-child { margin-top: 0; }
+.bds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; padding: 0; background: none; border: 0; text-align: left; color: var(--ink); cursor: pointer; }
+.bd { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 50px; padding: 5px 6px; background: var(--deep); border: 2px solid var(--line); }
+.bd.t4, .bd.tg { border-color: var(--c); }
+.bd-ic { flex: none; display: block; }
+.bd > span { min-width: 0; } .bd b, .bd small { display: block; }
+.bd b { font: 600 15px/1.1 var(--bd); } .bd small { font: 14px/1.2 var(--bd); color: var(--c); }
+.bd-none { margin: 0; } .pcm .bds { margin-bottom: 12px; }
+.bd-near { margin-top: 12px; } .bd-nh { font: 15px/1 var(--bd); color: var(--dim); }
+.bd-nx { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .bd-nx > div { flex: 1; min-width: 0; }
+.bd-nx p { margin: 0 0 4px; font: 15px/1.2 var(--bd); } .bd-nx p b { font-weight: 600; color: var(--c); } .bd-nx small { display: block; margin-top: 3px; font: 14px/1.25 var(--bd); color: var(--dim); }
+.bd-card > .btn { margin-top: 12px; }
+.bd-lead { margin: 0 0 10px; font: 16px/1.3 var(--bd); } .bd-lead b { font-weight: 600; }
+.bd-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px; margin-bottom: 6px; background: var(--deep); border: 2px solid var(--line); border-left: 5px solid var(--c); } .bd-row > div { min-width: 0; }
+.bd-row b { font: 600 17px/1.2 var(--bd); margin-right: 8px; } .bd-row em { font: 15px/1.2 var(--bd); color: var(--c); } .bd-row p { margin: 3px 0; font: 16px/1.25 var(--bd); } .bd-row small { font: 14px/1.25 var(--bd); color: var(--dim); }
+.bd-row:not(.on) b { color: var(--dim); }
+.bdpop { position: absolute; left: 8px; top: 118px; z-index: 55; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 5px; background: #120f24f0; border: 2px solid var(--deep); box-shadow: inset 0 0 0 2px var(--c), 0 4px 0 rgba(0, 0, 0, .5); animation: bdpop 1.9s steps(24) both; }
+.bdpop b { display: block; font: 600 16px/1.1 var(--bd); color: #fff; } .bdpop small { display: block; font: 14px/1.1 var(--bd); color: var(--c); }
+@keyframes bdpop { 0% { opacity: 0; transform: translateX(-14px); } 8% { opacity: 1; transform: none; } 86% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bdpop { animation: none; } }
+@media (max-width: 340px) { .bds { grid-template-columns: 1fr; } }

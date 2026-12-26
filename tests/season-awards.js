@@ -18,27 +18,29 @@ function checkBallot(s) {
   assert.equal(s.player.career.seasons.at(-1).honors[6][0][0], b.ids[6][0]);
 }
 
-let s = S.cmNew({seed: 42});   // a league where the first team finishes in its conference's top six (re-picked when the sim's numbers move)
+let s = S.cmNew({seed: 18});
 assert.equal(S.endRegularSeason(s, true), false);
 for (let i = 0; i < 100 && !S.seasonReady(s); i++) S.cmNight(s, {noSave: true});
 assert(S.seasonReady(s));
 assert.equal(s.phase, 'regular');
 assert(!s.broadcast);
+// the best record in the league: a team that is in its conference's top six whatever the sim's numbers are
+const TOP = s.league.teams.reduce((b, t, i, a) => t.w > a[b].w ? i : b, 0), OLD = TOP ? 0 : 1;
 // A bench player's two stints, taken together, should beat a higher rated starter.
 // Neither a gigantic playoff line nor the RNG seed should affect this award.
-const t = s.league.teams[0], bench = t.roster.at(-1);
+const t = s.league.teams[TOP], bench = t.roster.at(-1);
 const line = [12,0,300,720,0,60,48,48,36,12,300,510,100,200,20,24].map(n => n * 3);   // 36 games a stint, 72 of 82 in all
 bench.exp = 0;
-bench.cx = [{s:s.season, t:s.league.teams[1].id, r:line}];
+bench.cx = [{s:s.season, t:s.league.teams[OLD].id, r:line}];
 bench.sx = {s:s.season, t:t.id, r:line};
 t.roster[0].sx.p = line.map(n => n * 100);
 // The same season on a team that missed the playoffs is All-League, and is not the MVP.
 const out = JSON.parse(JSON.stringify(s));
-const lottery = S.confStandings(out, S.confOf(out.league.teams[0].id)).at(-1).team, away = lottery.roster.at(-1);
-out.league.teams[0].roster.at(-1).sx = null;
-out.league.teams[0].roster.at(-1).cx = [];
+const lottery = S.confStandings(out, S.confOf(out.league.teams[TOP].id)).at(-1).team, away = lottery.roster.at(-1);
+out.league.teams[TOP].roster.at(-1).sx = null;
+out.league.teams[TOP].roster.at(-1).cx = [];
 away.exp = 3;
-away.cx = [{s:out.season, t:out.league.teams[1].id, r:line}];
+away.cx = [{s:out.season, t:out.league.teams[OLD].id, r:line}];
 away.sx = {s:out.season, t:lottery.id, r:line};
 assert(S.endRegularSeason(out, true));
 checkBallot(out);
