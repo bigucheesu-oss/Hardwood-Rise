@@ -65,7 +65,7 @@
   function town(ct) { return !ct ? '' : ct[0] < 0 ? D.ABROAD[ct[1]][0] + ', ' + D.ABROAD[ct[1]][1] : D.STATES[ct[0]][5][ct[1]] === D.STATES[ct[0]][1] ? D.STATES[ct[0]][1] : D.STATES[ct[0]][5][ct[1]] + ', ' + D.STATES[ct[0]][1]; }
 
   // the save keeps every player as a plain list in this order (no field names a thousand times over)
-  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq'];   // saved by position: add to the end
+  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq', 'gw', 'o0', 'sp'];   // saved by position: add to the end
   function pack(k) { var a = FLD.map(function (n) { var v = k[n]; return v === undefined ? null : n === 'S' && !v[0] ? 0 : v; }); while (a.length && a[a.length - 1] === null) a.pop(); return a; }
   function unpack(a) { var k = {}; for (var i = 0; i < a.length; i++) if (a[i] !== null) k[FLD[i]] = a[i]; if (k.S === 0) k.S = blank(); return k; }
   function packed() { var o = {}; for (var n in this) if (n !== 'toJSON' && n !== '_quiet') o[n] = n === 'pl' || n === 'hs' ? this[n].map(pack) : this[n]; o.pk = 1; return o; }
@@ -115,15 +115,33 @@
   var GAP = { 17: 24, 18: 21.5, 19: 18.5, 20: 15.5, 21: 12, 22: 8.5, 23: 6.2, 24: 4.4 };
   function gapF(pot) { return 0.4 + 0.6 * clamp((pot - 35) / 55, 0.2, 1.1); }
   function gapAt(age, pot) { return GAP[clamp(age, 17, 24)] * gapF(pot); }
-  function potFrom(now, age) { var B = GAP[clamp(age, 17, 24)]; return (now + B * (0.4 - 0.6 * 35 / 55)) / (1 - 0.6 * B / 55); }   // the ceiling a typical player of this age and ability would have
+  function potFrom(now, age) { var A = clamp(age, 17, 24), a0 = Math.floor(A), B = GAP[a0] + ((GAP[a0 + 1] || GAP[24]) - GAP[a0]) * (A - a0); return (now + B * (0.4 - 0.6 * 35 / 55)) / (1 - 0.6 * B / 55); }   // the ceiling a typical player of this age and ability would have
   // one year older: he closes part of the gap to his own ceiling. Minutes, coaching, work ethic and luck decide how much.
   // A few are slow: their bodies or their heads catch up in the pros, years later. Nobody can see it, and it is why a star is
   // sometimes picked fortieth. (Read from his id, so it is the same all his life.)
   function slow(k) { if (k.gen) return 1; var u = u01(k.id + 'slow'); return u < 0.13 ? 0.12 + u * 3 : u < 0.2 ? 0.7 : 1; }
-  function grow(C, k, dev, played) {
-    var a0 = clamp(k.a, 17, 23), base = 1 - GAP[a0 + 1] / GAP[a0], gap = k.T - k.o;
+  // v111 (Shine: "instead of in the summer getting it, gradually throughout the season"): the same year of growth, in twelve
+  // small steps while the season is played, one after every third round. Between seasons he only gets older (and sometimes
+  // taller). C.gd is how much of this year's growth has been handed out: a save from the middle of an older season gets the
+  // rest in the summer, the way it used to. k.gw is the part of a point he is working on, k.o0 what he was on opening night.
+  var GROW_N = 12;
+  function develop(C) {
+    if ((C.gd || 0) >= 0.999) return;
+    C.pl.forEach(function (k) {
+      if (k.o0 == null) k.o0 = k.o;
+      var a0 = clamp(k.a, 17, 23), gap = k.T - k.o0, hurt = k.inj > C.w, S = k.S, mp = S[0] ? S[2] / S[0] : 0, s = C.sc[k.u], roll = rnd(C);
+      if (gap <= 0 || k.o >= k.T) return;
+      var m = 0.62 + (s.co.d * 0.55 + s.dv * 0.45) / 100 * 0.5 + pe(k, 'work') * 0.42 + clamp(mp / 30, 0, 1) * 0.3 + g01(k.id + 'up' + C.s) * 0.3 - 0.27 + (u01(k.id + 'click' + C.s) < 0.07 ? 0.9 : 0);   // some years it all clicks
+      m = clamp(m * slow(k) * TL.learn(asP(k)), 0.1, 2.3) * (hurt ? 0.3 : 1);
+      k.gw = Math.round(((k.gw || 0) + (gap * (1 - GAP[a0 + 1] / GAP[a0]) * m + (k.y === 1 ? 0.35 : 0.05)) / GROW_N * (0.4 + roll * 1.2)) * 1000) / 1000;   // the first year in a college gym helps everybody a little
+      if (k.gw >= 1) { k.gw = Math.round((k.gw - 1) * 1000) / 1000; setOvr(k, Math.min(k.o + 1, k.T)); rt(C).rate.delete(k); }
+    });
+    C.gd = Math.round(((C.gd || 0) + 1 / GROW_N) * 1000) / 1000;
+  }
+  function grow(C, k, dev, played, rest) {   // rest: how much of the year's growth is still to come (all of it, if nobody says)
+    var a0 = clamp(k.a, 17, 23), base = (1 - GAP[a0 + 1] / GAP[a0]) * (rest == null ? 1 : rest), gap = k.T - k.o;
     k.a++;
-    if (gap > 0) {
+    if (gap > 0 && base > 0.002) {
       var m = 0.62 + (dev || 0.5) * 0.5 + pe(k, 'work') * 0.42 + (played == null ? 0.1 : clamp(played / 30, 0, 1) * 0.3) + gauss(C) * 0.3 - 0.27; if (chance(C, 0.07)) m += 0.9;   // some summers it all clicks
       m *= slow(k) * TL.learn(asP(k));
       var d = Math.round(gap * base * clamp(m, 0.1, 2.3) + gauss(C) * 0.5);
@@ -134,6 +152,7 @@
     var ty = { ath: k.ath, iq: k.iq, age: k.a }; TL.year(ty, false, function () { return rnd(C); }); k.ath = ty.ath; k.iq = ty.iq;
     rt(C).rate.delete(k);
   }
+  function left(C) { return clamp(1 - (C.gd || 0), 0, 1); }
   function setOvr(k, tgt) {
     if (tgt <= k.o) return;
     var at = dec(k.A), pk = dec(k.K), p = { attrs: at, peak: pk, pos: k.p, ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq, look: decLook(k.lk), age: k.a, origin: k.og };
@@ -383,7 +402,7 @@
     C.w = 0; C.ph = 'season'; C.gm = []; C.tr = null; C.por = []; C.mock = []; C.mk0 = null; C.ct = null; C.awd = null; C.dec = [];
     var x = rt(C); x.pow = null; dirty(C);
     C.sc.forEach(function (s) { s.w = s.l = s.cw = s.cl2 = 0; s.rk = 0; s.sk = 0; });
-    C.pl.forEach(function (k) { if (!k.S) k.S = blank(); });
+    C.gd = 0; C.pl.forEach(function (k) { if (!k.S) k.S = blank(); k.o0 = k.o; delete k.sp; });
     var confs = D.CONFS.map(function () { return []; }); C.sc.forEach(function (s, u) { confs[s.c].push(u); });
     var conf = [], r, i;
     confs.forEach(function (T) {
@@ -564,37 +583,69 @@
   function line(k) { var S = k.S, g = Math.max(1, S[0]); return r1(S[3] / g) + ' pts, ' + r1(S[4] / g) + ' reb, ' + r1(S[5] / g) + ' ast'; }
 
   // ------------------------------------------------------------------ SCOUTS: what the pros think he can become
-  // tools: v107, his Athleticism (which really does decide how far he can go, sim.js trueTop), Build and IQ next to what a
-  // player this good usually has.
-  // They never see the ceiling. They see a player's size, reach and athleticism, how good he looks today for his age, and
-  // what he produces against whom. A small part of the truth gets through (good scouting), and each scout is wrong in his own way.
-  function tools(k) {
-    var a = dec(k.A), i = PI[k.p], p = asP(k), o = potFrom(clamp(k.o, 38, 80), k.a + (k.y ? 0 : 1));
-    return clamp((TL.ath(p) - TL.athPar(o)) * 0.21 + (TL.build(p) - TL.BUILD_PAR) * 0.05 + (TL.iq(p) - TL.iqPar(o, k.a)) * 0.05 + (Math.min(a.perD, a.intD + (i <= 1 ? 8 : 0)) - k.o + 6) * 0.03, -4, 4);
+  // v111 (Shine: "scouts cant really see development ... he genuinely didnt underperform"). They go by what anybody could
+  // see: what he produced and against whom, his skills on film, whether his numbers are getting better, his body and his
+  // athleticism, his age, and the name he arrived with, which fades a little every year. A small part of the truth gets
+  // through (good scouting), and each scout is wrong in his own way. How fast he learns (IQ) is close to invisible.
+  function tools(k) {   // next to what a player this good usually has. Rare size counts extra: it cannot be taught
+    var a = dec(k.A), i = PI[k.p], p = asP(k), o = potFrom(clamp(k.o, 38, 80), k.a + (k.y ? 0 : 1)), b = TL.build(p), g = TL.ath(p) - TL.athPar(o);
+    if (g < 0) g *= 1 - clamp(b - 66, 0, 26) / 40;   // a giant does not have to run and jump like a guard
+    return clamp(g * 0.21 + (b - TL.BUILD_PAR) * 0.05 + clamp(b - 70, 0, 29) * 0.09 + (TL.iq(p) - TL.iqPar(o, k.a)) * 0.012 + (Math.min(a.perD, a.intD + (i <= 1 ? 8 : 0)) - k.o + 6) * 0.03, -4, 4.5);
   }
+  // what a recruit with this name usually is once he is in college, and what is usually still in him
+  function nameO(k) { return clamp(75.4 - 6.2 * Math.log(k.hr || 240) + ((k.y || 1) - 1) * 0.8, 44, 76); }
+  function nameT(k) { return clamp(97.6 - 8.2 * Math.log(k.hr || 240), 52, 94); }   // a little better than they really turn out: that is what a name does
+  function nameV(k) { return clamp(6.4 - 1.42 * Math.log(k.hr || 240) + ((k.y || 1) - 1) * 0.12, 0, 5); }   // the season, in stars, everybody expects from him
+  // how much his name still counts: all of it while he plays the way everybody expected, less and less once he falls short
+  // of it (or leaves it far behind)
+  function nameHolds(k, v) { var d = v - nameV(k); return d >= 0 ? 1 - clamp((d - 0.7) * 0.4, 0, 0.85) : 1 - clamp((-d - 0.3) * 0.5, 0, 0.85); }
+  // how high school numbers carry over: the points, rebounds and assists of a usual freshman with his high school line,
+  // his ranking and his kind of league (measured over many simulated classes). Only for the first 60 names
+  function carry(C, k) {
+    if (!k.hl || !k.hr || k.hr > 60) return null; var l = Math.log(k.hr + 4), t = tier(C, k.u);
+    return [clamp(16.4 + 0.53 * k.hl[0] - 3.62 * l - 2.06 * t, 1.5, 27), clamp(8 + 0.435 * k.hl[1] - 1.6 * l - 0.84 * t, 0.8, 14), clamp(3.5 + 0.48 * k.hl[2] - 0.81 * l - 0.38 * t, 0.3, 9)];
+  }
+  function lineScore(l) { var o = lineObj(l); return o.gp ? (o.pts + 0.4 * o.fgm - 0.7 * o.fga - 0.4 * (o.fta - o.ftm) + 0.55 * o.reb + 0.7 * o.ast + o.stl + 0.7 * o.blk - o.tov) / o.gp : 0; }
+  // is he getting better? What the numbers say (since the first ten games, since last season, next to what was expected of a
+  // recruit like him) and, less, what the film says. In points of overall, 0 = about what everybody expected
+  function trend(C, k, f) {
+    var S = k.S, y = { now: null, last: null, exp: null, film: null, v: 0 }, gd = C.gd || 0, sp = k.sp, L = k.L && k.L.length ? k.L[k.L.length - 1] : null;
+    if (sp && sp[0] && sp[0][0] >= 5 && S[0] - sp[0][0] >= 5) { y.now = (S[15] - sp[0][5]) / (S[0] - sp[0][0]) - sp[0][5] / sp[0][0]; y.nowP = (S[3] - sp[0][2]) / (S[0] - sp[0][0]) - sp[0][2] / sp[0][0]; }
+    if (f && k.y > 1 && L && L[3] >= 8 && L[0] >= C.s0) { var q = lineObj(L), was = lineScore(L); y.last = f.g - was; y.more = y.last - clamp(3.4 - 0.28 * was, 0.9, 3.4);   // more: next to the step up most players take (s0: only seasons that were really played)
+      y.lastP = S[3] / S[0] - q.pts / q.gp; }
+    else if (!f && k.y > 2 && L && L[3] >= 8 && k.L[k.L.length - 2][3] >= 8 && k.L[k.L.length - 2][0] >= C.s0) { var a = lineObj(L), b = lineObj(k.L[k.L.length - 2]); y.last = lineScore(L) - lineScore(b); y.more = y.last - clamp(3.4 - 0.28 * lineScore(b), 0.9, 3.4); y.lastP = a.pts / a.gp - b.pts / b.gp; y.old = 1; }
+    if (f && k.y === 1 && k.hr && k.hr <= 60) y.exp = f.v + POS_V[PI[k.p]] - nameV(k);
+    if (gd >= 0.3 && k.o0 != null) { var a0 = clamp(k.a, 17, 23); y.film = k.o - k.o0 - (potFrom(clamp(k.o0, 38, 80), k.a) - k.o0) * (1 - GAP[a0 + 1] / GAP[a0]) * 0.9 * gd; }
+    y.v = clamp((y.now == null ? 0 : clamp((y.now - 0.8) * 0.22, -1, 1)) + (y.last == null ? 0 : clamp(y.more * 0.3, -1.2, 1.4)) + (y.exp == null ? 0 : clamp(y.exp * 0.7, -1.4, 1.4)) + (y.film == null ? 0 : clamp(y.film * 0.32, -0.9, 1.1)), -3, 3);
+    return y;
+  }
+  var POS_V = [-0.34, 0.06, 0.33, -0.15, -0.35];   // the ball and the glass fill a box score: the same line says more about a wing than about a point guard or a center
+  function starO(v) { return v >= 2.5 ? 44.7 + v * 4.48 : 47.3 + v * 3.43; }   // the overall that usually goes with a season like that
   function scout(C, k) {
     var x = rt(C); x.stock = x.stock || {}; if (x.stock[k.id]) return x.stock[k.id];
-    var f = form(C, k), n = g01(k.id + 'sc') * 2.6 / (1 + (k.y - 1) * 0.22), now = k.o + n * 0.6, a = k.a + (k.y ? 1 : 2);
-    var S = k.S && k.S[0] ? tot(k.S) : null, adj = 0, tov = 0, eff = 0;
+    var f = form(C, k), n = g01(k.id + 'sc') * 2.6 / (1 + (k.y - 1) * 0.22), y = clamp(k.y || 1, 1, 4), a = k.a + (k.y ? C.gd || 0 : 2);
+    var S = k.S && k.S[0] ? tot(k.S) : null, adj = 0, tov = 0, eff = 0, rel = f && S ? f.w * clamp(S.gp / 22, 0, 1) : 0, tr = trend(C, k, f);
     if (f && S) {
-      var want = clamp((k.o - 48) / 5, 0, 5);                               // the stars a player of this ability usually plays to
-      adj = clamp((f.v - want) * 0.9, -2.4, 2.4) * f.w;
       tov = S.tov / Math.max(1, S.fga + 0.44 * S.fta + S.tov); eff = S.pts / Math.max(1, 2 * (S.fga + 0.44 * S.fta));
-      adj += clamp((0.13 - tov) * 12, -1, 0.8) + clamp((eff - 0.53) * 9, -1, 1);
+      adj = (clamp((0.13 - tov) * 12, -1, 0.8) + clamp((eff - 0.53) * 9, -1, 1)) * clamp(S.gp / 12, 0, 1);
       var us = S.fga / Math.max(1, S.min) * 40; if (us > 17 && f.z < -0.4) adj -= 0.9;   // big numbers because somebody has to shoot
     }
-    now += adj * 0.7;
-    var base = potFrom(clamp(now, 38, 80), a), t = tools(k);
-    var c = base * 0.6 + (k.T + k.X * 0.3) * 0.27 + (57 + k.h * 2.9) * 0.13 + t * 0.8 + adj * 0.35 + n * 0.55;
+    // how good he is: the season he is having (before that, the player he has shown himself to be), his name, his film
+    var shown = y === 1 ? (f ? f.v : 0) : (f ? f.v * rel : 0) + k.r * (1 - rel); shown += POS_V[PI[k.p]]; var hold = y === 1 ? 1 + (nameHolds(k, shown) - 1) * rel : nameHolds(k, shown);
+    var wP = y === 1 ? 0.44 * rel : 0.44, wN = [0, 0.36, 0.34, 0.24, 0.1][y] * hold;
+    var now = wP * starO(shown) + wN * nameO(k) + (1 - wP - wN) * (k.o + n * 0.6) + adj * 0.45;
+    // how good he can get: what players this good at this age usually become, his name, his body, and whether he is improving
+    var base = potFrom(clamp(now, 38, 80), a), t = tools(k), wC = [0, 0.42, 0.42, 0.32, 0.14][y] * hold, wT = 0.12;
+    var c = base * (1 - wC - wT) + nameT(k) * wC + (k.T + k.X * 0.3) * wT + t * 0.85 + tr.v * 0.8 + adj * 0.25 + n * 0.5;
     if (a >= 23) c -= 0.8;
     if (genOn(k)) c = Math.max(c, 94.5);   // everybody has seen it, and everybody says it
     c = clamp(c, 45, 96.5);
-    var v = now * 0.42 + c * 0.58 + Math.pow(Math.max(0, c - 84), 1.4) * 0.35 + (genOn(k) ? 4 : 0);
-    return (x.stock[k.id] = { now: now, c: Math.round(c * 10) / 10, v: v, t: t, adj: adj, tov: tov, eff: eff, form: f });
+    var v = now * 0.4 + c * 0.6 + Math.pow(Math.max(0, c - 84), 1.4) * 0.35 + (genOn(k) ? 4 : 0);
+    return (x.stock[k.id] = { now: now, c: Math.round(c * 10) / 10, v: v, t: t, adj: adj, tov: tov, eff: eff, form: f, tr: tr });
   }
   function stockRaw(k) { return potFrom(k.o, k.a) * 0.6 + k.T * 0.4; }   // before there are any games to watch
   // the consensus board: everybody with a chance to be picked, best first
-  function board(C) { var L = C.pl.filter(function (k) { return k.y >= 1; }); L.forEach(function (k) { scout(C, k); }); var s = rt(C).stock; return L.sort(function (a, b) { return s[b.id].v - s[a.id].v; }); }
+  function board(C) { var L = C.pl.filter(function (k) { return k.y >= 1; }); L.forEach(function (k) { scout(C, k); }); var s = rt(C).stock; return L.sort(function (a, b) { return genOn(b) - genOn(a) || s[b.id].v - s[a.id].v; }); }   // nobody goes ahead of the prospect of a generation while the scouts still call him that
   // who would really be in it: seniors have to go, most underclassmen outside the first forty do not
   function mockDraft(C) {
     var out = [], early = 0;
@@ -750,8 +801,11 @@
     else national(st, C, w - REG - CT);
     C.w++;
     power(C); x.stock = null;
+    if (C.w % 3 === 0 && C.w <= GROW_N * 3) develop(C);
+    if (C.w === 10 || C.w === 20) C.pl.forEach(function (k) { var S = k.S; (k.sp = k.sp || []).push([S[0], S[2], S[3], S[4], S[5], Math.round(S[15])]); });   // where his numbers stood, for the scouts to compare
     if (C.w <= REG && C.w % 5 === 0 || C.w === REG + CT || C.w === STEPS) { moveStars(st, C); power(C); }   // the caches are always what this very week says, so a reloaded save plays on the same
     if (C.w <= REG && C.w % 3 === 0 || C.w === REG || C.w === STEPS) mockNews(st, C);
+    if (C.w === 20 || C.w === 29) riser(st, C);
     if (C.w === 8 || C.w === 16 || C.w === 24) numberOne(st, C);
     wave(st, C);
     x.byhs = null;
@@ -771,6 +825,12 @@
   function weekStar(st, C, b) {
     if (!b || C.w % 2) return; var k = b.k, z = b.z, n = z[0] + ' points' + (z[1] >= 7 ? ', ' + z[1] + ' rebounds' : '') + (z[2] >= 6 ? ', ' + z[2] + ' assists' : '') + (z[4] >= 4 ? ', ' + z[4] + ' blocks' : ''), i = n.lastIndexOf(', '); if (i > 0) n = n.slice(0, i) + ' and' + n.slice(i + 1);
     news(st, C, 'STAR OF THE NIGHT: ' + name(k) + ' (' + CLS[k.y] + ', ' + L_(k.u).short + ') has ' + n + ' against ' + L_(b.o).short + '.', { k: 'game', id: k.id, u: k.u });
+  }
+  // whose numbers have grown the most since the first ten games
+  function riser(st, C) {
+    var best = null, bv = 4.5; C.pl.forEach(function (k) { if (k.inj > C.w || !k.S || k.S[0] < 16) return; var t = trend(C, k, null); if (t.nowP != null && t.nowP > bv && t.now > 3 && k.S[3] / k.S[0] >= 9) { bv = t.nowP; best = k; } });
+    if (!best) return; var a = best.sp[0], g = best.S[0] - a[0];
+    news(st, C, 'GETTING BETTER: ' + name(best) + ' (' + CLS[best.y] + ', ' + L_(best.u).short + ') averaged ' + r1(a[2] / a[0]) + ' points over his first ' + a[0] + ' games and ' + r1((best.S[3] - a[2]) / g) + ' since.', { k: 'star', id: best.id, u: best.u });
   }
   function numberOne(st, C) { var u = ranks(C)[0], s = C.sc[u], t = topMan(C, u); if (C.n1 === u) return; C.n1 = u; news(st, C, 'NEW NO. 1: ' + L_(u).name + ' (' + s.w + '-' + s.l + ') takes over the top spot' + (t ? ' behind ' + name(t) + ' (' + line(t) + ')' : '') + '.', { k: 'rank', u: u }); }
   function topMan(C, u) { return rosters(C)[u].slice().sort(function (a, b) { return (b.S[0] ? b.S[15] / b.S[0] : 0) - (a.S[0] ? a.S[15] / a.S[0] : 0); })[0]; }
@@ -985,7 +1045,7 @@
     var B = board(C), early = B.filter(function (k) { return k.lv === 'D'; }), sen = B.filter(function (k) { return k.lv === 'S'; }).slice(0, Math.max(n - early.length, 34));
     var cls = early.concat(sen), out = [];
     cls.forEach(function (k) {   // the months between his last game and draft night, in a gym with pro trainers
-      scout(C, k); var x = rt(C).stock[k.id]; grow(C, k, 0.55 + C.sc[k.u].co.d / 400, k.S[0] ? k.S[2] / k.S[0] : 10); rt(C).stock[k.id] = x;
+      scout(C, k); var x = rt(C).stock[k.id]; grow(C, k, 0.55 + C.sc[k.u].co.d / 400, k.S[0] ? k.S[2] / k.S[0] : 10, left(C)); rt(C).stock[k.id] = x;
       out.push(toPro(st, C, k));
     });
     C.cls = cls.map(function (k) { return k.id; });
@@ -1130,7 +1190,7 @@
     C.pl.forEach(function (k) {
       if (k.lv === 'X') { out.push(k); return; }
       var S = k.S, mp = S[0] ? S[2] / S[0] : 0, dev = (C.sc[k.u].co.d * 0.55 + C.sc[k.u].dv * 0.45) / 100; (k.L = k.L || []).push(lineOf(C, k));
-      grow(C, k, dev, mp); k.y++; delete k.inj; delete k.rise; delete k.pj; delete k.lv;
+      grow(C, k, dev, mp, left(C)); k.y++; delete k.inj; delete k.rise; delete k.pj; delete k.lv;
     });
     C.pl = C.pl.filter(function (k) { return out.indexOf(k) < 0; });
     C.por.forEach(function (p) { var k = ix[p.id]; if (!k || p.to == null) return; k.ev.push([C.s, 'T', p.fr, p.to, p.why]); k.tn = (k.tn || 0) + 1; k.nl = k.nl2 || k.nl; delete k.nl2; });
@@ -1205,7 +1265,7 @@
     STEPS: STEPS, REG: REG, CT: CT, CLS: CLS, CLS_S: CLS_S, NT_NAMES: NT_NAMES, REGIONS: REGIONS, AWARD: AWARD, WHY_TR: WHY_TR, REC: REC, STYLES: STYLES, KEYS: KEYS, PI: PI, LN: LN,
     GAME_MIN: GAME_MIN, OT_MIN: OT_MIN,
     _: { rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
-      genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, asP: asP, TL: TL, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
+      rt: rt, genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, carry: carry, trend: trend, asP: asP, TL: TL, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.College = College; }
   if (typeof module !== 'undefined' && module.exports) module.exports = College;
 })();

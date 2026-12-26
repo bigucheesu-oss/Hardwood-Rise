@@ -62,7 +62,7 @@
     if (k.y && k.S && k.S[0] >= 5) T.push(season(st, k));
     var T3 = X.TL.of(X.asP(k));   // v107: the three traits, when they are the story
     if (T3.ath >= 70) T.push(of(['He is ' + (T3.ath >= 85 ? 'a freak' : T3.ath >= 77 ? 'an elite' : 'a great') + ' athlete, so there is a lot more in him before he tops out.'], k.id));
-    if (T3.iq >= 66) T.push('He sees the game a step ahead, and scouts expect him to develop fast.'); else if (T3.iq <= 38) T.push('His basketball IQ is a work in progress, so he may develop slowly.');
+    if (T3.iq >= 66) T.push('He sees the game a step ahead of everybody else.'); else if (T3.iq <= 38) T.push('His feel for the game is a work in progress.');
     if (T3.build >= 77) T.push('He already has a pro body for his position.');
     var w = low.filter(function (s) { return s.z < 0.1; }).map(function (s) { return BAD[s.k]; }), gf = X.TL.of(X.asP(k)), cn = [];
     if (w[0]) cn.push(w[0]); if (gf.ath < 44) cn.push('his athleticism'); else if (comp <= 38) cn.push('his composure in big moments'); else if (w[1]) cn.push(w[1]);
@@ -85,16 +85,33 @@
   // the report the pro teams read before the draft
   function draftReport(st, k) {
     var C = st.col, s = X.scout(C, k), S = k.S && k.S[0] >= 4 ? X.tot(k.S) : null, a = X.dec(k.A), plus = [], minus = [], f = s.form, sk = skills(k), g3 = X.TL.of(X.asP(k)), wd = function (n) { return X.TL.word(n, g3[n]); };
-    if (g3.ath >= 62) plus.push(wd('ath') + ' athlete. Plenty more in him'); if (g3.iq >= 60) plus.push((g3.iq >= 77 ? wd('iq') : 'High') + ' basketball IQ. Should develop fast'); if (g3.build >= 72) plus.push(wd('build') + ' build for his position');
-    if (g3.ath < 46) minus.push('Limited athlete. May top out early'); if (g3.iq < 42) minus.push('Low basketball IQ. Slow to develop'); if (g3.build < 46) minus.push('Lacks a pro build');
+    // what scouts go by first: is he doing what they expected, and is he getting better
+    var tr = s.tr || {}, ex = S && S.gp >= 8 && k.y === 1 ? X.carry(C, k) : null, pts = S ? S.pts / S.gp : 0, flat = 0;
+    if (ex) { if (pts >= ex[0] + 3.5) plus.push('Better than his high school numbers promised'); else if (pts > ex[0] - 2.5) plus.push('Producing what scouts expected out of high school'); else minus.push('Has not produced what scouts expected out of high school'); }
+    if (tr.nowP >= 3 && tr.now >= 2) plus.push('Getting better as the season goes on (+' + r1(tr.nowP) + ' points since his first ' + k.sp[0][0] + ' games)'); else if (tr.nowP <= -3 && tr.now <= -2) minus.push('His numbers have dropped since his first ' + k.sp[0][0] + ' games');
+    if (tr.lastP >= 4 && tr.more >= 1.5) plus.push((tr.old ? 'Made a big jump last season' : 'Big jump from last season') + ' (+' + r1(tr.lastP) + ' points)'); else if (tr.last != null && tr.last < 0.5) { flat = 1; minus.push(tr.old ? 'Did not get much better last season' : 'Not much better than a year ago'); }
+    if (tr.film >= 1.5) plus.push('Keeps adding to his game'); else if (tr.film <= -1.1 && C.gd >= 0.5 && !flat) minus.push(k.y === 1 ? 'Has not added much to his game since high school' : 'Has not added much to his game this season');
+    if (g3.ath >= 62) plus.push(wd('ath') + ' athlete. Plenty more in him'); if (g3.build >= 72) plus.push(wd('build') + ' build for his position');
+    if (g3.ath < 46) minus.push('Limited athlete. May top out early'); if (g3.build < 46) minus.push('Lacks a pro build');
     if (Math.min(a.perD, a.intD) >= k.o - 6 || k.p === 'SF' && a.perD >= k.o + 2) plus.push('Can defend several positions');
     sk.slice(0, 2).forEach(function (q) { if (q.z > 0.6) plus.push(cap(skillWord(q, k.id))); });
     if (S && s.eff >= 0.585) plus.push('Efficient scorer (' + r1(s.eff * 100) + '% true shooting)'); if (S && s.tov && s.tov <= 0.105) plus.push('Takes care of the ball'); if (f && f.z >= 0.7 && f.v >= 3.8) plus.push('Produces against top competition');
     if (S && S.eg >= 3 && S.esc / S.eg > f.g + 1.5) plus.push('Plays his best against ranked teams'); if (k.a <= 18) plus.push('Very young, with years to grow'); else if (k.y === 4) plus.push('Mature and ready to help now'); if (k.tr[0] >= 62) plus.push('Calm in big moments');
     if (S && s.eff && s.eff < 0.51) minus.push('Inefficient (' + r1(s.eff * 100) + '% true shooting)'); if (S && s.tov >= 0.17) minus.push('Turnover prone'); if (f && f.z <= -0.6) minus.push('Has not faced much elite competition');
     if (k.y >= 3) minus.push('Older than most lottery prospects'); if (k.tr[0] <= 38) minus.push('Composure is a question'); sk.slice(-2).reverse().forEach(function (q) { if (q.z < -0.5 && q.w >= 0.8) minus.push('Work to do on ' + BAD[q.k]); }); if (S && S.min / S.gp < 20) minus.push('Small college role');
-    var c = s.c, role = X.genOn(k) ? 'Generational. The projected face of the league' : c >= 89 ? 'A chance to be the face of a franchise' : c >= 85 ? 'All-Star upside' : c >= 81 ? 'Could become a quality starter' : c >= 76 ? 'Looks like a rotation player' : c >= 71 ? 'Has to earn a roster spot' : 'A long shot';
+    if (g3.iq >= 60) plus.push('Smart player'); if (g3.iq < 38) minus.push('Low basketball IQ');
+    var c = s.c, role = X.genOn(k) ? 'Generational. The projected face of the league' : c >= 87.5 ? 'A chance to be the face of a franchise' : c >= 82 ? 'All-Star upside' : c >= 77 ? 'Could become a quality starter' : c >= 72 ? 'Looks like a rotation player' : c >= 68 ? 'Has to earn a roster spot' : 'A long shot';
     return { plus: plus.slice(0, 4), minus: minus.slice(0, 3), role: role };
+  }
+  // how he has moved through the season: his numbers in stretches of about ten games, and for a freshman what his high school
+  // numbers usually turn into. Rows of [label, games, minutes, points, rebounds, assists]
+  function progress(st, k) {
+    var C = st.col, S = k.S, out = [], ex = k.y === 1 ? X.carry(C, k) : null, last = [0, 0, 0, 0, 0], all = S ? [S[0], S[2], S[3], S[4], S[5]] : last, row = function (l, a, cls) { var g = Math.max(1, a[0]); return { l: l, g: a[0], v: [r1(a[1] / g), r1(a[2] / g), r1(a[3] / g), r1(a[4] / g)], c: cls || '' }; };
+    if (k.sp && k.sp.length && all[0] > 0) k.sp.map(function (a) { return a.slice(0, 5); }).concat([all]).forEach(function (a) { var d = a.map(function (v, i) { return v - last[i]; }); if (d[0] >= 3) { out.push(row('GAMES ' + (last[0] + 1) + '-' + a[0], d)); last = a; } });
+    if (out.length < 2) out = [];
+    for (var i = 1; i < out.length; i++) out[i].d = r1(out[i].v[1] - out[i - 1].v[1]);
+    if (ex && k.hl) { out.unshift({ l: 'SCOUTS EXPECTED', v: [null].concat(ex.map(r1)), c: 'ex' }); out.unshift({ l: 'HIGH SCHOOL', v: [null, k.hl[0], k.hl[1], k.hl[2]], c: 'hs' }); if (all[0]) out.push(row('THIS SEASON', all, 'all')); }
+    return out;
   }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -196,7 +213,7 @@
     return o.map(function (x, i) { return { u: x[0], nil: x[1], pct: Math.round(w[i] / t * 100) }; });
   }
 
-  var St = { year: year, yr: yr, ord: ord, list: list, stars: stars, report: report, draftReport: draftReport, season: season, person: person, lines: lines, honours: honours, honoursHS: honoursHS, timeline: timeline, ties: ties, status: status, row: row, leaders: leaders, race: race,
+  var St = { year: year, yr: yr, ord: ord, list: list, stars: stars, report: report, draftReport: draftReport, progress: progress, season: season, person: person, lines: lines, honours: honours, honoursHS: honoursHS, timeline: timeline, ties: ties, status: status, row: row, leaders: leaders, race: race,
     results: results, nextGame: nextGame, alumni: alumni, oldTitles: oldTitles, mock: mock, leaning: leaning, place: place, feet: feet, skills: skills };
   if (isBrowser) window.HR.CollegeStory = St;
   if (typeof module !== 'undefined' && module.exports) module.exports = St;

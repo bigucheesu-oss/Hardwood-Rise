@@ -4214,6 +4214,13 @@ body.mode-game.tp-on { --stage-h: 100%; }
 @media (max-width: 379px) { .tbl.cg-tbl .tm small { display: none; } }
 .cg-tbl .n { white-space: nowrap; }
 .cg-tbl .g { color: var(--gold); }
+.cg-prg td.l { font: 8px/1.4 var(--hd); color: var(--dim); white-space: nowrap; }
+.cg-prg td:nth-child(3) { color: var(--gold); }
+.cg-prg tr.ex td { color: var(--teal); }
+.cg-prg tr.all td { border-top: 2px solid var(--line); color: var(--ink); }
+.cg-prg td i { display: block; font: 12px/1 var(--bd); }
+.cg-prg td i.up { color: var(--teal); }
+.cg-prg td i.dn { color: var(--coral); }
 .cg-s1 { display: inline-block; padding-right: 12px; background: var(--star) right center / 10px 10px no-repeat; image-rendering: pixelated; }
 .cg-rk { font: 8px var(--hd); font-style: normal; color: var(--gold); margin-left: 6px; }
 .cg-tier { font: 7px/1.4 var(--hd); padding: 3px 5px; background: var(--deep); color: var(--dim); white-space: nowrap; }

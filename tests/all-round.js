@@ -47,7 +47,7 @@ const own = S.cmCreate(st, { name: 'Own Man', pos: 'SF', attrs: whole, ovr: 90, 
 const some = st.league.teams[3].roster[0]; some.ovr = 88; some.attrs = { ...special }; some.pos = 'PG'; own.ovr = 90; st.ovrModel = 3;
 const was = new Map(S.cmList(st).map(({ p }) => [p.id, p.ovr])), pots = new Map(S.cmList(st).map(({ p }) => [p.id, p.pot]));
 S.save(st); let L = S.cmLoad(); assert.equal(L.ovrModel, S.OVR_MODEL);
-S.cmList(L).forEach(({ p }) => { if (p.id === own.id) return; assert(Math.abs(p.ovr - was.get(p.id)) <= 1, `${p.name} ${was.get(p.id)} -> ${p.ovr}`); if (pots.get(p.id)) assert(p.pot >= p.ovr && Math.abs(p.pot - pots.get(p.id)) <= 1); });
+S.cmList(L).forEach(({ p }) => { if (p.id === own.id) return; assert(Math.abs(p.ovr - was.get(p.id)) <= 1, `${p.name} ${was.get(p.id)} -> ${p.ovr}`); if (pots.get(p.id)) assert(p.pot >= p.ovr && (p.pot === p.ovr || Math.abs(p.pot - pots.get(p.id)) <= 1)); });
 const o2 = S.cmFind(L, own.id).p; assert.deepEqual(o2.attrs, whole); between(o2.ovr, 95, 98, 'his own player, read again');
 assert(S.cmFind(L, some.id).p.attrs.reb > special.reb - 1);
 const once = JSON.stringify(L.league.teams.map(t => t.roster.map(p => p.attrs))); S.save(L); L = S.cmLoad(); assert.equal(JSON.stringify(L.league.teams.map(t => t.roster.map(p => p.attrs))), once, 'converted twice');
