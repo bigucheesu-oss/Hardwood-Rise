@@ -26,18 +26,18 @@
   // a season's games so far, kept on the player as p.im: [season, games, average impact a game, its spread (sum of squares),
   // minutes, plus-minus, wins, the Intangibles and the eye he brought into the season, v139: how much of the offence he gives up
   // to the other stars, 0-0.4 a game]. Everything as in a 48-minute game.
-  var S = 0, N = 1, M = 2, V = 3, T = 4, D = 5, W = 6, P0 = 7, E0 = 8, F0 = 9, W0 = 10;   // v142: W0 is what he was worth (`worth`) when the season began, null for a man with no season behind him
+  var S = 0, N = 1, M = 2, V = 3, T = 4, D = 5, W = 6, P0 = 7, E0 = 8, F0 = 9;
   // v139 (Shine: "super teams should be super, they shouldn't make players suck"): of what a man gives up to play with other
   // stars, this much is not held against him. The rest is: the numbers still have to come from somewhere
   var LESS = 0.65;
 
   // one man's box score as one number (the award votes read the same one)
   function impact(a) { return a.pts + 0.7 * a.reb + 1.25 * a.ast + 2 * (a.stl + a.blk) - a.tov - 0.35 * (a.fga - a.fgm); }
-  function fresh(p, season, F, pos) { return [season, 0, 0, 0, 0, 0, 0, p.itg == null ? PAR : p.itg, p.eye || 0, 0, p.im && p.im[T] ? r2(worth(p.im, F, pos)) : null]; }
-  function mine(p, season, F, pos) { if (!p.im || p.im[S] !== season) p.im = fresh(p, season, F, pos); return p.im; }
-  // book one game. g: { line, k (48 minutes over the length it was played at), pm, win, po, less, fit, pos }
+  function fresh(p, season) { return [season, 0, 0, 0, 0, 0, 0, p.itg == null ? PAR : p.itg, p.eye || 0, 0]; }
+  function mine(p, season) { if (!p.im || p.im[S] !== season) p.im = fresh(p, season); return p.im; }
+  // book one game. g: { line, k (48 minutes over the length it was played at), pm, win, po }
   function log(p, season, g) {
-    var c = mine(p, season, g.fit, g.pos), w = g.po ? PO_W : 1, x = impact(g.line) * g.k, d = x - c[M];
+    var c = mine(p, season), w = g.po ? PO_W : 1, x = impact(g.line) * g.k, d = x - c[M];
     c[N] = r2(c[N] + w); c[M] = r2(c[M] + d * w / c[N]);
     c[V] = r2(c[V] + w * d * (x - c[M]) / Math.max(1, g.k));   // a short game swings more by itself: that is not on him
     c[T] = Math.round(c[T] + w * g.line.min * g.k); c[D] = r2(c[D] + w * g.pm * Math.sqrt(g.k)); if (g.win) c[W] = r2(c[W] + w);
@@ -46,7 +46,7 @@
 
   // ---- what the league gets out of a player, from the season so far: impact per 36 minutes = a + b x + c x^2 + d (g - gm),
   // x = his ratings, g = how much of them is offence. `f` is that, plus what a team produces a game and how much nights swing.
-  var STD = { b: [21.5, 7.9, 1.1, 2.6], ng: [16.5, 12.5, 1.5], gm: -0.35, tm: 153, sw: 1.1, pos: {}, per: { PG: 25.5, SG: 23, SF: 21.7, PF: 21.8, C: 21.9 } }, STD_MIN = 15000;
+  var STD = { b: [21.5, 7.9, 1.1, 2.6], ng: [16.5, 12.5, 1.5], gm: -0.35, tm: 153, sw: 1.1, pos: {} }, STD_MIN = 15000;
   function solve(A, y) {   // by elimination
     var n = y.length, i, j, k;
     for (i = 0; i < n; i++) {
@@ -89,16 +89,12 @@
       q[0] += r[0]; q[1] += r[0] * h; q[2] += r[0] * h * h; q[3] += r[0] * e; q[4] += r[0] * e * h; q[5] += r[0] * (r[3] - gm);
     });
     Object.keys(ps).forEach(function (k) { var q = ps[k], d = q[0] * q[2] - q[1] * q[1]; ps[k] = [r2((q[3] * q[2] - q[4] * q[1]) / d), r2((q[0] * q[4] - q[1] * q[3]) / d), r2(q[5] / q[0])]; });   // the third: how much of a scorer the position is, next to the league
-    // v142: what an ordinary 36 minutes at each position gives this season, whoever plays them
-    var per = {}; Object.keys(STD.per).forEach(function (k) { per[k] = [STD.per[k] * STD_MIN / 5, STD_MIN / 5]; });
-    list.forEach(function (q) { var c = q.p.im, x = per[q.pos]; if (x && c && c[S] === season && c[T] >= 1) { x[0] += c[M] * c[N] * 36; x[1] += c[T]; } });
-    Object.keys(per).forEach(function (k) { per[k] = r2(per[k][0] / per[k][1]); });
     // and what men with his ratings give in a night, with the minutes they get
     var B = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], z = [0, 0, 0], H = STD_MIN / 25;
     rows.forEach(function (r) { var f = [1, r[2], r[2] * r[2]]; for (i = 0; i < 3; i++) { z[i] += r[6] * f[i] * r[5]; for (j = 0; j < 3; j++) B[i][j] += r[6] * f[i] * f[j]; } });
     for (i = 0; i < 3; i++) { B[i][i] += H; z[i] += H * STD.ng[i]; }
     var ng = solve(B, z) || STD.ng;
-    return { b: b.map(r2), ng: ng.map(r2), gm: r2(gm), tm: r2(STD.tm + (tot / (tm / 240) - STD.tm) * own), sw: r2(sx > 60 ? clamp(sd / sx, 0.5, 2) : STD.sw), pos: ps, per: per };
+    return { b: b.map(r2), ng: ng.map(r2), gm: r2(gm), tm: r2(STD.tm + (tot / (tm / 240) - STD.tm) * own), sw: r2(sx > 60 ? clamp(sd / sx, 0.5, 2) : STD.sw), pos: ps };
   }
   // what a man with these ratings usually puts up in 36 minutes. Half of the difference between a scorer and a stopper is
   // forgiven: nobody asks the defensive specialist for twenty a night, but stats are still stats (v139: the difference to the
@@ -122,32 +118,6 @@
     var eye = c[E0] + ((raw - PAR) / PER_OVR + clamp(over * EYE_K, -EYE_CAP, EYE_CAP) * role - c[E0]) * ev;
     return { itg: Math.round(itg), eye: Math.round(eye * 10) / 10, ev: ev, parts: { pro: pro, win: win, pm: on, con: con },
       got: got, par: exp, ask: ask, pct: pct, pm: pm, share: share, g: n, mpg: mpg };
-  }
-  // ---- v142 (Shine: "make the best players ranking not by overall but from highest chance to win ... like the best players
-  // without attributes"): put him on an average team, play an average team: how often do they win? Only his results are
-  // read: his box scores next to an ordinary man at his position in the same minutes, the score while he is on the floor, and
-  // his team's record times his part in it. No rating is looked at, his overall and Intangibles included.
-  // The weights: 7,300 player seasons of generated leagues, against what each man really adds to an average team there.
-  // (box scores alone explain 60% of it, all three 75%; of the mixes that do as well, this is the one that leans on wins the most.)
-  // `worth` is in the points a team's strength is measured in, 0 = the average starter.
-  var WORTH = { box: 0.12, pm: 0.15, win: 5, at: -0.32 }, ODDS = 7.8, LEAN_G = 15;
-  function worth(c, F, pos) {
-    var n = c[N], per = (F && F.per || STD.per)[pos] || 22.8, tm = F && F.tm || STD.tm;
-    return WORTH.box * (c[M] - per * c[T] / n / 36) + WORTH.pm * c[D] / n + WORTH.win * (c[W] / n - 0.5) * clamp(c[M] / tm / STAR_SHARE, 0, 1) + WORTH.at;
-  }
-  // a man nobody has seen play yet: a guess from his ratings, gone after LEAN_G games
-  function guess(skill) { var x = (skill - 75) / 10, h = Math.max(0, x); return clamp(0.925 * x + 0.247 * x * x + 0.731 * h * h - 0.406, -1.5, 4.5); }
-  // { v, pct (0-100), g, pm, wp, from: 'now' | 'last' (no game yet this season: his last one) | 'guess' }
-  function winning(p, season, F, skill, pos) {
-    var c = p.im, v, from = 'now', on = c && c[T] >= 1;
-    if (!on) { v = guess(skill); from = 'guess'; }
-    else {
-      v = worth(c, F, pos);
-      if (c[S] !== season) from = 'last';
-      var was = c[W0] != null, lean = EV_MIN * (was ? 1 : Math.max(0, 1 - c[N] / LEAN_G));   // a few games say little
-      v = (v * c[T] + (was ? c[W0] : guess(skill)) * lean) / (c[T] + lean);
-    }
-    return { v: v, pct: 100 / (1 + Math.exp(-v / ODDS)), g: on ? c[N] : 0, pm: on ? c[D] / c[N] : 0, wp: on ? c[W] / c[N] : 0, from: from };
   }
   function bonus(itg) { return itg == null ? 0 : Math.round((itg - PAR) / PER_OVR); }
 
@@ -197,7 +167,7 @@
     return PARTS.map(function (x) { return { id: x[0], name: x[1], v: Math.round(q[x[0]]), max: x[2], say: say[x[0]] }; });
   }
 
-  var API = { PAR: PAR, PER_OVR: PER_OVR, impact: impact, log: log, fit: fit, STD: STD, par: par, read: read, winning: winning, worth: worth, guess: guess, bonus: bonus, plusMinus: plusMinus, backfill: backfill, grade: grade, rows: rows };
+  var API = { PAR: PAR, PER_OVR: PER_OVR, impact: impact, log: log, fit: fit, STD: STD, par: par, read: read, bonus: bonus, plusMinus: plusMinus, backfill: backfill, grade: grade, rows: rows };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.HR = root.HR || {}; root.HR.Impact = API;
 })(typeof window !== 'undefined' ? window : globalThis);

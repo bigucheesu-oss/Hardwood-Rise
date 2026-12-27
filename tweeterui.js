@@ -660,7 +660,7 @@
     if (!String(q || '').trim()) {
       const sg = TW().suggest(S), n = S.league.teams.length;
       return `<div class="tw-sh2">Suggested</div>${S.commish ? rowHTML(acct('league')) + rowHTML(acct('swish')) : ''}${sg.team ? rowHTML(sg.team, { box: 'YOUR TEAM', boxc: 'team' }) : ''}${sg.mates.map(a => rowHTML(a, { box: 'TEAMMATE' })).join('')}
-        ${glassRow('teams', 'Teams', 'All ' + n + ' team accounts')}${glassRow('top', 'Top 25 players', 'The players who win the most')}`;
+        ${glassRow('teams', 'Teams', 'All ' + n + ' team accounts')}${glassRow('top', 'Top 25 players', 'The best players by MVP rating')}`;
     }
     if (!dir) dir = TW().directory(S);
     const T = !S.commish && S.league.teams.find(t => t.id === S.player.teamId), res = TW().search(S, q, 40, dir);
@@ -687,7 +687,7 @@
       body = TW().teamsList(S).map(a => rowHTML(a, { box: a.mine ? 'YOUR TEAM' : '', boxc: 'team', sub: '@' + esc(a.handle) + ' · ' + esc(a.rec) + ' · ' + folTxt(a) })).join('');
     } else {
       title = 'Top 25 players';
-      body = `<p class="tw-dnote">Ranked by how much they help a team win, updated every game.</p>` + TW().top25(S).map(a => rowHTML(a, { rank: a.rank, box: a.me ? 'YOU' : a.mate ? 'TEAMMATE' : '', boxc: a.me ? 'me' : '', ovr: a.ovr, sub: '@' + esc(a.handle) + ' · ' + esc(a.abbr) + (a.pos ? ' ' + esc(a.pos) : '') })).join('');
+      body = `<p class="tw-dnote">Ranked by MVP rating, updated every game.</p>` + TW().top25(S).map(a => rowHTML(a, { rank: a.rank, box: a.me ? 'YOU' : a.mate ? 'TEAMMATE' : '', boxc: a.me ? 'me' : '', ovr: a.ovr, sub: '@' + esc(a.handle) + ' · ' + esc(a.abbr) + (a.pos ? ' ' + esc(a.pos) : '') })).join('');
     }
     root.innerHTML = frame(`<div class="tw-scroll" id="tw-dr">${body}</div>`, title, true);
     const sc = root.querySelector('#tw-dr'); if (sc) { if (view.y) sc.scrollTop = view.y; sc.addEventListener('scroll', () => { view.y = sc.scrollTop; }, { passive: true }); }

@@ -418,14 +418,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var k = clamp(240 / tot, 0.5, 8);
     lines.forEach(function (L) {
       var p = L.pl.isMe ? st.player : L.pl; if (!(L.min > 0)) return;
-      ImpactMod().log(p, st.season, { line: L, k: k, pm: L.pm || 0, win: win, po: po, less: L.freed || 0, fit: st.league.imf && st.league.imf.f, pos: posOf(p) }); impactSet(st, p);
+      ImpactMod().log(p, st.season, { line: L, k: k, pm: L.pm || 0, win: win, po: po, less: L.freed || 0 }); impactSet(st, p);
     });
-  }
-  // v142: how often an average team would beat another with him on it, from his results alone (impact.js `winning`)
-  function winChance(st, p) {
-    if (p && p.isMe) p = st.player;
-    if (!p || !p.attrs || p.hof || (p === st.player && st.commish)) return null;
-    return ImpactMod().winning(p, st.season, st.league.imf && st.league.imf.f, p === st.player ? mySkill(st) : skill(p), posOf(p));
   }
   // the rating with everything behind it, for the player card
   function intangibles(st, id) {
@@ -2432,19 +2426,19 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     starFlags(list);
     return list;
   }
-  // the best players in the league. v142: by what they do for winning, not by overall
+  // the best players in the league. v143: by MVP rating (`mvpBoard`), not by overall
   function leagueLeaders(st) {
     var all = [];
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { all.push({ player: p, team: t }); }); });
     var me = st.commish ? null : meEntry(st), mt = myTeam(st);
     if (me) { me.superstar = me.ovr >= superCut(st); all.push({ player: me, team: mt }); }
-    all.forEach(function (x) { x.win = winChance(st, x.player); });
-    all.sort(function (a, b) { return b.win.v - a.win.v || b.player.ovr - a.player.ovr || (b.player.isMe ? 1 : 0) - (a.player.isMe ? 1 : 0); });
+    var B = {}; mvpBoard(st).forEach(function (r) { B[r.id] = r; }); all.forEach(function (x) { x.mvp = B[x.player.id]; });
+    all.sort(function (a, b) { return b.mvp.v - a.mvp.v || b.player.ovr - a.player.ovr || (b.player.isMe ? 1 : 0) - (a.player.isMe ? 1 : 0); });
     var out = [], myRank = 0;
     all.forEach(function (x, i) { if (x.player.isMe) myRank = i + 1; });
     var view = function (x) { if (x.player.isMe) return x.player; var c = copy(x.player); c.teamId = x.team.id; c.nickWhy = nickWhy(x.player); return c; };
-    for (var i = 0; i < all.length && out.length < 25; i++) out.push({ player: view(all[i]), team: all[i].team, rank: i + 1, win: all[i].win });
-    if (myRank > 25) out.push({ player: me, team: mt, rank: myRank, win: all[myRank - 1].win });
+    for (var i = 0; i < all.length && out.length < 25; i++) out.push({ player: view(all[i]), team: all[i].team, rank: i + 1, mvp: all[i].mvp });
+    if (myRank > 25) out.push({ player: me, team: mt, rank: myRank, mvp: all[myRank - 1].mvp });
     return out;
   }
   function findPlayer(st, id) {
@@ -4950,7 +4944,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     // The MVP leads the All-League first team. The other fourteen places go by the All-League vote.
     var leaders = race.slice(0, 1).concat(rankAward(pool, 'score').filter(function (x) { return x !== race[0]; }));
-    return { rows: rows, min: min, leaders: leaders, race: race };
+    return { rows: rows, min: min, leaders: leaders, race: race, best: best, low: low, span: span };
   }
   // v92: team wins are part of the vote. A share of a player's score is his team's record (the best record in the league
   // is the whole share, the worst is none of it) and the rest is his own box score, measured against the best box score on
@@ -4968,6 +4962,30 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       return { id: r.id, name: r.player.name, tid: t.id, abbr: t.abbr, color: t.primary,
         w: t.w, l: t.l, a: r.a, score: r.mvp };
     });
+  }
+  // v143 (Shine: "just make it highest to lowest mvp ratings, like an actual best players list"): everybody's MVP rating, the
+  // number the MVP vote goes by (box score 70%, team wins 30%), best first. Two things the vote leaves to its rules are in
+  // the number here, so that one list can hold everybody: a man short of the games minimum gets his share of it, and in the first EARLY
+  // nights his last season fills in (his ratings, if he has none). After that it is the vote's own number.
+  // The trophy also wants a top six team (AWARD_VOTE.seeds); a list of the best players doesn't.
+  var EARLY = 15;
+  function mvpBoard(st) {
+    var n = asPlayed(st), R = awardRows(st, n, true), k = clamp(n / EARLY, 0, 1), by = {}, all = [], F = null;
+    R.rows.forEach(function (x) { by[x.id] = x; });
+    function before(p) {
+      var r = zline(), me = p === st.player; (p.cx || []).concat(p.sx || []).forEach(function (x) { if (x && x.r && !x.g && x.s === st.season - 1) addLine(r, x.r); });
+      if (r[0] >= 20) return statImpact(avgOf(r));
+      F = F || impactFit(st); var x = ((me ? mySkill(st) : skill(p)) - 75) / 10; return Math.max(3, F.ng[0] + F.ng[1] * x + F.ng[2] * x * x);
+    }
+    function add(p, t) { var id = p === st.player ? 'me' : p.id, r = by[id]; all.push({ id: id, p: p, t: t, r: r, was: k < 1 ? before(p) : 0, in: r ? Math.min(1, r.a.g / Math.max(1, R.min)) : 0 }); }
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { add(p, t); }); });
+    if (!st.commish) add(st.player, myTeam(st));
+    var top = all.reduce(function (m, x) { return Math.max(m, x.was); }, 0), best = k * R.best + (1 - k) * top;
+    return all.map(function (x) {
+      var pct = x.t.w / Math.max(1, x.t.w + x.t.l), wins = 0.5 + ((R.span > 0 ? clamp((pct - R.low) / R.span, 0, 1) : 0.5) - 0.5) * k;
+      var v = (1 - AWARD_VOTE.mvp) * (k * x.in * (x.r ? x.r.imp : 0) + (1 - k) * x.was) + AWARD_VOTE.mvp * wins * best * (k * x.in + 1 - k);
+      return { id: x.id, v: Math.max(0, v), a: x.r ? x.r.a : null, w: x.t.w, l: x.t.l };
+    }).sort(function (a, b) { return b.v - a.v; });
   }
   function awardBallot(st) {
     var ballot = awardRows(st, st.schedule.length, false), rows = ballot.rows, leaders = ballot.leaders, min = ballot.min;
@@ -6458,9 +6476,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     newCareer: newCareer, load: load, save: save, reset: reset, ovr: ovr, skill: skill, mySkill: mySkill, eyeOvr: eyeOvr, myEye: myEye, intangibles: intangibles, level: level, upgradeCost: upgradeCost,
     upgrade: upgrade, myTeam: myTeam, team: team, nextGame: nextGame, standings: standings, train: train,
     restDay: restDay, buy: buy, startGame: startGame, seasonOver: seasonOver, seasonSummary: seasonSummary,
-    mvpLadder: mvpLadder, seasonReady: seasonReady, endRegularSeason: endRegularSeason, releasePlayoffs: releasePlayoffs,
+    mvpLadder: mvpLadder, mvpBoard: mvpBoard, seasonReady: seasonReady, endRegularSeason: endRegularSeason, releasePlayoffs: releasePlayoffs,
     offers: offers, signOffer: signOffer, startNextSeason: startNextSeason,
-    archetypeOf: archetypeOf, potentialOf: potentialOf, exhibition: exhibition, simRestOfGame: simRestOfGame, setMyTend: setMyTend, attrCap: attrCap, previewAttrs: previewAttrs, teamRoster: teamRoster, winChance: winChance, _teamRating: computeRating, leagueLeaders: leagueLeaders,
+    archetypeOf: archetypeOf, potentialOf: potentialOf, exhibition: exhibition, simRestOfGame: simRestOfGame, setMyTend: setMyTend, attrCap: attrCap, previewAttrs: previewAttrs, teamRoster: teamRoster, leagueLeaders: leagueLeaders,
     // extras (not in contract, optional for UI)
     kit: kit, timingFor: timingFor, GameSession: GameSession, ovrFor: ovrFor, jobsOf: jobsOf, roundOut: roundOut, shapeOvr: shapeOvr, physicals: physicals, buildOf: buildOf, weightForBuild: weightForBuild, fmtHeight: fmtHeight, fmtWeight: fmtWeight,
     findPlayer: findPlayer, groupOf: groupOf, capFor: capFor,

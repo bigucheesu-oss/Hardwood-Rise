@@ -1,45 +1,40 @@
-// v142 the best players are ranked by winning (Sim.winChance), not by overall: node tests/best-players.js [summers ahead] [leagues]
-//   no rating is read: with everybody's ratings, overall and Intangibles wiped mid-season the order is the same
-//   it is right: the ranking goes with what a man really adds to an average team in this league, and winners pass bigger names
-//   the first weeks, a new season, a rookie, a free agent, a career, and a save from before v142
+// v143 the best players list goes by MVP rating (Sim.mvpBoard), highest to lowest: node tests/best-players.js [summers ahead] [leagues]
+//   from game 15 on it is the vote's own number: same order and same scores as the MVP ladder the desk and the trophy read
+//   the first weeks lean on last season; a man who misses games drops; a career, a new league, a rookie, the summer
 'use strict';
 const assert = require('node:assert/strict'), path = require('path'), { spawn } = require('node:child_process'), root = path.join(__dirname, '..');
 const db = new Map(); global.localStorage = { getItem: k => db.get(k) || null, setItem: (k, v) => db.set(k, String(v)), removeItem: k => db.delete(k) };
-const S = require(root + '/sim.js'), cp = o => JSON.parse(JSON.stringify(o)), every = st => st.league.teams.flatMap(t => t.roster.map(p => ({ p, t }))), mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
-const nights = (st, n) => { for (let i = 0; i < n && st.phase === 'regular'; i++) S.cmNight(st, { noSave: true, autoEnd: true }); }, order = st => every(st).sort((a, b) => S.winChance(st, b.p).v - S.winChance(st, a.p).v).map(x => x.p.id);
-const corr = (a, b) => { const x = mean(a), y = mean(b); return mean(a.map((v, i) => (v - x) * (b[i] - y))) / Math.sqrt(mean(a.map(v => (v - x) ** 2)) * mean(b.map(v => (v - y) ** 2))); };
-const sound = (st, tag) => { const L = S.leagueLeaders(st); assert.equal(L.length, 25); L.forEach((x, i) => { assert.equal(x.rank, i + 1); assert(x.win && x.win.pct > 45 && x.win.pct < 80, tag + ' ' + x.player.name + ' ' + JSON.stringify(x.win)); if (i) assert(x.win.v <= L[i - 1].win.v, tag); }); every(st).forEach(({ p }) => { const w = S.winChance(st, p); assert(Number.isFinite(w.pct) && w.pct > 30 && w.pct < 80, tag + ' ' + JSON.stringify(w)); }); return L; };
+const S = require(root + '/sim.js'), every = st => st.league.teams.flatMap(t => t.roster.map(p => ({ p, t }))), mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+const nights = (st, n) => { for (let i = 0; i < n && st.phase === 'regular' && !S.seasonReady(st); i++) S.cmNight(st, { noSave: true }); };
+const sound = (st, tag) => {
+  const B = S.mvpBoard(st), L = S.leagueLeaders(st), n = every(st).length + (st.commish ? 0 : 1); assert.equal(B.length, n, tag); assert.equal(new Set(B.map(x => x.id)).size, n);
+  B.forEach((x, i) => { assert(Number.isFinite(x.v) && x.v >= 0 && x.v < 70, tag + ' ' + JSON.stringify(x)); if (i) assert(x.v <= B[i - 1].v, tag + ' goes down'); });
+  L.slice(0, 25).forEach((x, i) => { assert.equal(x.rank, i + 1); assert.equal(x.mvp.v, B[i].v, tag); assert(x.player.ovr > 0); }); return L;
+};
+const ladder = (st, tag) => { const by = {}; S.mvpBoard(st).forEach((x, i) => { by[x.id] = { ...x, i }; }); let last = -1; S.mvpLadder(st).forEach(x => { assert(Math.abs(by[x.id].v - x.score) < 1e-9, `${tag}: ${x.name} ${by[x.id].v} is not ${x.score}`); assert(by[x.id].i > last, tag + ' the same order'); last = by[x.id].i; }); return by; };
 
 if (process.argv[2] === 'league') {
-  const st = S.cmNew({ seed: +process.argv[3], noSave: true }), out = { r: [], ro: [], top: [], passed: [], pos: {}, same: [] };
-  assert(every(st).every(({ p }) => S.winChance(st, p).from === 'guess')); sound(st, 'before the first game');
-  for (let y = 0; y < +process.argv[4]; y++) { for (let i = 0; i < 400 && st.phase !== 'offseason'; i++) S.cmNight(st, { noSave: true, autoEnd: true }); S.cmOffseason(st); }
-  if (+process.argv[4]) { const L = sound(st, 'a new season'); assert(L.filter(x => x.win.from === 'last').length >= 20, 'last season counts on opening night'); }
-  nights(st, 1); sound(st, 'one night'); nights(st, 9); const early = S.leagueLeaders(st).map(x => x.player.id); sound(st, 'ten nights'); nights(st, 72); const L = sound(st, 'a season');
-  out.keep = early.filter(id => L.some(x => x.player.id === id)).length;
-  // what he really adds: the odds of an average team with him in the place of its man at his position
-  const mid = st.league.teams.slice().sort((a, b) => a.rating - b.rating).slice(13, 17), R = every(st).filter(({ p }) => p.im && p.im[0] === st.season && p.im[1] >= 40), real = p => mean(mid.map(t => { const r = t.roster.slice().sort((a, b) => S.skill(b) - S.skill(a)), old = r.find(x => x.pos === p.pos) || r[4], at = l => S._teamRating({ ...t, roster: l }); return at(r.map(x => x === old ? p : x)) - at(r); }));
-  out.r.push(corr(R.map(x => S.winChance(st, x.p).v), R.map(x => real(x.p)))); out.ro.push(corr(R.map(x => x.p.ovr), R.map(x => real(x.p)))); out.top.push(L[0].win.pct); L.slice(0, 10).forEach(x => { out.pos[x.player.pos] = (out.pos[x.player.pos] || 0) + 1; });
-  const byO = every(st).map(x => x.p).sort((a, b) => b.ovr - a.ovr).slice(0, 25).map(p => p.id); out.same.push(L.filter((x, i) => byO[i] === x.player.id).length);
-  L.forEach((x, i) => { const y = L.slice(i + 1).find(z => z.player.ovr >= x.player.ovr + 2); if (y) out.passed.push(x.win.wp - y.win.wp); });
-  // nothing but results: wipe the ratings
-  const was = order(st), q = cp(st); every(q).forEach(({ p }) => { Object.keys(p.attrs).forEach(k => { p.attrs[k] = 60; }); p.ovr = 60; delete p.ib; p.itg = 70; p.eye = 0; });
-  const seen = id => { const p = every(st).find(x => x.p.id === id).p; return p.im && (p.im[10] != null || p.im[1] >= 15); }; assert.deepEqual(order(q).filter(seen), was.filter(seen), 'a rating was read');
+  const st = S.cmNew({ seed: +process.argv[3], noSave: true }), out = { lead: [], keep: [], same: [], open: [], mvp: [] };
+  for (let y = 0; y < +process.argv[4]; y++) { for (let i = 0; i < 400 && st.phase !== 'offseason'; i++) S.cmNight(st, { noSave: true, autoEnd: true }); sound(st, 'the summer'); S.cmOffseason(st); }
+  const open = sound(st, 'opening night').map(x => x.player.id); nights(st, 1); sound(st, 'one night'); nights(st, 7); const early = sound(st, 'eight nights').map(x => x.player.id);
+  for (const k of [7, 20, 25, 22]) { nights(st, k); sound(st, 'night'); ladder(st, `season ${st.season} night ${st.schedule.filter(g => g.played).length}`); }
+  nights(st, 9); assert(S.seasonReady(st)); const L = sound(st, 'a season'), ids = L.map(x => x.player.id), byO = every(st).map(x => x.p).sort((a, b) => b.ovr - a.ovr).slice(0, 25).map(p => p.id);
+  out.keep.push(early.filter(id => ids.includes(id)).length); out.open.push(open.filter(id => ids.includes(id)).length); out.lead.push(L[0].mvp.v, L[24].mvp.v); out.same.push(ids.filter((id, i) => id === byO[i]).length);
+  const first = S.mvpLadder(st)[0].id; S.endRegularSeason(st); out.mvp.push(ids.indexOf(first) + 1); assert(ids.indexOf(first) >= 0 && ids.indexOf(first) < 8, 'the MVP is near the top');
   console.log(JSON.stringify(out)); process.exit(0);
 }
 (async () => {
   const AHEAD = process.argv[2] != null ? +process.argv[2] : 4, N = +process.argv[3] || 4;
   const R = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((ok, no) => { const c = spawn(process.execPath, [__filename, 'league', 5 + i * 23, AHEAD], { stdio: ['ignore', 'pipe', 'inherit'] }); let t = ''; c.stdout.on('data', d => { t += d; }); c.on('exit', x => x ? no(new Error('league ' + i)) : ok(JSON.parse(t))); })));
-  const all = k => R.flatMap(r => r[k]), pos = {}; R.forEach(r => Object.keys(r.pos).forEach(k => { pos[k] = (pos[k] || 0) + r.pos[k]; }));
-  console.log(`${AHEAD} summers ahead, ${N} leagues: goes with what they really add ${mean(all('r')).toFixed(2)} (overall does ${mean(all('ro')).toFixed(2)}), the best man ${mean(all('top')).toFixed(1)}%, ${mean(all('same')).toFixed(1)} of 25 at the rank their overall gives, ${mean(R.map(r => r.keep)).toFixed(0)} of the 25 after 10 nights still there; a man ahead of a better overall wins ${(mean(all('passed')) * 100).toFixed(0)}% more; top tens ${JSON.stringify(pos)}`);
-  assert(Math.min(...all('r')) > 0.7 && mean(all('r')) > mean(all('ro')), 'closer to the truth than the overall'); assert(mean(all('top')) > 60 && mean(all('top')) < 72); assert(mean(all('same')) < 13, 'just the overall again'); assert(mean(all('passed')) > 0.05, 'winners pass bigger names'); assert(Object.keys(pos).length >= 4);
+  const all = k => R.flatMap(r => r[k]);
+  console.log(`${AHEAD} summers ahead, ${N} leagues: first ${mean(R.map(r => r.lead[0])).toFixed(1)}, 25th ${mean(R.map(r => r.lead[1])).toFixed(1)}; the MVP is number ${all('mvp').join(', ')}; ${mean(all('open')).toFixed(0)} of the 25 on opening night and ${mean(all('keep')).toFixed(0)} after 8 nights are there at the end; ${mean(all('same')).toFixed(1)} of 25 where their overall would put them`);
+  assert(mean(all('same')) < 13, 'just the overall again'); assert(mean(all('open')) >= 13 && mean(all('keep')) >= 14, 'the early list makes sense');
 
-  // a trade, a free agent, a save from before v142 (no last-season worth, a league fit without the positions)
-  const st = S.cmNew({ seed: 9, noSave: true }); nights(st, 40); const old = cp(st); every(old).forEach(({ p }) => { if (p.im) p.im.length = 10; }); delete old.league.imf.f.per; sound(old, 'an old save'); nights(old, 3); sound(old, 'and on');
-  const star = S.leagueLeaders(st)[0].player.id, v = S.winChance(st, S.findPlayer(st, star)).v, to = st.league.teams.find(t => !t.roster.some(p => p.id === star)).id; S.cmEdit(st, star, { dest: to }); assert.equal(S.winChance(st, S.findPlayer(st, star)).v, v, 'his results go with him');
-  assert.equal(S.winChance(st, st.player), null);
-  // a career: you are on the list by what you do too
-  const c = S.newCareer({ name: 'Mo Rey', number: 8, position: 'PG', look: { skin: 1, hair: 'buzz', heightIn: 75, weightLb: 195, wingspanIn: 79 }, seed: 12, noSave: true }); const me = () => S.leagueLeaders(c).find(x => x.player.isMe);
-  assert(me() && me().win.from === 'guess'); for (let i = 0; i < 20; i++) { c.player.energy = 90; S.startGame(c).simToEnd(); } assert(me().win.from === 'now' && me().win.g === 20 && me().rank > 0);
+  // a man who has missed most of the season gives up most of his rating
+  const st = S.cmNew({ seed: 9, noSave: true }); nights(st, 60); const x = S.leagueLeaders(st)[0], p = S.findPlayer(st, x.player.id), f = 10 / p.sx.r[0]; p.sx.r = p.sx.r.map(v => v == null ? v : v * f);
+  const y = S.mvpBoard(st).find(z => z.id === p.id); assert(y.v < x.mvp.v * 0.45 && y.v > x.mvp.v * 0.15, x.mvp.v + ' > ' + y.v);
+  // a career: you are on it, by the same number
+  const c = S.newCareer({ name: 'Mo Rey', number: 8, position: 'PG', look: { skin: 1, hair: 'buzz', heightIn: 75, weightLb: 195, wingspanIn: 79 }, seed: 12, noSave: true }), me = () => S.leagueLeaders(c).find(z => z.player.isMe);
+  sound(c, 'a new career'); assert(me() && me().mvp && !me().mvp.a); for (let i = 0; i < 20; i++) { c.player.energy = 90; S.startGame(c).simToEnd(); } sound(c, 'a career'); ladder(c, 'a career'); assert(me().mvp.a.g > 0 && me().rank > 0);
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });

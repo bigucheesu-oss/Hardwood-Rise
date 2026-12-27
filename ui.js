@@ -389,25 +389,24 @@ window.HR = window.HR || {};
   }
   function badges(x) { return (x.superstar ? crownB() : x.star ? starB() : '') + (x.legend ? '<span class="tag lg-mini">LEGEND</span>' : '') + (x.isMe ? '<span class="tag you">YOU</span>' : ''); }
   const ovrBox = (o, cls, lab) => `<div class="ovrb ${cls || ''}" style="--oc:${o === '–' ? 'var(--dim)' : statColor(o)}"><b>${o}</b><small>${lab || 'OVR'}</small></div>`;
-  // v142 (Shine): the best players by winning (Sim.winChance), never by overall
-  const winColor = v => v >= 60 ? '#ffd23f' : v >= 55 ? '#2ec4b6' : v >= 50 ? '#d9893b' : '#ff5a4e';
-  const winHead = t => `<div class="wn-h"><div class="sec">${t}</div><button class="btn qbtn" data-act="winInfo" aria-label="How are they ranked?">?</button></div>`;
-  function openWinInfo() {
-    modal({ title: 'CHANCE TO WIN', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
+  // v143 (Shine): the best players by MVP rating (Sim.mvpBoard), with the overall next to it
+  const mvpHead = t => `<div class="mv-h"><div class="sec">${t}</div><button class="btn qbtn" data-act="mvpInfo" aria-label="What is the MVP rating?">?</button></div>`;
+  function openMvpInfo() {
+    modal({ title: 'MVP RATING', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
       html: `<div class="ti-list">
-        <div class="ti"><b>WHAT IT IS</b><p>Put him on an average team and play another average team. This is how often his team wins. 50 is an average starter, and 60 is a star.</p></div>
-        <div class="ti"><b>WHAT COUNTS</b><p>His stats next to an ordinary player at his position in the same minutes, the score while he is on the floor (+/-), and his team's record times his part in it.</p></div>
-        <div class="ti"><b>WHAT DOESN'T</b><p>His overall and his attributes. A 91 who loses can rank below an 88 who wins.</p></div>
-        <div class="ti"><b>EARLY IN A SEASON</b><p>Last season still counts until he has played a while. A player with no season behind him starts from a guess off his ratings, and it is gone after 15 games.</p></div></div>` });
+        <div class="ti"><b>WHAT IT IS</b><p>The number the MVP vote goes by: 70% his stats, 30% his team's wins. The best players are listed from the highest to the lowest.</p></div>
+        <div class="ti"><b>GAMES MISSED</b><p>A player who has missed a lot of games gets less of it.</p></div>
+        <div class="ti"><b>EARLY IN A SEASON</b><p>For the first 15 games, last season fills in. A player without one starts from his ratings.</p></div>
+        <div class="ti"><b>THE TROPHY</b><p>The MVP also has to play for a top six team in his conference, so number 1 here doesn't always win it.</p></div></div>` });
   }
   // one tappable row for a roster/leaders list
   // o (v141, the commissioner's PLAYERS list): `box` { v, lab } puts another rating in the box, and his overall goes in the text line;
-  // `from` says where a man without a team is; `win` (Sim.winChance) ranks him by winning: the box is his chance, the text the results
+  // `from` says where a man without a team is; `mvp` (a row of Sim.mvpBoard) puts his MVP rating under his overall, and what it comes from in the text
   function personRow(p, team, lead, role, o = {}) {
     const x = person(p, team), key = reg({ p, team }), kit = kitOf(team, x.number);
     const dc = isCm() && !x.isMe && !x.raw.hof ? simQ('declineAge', state, x.raw) : null;   // v88 the commissioner sees when everybody's prime ends
-    const W = o.win;
-    const sub = W ? [x.pos].concat(W.from === 'guess' ? ['Age ' + x.age, 'No games yet'] : W.from === 'last' ? ['Age ' + x.age, 'Last season'] : [Math.round(W.wp * 100) + '% wins', fpm(W.pm, 1)]).join(' · ') : o.box ? [x.pos, 'Age ' + x.age, x.ovr + ' OVR'].join(' · ') : dc ? [x.pos, 'Age ' + x.age, dc.on ? 'Regressing' : 'Regr. ' + dc.at].join(' · ') : [x.pos, ht(x.look.heightIn), x.look.weightLb ? x.look.weightLb + ' lb' : '', x.look.heightIn && lead == null ? 'ws ' + ht(wsOf(x.look)) : ''].filter(Boolean).join(' · ');
+    const M = o.mvp;
+    const sub = M ? [x.pos].concat(M.a ? [f1(M.a.pts) + ' PPG', M.w + '-' + M.l] : ['Age ' + x.age, 'No games yet']).join(' · ') : o.box ? [x.pos, 'Age ' + x.age, x.ovr + ' OVR'].join(' · ') : dc ? [x.pos, 'Age ' + x.age, dc.on ? 'Regressing' : 'Regr. ' + dc.at].join(' · ') : [x.pos, ht(x.look.heightIn), x.look.weightLb ? x.look.weightLb + ' lb' : '', x.look.heightIn && lead == null ? 'ws ' + ht(wsOf(x.look)) : ''].filter(Boolean).join(' · ');
     return `<button class="prow ${x.superstar ? 'sup' : ''} ${x.star ? 'st' : ''} ${x.isMe ? 'me' : ''}" data-act="pcard" data-arg="${key}">
       ${lead != null ? `<span class="pr-rank">${lead}</span>` : `<span class="pr-num" style="background:${kit.primary};color:${onColor(kit.primary)}">${esc(x.number)}</span>`}
       ${pfImg(x.look, kit, 'sm')}
@@ -416,7 +415,7 @@ window.HR = window.HR || {};
         <span class="pr-sub">${lead != null && team ? `<img class="logo xs" src="${logoURL(team)}" alt="">${esc(team.abbr)} · ` : o.from ? esc(o.from) + ' · ' : ''}${esc(sub)}</span>
         <span class="pr-arch t${x.arch.tier || 0}">${tierMark(x.arch)}<span>${esc(x.arch.name)}</span></span>
         ${role ? `<span class="pr-role r-${esc(role.role)}">${esc(role.label)}</span>` : ''}</span>
-      ${W ? `<div class="ovrb wn" style="--oc:${winColor(W.pct)}"><b>${W.pct.toFixed(1)}</b><small>WIN %</small></div>` : o.box ? ovrBox(o.box.v == null ? '–' : o.box.v, 'rt', o.box.lab) : ovrBox(x.ovr)}</button>`;
+      ${M ? `<span class="pr-mvp">${ovrBox(x.ovr)}<span><small>MVP</small><b>${M.v.toFixed(1)}</b></span></span>` : o.box ? ovrBox(o.box.v == null ? '–' : o.box.v, 'rt', o.box.lab) : ovrBox(x.ovr)}</button>`;
   }
   function attrBars(x, compact) {
     const G = AGROUPS();
@@ -3095,8 +3094,8 @@ window.HR = window.HR || {};
       if (!Array.isArray(L)) L = [];
       L = L.filter(e => e && e.player);
       const top = L.filter((e, i) => (e.rank || i + 1) <= 25), rest = L.filter((e, i) => (e.rank || i + 1) > 25);
-      const row = (e, i) => personRow(e.player, e.team || teamById(e.player.teamId), e.rank || i + 1, null, { win: e.win });
-      return `${sub}${leagueDeskCard()}${leadersCard()}${winHead(`BEST ${top.length} PLAYERS · BY CHANCE TO WIN`)}
+      const row = (e, i) => personRow(e.player, e.team || teamById(e.player.teamId), e.rank || i + 1, null, { mvp: e.mvp });
+      return `${sub}${leagueDeskCard()}${leadersCard()}${mvpHead(`BEST ${top.length} PLAYERS · BY MVP RATING`)}
         <div class="plist">${top.map(row).join('') || '<div class="card dim center">No data yet.</div>'}</div>
         ${rest.length ? `<div class="sec">YOUR RANK</div><div class="plist">${rest.map(row).join('')}</div>` : ''}`;
     }
@@ -5735,7 +5734,7 @@ window.HR = window.HR || {};
     cmGo: () => goCommish(), cmExit: () => exitCm(), cmSim: a => cmSim(a), cmStop: () => { if (cmRun) cmRun.stop = true; },
     cmTab: a => { if (a === cmTab) { const b = $('#hub-body', ui); if (b) b.scrollTop = 0; return; } cmTab = a; cmBody(); },
     cmSub: a => { cmSub = a; cmN = 40; cmQ = ''; cmBody(); }, cmPos: a => { cmPos = a; cmN = 40; cmBody(true); }, cmMore: () => { cmN += 60; cmBody(true); },
-    winInfo: () => openWinInfo(), cmQClr: () => { cmQ = ''; cmN = 40; cmBody(true); const i = $('#cm-q', ui); if (i) i.focus(); },
+    mvpInfo: () => openMvpInfo(), cmQClr: () => { cmQ = ''; cmN = 40; cmBody(true); const i = $('#cm-q', ui); if (i) i.focus(); },
     cmSched: () => cmSchedule(), cmMeet: () => cmMatchups(), cmMfSlot: a => { cmMf.slot = +a ? 1 : 0; cmMfDraw(); }, cmMfPick: a => cmMfPick(a), cmCreate: () => cmCreateAct(), cmSkills: (a, b) => cmSkills(a, b), cmNew: () => cmNewAsk(), cmEdit: a => cmEditor(a),
     exhSlot: a => { if (!exhPick) return; exhPick.slot = a === 'b' ? 'b' : 'a'; renderExh(); },
     exhTeam: a => {
@@ -5993,7 +5992,7 @@ window.HR = window.HR || {};
   // (its own save; a career in this browser is never touched): sim a night, a week, to the All-Star break, to the
   // playoffs, the whole season or several seasons; the summers (draft, free agency, trades) run by themselves. Tap any
   // player, EDIT, and change anything; the ADD tab makes new players for any team, free agency or the next draft.
-  let cmTab = 'home', cmSub = 'all', cmPos = 'ALL', cmN = 40, cmRun = null, cmBack = 'title', cmWhere = 'fa', cmQ = '', cmSort = 'win';
+  let cmTab = 'home', cmSub = 'all', cmPos = 'ALL', cmN = 40, cmRun = null, cmBack = 'title', cmWhere = 'fa', cmQ = '', cmSort = 'mvp';
   const CMS = () => simQ('cmStatus', state) || {};
   const isCm = () => !!(state && state.commish);
   const CM_TABS = [['home', 'home', 'HOME'], ['league', 'trophy', 'LEAGUE'], ['teams', 'team', 'TEAMS'], ['players', 'player', 'PLAYERS'], ['add', 'contract', 'ADD']];
@@ -6017,7 +6016,7 @@ window.HR = window.HR || {};
   }
   function enterCm(st) {
     cmBack = state && state.player && !state.commish ? 'hub' : 'title';
-    state = st; cmTab = 'home'; cmSub = 'all'; cmN = 40; cmPos = 'ALL'; cmQ = ''; cmSort = 'win';
+    state = st; cmTab = 'home'; cmSub = 'all'; cmN = 40; cmPos = 'ALL'; cmQ = ''; cmSort = 'mvp';
     renderCm(true);
   }
   function exitCm() {
@@ -6288,7 +6287,7 @@ window.HR = window.HR || {};
   // rating on a player's card (read from the sim's own lists, so a new rating shows up by itself), best first. A name
   // or nickname looks through everybody, wherever he plays; his number is his rank in the league at what it is sorted by.
   const CM_MORE = [['speed', 'Speed', 'SPEED'], ['strength', 'Strength', 'STR'], ['ath', 'Athleticism', 'ATH'], ['iq', 'Basketball IQ', 'IQ'], ['itg', 'Intangibles', 'INTG']];
-  const CM_TOP = [['win', 'Chance to win', 'WIN %'], ['ovr', 'Overall', 'OVR']];
+  const CM_TOP = [['mvp', 'MVP rating', 'MVP'], ['ovr', 'Overall', 'OVR']];
   const cmSortLab = k => { const m = CM_TOP.concat(CM_MORE).find(x => x[0] === k); return m ? { full: m[1], box: m[2] } : { full: ALAB(k), box: SHORT[k] || ALAB(k).slice(0, 6).toUpperCase() }; };
   function cmRate(p, k) {
     let v;
@@ -6301,11 +6300,8 @@ window.HR = window.HR || {};
   }
   const cmFold = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   function cmRanked(where) {
-    const L = (simQ('cmList', state, where) || []).filter(x => cmPos === 'ALL' || x.p.pos === cmPos).map(x => {
-      if (cmSort !== 'win') return { ...x, v: cmRate(x.p, cmSort) };
-      const W = simQ('winChance', state, x.p), win = W && (W.from !== 'guess' || x.where === 'team') ? W : null;   // nobody without a team is ranked before he has played: his row shows his overall
-      return { ...x, win, v: win ? win.pct : null };
-    });
+    const M = {}; if (cmSort === 'mvp') (simQ('mvpBoard', state) || []).forEach(r => { M[r.id] = r; });   // nobody without a team is in the race: his row shows his overall
+    const L = (simQ('cmList', state, where) || []).filter(x => cmPos === 'ALL' || x.p.pos === cmPos).map(x => cmSort === 'mvp' ? { ...x, mvp: M[x.p.id], v: M[x.p.id] ? M[x.p.id].v : null } : { ...x, v: cmRate(x.p, cmSort) });
     const n = v => v == null ? -1 : v;
     return L.sort((a, b) => n(b.v) - n(a.v) || ovrOf(b.p) - ovrOf(a.p));
   }
@@ -6318,18 +6314,18 @@ window.HR = window.HR || {};
     return `${sub}${find}${posBar}<div id="cm-plist">${cmPlayerList()}</div>`;
   }
   function cmPlayerList() {
-    const q = cmFold(cmQ), lab = cmSortLab(cmSort), box = v => cmSort === 'ovr' || cmSort === 'win' ? null : { v, lab: lab.box };
+    const q = cmFold(cmQ), lab = cmSortLab(cmSort), box = v => cmSort === 'ovr' || cmSort === 'mvp' ? null : { v, lab: lab.box };
     let L = cmRanked(q ? undefined : cmSub === 'all' ? 'team' : cmSub), rank = 0;
     L.forEach(x => { if (x.where === 'team') x.rank = ++rank; });
     if (q) { const w = q.split(' '); L = L.filter(x => { const n = ' ' + cmFold(x.p.name) + ' ' + cmFold(x.p.nickname); return w.every(t => n.includes(' ' + t)); }); }
-    const rows = L.slice(0, cmN).map((x, i) => personRow(x.p, x.t, x.where === 'team' ? x.rank : q || cmSort === 'ovr' || cmSort === 'win' ? undefined : i + 1, null, { box: box(x.v), win: x.win, from: q ? { fa: 'Free agent', draft: 'Next draft' }[x.where] : '' })).join('');
+    const rows = L.slice(0, cmN).map((x, i) => personRow(x.p, x.t, x.where === 'team' ? x.rank : q || cmSort === 'ovr' || cmSort === 'mvp' ? undefined : i + 1, null, { box: box(x.v), mvp: x.mvp, from: q ? { fa: 'Free agent', draft: 'Next draft' }[x.where] : '' })).join('');
     const empty = q ? `No ${cmPos === 'ALL' ? 'player' : cmPos} called “${esc(cmQ.trim())}”.`
       : cmSub === 'fa' ? 'No free agents right now. Release anyone to free agency from his card (EDIT), or make one in the ADD tab. Teams bid on free agents every summer.'
       : cmSub === 'draft' ? 'No prospects of yours yet. Make one in the ADD tab: he joins the generated class at the next draft and a team picks him.' : 'Nobody here.';
     const note = q ? '' : cmSub === 'draft' && L.length ? '<p class="dim sm center">These prospects join the generated class at the next draft (after the playoffs). Anyone not picked becomes a free agent.</p>'
       : cmSub === 'fa' && L.length ? '<p class="dim sm center">AI teams sign free agents in the summer. To sign one now, open his card, EDIT and pick a team.</p>' : '';
-    const title = `${q ? `${L.length} FOUND · ` : cmSort === 'win' ? 'BEST PLAYERS · ' : ''}${esc(lab.full.toUpperCase())}${q || cmSort !== 'win' ? ', HIGH TO LOW' : ''}`;
-    const head = !L.length || (!q && cmSort === 'ovr') || (cmSort === 'win' && !L.some(x => x.win)) ? '' : cmSort === 'win' ? winHead(title) : `<div class="sec">${title}</div>`;
+    const title = `${q ? `${L.length} FOUND · ` : cmSort === 'mvp' ? 'BEST PLAYERS · ' : ''}${esc(lab.full.toUpperCase())}${q || cmSort !== 'mvp' ? ', HIGH TO LOW' : ''}`;
+    const head = !L.length || (!q && cmSort === 'ovr') || (cmSort === 'mvp' && !L.some(x => x.mvp)) ? '' : cmSort === 'mvp' ? mvpHead(title) : `<div class="sec">${title}</div>`;
     return `${note}${head}<div class="plist">${rows || `<div class="card dim center">${empty}</div>`}</div>
       ${L.length > cmN ? `<button class="btn wide" data-act="cmMore">SHOW MORE · ${L.length - cmN}</button>` : ''}`;
   }
