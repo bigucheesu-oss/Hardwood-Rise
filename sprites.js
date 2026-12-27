@@ -2318,6 +2318,7 @@ Object.assign(TALL, { dunk2: 10, tomahawk: 12, windmill: 10, dunkrev: 10, poster
 Object.assign(WIDE, { tomahawk: 1, windmill: 1, poster: 1, scoop: 1, revlay: 1, euro: 1 });   // v59 the ball goes out wide   // v11.4 overhead poses get headroom so the ball can go above the head (feet stay anchored)
 // pose 'name@s' = side-on, facing screen-right (v11; only the gaits in SIDE have one, others fall back to the front)
 Object.assign(WIDE, { unc_wind: 1, unc_shove: 1, unc_miss: 1, shoved: 1, tumble: 1, getup: 1 });   // v19
+Object.assign(WIDE, { flex: 1, flexone: 1, roar: 1, pump: 1 }); Object.assign(TALL, { pump: 8 });   // v126
 Object.assign(WIDE, { mom_smack: 1, mom_soft: 1, mom_wag: 1, co_ow: 1 });   // v20
 // v19 a body on the floor. The rig only stands people up, so a lying figure is a standing one (seen from behind, arms
 // thrown out past the head: he is face down) turned a quarter turn, head toward screen-right, and laid on the floor.
@@ -2891,6 +2892,105 @@ function finish(look, kit, q, view) {
   W = 56; CX = 28; TOP = 16;
   try { const fit = fitFor(L, K); c = toCanvas(side ? personSide(L, fit, finS(Q), {}) : person(L, fit, finP(Q), back ? { back: true } : null)); c.near = side ? 0 : NEAR; }
   catch (e) { if (typeof console !== 'undefined') console.warn('HR.Sprites.finish', e); c = null; }
+  finally { W = 40; CX = 20; TOP = 0; }
+  if (!c) return null;
+  if (hcache.size > 700) hcache.delete(hcache.keys().next().value);
+  hcache.set(key, c); return c;
+}
+
+// ---------------------------------------------------------------- v126 going down (Shine: "make players fall the way they got fouled on shots
+// ... they tumble to their left in motion, and if they get fouled and make it they get hyped for the and 1")
+// One fall worked out from numbers, drawn going down to the right of the picture (the scene mirrors it; from behind it comes out the
+// other way round, like every pose that goes somewhere). The rig only stands people up, so he is posed standing and then tipped over.
+//   how  0 over on his side (then a roll, however many quarter turns the engine asks for)   1 back onto the seat of his shorts
+//   st   0 in the air, knocked over (r 0..1)     1 hitting the floor (r 0..1)     2 rolling (r = quarter turns done)
+//        3 on his back (r 0..1)     4 sitting up (r 0..1)     5 sitting there (r = beat; arm: 'flex' 'yell' or nothing)     6 getting up (r 0..1)
+const TQ = 6;   // pictures in each part
+const mixP = (a, b, u) => {   // two standing poses, part way between
+  const o = { f: u < 0.5 ? a.f : b.f };
+  ['x', 'hx', 'c', 'tl', 'hd', 'hdx', 'y'].forEach(k => { o[k] = Math.round(lerpN(a[k] || 0, b[k] || 0, u)); });
+  o.kn = lerpN(a.kn == null ? 0.35 : a.kn, b.kn == null ? 0.35 : b.kn, u);
+  ['fx', 'lift'].forEach(k => { o[k] = [0, 1].map(i => lerpN(a[k] ? a[k][i] : 0, b[k] ? b[k][i] : 0, u)); });
+  o.h = [0, 1].map(i => [lerpN(a.h[i][0], b.h[i][0], u), lerpN(a.h[i][1], b.h[i][1], u), (u < 0.5 ? a : b).h[i][2] || 'm']);
+  if (a.kp || b.kp) { const p = (u < 0.5 ? a : b).kp; if (p) o.kp = p; }
+  return o;
+};
+function tumP(q, D) {
+  const r = q.r || 0, sit = { x: -1, c: D.legLen - 5, kn: 1, fx: [7, 9], kp: [[-5, -5], [6, -4]], f: 'frown', h: [[0.75, 0.82], [0.75, 0.82]] };
+  const K = {
+    up: { c: -1, kn: 0.6, lift: [2, 6], fx: [1, 2], f: 'open', h: [[0.55, -0.35], [0.5, -0.75]] },            // the follow-through he was hit in
+    hit: { x: 2, c: 0, kn: 0.9, lift: [9, 5], fx: [5, 1], f: 'shock', h: [[0.95, -0.5], [0.95, 0.15]] },      // the far leg swept up, the near arm looking for the floor
+    land: { x: 2, c: 2, kn: 1, lift: [8, 4], fx: [5, 3], f: 'shock', h: [[0.95, -0.2], [0.55, -0.8]] },
+    lie: { c: 1, kn: 0.8, lift: [3, 5], fx: [3, 2], f: 'frown', h: [[0.5, 0.55, 'f'], [0.35, -0.92]] },
+    back: { x: 3, hx: -1, c: 2, tl: -1, kn: 0.8, lift: [7, 4], fx: [7, 3], f: 'shock', h: [[0.95, -0.15], [1.0, -0.4]] },
+    butt: { x: 4, c: D.legLen - 5, tl: -2, kn: 1, fx: [9, 6], lift: [7, 2], f: 'shock', h: [[0.9, 0.2], [0.85, 0.8]] },
+    prop: { x: 2, c: D.legLen - 5, kn: 1, fx: [6, 9], kp: [[-5, -5], [6, -4]], f: 'frown', h: [[0.4, 0.6, 'f'], [0.8, 0.85]] },
+    sit,
+    knee: { x: 1, c: Math.round(D.legLen * 0.55), tl: 1, kn: 1, fx: [4, 2], lift: [0, 0], f: 'frown', h: [[0.45, 0.75], [0.12, 0.7, 'f']] },
+    rise: { c: Math.round(D.legLen * 0.2), tl: 1, kn: 0.6, fx: [2, 2], f: 'focus', h: [[0.16, 0.85], [0.16, 0.85]] },
+    stand: { f: q.up ? 'mad_open' : 'focus', h: [[0.06, 0.97], [0.06, 0.97]] }
+  };
+  const side = (ft, ah, x) => Object.assign({ cx: 26, lean: 0, ft, ah }, x || {});
+  if (q.how) {
+    if (q.st === 0) return { v: 0, rot: 18 * sstep(0, 1, r), P: mixP(K.up, K.back, sstep(0, 0.8, r)) };
+    if (q.st === 1) return { v: 0, rot: lerpN(18, 34, sstep(0, 0.7, r)), P: mixP(K.back, K.butt, sstep(0, 0.6, r)) };
+    if (q.st < 4) return { v: 0, rot: lerpN(34, 26, r), P: K.butt };
+    if (q.st === 4) return { v: 0, rot: lerpN(26, 0, sstep(0, 0.8, r)), P: mixP(K.butt, K.sit, sstep(0.2, 0.8, r)) };
+  }
+  if (q.st === 0) return { v: 0, rot: lerpN(0, 48, r * (0.5 + 0.5 * r)), P: mixP(K.up, K.hit, sstep(0, 0.6, r)) };
+  if (q.st === 1) return { v: 0, rot: lerpN(48, 90, r * r * (1.6 - 0.6 * r)), P: mixP(K.hit, K.land, r) };
+  if (q.st === 2) {     // over and over on the floor: his side, his front, the other side, his back
+    const n = Math.floor(r + 0.001), t = r - n, half = [0, 1, 2, 3][n % 4];
+    if (half === 1) return { v: 2, rot: 90, face: -1, P: side([[-3, 3], [2, 1]], [[0.5, -0.75], [0.35, -0.9]]) };   // face down
+    if (half === 3) return { v: 2, rot: 90, face: 1, P: side([[4, 9], [1, 2]], [[0.75, 0.1], [0.3, -0.85]]) };       // on his back, legs coming over
+    return { v: half === 2 ? 1 : 0, rot: 90, P: mixP(K.land, K.lie, half ? 1 : t) };
+  }
+  if (q.st === 3) return { v: 2, rot: lerpN(94, 88, r), face: 1, P: side([[6 - 2 * r, 8 - 5 * r], [3, 4 - 3 * r]], [[0.55, 0.55], [0.2 + 0.2 * r, -0.8 + 1.1 * r]]) };
+  if (q.st === 4) return { v: 3, rot: lerpN(62, 0, sstep(0, 1, r)), P: mixP(K.prop, K.sit, sstep(0.3, 1, r)) };
+  if (q.st === 5) {
+    const b = Math.floor(r) & 1;
+    if (q.arm === 'flex') return { v: 3, rot: 0, P: Object.assign({}, sit, { y: b, tl: b, f: 'mad_open', h: [[0.52, -0.62 + 0.1 * b], [0.52, -0.62 + 0.1 * b]] }) };
+    if (q.arm === 'yell') return { v: 3, rot: 0, P: Object.assign({}, sit, { y: b, hd: -b, f: 'mad_open', h: b ? [[0.5, 0.3], [0.5, 0.3]] : [[0.55, 0.1], [0.55, 0.1]] }) };
+    return { v: 3, rot: 0, P: Object.assign({}, sit, { hd: b }) };
+  }
+  return { v: 3, rot: 0, P: r < 0.45 ? mixP(K.sit, K.knee, r / 0.45) : r < 0.8 ? mixP(K.knee, K.rise, (r - 0.45) / 0.35) : mixP(K.rise, K.stand, (r - 0.8) / 0.2) };
+}
+// a drawn figure tipped over by deg to the right about his hips (px, py). Every pixel of the new picture takes the colour most of
+// it comes from, so the outline stays one line
+function tipBuf(b, deg, px, py, w, h, ox, oy) {
+  const o = new Buf(w, h), a = -deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), N = 3;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const n = []; let none = 0, best = -1, bn = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const dx = x + (i + 0.5) / N - ox, dy = y + (j + 0.5) / N - oy, c = b.g(Math.floor(px + dx * ca - dy * sa), Math.floor(py + dx * sa + dy * ca));
+      if (c === -1) { none++; continue; }
+      const k = n[c] = (n[c] || 0) + (c === OL ? 0.9 : 1); if (k > bn) { bn = k; best = c; }
+    }
+    if (none < 5 && best !== -1) o.s(x, y, best);
+  }
+  return o;
+}
+function tumble(look, kit, q, view) {
+  let pre = look && typeof look === 'object' ? hpre.get(look) : null, L, K;
+  if (!pre || pre.kit !== kit) { L = normLook(look); K = normKit(kit); pre = { kit, L, K, key: JSON.stringify([L, K]) }; if (look && typeof look === 'object') hpre.set(look, pre); }
+  L = pre.L; K = pre.K;
+  const st = q.st | 0, Q = { how: q.how ? 1 : 0, st, r: st === 5 ? Math.floor(q.r || 0) & 1 : st === 2 ? Math.floor(q.r * 2 + 0.001) / 2 : Math.round(clamp(q.r || 0, 0, 1) * TQ) / TQ, arm: q.arm || '', up: st === 6 && q.up ? 1 : 0 }, back = view === 'b';
+  const key = pre.key + 'T' + (back ? 'b' : 'f') + [Q.how, st, Q.r, Q.arm, Q.up].join();
+  let c = hcache.get(key);
+  if (c) { hcache.delete(key); hcache.set(key, c); return c; }
+  W = 56; CX = 28; TOP = 10;
+  try {
+    const D = dims(L), S = tumP(Q, D), v = S.v, left = back, away = v === 3 ? false : v === 1 ? !back : back, hy = D.hipY + (S.P.c || 0) + (S.P.y || 0);
+    // a picture from behind goes down to the left, and so does everything after it: whatever was drawn the other way is turned over
+    const turn = v === 2 ? (S.face > 0) !== left : v === 3 ? left : away !== back, fit = fitFor(L, turn ? Object.assign({}, K, { mir: K.mir ? 0 : 1 }) : K);
+    let b = v === 2 ? personSide(L, fit, S.P, {}) : person(L, fit, S.P, away ? { back: true } : null), rot = S.rot, cx = v === 2 ? 26 : CX;
+    if (turn) { const o = new Buf(b.w, b.h); for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) o.s(b.w - 1 - x, y, b.g(x, y)); b = o; cx = b.w - cx; }
+    const TW = 104, TH = 92, t = tipBuf(b, left ? -rot : rot, cx, hy, TW, TH, TW / 2, 50);
+    // whatever is lowest is what touches the floor
+    let low = -1; for (let y = TH - 1; y >= 0 && low < 0; y--) for (let x = 0; x < TW; x++) if (t.g(x, y) !== -1) { low = y; break; }
+    const o = new Buf(TW, TH); for (let y = 0; y <= low; y++) for (let x = 0; x < TW; x++) { const k = t.g(x, y); if (k !== -1) o.s(x, y + TH - 1 - low, k); }
+    c = toCanvas(o); c.near = 0;
+  } catch (e) { if (typeof console !== 'undefined') console.warn('HR.Sprites.tumble', e); c = null; }
   finally { W = 40; CX = 20; TOP = 0; }
   if (!c) return null;
   if (hcache.size > 700) hcache.delete(hcache.keys().next().value);
@@ -3971,6 +4071,37 @@ Object.assign(POSE, { st_flat: [{ f: 'flat', h: PADH }, { y: 1, f: 'flat', h: PA
   st_laugh: [{ f: 'laugh', h: PADH }, { y: 1, hd: -1, f: 'laugh', h: PADH }], st_shock: [{ f: 'shock', h: PADH }, { y: -1, f: 'shock', h: [[0.3, -0.5], [0.3, -0.5]] }],
   st_mad: [{ f: 'mad', h: PADH }, { y: 1, f: 'mad_open', h: PADH }], st_smirk: [{ f: 'smirk', h: PADH }, { f: 'smirk_open', h: PADH }], st_hype: [{ f: 'open', h: [[0.35, -0.9], [0.35, -0.9]] }, { y: -1, f: 'laugh', h: [[0.45, -0.8], [0.45, -0.8]] }] });
 Object.assign(POSE, { dt_smile: [{ f: 'smile' }], dt_open: [{ f: 'open' }], dt_laugh: [{ f: 'laugh' }], dt_fond: [{ f: 'fond' }], dt_fondo: [{ f: 'fond_open' }], dt_moved: [{ f: 'moved' }], dt_movedo: [{ f: 'moved_open' }], dt_sorry: [{ f: 'sorry' }], dt_mad: [{ f: 'mad' }], dt_mado: [{ f: 'mad_open' }], dt_shock: [{ f: 'shock' }], dt_smirk: [{ f: 'smirk' }], dt_flat: [{ f: 'flat' }], dt_frown: [{ f: 'frown' }] });
+// v126 the and-one: what he does with it once he is on his feet. Always to the crowd (drawn from the front).
+Object.assign(POSE, {
+  // both arms up and squeezed, twice
+  flex: [
+    { c: 1, kn: 0.6, fx: [2, 2], f: 'mad', h: [[0.75, 0.25], [0.75, 0.25]] },
+    { c: 2, kn: 0.7, fx: [3, 3], f: 'mad_open', h: [[0.52, -0.55], [0.52, -0.55]] },
+    { c: 3, tl: 1, kn: 0.8, fx: [3, 3], f: 'mad_open', h: [[0.44, -0.46], [0.44, -0.46]] },
+    { c: 2, kn: 0.7, fx: [3, 3], f: 'mad_open', h: [[0.52, -0.58], [0.52, -0.58]] }
+  ],
+  // one arm up, the other hand slapping it
+  flexone: [
+    { c: 1, kn: 0.5, fx: [2, 2], f: 'smirk', h: [[0.2, 0.6, 'f'], [0.7, 0.1]] },
+    { c: 1, kn: 0.5, fx: [2, 3], f: 'mad_open', h: [[-0.55, 0.12, 'f'], [0.52, -0.58]] },
+    { c: 2, tl: 1, kn: 0.6, fx: [2, 3], f: 'mad_open', h: [[-0.95, -0.05, 'f'], [0.48, -0.52]] },
+    { c: 1, kn: 0.5, fx: [2, 3], f: 'mad_open', h: [[-0.55, 0.12, 'f'], [0.52, -0.6]] }
+  ],
+  // fists down by his hips, everything he has got coming out of his mouth
+  roar: [
+    { c: 2, kn: 0.6, fx: [2, 2], hd: 1, f: 'mad', h: [[0.1, 0.55, 'f'], [0.1, 0.55, 'f']] },
+    { c: 4, tl: 1, kn: 0.8, fx: [4, 4], hd: -1, f: 'mad_open', h: [[0.5, 0.78], [0.5, 0.78]] },
+    { c: 5, tl: 2, kn: 0.9, fx: [4, 4], hd: 0, f: 'mad_open', h: [[0.42, 0.82], [0.42, 0.82]] },
+    { c: 4, tl: 1, kn: 0.8, fx: [4, 4], hd: -1, f: 'mad_open', h: [[0.55, 0.74], [0.55, 0.74]] }
+  ],
+  // the fist pump
+  pump: [
+    { c: 3, kn: 0.7, fx: [2, 3], f: 'mad', h: [[0.45, 0.5], [0.35, 0.65, 'f']] },
+    { c: 1, kn: 0.5, lift: [0, 2], fx: [2, 2], f: 'mad_open', h: [[0.45, 0.45], [0.35, -0.2, 'f']] },
+    { y: -1, lift: [2, 5], kn: 0.6, fx: [1, 2], f: 'mad_open', h: [[0.5, 0.4], [0.22, -0.88]] },
+    { c: 3, kn: 0.7, fx: [2, 3], f: 'mad_open', h: [[0.45, 0.5], [0.38, 0.3, 'f']] }
+  ]
+});
 Object.keys(POSE).forEach(k => { POSES[k] = POSE[k].length; });
 
 // ---------------------------------------------------------------- v48 the team gym (Shine: "make the gym a 3D team gym with
@@ -4114,7 +4245,7 @@ function workout(look, kit, kind, frame) {
 }
 
 HR.Sprites = {
-  stride, finish, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
+  stride, finish, tumble, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
   HPX, heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
   ICONS: Object.keys(ICONS)
 };

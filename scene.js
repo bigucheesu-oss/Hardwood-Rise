@@ -381,6 +381,7 @@ window.HR = window.HR || {};
     return !!SIDE_OK[p];
   }
   var DRV_FLIP = { scoop: 1, revlay: 1, euro: 1, swipe: 1, slide: 1, cross: 1, drive: 1, stumble: 1, fall: 1, frozen: 1, unc_wind: 1, unc_shove: 1, unc_miss: 1, unc_down: 1, shoved: 1, tumble: 1 };   // v19: the La Liga flashback's own poses
+  var TO_US = { celebrate: 1, flex: 1, flexone: 1, roar: 1, pump: 1 };   // always drawn from the front (v126)
   Actor.prototype.updDrv = function (dt) {
     var D = this.drv, cd = this.rm.camDir, cr = this.rm.camRight;
     this.x = this.tx = D.x; this.z = this.tz = D.z; this.y = D.y; this.vy = 0;
@@ -392,7 +393,7 @@ window.HR = window.HR || {};
     else if (dot < (view === 'b' ? -0.15 : -0.35)) view = 'b';
     else view = 'f';
     this.view = view; this.isBack = view === 'b';
-    var key = view === 's' ? p + '@s' : view === 'b' && p !== 'celebrate' ? p + '@b' : p;
+    var key = view === 's' ? p + '@s' : view === 'b' && !TO_US[p] ? p + '@b' : p;
     var fl = 1;
     if (view === 's') fl = rt >= 0 ? 1 : -1;
     else if (DRV_FLIP[p]) {
@@ -404,7 +405,8 @@ window.HR = window.HR || {};
     var fn = D.fq; if (fn) { str = gt = false; view = this.view = vw0; } else { this.fv = null; this.fvl = 0; }   // v94 finTex picks its own view too
     if (!gt) { this.gx = null; this.gg = ''; }
     this.pose = key; this.frame = f; this.near = 0;
-    var fd = fn ? this.finTex(D, fn) : null;
+    var tq = D.tq || null; if (tq) { str = gt = false; view = this.view = vw0; } else this.tv = null;   // v126 a man going down
+    var fd = tq ? this.tumbleTex(D, tq) : fn ? this.finTex(D, fn) : null;
     var tx = fd ? fd.t : p === 'handle' ? (this.handleTex(D.hdl, view === 'b') || this.tex(view === 'b' ? 'dribble@b' : 'dribble', 0)) : this.tex(key, f, fl < 0 && view !== 's');   // v18.1: mirrored frames keep a readable number
     if (fd) { fl = fd.fl; this.pose = p + (this.view === 's' ? '@s' : this.isBack ? '@b' : ''); }   // v94
     else if (p === 'handle') fl = 1;
@@ -487,6 +489,23 @@ window.HR = window.HR || {};
     else { Q.dx = rt * (view === 'b' ? 1 : -1); Q.dy = Math.abs(dot); Q.lean = q.lean * Math.abs(dot); }
     try { c = s.finish(src.look, src.kit, Q, view); } catch (e) { c = null; }
     var t = this.dynTex(c); return t ? { t: t, fl: fl } : null;
+  };
+  // v126 (Shine: "make players fall the way they got fouled"): a man knocked down, drawn from the moment the engine says he is in.
+  // He is seen from the side he had to the camera when he was hit, and goes over to the side of the screen the bump
+  // came from. When that is straight at the camera or away from it, the way he was travelling picks the side.
+  Actor.prototype.tumbleTex = function (D, q) {
+    var s = S(), src = this.src, cd = this.rm.camDir, cr = this.rm.camRight, c = null, kit = src && src.kit;
+    if (!s || typeof s.tumble !== 'function' || !src || !src.look) return null;
+    if (!this.tv) {
+      this.tv = D.fx * cd.x + D.fz * cd.z < -0.15 ? 'b' : 'f';
+      var d = q.dir, g = q.go || d, lt = d[0] * cr.x + d[1] * cr.z, lg = g[0] * cr.x + g[1] * cr.z; if (q.from) lt = lt * 0.4 + q.from[0] * cr.x + q.from[1] * cr.z;
+      if (Math.abs(lt) < 0.2) lt += lg * 0.6;
+      this.tfl = (lt >= 0 ? 1 : -1) * (this.tv === 'b' ? -1 : 1);
+    }
+    this.view = q.st >= 4 ? 'f' : this.tv; this.isBack = this.view === 'b';
+    if (this.tfl < 0) kit = src.mkit || (src.mkit = mirKit(src.kit));   // a mirrored picture keeps a readable number
+    try { c = s.tumble(src.look, kit, q, this.tv); } catch (e) { c = null; }
+    var t = this.dynTex(c); return t ? { t: t, fl: this.tfl } : null;
   };
   // v93 (Shine: "they all look like they're ice skating"): everyone without the ball, and the walk up with it, on legs that
   // hold the floor. The step goes round by the ground he really covered since the last picture, so a foot that is down stays
@@ -2015,7 +2034,7 @@ window.HR = window.HR || {};
       });
       // ref drifts with play, YOU marker
       rm.ref.tx = clamp(ball.p.x * 0.7, -11, 11); rm.ref.speed = 4;
-      mk1.visible = ring.visible = !rm.noMe && !rm.hideMark;
+      mk1.visible = ring.visible = !rm.noMe && !rm.hideMark && !(rm.match && rm.foulCam && !rm.foulCam.isMe);
       mk1.position.set(you.x, you.y, you.z).addScaledVector(rm.camUp, you.h + 0.3 + Math.abs(Math.sin(now * 4)) * 0.12);
       ring.position.set(you.x, 0.02, you.z); ring.material.opacity = 0.45 + Math.sin(now * 5) * 0.2;
       var MC = rm.match && rm.match.mc ? rm.match.mcView() : null, onF = !!(MC && MC.on);
@@ -2160,6 +2179,9 @@ window.HR = window.HR || {};
       setCam(rm, 0, 1.3, 0, 13.5, 4.6, 0, snap); rm.camK = 1.6; return;
     }
     var s = M.off ? M.teams[M.off.team].s : 1, fx = h ? h.x : mb.x, fz = h ? h.z : mb.z;
+    // v126 he went down, or he has something to say about it: in on him, from the side he came from
+    var hm = rm.foulCam = M.phase !== 'live' ? (M.all || []).filter(function (p) { return p.hit && p.hit.on && p.act && (p.act.type === 'down' || p.act.type === 'hype' || p.act.type === 'stagger'); })[0] || null : null;
+    if (hm) { setCam(rm, hm.x, 0.95, hm.z, 5.2, 1.5, Math.atan2(-s * 0.9, -hm.z * 0.08 + 0.32), snap); rm.atk = s; rm.camK = 3.2; return; }
     if (ph === 'inbound' && M.inb) { s = M.teams[M.off.team].s; fx = M.inb.to.x; fz = M.inb.to.z; }
     rm.atk = s;
     // v50 MyCareer play: you are always in the picture. The camera looks between the ball and you, and backs off as you
@@ -2735,8 +2757,14 @@ window.HR = window.HR || {};
       room.tickers.forEach(function (f) { f(dt); });
       updateCamera(dt);
       // v10: a player right in front of the lens (the ref, a defender behind the ball) steps out of the shot
+      // v126 while the camera is in on a man who was fouled, nobody stands between it and him; the ball goes with whoever is carrying it
+      var fm = room.match && room.foulCam, fk = room.foulK = clamp((room.foulK || 0) + (fm ? 4 : -1.6) * dt, 0, 1), fa = null, fx = 0, fz = 0, fd = 0;
+      if (fm) (room.mMap || []).forEach(function (pr) { if (pr[0] === fm) fa = pr[1]; });
+      if (fa) { fx = fa.x - cam.position.x; fz = fa.z - cam.position.z; fd = Math.sqrt(fx * fx + fz * fz) || 1; fx /= fd; fz /= fd; }
       if (room.name === 'arena') room.actors.forEach(function (a) {
-        var dx = a.x - cam.position.x, dz = a.z - cam.position.z, near = dx * dx + dz * dz < (room.cine && room.cine.near != null ? room.cine.near : 4.4);   // v20: a directed close-up may let him stay
+        var dx = a.x - cam.position.x, dz = a.z - cam.position.z, near = dx * dx + dz * dz < (room.cine && room.cine.near != null ? room.cine.near : fm && a.drv && fa === a ? 0 : 4.4 + 6.6 * fk);   // v20: a directed close-up may let him stay
+        if (fa && a !== fa && !near) { var fo = dx * fx + dz * fz; if (fo > 0 && fo < fd - 0.25 && Math.abs(dx * fz - dz * fx) < 0.62) near = true; }
+        if (fk && near && !a.hidden) { var bx = room.ball.p.x - a.x, bz = room.ball.p.z - a.z; if (bx * bx + bz * bz < 0.8 && room.ball.p.y > 0.6) room.ball.mesh.visible = room.ball.refl.visible = room.ball.shadow.visible = false; }
         if (a.hidden || a.simOff || (room.gym && room.us.indexOf(a) < 0 && room.them.indexOf(a) < 0)) near = true;   // v19
         a.mesh.visible = !near; if (a.refl) a.refl.visible = !near; a.shadow.visible = !near;
       });
@@ -2919,12 +2947,12 @@ window.HR = window.HR || {};
       mid(p, D); D.vx = p.vx; D.vz = p.vz; D.fx = p.fx; D.fz = p.fz; D.pose = p.pose; D.frame = p.frame;
       var A = p.act; if (A && A.lat) { D.lx = A.lat[0]; D.lz = A.lat[1]; }
       D.pdir = p.pdir || null; D.hand = p.hand || 1; D.out = p.out || D.hand; D.phase = p.phase; D.acting = !!(p.act || p.co); D.lean = p.lean || 0; D.hdl = p.pose === 'handle' ? p.hdl : null;
-      D.fq = p.fq || null; D.def = !!p.def; D.watch = p === M.ball.holder ? null : p.watch || p.lookAt || null;   // v93
+      D.fq = p.fq || null; D.tq = p.tq || null; D.def = !!p.def; D.watch = p === M.ball.holder ? null : p.watch || p.lookAt || null;   // v93
       D.noSide = !!p.noSide; a.hidden = !!p.hidden;   // v19: a player the scene is told not to draw, or never to draw in profile
     });
     (rm.refMap || []).forEach(function (pr) {
       var r = pr[0], a = pr[1], D = a.drv || (a.drv = {});
-      mid(r, D); D.y = 0; D.fq = null; D.vx = r.vx; D.vz = r.vz; D.fx = r.fx; D.fz = r.fz; D.pose = r.pose; D.frame = r.frame; D.pdir = null; D.hand = 1;
+      mid(r, D); D.y = 0; D.fq = D.tq = null; D.vx = r.vx; D.vz = r.vz; D.fx = r.fx; D.fz = r.fz; D.pose = r.pose; D.frame = r.frame; D.pdir = null; D.hand = 1;
     });
   }
   Scene.startMatch = function (M) {
@@ -3258,6 +3286,9 @@ window.HR = window.HR || {};
     else if (type === 'block') { shake(rm, 0.3); flash(rm, 0.4); }
     else if (type === 'ankles') { if (o.fall) { shake(rm, 0.4); flash(rm, o.team === 0 ? 0.5 : 0.25); } else if (o.byMe) shake(rm, 0.12); }   // v51
     else if (type === 'buzzer') flash(rm, 0.5);
+    else if (type === 'knock') { if (o.fall || o.me || o.byMe) shake(rm, o.fall ? 0.14 + 0.16 * o.hard : 0.08); }   // v126
+    else if (type === 'down') shake(rm, 0.16 + 0.24 * o.hard);
+    else if (type === 'hype') { flash(rm, o.team === 0 ? 0.35 : 0.15); if (rm.crowdCtl && !o.floor) rm.crowdCtl.burst = Math.max(rm.crowdCtl.burst, o.team === 0 ? 0.9 : 0.25); if (rm.street) rm.street.burst = Math.max(rm.street.burst, 1.1); }
     else if (type === 'bump' && (o.me || o.byMe) && !o.post) shake(rm, 0.1);
     else if (type === 'reachteach') { if (o.byMe) shake(rm, 0.15); if (rm.street) rm.street.burst = Math.max(rm.street.burst, 0.9); }   // v56   // v55 contact on the drive
   };

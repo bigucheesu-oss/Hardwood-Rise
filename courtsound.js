@@ -254,6 +254,8 @@
           if (ctx.currentTime != null) floor('n', 3, (o.kind === 'dunk' ? 0.2 : 0.5) * nv, { pan: w.pan, at: ctx.currentTime + (o.kind === 'dunk' ? 0.09 : 0.02), rate: 0.95 + Math.random() * 0.1 });
         } else if (t === 'miss' || t === 'ftmiss' || (t === 'warmnet' && !o.make)) floor('r', 4, 0.6 * nv, { pan: w.pan, rate: 0.94 + Math.random() * 0.12 });
         else if (t === 'block') floor('c', 3, 0.8, { rate: 0.8 });
+        else if (t === 'knock') floor('c', 3, 0.35 + 0.3 * (o.hard || 0), { rate: 0.7 });   // v126 two bodies, and the floor
+        else if (t === 'down') { floor('d', 3, 0.3 + 0.35 * (o.hard || 0), { rate: 0.62 }); i = S.M.all.filter(function (p) { return p.name === o.who; })[0]; if (i) { i._sq = -9; squeak(i, 0.9, true); } }
         else if (t === 'steal' || t === 'reachteach') floor('c', 3, 0.4, { rate: 1.05 });
         else if (t === 'ankles' || t === 'crossed' || (t === 'move' && /step|snatch|side/.test(o.move || ''))) { i = S.M.ball.holder; if (i) { i._sq = -9; squeak(i, 1, true); } }
       }
@@ -273,6 +275,8 @@
       else if (t === 'charge' || (t === 'violation' && h != null)) { hush(); if (h == null || (t === 'charge' ? o.team === h : o.team !== h)) pop('y', 3, 0.6); else mur('B0', 0.5); }
       else if (t === 'foul') { hush(); i = S.M.all.filter(function (p) { return p.name === o.by; })[0]; if (i && h != null && i.team === h && Math.random() < 0.5 + late()) mur('B0', 0.3 + 0.25 * late()); }
       else if (t === 'ankles') { if (o.fall) { pop('o', 2, 1); hype(0.2); } }
+      else if (t === 'down') { if (o.hard > 0.3) pop('o', 2, 0.25 + 0.4 * o.hard); }   // v126
+      else if (t === 'hype') { if (h == null || o.team === h) { pop(o.floor ? 'y' : 'R', 3, 0.5 + 0.25 * late()); hype(0.12); } }
       else if (t === 'oop') S.swell = 1;
       else if (t === 'fire') { if (o.on) { if (h !== 1) pop('R', 3, 0.7); hype(0.25); } }
       else if (t === 'rebound') { if (o.off && o.team === h) mur(pick('y', 3), 0.2); }

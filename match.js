@@ -288,7 +288,7 @@
       }
     }
   };
-  function down(p) { return !!(p.act && p.act.type === 'ankle' && p.act.kind === 'fall'); }
+  function down(p) { return !!(p.act && (p.act.type === 'ankle' && p.act.kind === 'fall' || p.act.type === 'down')); }
   function shooting(p) { return !!(p.act && p.act.type === 'shot'); }
   function wt(m, p) { return (p.anchor ? 0.2 : shooting(p) ? 0.3 : m.ball.holder === p ? (p.drive ? 0.7 : 0.4) : p.guardBall ? 0.6 : 1) * (p.push || 1); }
   // v91 (Shine): the ball rides in the outside hand on a drive: the lead side when he is going across, away from the man
@@ -5794,7 +5794,7 @@
     var m = this, T = m.teams[p.team], hx = T.s * HX, b = m.ball, S = b.shot, h = tall(p), up = clamp(V.r1, 0.3, 1);
     V.st = 2; V.yR = Math.max(p.y, 0.05); V.r = 0;
     if (V.dunk) {
-      var on = S && S.make && HANG[V.fin] && dHoop(p, hx) < 0.95;
+      var on = S && S.make && HANG[V.fin] && dHoop(p, hx) < 0.95 && !(p.hit && p.hit.fall);   // v126 knocked out of the air: he never gets to hang on it
       if (S) { b.y = S.ay = p.y + h + 0.13; var rx = hx - p.x, rl = hyp(rx, p.z) || 1; b.x = S.ax = p.x + rx / rl * Math.min(0.3, rl); b.z = S.az = p.z - p.z / rl * Math.min(0.3, rl); S.T = 0.13; S.apex = 0; }
       if (on) {   // he hangs on it for a moment: carried under the rim by the speed he came in with, and back
         V.st = 3; V.th = 0; V.hT = HANG[V.fin] * (0.8 + 0.45 * m.R()); V.sw0 = clamp(0.35 + hyp(p.vx, p.vz) * 0.12, 0.4, 0.95); V.sw = V.sw0;
@@ -6819,6 +6819,151 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   };
   var bdOff = MP._offense;
   MP._offense = function (T, D, dt) { if (this._deepLook(T)) return; return bdOff.apply(this, arguments); };
+
+  // ------------------------------------------------------------------ v126 (Shine): THE FOUL YOU CAN SEE
+  // "Make players fall the way they got fouled on shots, like if they go for a layup and get bumped from their left they tumble to
+  // their left in motion, and if they get fouled and make it they get hyped for the and 1, stronger players dont fall that often if
+  // it wasnt a foul with too much momentum but still flex after getting the and 1". One rule for everybody.
+  //   the bump    where the man who fouled him is when the ball leaves his hand: which side of him, or square in front
+  //   how hard    how fast they come together, how fast the shooter is going himself, and how far off the floor he is
+  //   his grip    his own Strength, and his Strength against the other man's (_muscle). A strong man stays up through an ordinary
+  //               bump and goes down when it is a hard one; a light one goes down most of the time
+  // Then: he goes down on the side it came from, still carrying his drive, and slides (hard ones roll him over first), or takes a
+  // stumble that way, or doesn't move at all. Hit square in the chest at no speed he sits down backwards.
+  // If it went in he lets everybody know: on the floor, on his feet, or both. Strong men flex.
+  // Only what you see: the call, the shot and the free throws are decided where they always were, and none of the game's dice are used.
+  var HIT_SIDE = 1;                       // 1 he goes down toward the side the bump came from, -1 away from it
+  var MINE = { down: 1, stagger: 1, hype: 1 }, HYPE_T = 1.25;
+  Object.assign(NF, { flex: 4, flexone: 4, roar: 4, pump: 4, shoved: 2 });
+  function vis(m) { var s = m.visS || (m.visS = 1 + Math.floor(Math.abs(m.all.reduce(function (t, p) { return t * 31 % 99991 + Math.abs(p.x) * 997 + (p.str || 60); }, 7)) % 2147483000)); return (m.visS = s * 16807 % 2147483647) / 2147483647; }
+  function busy(p) { return !!(p.act && MINE[p.act.type]); }
+  // how a bump on a shooter comes out: { fall, how, dir, hard, stag }
+  MP._bumpOf = function (p, d) {
+    var m = this, sp = hyp(p.vx, p.vz), f = sp > 1.2 ? unit2(p.vx, p.vz) : m._toRim(p), r = rightOf(f), n = unit2(d.x - p.x, d.z - p.z);
+    var side = n[0] * r[0] + n[1] * r[1], front = n[0] * f[0] + n[1] * f[1], close = Math.max(0, (p.vx - d.vx) * n[0] + (p.vz - d.vz) * n[1]);
+    var sd = Math.abs(side) > 1e-6 ? (side > 0 ? 1 : -1) : vis(m) < 0.5 ? 1 : -1;
+    var imp = 0.5 * close + 0.32 * sp + 1.2 * Math.min(p.y, 1), grip = ((p.str || 60) - 60) / 36 + 0.5 * m._muscle(p, d);
+    var pf = 1 / (1 + Math.exp(-(1.15 * (imp - 1.9) - 1.75 * grip))), hard = clamp((imp - 1.7) / 1.8, 0, 1), how = front > 0.55 && sp < 2.6 ? 1 : 0;
+    var dir = how ? unit2(-n[0] + r[0] * sd * HIT_SIDE * 0.3, -n[1] + r[1] * sd * HIT_SIDE * 0.3) : [r[0] * sd * HIT_SIDE, r[1] * sd * HIT_SIDE];
+    return { by: d, imp: imp, grip: grip, pf: pf, hard: hard, how: how, dir: dir, from: n, go: f, fall: vis(m) < pf, stag: vis(m) < clamp(0.75 - 0.5 * grip + 0.2 * (imp - 2), 0.08, 0.95), res: null, t: m.time };
+  };
+  var ftvRel = MP._releaseShot;
+  MP._releaseShot = function (p) {
+    var m = this, A = p.act; p.hit = null; ftvRel.call(m, p);
+    var S = m.ball.shot; if (!A || !S || S.by !== p || !S.foul || !S.fouler || m.warm || Object.prototype.hasOwnProperty.call(m, '_foul')) return;   // (a flashback runs its own play)
+    p.hit = m._bumpOf(p, S.fouler);
+  };
+  // the moment of it: a few hundredths after the ball is gone
+  MP._knock = function (p) {
+    var m = this, K = p.hit, d = K.by, A = p.act, away = unit2(d.x - p.x, d.z - p.z), v = [p.vx, p.vz], h = 0.5 + 0.9 * K.hard;
+    K.on = true; m._ev('knock', { who: p.name, by: d.name, team: p.team, fall: K.fall, hard: K.hard, me: p.isMe && !m.autoMe, byMe: d.isMe && !m.autoMe });
+    d.vx += away[0] * (0.8 + h); d.vz += away[1] * (0.8 + h); if (d.y <= 0 && !(d.act && d.act.type === 'contest')) d.stun = Math.max(d.stun, 0.1 + 0.15 * K.hard);   // the man who hit him comes off it too
+    if (!K.fall) return;
+    if (K.how) { p.vx = v[0] * 0.15 + K.dir[0] * (1 + h); p.vz = v[1] * 0.15 + K.dir[1] * (1 + h); }
+    else { p.vx = v[0] * 0.85 + K.dir[0] * h; p.vz = v[1] * 0.85 + K.dir[1] * h; }
+    p.vy = Math.min(p.vy, 0.6); var air = Math.max(0.22, (p.vy + Math.sqrt(p.vy * p.vy + 2 * 13 * Math.max(0, p.y))) / 13);
+    var roll = !K.how && K.hard > 0.45 && hyp(p.vx, p.vz) > 2.4 ? 3 : 0;
+    p.act = { type: 'down', pose: 'fall', frame: 0, t: 0, st: 0, s: 0, how: K.how, roll: roll, air: air, lie: K.how ? 0.14 : 0.24 + 0.3 * K.hard, pdir: K.dir, hit: K, arm: '' };
+    p.act.T = air + 0.16 + roll * 0.13 + p.act.lie + 0.3 + 0.4 + 0.5;
+    p.fq = null; p.stun = 0;
+  };
+  // which one he does. Strong men flex; anybody else lets it out one way or another, a showman a little more often with one arm up
+  MP._hypeOf = function (p) {
+    var big = clamp(((p.str || 60) - 62) / 22, 0, 1), W = { flex: 0.25 + 2.2 * big, flexone: 0.45 + 0.6 * big + 0.3 * Math.max(0, tk(p, 'flashy')), roar: 0.7, pump: 0.8 * (1 - 0.7 * big) }, t = 0, k, x;
+    for (k in W) t += W[k]; x = vis(this) * t; for (k in W) if ((x -= W[k]) <= 0) return k; return 'flex';
+  };
+  MP._hype = function (p, T) {
+    var m = this, K = p.hit; p.act = { type: 'hype', pose: m._hypeOf(p), frame: 0, t: 0, T: T || HYPE_T }; if (K) K.hyped = true;
+    p.vx *= 0.3; p.vz *= 0.3; m._ev('hype', { who: p.name, team: p.team, pose: p.act.pose, me: p.isMe && !m.autoMe });
+  };
+  // where he was told to go while he was busy
+  function sendOn(m, p) { if (m.phase === 'ft' && m.ftS && m.ftS.set) { var a = {}; m.all.forEach(function (q) { a[q.id] = [q.tx, q.tz, q.gait, q.lookAt]; }); m._ftSpots(); m.all.forEach(function (q) { var o = a[q.id]; if (q !== p && o) { q.tx = o[0]; q.tz = o[1]; q.gait = o[2]; q.lookAt = o[3]; } }); } else setT(p, p.x, p.z, 'walk'); }
+  MP._hitTick = function (p) {
+    var m = this, K = p.hit, A = p.act; if (!K) return;
+    if (m.phase === 'final' || m.phase === 'break' || m.phase === 'check' || m.time - K.t > 9) { if (!busy(p)) p.hit = null; return; }
+    if (!K.on) { if (m.time - K.t >= (A && A.v94 ? 0.05 : 0.08)) m._knock(p); return; }
+    if (A || p.y > 0) return;
+    if (!K.fall && !K.stood) {      // he has come down on his feet
+      K.stood = true; if (K.stag) { p.act = { type: 'stagger', pose: 'shoved', frame: 0, t: 0, T: 0.34 + 0.16 * K.hard, pdir: K.dir }; p.vx = p.vx * 0.5 + K.dir[0] * (1.1 + K.hard); p.vz = p.vz * 0.5 + K.dir[1] * (1.1 + K.hard); return; }
+    }
+    if (K.res == null) return;      // it is still up there: he watches it
+    if (K.res && !K.hyped) { m._hype(p); return; }
+    p.hit = null; sendOn(m, p);
+  };
+  var ftvTick = MP.tick;
+  MP.tick = function (dt) { var m = this, r = ftvTick.apply(m, arguments), i, L = m.all; for (i = 0; i < L.length; i++) if (L[i].hit) { var A = L[i].act; m._hitTick(L[i]); if (L[i].act !== A) m._anim(L[i], 0); } return r; };
+  var ftvAct = MP._act;
+  MP._act = function (p, dt) {
+    var m = this, A = p.act; if (!busy(p)) return ftvAct.call(m, p, dt);
+    A.t += dt;
+    if (A.type === 'stagger') { A.frame = A.t < A.T * 0.5 ? 1 : 0; if (A.t >= A.T) p.act = null; return; }
+    if (A.type === 'hype') { A.frame = A.t < 0.13 ? 0 : 1 + Math.floor((A.t - 0.13) * 7) % 3; if (A.t >= A.T) p.act = null; return; }
+    var K = A.hit, D = [A.air, 0.16, A.roll * 0.13, A.lie, 0.3, A.hold || 0.35, 0.5]; A.s += dt;
+    if (A.st === 5 && !A.hold) {    // sitting there: did it go in?
+      if (K.res == null && A.s < 1.6) return;
+      A.hold = 0.3; A.s = 0;
+      if (K.res) { A.arm = vis(m) < 0.3 + 0.5 * clamp(((p.str || 60) - 55) / 30, 0, 1) ? 'flex' : vis(m) < 0.75 ? 'yell' : ''; if (A.arm) { A.hold = 0.75; K.hyped = vis(m) < 0.35; m._ev('hype', { who: p.name, team: p.team, pose: A.arm, floor: true, me: p.isMe && !m.autoMe }); } }
+      return;
+    }
+    if (A.s < D[A.st] || (A.st === 0 && p.y > 0)) return;
+    A.s = 0; A.st++; if (A.st === 1) m._ev('down', { who: p.name, team: p.team, hard: K.hard, me: p.isMe && !m.autoMe });
+    if (A.st === 2 && !A.roll) A.st = 3;
+    if (A.st > 6) p.act = null;
+  };
+  // he goes where the bump and his own speed take him, and the floor stops him
+  var ftvMove = MP._move;
+  MP._move = function (p, dt) {
+    var m = this, A = p.act; if (!busy(p)) return ftvMove.call(m, p, dt);
+    var sp = hyp(p.vx, p.vz), air = p.y > 0 || (A.type === 'down' && A.st === 0), dec = air ? 0.6 : A.type === 'down' ? (A.st === 2 ? 4 : A.st < 5 ? 6.5 : 12) : A.type === 'stagger' ? 5 : 14, k = sp > 0 ? Math.max(0, sp - dec * dt) / sp : 0;
+    p.vx *= k; p.vz *= k; p.x += p.vx * dt; p.z += p.vz * dt;
+    var X = BASE + (A.type === 'down' ? 0.3 : -0.25), Z = SIDE + (A.type === 'down' ? 0.3 : -0.25);
+    if (Math.abs(p.x) > X) { p.x = p.x < 0 ? -X : X; p.vx = 0; } if (Math.abs(p.z) > Z) { p.z = p.z < 0 ? -Z : Z; p.vz = 0; }
+    if (p.y > 0 || p.vy > 0) { p.vy -= 13 * dt; p.y = Math.max(0, p.y + p.vy * dt); if (p.y <= 0) p.vy = 0; }
+    if ((A.type === 'down' && A.st >= 4) || A.type === 'hype') {   // up the floor, at everybody watching
+      var a = Math.atan2(p.fz, p.fx), da = Math.atan2(-p.z * 0.3, -m.teams[p.team].s * 3) - a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      a += clamp(da, -9 * dt, 9 * dt); p.fx = Math.cos(a); p.fz = Math.sin(a);
+    }
+    p.going = false; p.hist.push(p.x, p.z); if (p.hist.length > HISTN) p.hist.splice(0, 2);
+  };
+  // the moment he is in, for whoever draws him (HR.Sprites.tumble)
+  var ftvAnim = MP._anim;
+  MP._anim = function (p, dt) {
+    var m = this, A = p.act, K = p.hit; ftvAnim.call(m, p, dt); p.tq = null;
+    if (A && A.type === 'down') {
+      var D = [A.air, 0.16, 0.13, A.lie, 0.3, 1, 0.5], st = A.st;
+      p.fq = null; p.pose = 'fall'; p.frame = st < 5 ? Math.min(4, st + 1) : 5; p.pdir = A.pdir;
+      p.tq = { how: A.how, st: st, r: st === 5 ? A.s * 5.5 : A.s / D[st], arm: A.arm, dir: A.pdir, from: A.how ? null : [K.from[0] * HIT_SIDE, K.from[1] * HIT_SIDE], go: K.go, up: K.res ? 1 : 0 };
+    } else if (K && K.on && !K.fall && p.fq && p.fq.st >= 2 && p.fq.st !== 3) p.fq.lean = clamp(m._sideOf(p, K.dir) * (0.35 + 0.5 * K.hard) * clamp((m.time - K.t) / 0.12, 0, 1), -1, 1);   // he felt it
+  };
+  // nobody stands on him: a man on the floor is stepped round, and whoever is on the spot he slides into gives way
+  var ftvSep = MP._separate;
+  MP._separate = function () {
+    ftvSep.call(this); var m = this, L = m.all, dead = m.phase !== 'live', i, j, p, q, dx, dz, d, o, R = dead ? 1.15 : 0.72, s;
+    for (i = 0; i < L.length; i++) { p = L[i]; if (!p.hit || !p.act || !(p.act.type === 'down' || (dead && p.act.type === 'hype'))) continue;
+      s = m.teams[p.team].s;
+      for (j = 0; j < L.length; j++) {
+        q = L[j]; if (q === p || q.y > 0.5 || down(q)) continue; dx = q.x - p.x; dz = q.z - p.z; d = hyp(dx, dz);
+        if (d < R) { if (d < 1e-3) { dx = -p.hit.dir[0]; dz = -p.hit.dir[1]; d = 1; } o = Math.min(dead ? 0.03 : 0.06, R - d); q.x += dx / d * o; q.z += dz / d * o; }
+        else if (dead && -dx * s > 0 && -dx * s < 2.6 && Math.abs(dz) < 1) q.z += (dz >= 0 ? 1 : -1) * 0.025;   // they give him room up the floor
+        else continue;
+        if (!q.oob) { q.x = clamp(q.x, -BASE + 0.25, BASE - 0.25); q.z = clamp(q.z, -SIDE + 0.25, SIDE - 0.25); }
+      } }
+  };
+  // a whistle doesn't stand him up
+  ['_stopAll', '_inbound', '_stTake', '_stFinal', '_endPeriod'].forEach(function (k) {
+    var f = MP[k];
+    MP[k] = function () {
+      var m = this, on = m.all.filter(busy).map(function (p) { return [p, p.act]; }), r = f.apply(m, arguments);
+      on.forEach(function (u) { if ((!u[0].act || k === '_stFinal') && m.ball.holder !== u[0]) u[0].act = u[1]; });
+      if (k === '_stTake' && m._stCheck) m.all.forEach(function (p) { var K = p.hit; if (!K) return; var A = p.act, left = A && A.type === 'down' ? A.T - A.t : K.fall && !K.on ? 2.6 : 0.3; m._stCheck.at = Math.max(m._stCheck.at, m.time + left + (K.res ? HYPE_T : 0) + 0.2); });   // in the park he gets his moment before the check
+      return r;
+    };
+  });
+  var ftvLand = MP._shotLands;
+  MP._shotLands = function () { var S = this.ball.shot, p = S && !S.ft ? S.by : null, K = p && p.hit; if (K) K.res = S.make ? 1 : 0; return ftvLand.apply(this, arguments); };
+  // the line waits for him
+  var ftvReady = MP._ftReady;
+  MP._ftReady = function () { var m = this, on = m.ftS && m.ftS.by; return on && (busy(on) || on.hit) && (!m.adm || m.adm.total < 12) ? false : ftvReady.call(m); };
 
   Match.NF = NF; Match.HX = HX; Match.COURT = { HX: HX, BASE: BASE, SIDE: SIDE, R3: R3, C3Z: C3Z, FTD: FTD, LANE_L: LANE_L, LANE_W: LANE_W }; Match.contestLabel = contestLabel;
   HR.Match = Match;
