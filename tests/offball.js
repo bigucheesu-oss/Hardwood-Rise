@@ -7,7 +7,7 @@
 //   your own player is never moved by it: he only counts as standing where he stands
 'use strict';
 const path = require('path'), root = path.join(__dirname, '..'), assert = require('node:assert/strict'), hy = Math.hypot; global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }; global.window = global; global.HR = {};
-for (const f of ['tools', 'sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match']) require(path.join(root, f + '.js'));
+for (const f of ['tools', 'impact', 'sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match']) require(path.join(root, f + '.js'));
 const S = HR.Sim, AHEAD = process.argv[2] != null ? +process.argv[2] : 5, N = +process.argv[3] || 24, FROM = +process.argv[4] || 0, cp = o => JSON.parse(JSON.stringify(o)), near = (a, lo, hi, m) => assert(a >= lo && a <= hi, `${m}: ${a.toFixed(2)} is not in ${lo}..${hi}`);
 const L = S.cmNew({ seed: 29, noSave: true }); for (let y = 0; y < AHEAD; y++) { for (let i = 0; i < 400 && L.phase !== 'offseason'; i++) S.cmNight(L, { noSave: true, autoEnd: true }); S.cmOffseason(L); }
 const fives = L.league.teams.map(t => S.teamRotation(L, t.id).map(r => t.roster.find(p => p.id === r.starter.id)));

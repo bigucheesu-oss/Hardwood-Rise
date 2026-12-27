@@ -19,9 +19,9 @@ const stars = [], wins = [], line = [], col = [], top = [];
 for (let y = 0; y < 3; y++) {
   run(() => st.phase !== 'regular');
   const L = S.cmList(st, 'team').map(({ p, t }) => ({ p, t, a: S.seasonAvg(st, p) }));
-  L.forEach(x => { assert.equal(x.p.ovr, S.ovrFor(x.p.attrs, x.p.pos)); if (x.p.ovr >= 88) stars.push(x.p); if (x.a && x.a.g >= 55 && x.a.min >= 28 && x.a.pts >= 22) line.push(x); });
+  L.forEach(x => { assert.equal(S.skill(x.p), S.ovrFor(x.p.attrs, x.p.pos)); if (S.skill(x.p) >= 88) stars.push(x.p); if (x.a && x.a.g >= 55 && x.a.min >= 28 && x.a.pts >= 22) line.push(x); });
   const w = st.league.teams.map(t => t.w); wins.push({ sd: sd(w), hi: Math.max(...w), lo: Math.min(...w) });
-  st.league.teams.forEach(t => top.push([t.roster[0].ovr, t.w]));
+  st.league.teams.forEach(t => top.push([Math.max(...t.roster.map(S.skill)), t.w]));
   st.col.pl.forEach(k => { const n = k.S[0]; if (n >= 15 && k.S[2] / n >= 24 && k.s2 >= 9) col.push({ p: k.p, pts: k.S[3] / n, reb: k.S[4] / n, ast: k.S[5] / n }); });
   if (y < 2) { run(() => st.phase === 'offseason'); S.cmOffseason(st); }
 }

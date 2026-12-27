@@ -106,7 +106,7 @@
     var reb = n(at(a, 'reb'), 40, 95), pd = n(at(a, 'perD'), 40, 95), idf = n(at(a, 'intD'), 40, 95), stl = n(at(a, 'steal'), 40, 95), blk = n(at(a, 'block'), 40, 95);
     var tall = n(h, 74, 84), qk = n(spd, 50, 92), sg = n(str, 40, 95), jump = Math.max(mid, thr);
     var cmp = (trait(pl, 'composure') - 50) / 30, hus = (trait(pl, 'hustle') - 50) / 30, cps = (trait(pl, 'compassion') - 50) / 30;
-    var ovr = n(+pl.ovr || 65, 58, 92), star = pl.superstar ? 1 : pl.star ? 0.6 : ovr * 0.5;
+    var ovr = n((+pl.ovr || 65) - (pl.ib || 0), 58, 92), star = pl.superstar ? 1 : pl.star ? 0.6 : ovr * 0.5;
     var id = idOf(pl);
     // the persona: one dial for how aggressive he is, one for flair (does he play with his food), and his hand
     var agg = bell(id + ':agg'), flair = bell(id + ':flair'), lefty = hash(id + ':hand') < 0.13;
@@ -170,7 +170,7 @@
   function sig(pl) {
     var a = pl.attrs || {}, s = '', t = pl.traits || {}, ov = pl.tendOv || null;
     for (var k in a) s += a[k] + ',';
-    return s + '|' + ((pl.look && pl.look.heightIn) || '') + '|' + ((pl.look && pl.look.weightLb) || '') + '|' + (pl.pos || pl.position) + '|' + t.composure + t.hustle + t.compassion + '|' + (pl.ovr || '') + (pl.star ? 's' : '') + (pl.superstar ? 'S' : '') + '|' + (ov ? JSON.stringify(ov) : '');
+    return s + '|' + ((pl.look && pl.look.heightIn) || '') + '|' + ((pl.look && pl.look.weightLb) || '') + '|' + (pl.pos || pl.position) + '|' + t.composure + t.hustle + t.compassion + '|' + ((pl.ovr || 0) - (pl.ib || 0)) + (pl.star ? 's' : '') + (pl.superstar ? 'S' : '') + '|' + (ov ? JSON.stringify(ov) : '');
   }
   // the tendencies of one player (0..100 each). Cheap to call again: cached on his id + ratings.
   function of(pl) {

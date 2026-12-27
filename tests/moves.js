@@ -7,7 +7,7 @@
 const path = require('path'), root = path.join(__dirname, '..'), assert = require('node:assert/strict'), hy = Math.hypot, DT = 1 / 60;
 const db = new Map(); global.localStorage = { getItem: k => db.get(k) || null, setItem: (k, v) => db.set(k, v), removeItem: k => db.delete(k) };
 global.window = global; global.HR = {}; global.ImageData = function (d, w, h) { this.data = d; this.width = w; this.height = h; };
-for (const f of ['tools', 'sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match', 'sprites']) require(root + '/' + f + '.js');
+for (const f of ['tools', 'impact', 'sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match', 'sprites']) require(root + '/' + f + '.js');
 const S = HR.Sim, Match = HR.Match, Coach = HR.Coach, M = HR.Sprites.MOVES, PASS = Match.PASS, AHEAD = process.argv[2] != null ? +process.argv[2] : 5, GAMES = +process.argv[3] || 4, clone = x => JSON.parse(JSON.stringify(x));
 const L = S.cmNew({ seed: 33, noSave: true });
 for (let y = 0; y < AHEAD; y++) { for (let i = 0; i < 400 && L.phase !== 'offseason'; i++) S.cmNight(L, { noSave: true, autoEnd: true }); S.cmOffseason(L); }

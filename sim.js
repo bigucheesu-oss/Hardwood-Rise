@@ -380,6 +380,73 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   try { if (typeof window === 'undefined' && typeof require === 'function') nodeTools = require('./tools.js'); } catch (e) { nodeTools = null; }
   function ToolsMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Tools) || nodeTools; }
   function setTools(p) { return ToolsMod().set(p, ovrFor); }
+  // ------------------------------------------------------------------ v138: Intangibles (impact.js), the rating the games give
+  // p.itg is the rating (25-99, 70 = exactly what his other ratings promise), p.ib what it adds to his overall, p.eye what
+  // his results are worth to a coach or a GM (OVR points), p.im the season it is read from. So there are three numbers:
+  //   p.ovr        what everybody sees: the 13 ratings and his Intangibles
+  //   skill(p)     the 13 ratings alone: how good a team is on the floor, how he grows and declines
+  //   eyeOvr(p)    what a coach or a GM goes by: the ratings and his results, the stat sheet counting more than in p.ovr
+  var nodeImpact = null;
+  try { if (typeof window === 'undefined' && typeof require === 'function') nodeImpact = require('./impact.js'); } catch (e) { nodeImpact = null; }
+  function ImpactMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Impact) || nodeImpact; }
+  function skill(p) { return (p.ovr || 0) - (p.ib || 0); }
+  function setOvr(p, sk) { p.ib = clamp(sk + ImpactMod().bonus(p.itg), 25, 99) - sk; p.ovr = sk + p.ib; if (!p.ib) delete p.ib; return p; }
+  function eyeOvr(p) { return skill(p) + (p.eye || 0); }
+  function mySkill(st) { var p = st.player; return hasBuild(p) ? buildOvr(p.attrs, p.build) : ovrFor(p.attrs, posOf(p)); }
+  function myEye(st) { return mySkill(st) + (st.player.eye || 0); }
+  function offenseOf(a) { var j = jobsOf(a), hi = Math.max(j[0], j[1]), lo = Math.min(j[0], j[1]); return hi * 0.5 + lo * 0.2 + j[2] * 0.3; }
+  // what the league gets out of its ratings, worked out once a night and kept in the save
+  function impactFit(st) {
+    var I = ImpactMod(), n = 0, L = st.league; L.teams.forEach(function (t) { n += t.w + t.l; });
+    var key = st.season + ':' + Math.floor(n / L.teams.length);
+    if (L.imf && L.imf.k === key) return L.imf.f;
+    var list = []; L.teams.forEach(function (t) { t.roster.forEach(function (p) { if (p.im && p.im[0] === st.season) list.push({ p: p, skill: skill(p), off: offenseOf(p.attrs), pos: p.pos }); }); });
+    if (!st.commish && st.player.im) list.push({ p: st.player, skill: mySkill(st), off: offenseOf(st.player.attrs), pos: posOf(st.player) });
+    L.imf = { k: key, f: I.fit(list, st.season) };
+    var F = FOMod(); if (F && F._ctxBump) F._ctxBump();   // a new night: the front offices look at everybody again
+    return L.imf.f;
+  }
+  function impactRead(st, p) { var me = p === st.player; return ImpactMod().read(p, st.season, impactFit(st), me ? mySkill(st) : skill(p), offenseOf(p.attrs), posOf(p)); }
+  function impactSet(st, p) {
+    var me = p === st.player, sk = me ? mySkill(st) : skill(p), r = impactRead(st, p);
+    p.itg = r.itg; p.eye = r.eye;
+    if (me) p.ib = ImpactMod().bonus(p.itg); else setOvr(p, sk);
+  }
+  // a finished game goes into the season of everybody who played in it
+  function impactGame(st, t, lines, win, po) {
+    var tot = 0; lines.forEach(function (L) { tot += L.min; }); if (!tot) return;
+    var k = clamp(240 / tot, 0.5, 8);
+    lines.forEach(function (L) {
+      var p = L.pl.isMe ? st.player : L.pl; if (!(L.min > 0)) return;
+      ImpactMod().log(p, st.season, { line: L, k: k, pm: L.pm || 0, win: win, po: po }); impactSet(st, p);
+    });
+  }
+  // the rating with everything behind it, for the player card
+  function intangibles(st, id) {
+    var p = id === 'me' || (id && id.isMe) ? st.player : findPlayer(st, id && id.id ? id.id : id); if (!p || !p.attrs || p.hof) return null;
+    if (p === st.player && st.commish) return null;
+    var I = ImpactMod(), r = impactRead(st, p), sk = p === st.player ? mySkill(st) : skill(p), v = p.itg == null ? I.PAR : p.itg;
+    return { v: v, bonus: p.ib || 0, skill: sk, ovr: clamp(sk + (p.ib || 0), 25, 99), word: I.grade(v), rows: I.rows(r), early: r.ev > 0 && r.ev < 0.4, played: r.ev > 0 };
+  }
+  // saves from before v138: the season so far (or the one that just ended) stands in for the games nobody took notes on
+  var IMPACT_MODEL = 1;
+  function upgradeImpactModel(st) {
+    var I = ImpactMod(), any = 0, all = [];
+    var back = function (p, t) {
+      var r = zline(), g = 0; (p.cx || []).concat(p.sx ? [p.sx] : []).forEach(function (x) { if (x && x.s === st.season && x.r && !x.g && x.r[0] && x.r[SI.min]) { addLine(r, x.r); g += x.r[0]; } });
+      var n = t.w + t.l; if (!g || !n) return;
+      var last = (p === st.player ? (st.gameLog || []).filter(function (x) { return x.s === st.season && !x.po && x.line && x.line[0]; }).slice(-5).map(function (x) { return x.line; })
+        : (p.gl || []).filter(function (x) { return x[0] === st.season && !x[1]; }).map(function (x) { return x.slice(7); })).map(function (l) { return I.impact(totOf(l)); });
+      var m = last.reduce(function (s, v) { return s + v; }, 0) / Math.max(1, last.length), sd = last.length < 4 ? null : Math.sqrt(last.reduce(function (s, v) { return s + (v - m) * (v - m); }, 0) / (last.length - 1));
+      I.backfill(p, st.season, { g: g, a: avgOf(r), pct: t.w / n, sd: sd }); all.push(p); any++;
+    };
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { back(p, t); }); });
+    if (!st.commish) back(st.player, myTeam(st));
+    delete st.league.imf;
+    all.forEach(function (p) { impactSet(st, p); });
+    if (any) { st.league.teams.forEach(refreshTeam); addNews(st, 'INTANGIBLES: a new rating from what a player does for his team. Stats, wins, plus-minus and consistency now move everybody\'s overall'); }
+    st.impactModel = IMPACT_MODEL;
+  }
   // v115: looks.js decides how everybody looks and what the years do to it (no dice from this league's stream)
   var nodeLooks = null;
   try { if (typeof window === 'undefined' && typeof require === 'function') nodeLooks = require('./looks.js'); } catch (e) { nodeLooks = null; }
@@ -672,8 +739,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function hasBuild(p) { return !!(p && p.build && typeof p.build === 'object' && p.build[ATTR_KEYS[0]] != null); }
   function ovr(p) {
     if (!p || !p.attrs) return 1;
-    if (hasBuild(p)) return buildOvr(p.attrs, p.build);
-    return ovrFor(p.attrs, posOf(p));
+    var b = p.ib || 0;   // v138: what your Intangibles add or take
+    return clamp((hasBuild(p) ? buildOvr(p.attrs, p.build) : ovrFor(p.attrs, posOf(p))) + b, 25, 99);
   }
   // ---- v16 (Shine): the 2K-style player builder.
   //   Physical measurements determine your potential. Attribute investment determines your player.
@@ -1578,7 +1645,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var RATE_W = [0.2, 0.17, 0.15, 0.13, 0.11, 0.09, 0.08, 0.07], STAR_T = 11, RATE_A = 60.6, RATE_B = 0.82;
   function starValue(o) { return STAR_T * Math.exp((o - 75) / STAR_T); }
   function computeRating(t) {
-    var o = t.roster.map(function (p) { return p.ovr; }).sort(function (a, b) { return b - a; }), s = 0, tw = 0;
+    var o = t.roster.map(skill).sort(function (a, b) { return b - a; }), s = 0, tw = 0;   // v138: the ratings win games. What the games say about him never counts twice
     for (var i = 0; i < RATE_W.length && i < o.length; i++) { s += starValue(o[i]) * RATE_W[i]; tw += RATE_W[i]; }
     // on the classic 60-90 scale
     return clamp(Math.round(RATE_A + RATE_B * s / Math.max(0.01, tw) + ((t.coach ? t.coach.rating : 74) - 74) * 0.12), 50, 95);
@@ -1690,7 +1757,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (p.attrs.dunk >= want) return;
       p.attrs.dunk = want;
       fitBudget(p.attrs, function (k) { return k === 'dunk' ? want : ATTR_MIN; });
-      p.ovr = ovrFor(p.attrs, p.pos); p.highFlyer = true;
+      setOvr(p, ovrFor(p.attrs, p.pos)); p.highFlyer = true;
       setArch(p, p.pos);
       if (touched.indexOf(x.t) < 0) touched.push(x.t);
     });
@@ -1730,7 +1797,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       fitBudget(p.attrs, function (k) { return k === 'dunk' ? want : ATTR_MIN; });
       if (ovrFor(p.attrs, p.pos) < o) { p.attrs = was; return false; }   // v88 the bounce never makes him a worse player: the next guard gets the slot
       p.highFlyer = true; free.shift();
-      p.ovr = ovrFor(p.attrs, p.pos);
+      setOvr(p, ovrFor(p.attrs, p.pos));
       setArch(p, p.pos); made.push(p);
       if (touched.indexOf(x.t) < 0) touched.push(x.t);
     });
@@ -2264,7 +2331,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var p = st.player, hon = myHonors(st);
     var parts = String(p.name).split(' ');
     return { id: 'me', isMe: true, name: p.name, first: parts[0], last: parts.length > 1 ? parts[parts.length - 1] : p.name,
-      nickname: p.nickname || null, nickSrc: p.nickSrc || null, nickWhy: nickWhy(p, true), legendOf: p.legendOf || null,
+      itg: p.itg, ib: p.ib || 0, eye: p.eye || 0, nickname: p.nickname || null, nickSrc: p.nickSrc || null, nickWhy: nickWhy(p, true), legendOf: p.legendOf || null,
       origin: p.origin || 'normal', origin2: p.origin2 || null, traits: copy(p.traits || makeTraits('normal')), ath: myTools(p).ath, iq: p.iq, gene: !!p.gene, originPick: !!p.originPick, tendOv: p.tendOv ? copy(p.tendOv) : undefined,
       yrs: hon.yrs, as: hon.as, rings: hon.rings, asAll: hon.asAll, ringsAll: hon.ringsAll,
       pos: p.position, number: p.number, age: p.age, look: p.look, attrs: copy(p.attrs), build: hasBuild(p) ? copy(p.build) : undefined,
@@ -2413,7 +2480,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     opts = opts || {};
     var pos = POSITIONS.indexOf(opts.position) >= 0 ? opts.position : 'SG';
     var seed = opts.seed != null ? (opts.seed >>> 0) : ((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
-    var st = { version: 3, attrModel: ATTR_MODEL, ovrModel: OVR_MODEL, originModel: ORIGIN_MODEL, statModel: STAT_MODEL, rng: seed, season: 1, phase: 'regular', news: [], offersCache: null, gameLog: [] };
+    var st = { version: 3, attrModel: ATTR_MODEL, ovrModel: OVR_MODEL, impactModel: IMPACT_MODEL, originModel: ORIGIN_MODEL, statModel: STAT_MODEL, rng: seed, season: 1, phase: 'regular', news: [], offersCache: null, gameLog: [] };
     var look = { skin: 2, hair: 'buzz', hairColor: '#1a1a1a', headband: null, shoes: '#f4f1ff', beard: false };
     if (opts.look) for (var k in opts.look) if (Object.prototype.hasOwnProperty.call(opts.look, k)) look[k] = opts.look[k];
     var b = normLook(look, pos);
@@ -2536,6 +2603,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var FOl = FOMod();
       if (FOl) FOl.ensure(st);                                       // v24: GMs, contracts and the cap for old saves
       stretchSeason(st);                                             // v74: 82 games
+      if (st.impactModel !== IMPACT_MODEL) upgradeImpactModel(st);   // v138: Intangibles from the season so far
       upgradePlayoffs(st);                                           // v64: an old 8-team bracket restarts as NBA playoffs
       return st;
     } catch (e) { return null; }
@@ -2830,7 +2898,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // spikes or 6-point dips.
   function scoringRating(p) {
     var a = p.attrs || {}, v = ['layup', 'dunk', 'inside', 'mid', 'three'].map(function (k) { return +a[k] || 40; }).sort(function (x, y) { return y - x; });
-    return 0.6 * (v[0] + v[1] + v[2]) / 3 + 0.4 * (p.ovr || 60);
+    return 0.6 * (v[0] + v[1] + v[2]) / 3 + 0.4 * (skill(p) || 60);
   }
   // v26 (Shine): player tendencies (HR.Tend). The box-score sim leans on them too, so a simmed night looks like him
   var nodeTend;
@@ -2880,7 +2948,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return list;
   }
 
-  function trustOvr(p) { var F = FOMod(); return (p.ovr || 0) + (F && F.trustEdge ? F.trustEdge(p) : 0); }   // v24: coaches lean toward players they trust
+  function trustOvr(p) { var F = FOMod(); return eyeOvr(p) + (F && F.trustEdge ? F.trustEdge(p) : 0); }   // v24: coaches lean toward players they trust
   function startersOf(roster, skipPos) {
     var used = {}, out = [];
     POSITIONS.forEach(function (pos) {
@@ -3012,11 +3080,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v88 (Shine): a late night with somebody who's good for you carries into the next game, and only that one
     var gl = this.glow = state.glow && state.glow.k === this.key && !this.sat ? state.glow : null; if (gl) this.energy = Math.min(120, p.energy + gl.e);
     this.momentum = 0; this.pending = null; this.done = null; this.slot = 0; this.momentsPlayed = 0; this.log = [];
-    this.ovr = ovr(p);
+    this.ovr = mySkill(state);   // v138: the game is played with your ratings
     this.usRating = this.my.rating + (this.sat ? -2 : this.ovr <= 70 ? (this.ovr - 54 - V4_OVR_SHIFT) * 0.3 : (16 - V4_OVR_SHIFT) * 0.3 + (this.ovr - 70) * 0.12);
     this.toolD = teamTools(this.my) - teamTools(this.opp) + (this.sat ? 0 : ToolsMod().edge(myTools(p)) * 0.2) + teamBadges(this.my) - teamBadges(this.opp);   // v107, v119
     this.box = {}; this._seen = {};
-    this.me = { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: this.ovr, number: p.number,
+    this.me = { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: ovr(p), ib: p.ib || 0, eye: p.eye || 0, itg: p.itg, number: p.number,
       traits: p.traits || makeTraits('normal'), age: p.age, ath: myTools(p).ath, iq: p.iq, tendOv: p.tendOv || undefined, gene: !!p.gene };   // v26: your hand-set tendencies (when the game plays for you)
     if (gl) { this.me.traits = Object.assign({}, this.me.traits, { composure: clamp(trait(this.me, 'composure') + gl.c, TRAIT_MIN, TRAIT_MAX) }); this.me.glow = { e: gl.e, c: gl.c }; }
     // lineups & rotations
@@ -3841,7 +3909,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // Every game (yours and AI vs AI) gets a full box score for both teams. Points come first (your game: what the
   // play-by-play credited; AI games: shared out by the coaching brain's shot shares), then the rest of the line is
   // built around them from each player's ratings, role and minutes. Lines are arrays in STAT_KEYS order.
-  var STAT_MODEL = 2, HIST_GAMES = 82, STAT_KEYS = ['g', 'gs', 'min', 'pts', 'oreb', 'reb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta'];
+  var STAT_MODEL = 2, HIST_GAMES = 82, STAT_KEYS = ['g', 'gs', 'min', 'pts', 'oreb', 'reb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'pm'];   // pm (v138): plus-minus
   var NSK = STAT_KEYS.length, SI = {}; STAT_KEYS.forEach(function (k, i) { SI[k] = i; });
   var HIST_TOP = 25, GAME_LOG_N = 5, YEAR0 = 2026;
   var REB_K = 2.2, REB_36 = 4.8;   // how steep the rating is, and what a 60 pulls down in 36 minutes
@@ -4021,7 +4089,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return mins;
   }
   // floor: a game played live, { us: {id: seconds on the floor}, them: {...} }: those are the minutes, as they happened
-  function gameBox(st, a, b, ot, floor) {
+  // v138: plus-minus. known: { id: +/- } of a game that was played live, else worked out from the box score (own dice)
+  function boxPM(st, lines, margin, t, known) {
+    if (known) { lines.forEach(function (L) { L.pm = known[L.id] || 0; }); return; }
+    ImpactMod().plusMinus(lines, margin, calDice(strHash('pm:' + t.id + ':' + st.season + ':' + (t.w + t.l) + ':' + margin) ^ (st.rng >>> 0)), function (x) { return skill(x) || 60; });
+  }
+  function gameBox(st, a, b, ot, floor, fpm) {
     var total = 240 + 25 * (ot || 0), margin = Math.abs(a.pts - b.pts);
     [a, b].forEach(function (s, k) {
       if (!s.plan) s.plan = teamPlan(st, s.t);
@@ -4035,6 +4108,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     boxSummary(st, A); boxSummary(st, B);
     boxPhase2(st, A, B);
     boxPhase2(st, B, A);
+    boxPM(st, A.lines, a.pts - b.pts, a.t, fpm && fpm.us); boxPM(st, B.lines, b.pts - a.pts, b.t, fpm && fpm.them);
     return { a: A.lines, b: B.lines };
   }
   // ---- v132: simming the rest of a game that was being watched or played live (Shine: "when I watch a game for like 2 minutes
@@ -4090,7 +4164,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         X.lines.forEach(function (l) {
           var p = live[k][l.id]; sec[l.id] = l.min * 60 + (p ? p.sec || 0 : 0);
           if (p && p.line) LIVE_KEYS.forEach(function (key) { l[key] += p.line[key] || 0; });
+          l.pm = p && p.pm || 0;
         });
+        // v138: what was seen counts as it happened, the rest of the margin is shared by the men who played the rest
+        var seenPM = {}, rest = X.lines.filter(function (l) { return l.min > 0; }); X.lines.forEach(function (l) { seenPM[l.id] = l.pm; });
+        boxPM(st, rest, (k ? sb - sa : sa - sb) - (k ? L.score[1] - L.score[0] : L.score[0] - L.score[1]), X.side.t); X.lines.forEach(function (l) { l.pm = seenPM[l.id] + (rest.indexOf(l) >= 0 ? l.pm : 0); });
         whole = floorMinutes(X.side.list, sec) || {}; X.lines.forEach(function (l) { l.min = whole[l.id] || 0; });
         box[X.side.t.id] = X.lines.filter(function (l) { return l.min > 0; }).map(function (l) { return [l.id].concat(lineArr(l)); });
         return X.lines.filter(function (l) { return l.min > 0; });
@@ -4109,7 +4187,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function meBoxEntry(st) {
     var p = st.player;
-    return { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: ovr(p), number: p.number, traits: p.traits || makeTraits('normal'), gene: !!p.gene };
+    return { id: 'me', isMe: true, name: p.name, pos: p.position, attrs: p.attrs, look: p.look, ovr: ovr(p), ib: p.ib || 0, eye: p.eye || 0, number: p.number, traits: p.traits || makeTraits('normal'), gene: !!p.gene };
   }
   function myMinutesPlan(st) {   // what your coach has you down for: your role, and how much he trusts you
     var role = myRole(st), FOm = FOMod(), tr = FOm && st.fo ? FOm.minutesBonus(st) : 0;
@@ -4134,7 +4212,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var a = zline();
     a[SI.g] = L.min > 0 ? 1 : 0; a[SI.gs] = L.gs; a[SI.min] = L.min; a[SI.pts] = L.pts; a[SI.oreb] = L.oreb; a[SI.reb] = L.reb;
     a[SI.ast] = L.ast; a[SI.stl] = L.stl; a[SI.blk] = L.blk; a[SI.tov] = L.tov; a[SI.fgm] = L.fgm; a[SI.fga] = L.fga;
-    a[SI.tpm] = L.tpm; a[SI.tpa] = L.tpa; a[SI.ftm] = L.ftm; a[SI.fta] = L.fta;
+    a[SI.tpm] = L.tpm; a[SI.tpa] = L.tpa; a[SI.ftm] = L.ftm; a[SI.fta] = L.fta; a[SI.pm] = L.pm || 0;
     return a;
   }
   // the player's current-season holder (an older one is archived first)
@@ -4156,7 +4234,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function credit(st, p, teamId, arr, po, gl) {
     if (!arr[SI.g]) return;
-    if (p !== st.player && st.fo) { var Fc = FOMod(); if (Fc) Fc.leagueGame(st, p, arr, po); }   // v24: every coach watches his players
+    if (p !== st.player && st.fo) { var Fc = FOMod(); if (Fc) Fc.leagueGame(st, p, arr, po, gl ? gl[4] : 0); }   // v24: every coach watches his players
     var x = seasonStats(st, p);
     x.t = teamId;
     if (po) x.p = addLine(x.p || zline(), arr); else addLine(x.r, arr);
@@ -4168,6 +4246,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var arr = lineArr(L), who = L.pl.isMe ? st.player : L.pl;
       credit(st, who, t.id, arr, po, L.pl.isMe ? null : [st.season, po ? 1 : 0, opp.id, home ? 1 : 0, us > them ? 1 : 0, us, them]);
     });
+    impactGame(st, t, lines, us > them, po); refreshTeam(t);   // v138
   }
   function boxRows(lines) {   // compact copy for your game log (names kept: players retire)
     return lines.map(function (L) { var x = L.pl; return [x.id, x.name, normPos(x.pos || x.position), x.number].concat(lineArr(L)); });
@@ -4249,7 +4328,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     };
     var us = { t: s.my, pts: s.score.us, known: known(s.my), myLine: s.sat ? null : s.myLine, plan: s.gplan && s.gplan.us, meMin: s.sat || !s.meMin ? null : s.meMin };
     var them = { t: s.opp, pts: s.score.them, known: known(s.opp), plan: s.gplan && s.gplan.them };
-    var bx = gameBox(st, us, them, s._ot || 0, s.floorSec || null);
+    var bx = gameBox(st, us, them, s._ot || 0, s.floorSec || null, s.floorSec ? s.floorPM : null);
     recordSide(st, s.my, bx.a, s.opp, s.home, s.score.us, s.score.them, po);
     recordSide(st, s.opp, bx.b, s.my, !s.home, s.score.them, s.score.us, po);
     var mine = bx.a.filter(function (L) { return L.pl.isMe; })[0];
@@ -4267,7 +4346,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var g = line[SI.g] || 0, v = function (k) { var x = line[SI[k]]; return x == null || !g ? null : Math.round(x / g * 10) / 10; };
     var pct = function (m, a) { var M = line[SI[m]], A = line[SI[a]]; return M == null || A == null ? null : A ? Math.round(M / A * 1000) / 10 : 0; };
     var o = { g: g, gs: line[SI.gs], min: v('min'), pts: v('pts'), oreb: v('oreb'), reb: v('reb'), ast: v('ast'), stl: v('stl'), blk: v('blk'), tov: v('tov'),
-      fgm: v('fgm'), fga: v('fga'), fgp: pct('fgm', 'fga'), tpm: v('tpm'), tpa: v('tpa'), tpp: pct('tpm', 'tpa'), ftm: v('ftm'), fta: v('fta'), ftp: pct('ftm', 'fta') };
+      fgm: v('fgm'), fga: v('fga'), fgp: pct('fgm', 'fga'), tpm: v('tpm'), tpa: v('tpa'), tpp: pct('tpm', 'tpa'), ftm: v('ftm'), fta: v('fta'), ftp: pct('ftm', 'fta'), pm: v('pm') };
     o.dreb = o.reb != null && o.oreb != null ? Math.round((o.reb - o.oreb) * 10) / 10 : null;
     return o;
   }
@@ -4367,9 +4446,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // ---- generated careers: the league's top 25 arrive with a believable past (contract v9)
   function genHistory(st, p, t) {
     var C = CoachMod();
-    var draft = clamp(Math.round(19.4 + rnd(st) * 2.6 - (p.ovr >= 88 ? 0.7 : 0)), 19, 22), n = p.age - draft;
+    var draft = clamp(Math.round(19.4 + rnd(st) * 2.6 - (skill(p) >= 88 ? 0.7 : 0)), 19, 22), n = p.age - draft;
     if (n <= 0) return 0;
-    var path = [], o = p.ovr;
+    var path = [], o = skill(p);
     for (var a = p.age - 1; a >= draft; a--) {
       var na = a + 1, d = na <= 22 ? 3.2 : na <= 25 ? 1.7 : na <= 29 ? 0.4 : na <= 32 ? -1.3 : -3;
       o = clamp(o - d + gauss(st) * 1.1, 50, 99);
@@ -4387,7 +4466,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     path.forEach(function (h, i) {
       var tm = teamFor[i] || t;
       var clone = { id: p.id, name: p.name, pos: p.pos, look: p.look, attrs: copy(p.attrs), traits: p.traits, origin: p.origin, superstar: h.ovr >= 88, star: h.ovr >= 80 };
-      if (h.ovr !== p.ovr) developAttrs(clone.attrs, p.look, p.pos, h.ovr, h.age, p.origin);
+      if (h.ovr !== skill(p)) developAttrs(clone.attrs, p.look, p.pos, h.ovr, h.age, p.origin);
       clone.ovr = ovrFor(clone.attrs, clone.pos);
       var roster = t.roster.filter(function (x) { return x !== p; }).concat([clone]).sort(function (u, v) { return v.ovr - u.ovr; });
       var plan = null;
@@ -4408,6 +4487,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (acc[0]) {
         var f = G / N;
         for (var k = 0; k < NSK; k++) acc[k] = Math.round(acc[k] * f);
+        acc[SI.pm] = null;   // nobody kept it
         rows.push({ s: h.s, t: tm.id, r: acc, g: 1 });
       }
     });
@@ -4620,7 +4700,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // contract v9: full box score for both teams; your minutes and turnovers come from it
     try {
       var bx = recordMyGame(st, s, st.phase === 'playoffs');
-      if (bx.mine) { L.min = bx.mine.min; L.tov = bx.mine.tov; L.oreb = bx.mine.oreb; result.myLine.min = L.min; result.myLine.tov = L.tov; }
+      if (bx.mine) { L.min = bx.mine.min; L.tov = bx.mine.tov; L.oreb = bx.mine.oreb; L.pm = result.myLine.pm = bx.mine.pm; result.myLine.min = L.min; result.myLine.tov = L.tov; }
       result.box = bx.entry ? st.gameLog.length - 1 : null;
     } catch (e) { if (typeof console !== 'undefined') console.warn('box score', e); }
 
@@ -4644,7 +4724,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (FOa && st.fo) {
       try {
         var idn = teamIdentity(st, me.id), myR = idn && (idn.roles || []).filter(function (x) { return x.isMe; })[0], pr = s.press || {};
-        FOa.afterMyGame(st, { grade: grade, win: win, line: L, sat: s.sat, playoff: !!s.playoff, roleKey: myR ? myR.role : null,
+        FOa.afterMyGame(st, { grade: grade, win: win, line: L, pm: L.pm, sat: s.sat, playoff: !!s.playoff, roleKey: myR ? myR.role : null,
           gwMake: !!pr.gwMake, gwMiss: !!pr.gwMiss, cMake: !!pr.cMake });
       } catch (e5) { if (typeof console !== 'undefined') console.warn('front office', e5); }
     }
@@ -4753,7 +4833,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // the ballot: 30% of the MVP vote and 10% of the All-League vote. And the MVP plays for a team that is in the playoffs
   // when the votes are counted: one of the top `seeds` of its conference, the places the play-in can't take away.
   var AWARD_VOTE = { mvp: 0.3, alg: 0.1, seeds: 6 };
-  function statImpact(a) { return a.pts + 0.7 * a.reb + 1.25 * a.ast + 2 * (a.stl + a.blk) - a.tov - 0.35 * (a.fga - a.fgm); }
+  function statImpact(a) { return ImpactMod().impact(a); }
   function rankAward(list, key) {
     return list.slice().sort(function (a, b) { return b[key] - a[key] || b.a.g - a.a.g || (a.id < b.id ? -1 : 1); });
   }
@@ -5187,9 +5267,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (!down && !before) p.attrs.pass = clamp(p.attrs.pass + ToolsMod().feel(p, p.attrs.pass - was.pass), was.pass, Math.max(was.pass, p.attrs.pass, capWithOrigin(p.look, 'pass', p.pos, p.origin)));   // v116: Passing follows how he reads the game
         if (!down && ovrFor(p.attrs, p.pos) < ovrFor(was, p.pos)) p.attrs = was;   // the attribute budget took more than the summer gave
         if (before) cmGrowSkills(p, before);
-        p.ovr = ovrFor(p.attrs, p.pos);
+        setOvr(p, ovrFor(p.attrs, p.pos));
         if (p.peak && p.age >= 28) delete p.peak;   // his prime: the peak has done its job
-        if (p.pot && p.ovr > p.pot) { if (!p.potB) p.potB = p.pot; p.pot = p.ovr; }   // outgrew the scouts' projection
+        if (p.pot && skill(p) > p.pot) { if (!p.potB) p.potB = p.pot; p.pot = skill(p); }   // outgrew the scouts' projection
         ageTraits(st, p, p.age, false);
         ToolsMod().year(p, down, function () { return rnd(st); });
         var LK = LooksMod(), cut = LK && LK.year(p, down);
@@ -5351,7 +5431,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return Math.abs(ovrFor(aL, pos) - target) < Math.abs(ovrFor(aH, pos) - target) ? aL : aH;
   }
   function growTo(p, tgt) {
-    if (p.peak && tgt > p.ovr && p.ovr < ovrFor(p.peak, p.pos)) {
+    if (p.peak && tgt > skill(p) && skill(p) < ovrFor(p.peak, p.pos)) {
       var a, top = copy(p.peak); ATTR_KEYS.forEach(function (k) { top[k] = Math.max(top[k], p.attrs[k]); });   // v116: a rating already past his projection (Passing, for a smart one) stays, and counts
       a = scaleAttrs(p.attrs, top, p.pos, tgt);
       ATTR_KEYS.forEach(function (k) { p.attrs[k] = Math.max(p.attrs[k], a[k]); });
@@ -5378,7 +5458,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function genFringe(st, t, pos) { var sn = {}; t.roster.forEach(function (q) { sn[q.last] = 1; }); return genPlayer(st, { pos: pos, ovr: ri(st, 55, 66), age: ri(st, 22, 28), maxOvr: NON_SUPER_MAX }, sn); }
   (function () {
     var F = FOMod();
-    if (F) F.bind({ rnd: rnd, seasonPace: seasonPace, team: team, myTeam: myTeam, ovr: ovr, addNews: addNews, standings: standings, confOf: confOf, refreshTeam: refreshTeam,
+    if (F) F.bind({ rnd: rnd, seasonPace: seasonPace, team: team, myTeam: myTeam, ovr: ovr, skill: skill, eyeOvr: eyeOvr, myEye: myEye, addNews: addNews, standings: standings, confOf: confOf, refreshTeam: refreshTeam,
       seasonAvg: seasonAvg, myHonors: myHonors, legendChase: legendChase, makeCoach: makeCoach, POSITIONS: POSITIONS, ageLeague: ageLeague,
       findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genFringe: genFringe, leaveLeague: leaveLeague });
     var Co = ColMod();   // v103
@@ -6015,8 +6095,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return out.sort(function (a, b) { return b.p.ovr - a.p.ovr; });
   }
   function cmTouch(st, p, t) {
-    p.ovr = ovrFor(p.attrs, p.pos);
-    if (p.pot && p.pot < p.ovr) p.pot = p.ovr;
+    setOvr(p, ovrFor(p.attrs, p.pos));
+    if (p.pot && p.pot < skill(p)) p.pot = skill(p);
     setArch(p, p.pos, null);
     if (t) refreshTeam(t);
     var F = FOMod(); if (F && F._ctxBump) F._ctxBump();
@@ -6049,7 +6129,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var CM_DECL = [20, 45];   // the regression ages a commissioner can choose
   // Creation and editing use the same rules. Explicit ratings win over generated values.
   function cmConfigure(st, p, t, ch, creating) {
-    var TL = ToolsMod(), lv = function () { return p.pot || p.ovr; }, l0 = (setTools(p), lv()), a0 = p.age, th = p.ath, tq = p.iq;
+    var TL = ToolsMod(), lv = function () { return p.pot || skill(p); }, l0 = (setTools(p), lv()), a0 = p.age, th = p.ath, tq = p.iq;
     if (ch.name != null && String(ch.name).trim()) {
       var nm = String(ch.name).trim().replace(/\s+/g, ' ').slice(0, 24), parts = nm.split(' ');
       p.name = nm; p.first = parts[0]; p.last = parts.length > 1 ? parts.slice(1).join(' ') : nm;
@@ -6120,7 +6200,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       });
       if (!Object.keys(p.bdOv).length) delete p.bdOv;
     }
-    if (ch.ovr != null && +ch.ovr !== p.ovr) cmSetOvr(p, +ch.ovr);
+    if (ch.ovr != null && +ch.ovr !== p.ovr) cmSetOvr(p, +ch.ovr - ImpactMod().bonus(p.itg));   // v138: the overall he asked for, Intangibles included
     if (ch.attrs) ATTR_KEYS.forEach(function (k) { if (ch.attrs[k] != null) p.attrs[k] = clamp(Math.round(+ch.attrs[k]) || ATTR_MIN, ATTR_MIN, ATTR_MAX); });
     if (ch.attrs) delete p.peak;
     if (ch.cmCaps || p.cmCaps) {
@@ -6143,7 +6223,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (ch.pot === null) { delete p.pot; delete p.potX; }
     cmTouch(st, p, t);
     if (ch.pot != null) {
-      p.pot = clamp(Math.round(+ch.pot) || p.ovr, p.ovr, 99);
+      p.pot = clamp(Math.round(+ch.pot) || skill(p), skill(p), 99);
       if (p.potX == null) p.potX = 0;
     }
     // v107: a much better (or older) player than he was carries the traits that go with it, unless they were set by hand
@@ -6188,7 +6268,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (p.exp == null) p.exp = clamp((p.age || 22) - 21, 0, 15);
     } else {
       p.ct = null; p._cm = 1; p.exp = 0; delete p.draft;
-      if (!p.pot) { p.pot = clamp(p.ovr + Math.max(0, 24 - (p.age || 22)) * 3, p.ovr, 99); p.potX = 0; }
+      if (!p.pot) { p.pot = clamp(skill(p) + Math.max(0, 24 - (p.age || 22)) * 3, skill(p), 99); p.potX = 0; }
       fo.adds = fo.adds || []; fo.adds.push(p);
     }
     if (edits) cmAssignment(st, p, to, edits);
@@ -6250,7 +6330,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     COACH_STYLES: COACH_STYLES.map(function (c) { return { id: c.id, name: c.name, desc: c.desc }; }),
     SHOP: SHOP, SAVE_KEY: SAVE_KEY, REG_GAMES: REG_GAMES, RULES: { games: RULE_GAMES, qlen: RULE_QLEN, play: RULE_PLAY }, rules: rules, setRules: setRules, seasonGames: seasonGames, regGames: regGames, seasonPace: seasonPace, payShare: payShare, xpAmt: xpAmt,
     HEIGHT_MIN: HEIGHT_MIN, HEIGHT_MAX: HEIGHT_MAX, WEIGHT_MIN: WEIGHT_MIN, WEIGHT_MAX: WEIGHT_MAX,
-    newCareer: newCareer, load: load, save: save, reset: reset, ovr: ovr, level: level, upgradeCost: upgradeCost,
+    newCareer: newCareer, load: load, save: save, reset: reset, ovr: ovr, skill: skill, mySkill: mySkill, eyeOvr: eyeOvr, myEye: myEye, intangibles: intangibles, level: level, upgradeCost: upgradeCost,
     upgrade: upgrade, myTeam: myTeam, team: team, nextGame: nextGame, standings: standings, train: train,
     restDay: restDay, buy: buy, startGame: startGame, seasonOver: seasonOver, seasonSummary: seasonSummary,
     mvpLadder: mvpLadder, seasonReady: seasonReady, endRegularSeason: endRegularSeason, releasePlayoffs: releasePlayoffs,

@@ -202,6 +202,31 @@ window.HR = window.HR || {};
   const TLS = () => window.HR.Tools, athOff = x => { try { return x && !x.isMe && x.attrs && TLS() ? TLS().off(x).ath : 0; } catch (e) { return 0; } };
   const toolRows = x => { try { return Sim().toolsView(state, x) || []; } catch (e) { return []; } };
   const toolsBlock = x => { const R = toolRows(x); return R.length ? `<div class="sec tl-sec">ATHLETICISM, IQ AND BUILD<button class="btn qbtn" data-act="tlInfo" aria-label="What these do">?</button></div>${window.HR.CollegeUI.toolsHTML(R, true)}` : ''; };
+  // v138 (Shine): Intangibles, the rating a player earns in games (impact.js), and what is behind it
+  const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
+  const toYou = s => s.replace(/\bhis\b/g, 'your').replace(/\bhe plays\b/g, 'you play').replace(/\bhim\b/g, 'you').replace(/\bhe\b/g, 'you');
+  function intBlock(id) {
+    const I = simQ('intangibles', state, id); if (!I) return '';
+    const col = statColor(I.v), d = I.bonus;
+    const row = r => { const w = clamp(Math.abs(r.v) / r.max, 0, 1) * 50, c = r.v > 0 ? 'up' : r.v < 0 ? 'dn' : '';
+      return `<div class="itg-r"><span>${esc(r.name)}</span><i class="itg-b"><u class="${c}" style="${r.v < 0 ? 'right' : 'left'}:50%;width:${w}%"></u></i><b class="${c}">${sgn(r.v)}</b><small>${esc(r.say)}</small></div>`; };
+    const h = `<div class="itg"><div class="itg-h"><div class="itg-v" style="--c:${col}"><b>${I.v}</b></div>
+        <div class="itg-t"><small>INTANGIBLES</small><b>${esc(I.word)}</b><p>${d ? `Ratings ${I.skill}, Intangibles <em class="${d > 0 ? 'up' : 'dn'}">${sgn(d)}</em>, overall <em>${I.ovr}</em>` : `Overall ${I.ovr}, straight from his ratings`}</p></div>
+        <button class="btn qbtn" data-act="itgInfo" aria-label="What are Intangibles?">?</button></div>
+      ${I.played ? `<div class="itg-rs">${I.rows.map(row).join('')}</div>${I.early ? '<p class="itg-n">Early in the season. This moves more as he plays.</p>' : ''}` : '<p class="itg-n">No games yet this season. This is what he carried over from the last one.</p>'}</div>`;
+    return id === 'me' ? toYou(h) : h;
+  }
+  function openIntInfo() {
+    modal({ title: 'INTANGIBLES', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
+      html: `<div class="ti-list">
+        <div class="ti"><b>WHAT IT IS</b><p>What a player does for his team, on a 25-99 scale. 70 means he plays exactly like his ratings say. Every 5 points above or below is worth 1 overall.</p></div>
+        <div class="ti"><b>PRODUCTION</b><p>His stats next to what players with the same ratings and role put up.</p></div>
+        <div class="ti"><b>WINNING</b><p>His team's record when he plays, and how much of the team's production is his. The best player on a top seed gets the most. A bench player gets a little.</p></div>
+        <div class="ti"><b>PLUS-MINUS</b><p>How the score moves while he is on the floor.</p></div>
+        <div class="ti"><b>CONSISTENCY</b><p>Steady every night, or great one night and gone the next.</p></div></div>
+        <p class="dim sm">It changes after every game, slowly at first, and playoff games count more. Coaches and GMs look at the same things: a player who produces and wins is worth more to them than one with the same ratings who does not.</p>
+        <p class="dim sm">It does not make anybody shoot or defend better. Your 13 ratings still decide that.</p>` });
+  }
   function openToolsInfo() {
     modal({ title: 'ATHLETICISM, IQ AND BUILD', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
       html: `<div class="ti-list">${TLS().INFO.map(t => `<div class="ti"><b>${esc(t.label.toUpperCase())}</b><p>${esc(t.d)}</p><p class="dim sm">Tied to ${esc(t.runs)}. These grow more, and drop slower, when it is high.</p></div>`).join('')}
@@ -513,7 +538,7 @@ window.HR = window.HR || {};
         ${retired ? `<div class="pst"><div class="sec">HALL OF FAME · CLASS OF S${retired}</div>
           <p>${esc(window.HR.Hall.resume(x.raw))} · ${x.raw.pts ?? window.HR.Hall.points(x.raw)} PTS</p>
           ${history ? careerBlock(history, true) + (history.games.length ? gamesBlock(history, false) : '') :
-            '<p class="dim sm">This save recorded honors only. Season statistics are unavailable.</p>'}</div>` : statsHTML(x.isMe ? 'me' : x.raw.id, x.isMe)}
+            '<p class="dim sm">This save recorded honors only. Season statistics are unavailable.</p>'}</div>` : statsHTML(x.isMe ? 'me' : x.raw.id, x.isMe) + intBlock(x.isMe ? 'me' : x.raw.id)}
         ${retired && !x.raw.attrs ? '' : `
         <div class="pc-body">
           <div class="pc-fig">${bodyImg(x.look, kit, 2)}<i class="floor"></i></div>
@@ -540,6 +565,7 @@ window.HR = window.HR || {};
   // ---------------------------------------------------------------- contract v9: stats, career table, game log, box scores
   const f1 = v => v == null ? '–' : (+v).toFixed(1);
   const fpct = v => v == null ? '–' : (+v).toFixed(1);
+  const fpm = (v, d) => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(+v).toFixed(d || 0);   // v138: plus-minus
   const fint = v => v == null ? '–' : String(Math.round(+v));
   const ma = (m, a, d) => m == null || a == null ? '–' : d ? `${(+m).toFixed(1)}-${(+a).toFixed(1)}` : `${m}-${a}`;
   function statsOf(id) { return state ? simQ('playerStats', state, id) : null; }
@@ -550,7 +576,7 @@ window.HR = window.HR || {};
     ['PTS', a => f1(a.pts), 'k'], ['REB', a => f1(a.reb), 'k'], ['AST', a => f1(a.ast), 'k'], ['STL', a => f1(a.stl), ''], ['BLK', a => f1(a.blk), ''],
     ['FG%', a => fpct(a.fgp), ''], ['3P%', a => fpct(a.tpp), ''], ['FT%', a => fpct(a.ftp), ''],
     ['FGM-A', a => ma(a.fgm, a.fga, 1), 'w'], ['3PM-A', a => ma(a.tpm, a.tpa, 1), 'w'], ['FTM-A', a => ma(a.ftm, a.fta, 1), 'w'],
-    ['OREB', a => f1(a.oreb), ''], ['DREB', a => f1(a.dreb), ''], ['TOV', a => f1(a.tov), '']];
+    ['OREB', a => f1(a.oreb), ''], ['DREB', a => f1(a.dreb), ''], ['TOV', a => f1(a.tov), ''], ['+/-', a => fpm(a.pm, 1), 'pm']];
   function careerTable(rows, career, opt) {
     opt = opt || {};
     if (!rows.length) return `<div class="st-empty">${esc(opt.empty || 'No games yet.')}</div>`;
@@ -567,12 +593,12 @@ window.HR = window.HR || {};
     const rows = games.map(g => {
       const L = g.line, res = `<span class="${g.win ? 'rw' : 'rl'}">${g.win ? 'W' : 'L'}</span> ${g.us}-${g.them}`;
       const opp = `${g.po ? '<i class="po">PO</i>' : ''}${g.home ? 'vs' : '@'} <b>${esc(g.opp)}</b>`;
-      const cells = !L ? `<td colspan="10" class="dnp">${g.sat ? 'RESTED' : 'DNP'}</td>` :
+      const cells = !L ? `<td colspan="11" class="dnp">${g.sat ? 'RESTED' : 'DNP'}</td>` :
         [L.min, L.pts, L.reb, L.ast, L.stl, L.blk].map((v, i) => `<td class="${i === 1 ? 'k' : ''}">${fint(v)}</td>`).join('') +
-        `<td class="w">${ma(L.fgm, L.fga)}</td><td class="w">${ma(L.tpm, L.tpa)}</td><td class="w">${ma(L.ftm, L.fta)}</td><td>${fint(L.tov)}</td>`;
+        `<td class="w">${ma(L.fgm, L.fga)}</td><td class="w">${ma(L.tpm, L.tpa)}</td><td class="w">${ma(L.ftm, L.fta)}</td><td>${fint(L.tov)}</td><td class="pm">${fpm(L.pm)}</td>`;
       return `<tr ${mine && g.idx != null ? `data-act="box" data-arg="${g.idx}" class="tap"` : ''}><th class="yr opp">${opp}</th><td class="gres">${res}</td>${cells}</tr>`;
     }).join('');
-    return `<div class="st-scroll"><table class="st-tbl games"><thead><tr><th class="yr">GAME</th><th>RESULT</th><th>MIN</th><th class="k">PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th class="w">FG</th><th class="w">3P</th><th class="w">FT</th><th>TOV</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return `<div class="st-scroll"><table class="st-tbl games"><thead><tr><th class="yr">GAME</th><th>RESULT</th><th>MIN</th><th class="k">PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th class="w">FG</th><th class="w">3P</th><th class="w">FT</th><th>TOV</th><th class="pm">+/-</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function seasonStrip(S, cls) {
     const a = S && S.cur && S.cur.reg, cell = (k, v) => `<div><b>${v}</b><small>${k}</small></div>`;
@@ -589,7 +615,7 @@ window.HR = window.HR || {};
       <div class="st-tabs"><button class="btn sm on" data-act="stv" data-arg="reg">REGULAR SEASON</button><button class="btn sm ${hasPo ? '' : 'off'}" data-act="stv" data-arg="po">PLAYOFFS</button></div>
       <div class="st-v v-reg">${careerTable(S.seasons, S.career, { empty: 'No games yet.' })}${note}</div>
       <div class="st-v v-po">${careerTable(S.poSeasons, S.poCareer, { empty: 'No playoff games yet.' })}</div>
-      <p class="st-hint">Per-game averages. Swipe the table sideways for shooting, boards and turnovers.</p></details>`;
+      <p class="st-hint">Per-game averages. Swipe the table sideways for shooting, boards, turnovers and plus-minus.</p></details>`;
   }
   function gamesBlock(S, mine, open) {
     if (!S) return '';
@@ -611,16 +637,16 @@ window.HR = window.HR || {};
       const rows = S.rows.map(r => {
         const L = r.line, nm = String(r.name || '').split(' '), short = nm.length > 1 ? nm[0][0] + '. ' + nm.slice(1).join(' ') : r.name;
         const lead = `<th class="yr pl" ${r.id ? `data-act="pcid" data-arg="${esc(r.id)}"` : ''}><b>${esc(short)}${r.isMe ? ' <span class="tag you">YOU</span>' : ''}</b><span>${esc(r.pos)}${L.gs ? ' · S' : ''}</span></th>`;
-        if (!L.g) return `<tr class="dnp-row">${lead}<td colspan="12" class="dnp">${r.isMe ? 'RESTED' : 'DNP'}</td></tr>`;
+        if (!L.g) return `<tr class="dnp-row">${lead}<td colspan="13" class="dnp">${r.isMe ? 'RESTED' : 'DNP'}</td></tr>`;
         return `<tr class="${r.isMe ? 'me' : ''}">${lead}${[L.min, L.pts, L.reb, L.ast, L.stl, L.blk, L.tov].map((v, i) => `<td class="${i === 1 ? 'k' : ''}">${fint(v)}</td>`).join('')}
-          <td class="w">${ma(L.fgm, L.fga)}</td><td class="w">${ma(L.tpm, L.tpa)}</td><td class="w">${ma(L.ftm, L.fta)}</td><td>${fint(L.oreb)}</td><td>${fint(L.dreb)}</td></tr>`;
+          <td class="w">${ma(L.fgm, L.fga)}</td><td class="w">${ma(L.tpm, L.tpa)}</td><td class="w">${ma(L.ftm, L.fta)}</td><td>${fint(L.oreb)}</td><td>${fint(L.dreb)}</td><td class="pm">${fpm(L.pm)}</td></tr>`;
       }).join('');
       const tot = S.rows.reduce((o, r) => { ['pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'oreb', 'dreb'].forEach(k => o[k] += +r.line[k] || 0); return o; },
         { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, oreb: 0, dreb: 0 });
       const pc = (m, a) => a ? Math.round(m / a * 1000) / 10 : 0;
-      return `<div class="st-v v-${key}"><div class="st-scroll"><table class="st-tbl box"><thead><tr><th class="yr">${t ? logo(t, 'xs') : ''}${esc(S.abbr)}</th><th>MIN</th><th class="k">PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TOV</th><th class="w">FG</th><th class="w">3P</th><th class="w">FT</th><th>OREB</th><th>DREB</th></tr></thead>
-        <tbody>${rows}<tr class="car"><th class="yr"><b>TEAM</b><span></span></th><td></td><td class="k">${tot.pts}</td><td>${tot.reb}</td><td>${tot.ast}</td><td>${tot.stl}</td><td>${tot.blk}</td><td>${tot.tov}</td><td class="w">${tot.fgm}-${tot.fga}</td><td class="w">${tot.tpm}-${tot.tpa}</td><td class="w">${tot.ftm}-${tot.fta}</td><td>${tot.oreb}</td><td>${tot.dreb}</td></tr>
-        <tr class="pct"><th class="yr"><b></b><span></span></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="w">${pc(tot.fgm, tot.fga)}%</td><td class="w">${pc(tot.tpm, tot.tpa)}%</td><td class="w">${pc(tot.ftm, tot.fta)}%</td><td></td><td></td></tr></tbody></table></div></div>`;
+      return `<div class="st-v v-${key}"><div class="st-scroll"><table class="st-tbl box"><thead><tr><th class="yr">${t ? logo(t, 'xs') : ''}${esc(S.abbr)}</th><th>MIN</th><th class="k">PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TOV</th><th class="w">FG</th><th class="w">3P</th><th class="w">FT</th><th>OREB</th><th>DREB</th><th class="pm">+/-</th></tr></thead>
+        <tbody>${rows}<tr class="car"><th class="yr"><b>TEAM</b><span></span></th><td></td><td class="k">${tot.pts}</td><td>${tot.reb}</td><td>${tot.ast}</td><td>${tot.stl}</td><td>${tot.blk}</td><td>${tot.tov}</td><td class="w">${tot.fgm}-${tot.fga}</td><td class="w">${tot.tpm}-${tot.tpa}</td><td class="w">${tot.ftm}-${tot.fta}</td><td>${tot.oreb}</td><td>${tot.dreb}</td><td></td></tr>
+        <tr class="pct"><th class="yr"><b></b><span></span></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="w">${pc(tot.fgm, tot.fga)}%</td><td class="w">${pc(tot.tpm, tot.tpa)}%</td><td class="w">${pc(tot.ftm, tot.fta)}%</td><td></td><td></td><td></td></tr></tbody></table></div></div>`;
     };
     modal({ title: '', cls: 'boxm', buttons: [{ label: 'CLOSE', value: true }],
       html: `<div class="bx-head"><div class="bx-lab">${B.po ? '<span class="tag gold">PLAYOFFS</span>' : ''}<span class="tag">${esc(B.label || '')}</span><span class="tag">${B.year}</span></div>
@@ -628,7 +654,7 @@ window.HR = window.HR || {};
           <div class="bx-t ${win ? '' : 'win'}">${tT ? logo(tT, 'lg') : ''}<b>${esc(B.them.abbr)}</b><span>${B.them.pts}</span></div></div></div>
         <div class="st-drop st-box" data-v="us"><div class="st-tabs"><button class="btn sm on" data-act="stv" data-arg="us">${esc(B.us.abbr)}</button><button class="btn sm" data-act="stv" data-arg="them">${esc(B.them.abbr)}</button></div>
         ${side(B.us, tU, 'us')}${side(B.them, tT, 'them')}</div>
-        <p class="st-hint">S = starter. Tap a player for their card.</p>` });
+        <p class="st-hint">S = starter. +/- is how the score moved with him on the floor. Tap a player for their card.</p>` });
   }
   // v103: where he came from: high school, college, the years there. The button opens his whole story.
   function collegeBlock(x) {
@@ -698,13 +724,13 @@ window.HR = window.HR || {};
   const LOY = () => window.HR.Loyalty;   // v117
   function openTraitInfo() {
     const T = (ORI() && ORI().TRAITS) || [];
-    modal({ title: 'INTANGIBLES', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
+    modal({ title: 'MENTAL TRAITS', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
       html: `<div class="ti-list">${T.map(t => `<div class="ti"><b>${esc(t.label.toUpperCase())}</b><p>${esc(t.desc)}</p></div>`).join('')}<div class="ti"><b>LOYALTY</b><p>${esc(LOY().ABOUT)}</p></div>
-        <p class="dim sm">Scale 25-99, league average 50. Your origin sets where you start. Composure grows with experience (and clutch plays); hustle fades late in a career. Compassion moves with the career: honours and titles raise it, losing seasons and missed playoffs lower it, and it fades a little after 33. They are separate from your 13 ratings.</p>
+        <p class="dim sm">Scale 25-99, league average 50. Your origin sets where you start. Composure grows with experience (and clutch plays); hustle fades late in a career. Compassion moves with the career: honours and titles raise it, losing seasons and missed playoffs lower it, and it fades a little after 33. They are separate from your 13 ratings and from Intangibles.</p>
         <p class="dim sm">Every player's decline starts at an age from 32 to 36, the later ages rarer. High compassion and an origin with longevity push it later.</p>
-        <p class="dim sm">Other players' intangibles show as scouting grades (A+ to F).</p></div>` });
+        <p class="dim sm">Other players' mental traits show as scouting grades (A+ to F).</p></div>` });
   }
-  // the three intangibles: exact numbers for you, scouting grades for everyone else
+  // the three mental traits (called intangibles before v138): exact numbers for you, scouting grades for everyone else
   function traitsHTML(x, mine) {
     const t = traitsOf(x);
     return `<div class="trts ${mine ? 'mine' : ''}">${TRAIT_DEF.map(([k, , L]) => {
@@ -812,7 +838,7 @@ window.HR = window.HR || {};
   function originCardHTML(p) {
     const v = oView(p.origin);
     return `<div class="card orig-card" style="--rc:${v.color}">
-      <div class="ar-top"><small>ORIGIN &amp; INTANGIBLES</small><button class="btn qbtn" data-act="trInfo" aria-label="What are intangibles?">?</button></div>
+      <div class="ar-top"><small>ORIGIN &amp; MENTAL TRAITS</small><button class="btn qbtn" data-act="trInfo" aria-label="What are mental traits?">?</button></div>
       ${originChip(p.origin, 'wide')}
       <p class="oc-desc">“${esc(v.desc)}”</p>${effChips(v, 'sm')}
       ${p.origin2 ? origin2HTML(p) : ''}
@@ -3009,7 +3035,7 @@ window.HR = window.HR || {};
       }).join('')}</div>
       <p class="dim sm center">Level up by playing and training to earn skill points. ${B ? 'Your build sets each rating\'s ceiling: reach all of them and you are a 99.' : 'Your body sets each rating\'s ceiling.'}</p>`;
     return subPages('player', [
-      ['ratings', 'RATINGS', me_ + ratings],
+      ['ratings', 'RATINGS', me_ + (state.commish ? '' : `<div class="card">${intBlock('me')}</div>`) + ratings],
       ['profile', 'PROFILE', `${LKS() ? `<button class="btn wide bb-open" data-act="barber"><span>BARBER &amp; GEAR</span><small>HAIR, BEARD, TATTOOS, SLEEVES</small></button>` : ''}${arch_}${badgeCard()}<div class="card">${toolsBlock({ isMe: true })}</div>${originCardHTML(p)}${myTendCard()}`],
       ['stats', 'STATS', myStatsHTML()],
       ['career', 'CAREER', careerHTML()],
@@ -5659,7 +5685,7 @@ window.HR = window.HR || {};
     lsub: a => { if (a === leagueSub) return; leagueSub = a; if (isCm()) cmBody(); else renderTab(); },
     pcard: a => openPlayerCard(REG.get(a)),
     pcid: a => openCardById(a), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
-    origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(), tlInfo: () => openToolsInfo(), bdInfo: a => openBadges(a),
+    origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(), tlInfo: () => openToolsInfo(), itgInfo: () => openIntInfo(), bdInfo: a => openBadges(a),
     guide: () => openGuide(),
     teamm: a => openTeam(a),
     play: playGate, dynWatch: a => dynWatch(a), dynTog: dynToggle, train: doTrain, rest: doRest, up: doUpgrade, buy: doBuy, reset: doReset, moveOut: moveOut, moveIn: moveIn,
@@ -6389,7 +6415,7 @@ window.HR = window.HR || {};
         <label class="cm-f"><small>OVR</small>${num('cme-ovr', p.ovr, 40, 99)}</label>
         <label class="cm-f"><small>OVR POTENTIAL</small>${num('cme-pot', p.pot || '', 40, 99)}</label>
         <label class="cm-f full"><small>PLAYS FOR</small><select id="cme-where">${opt('fa', 'Free agency')}${opt('draft', 'Next draft class')}<optgroup label="Teams">${T.map(t => opt(t.id, t.city + ' ' + t.name)).join('')}</optgroup></select></label>
-        ${cmDetails(p)}</div>`,
+        ${p.ib ? `<p class="cm-note full">${sgn(p.ib)} of his OVR is Intangibles, earned in games. Potential is about his ratings alone.</p>` : ''}${cmDetails(p)}</div>`,
       buttons: [{ label: 'CANCEL', value: false, cls: 'teal' }, { label: 'RETIRE', value: 'retire', cls: 'danger' }, { label: 'SAVE', value: 'save', cls: 'gold' }] })
       .then(v => {
         if (v === 'retire') { cmRetireAsk(p); return; }

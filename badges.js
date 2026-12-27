@@ -125,7 +125,7 @@
   var PAR0 = 58, PAR_K = 0.000515, PAR_P = 2.7;
   function par(o) { return PAR_K * Math.pow(Math.max(0, o - PAR0), PAR_P); }
   function sum(pl) { var w = weights(pl), s = 0; for (var k in w) if (k !== 'gene') s += w[k]; return s; }
-  function edge(pl) { return pl && pl.attrs ? clamp((sum(pl) - par(+pl.ovr || 64)) * 0.1, -0.5, 0.5) : 0; }
+  function edge(pl) { return pl && pl.attrs ? clamp((sum(pl) - par((+pl.ovr || 64) - (pl.ib || 0))) * 0.1, -0.5, 0.5) : 0; }
 
   // ---- drawing: the icon on a plate in the tier's colour, as an inline SVG
   function svg(id, tier, px) {

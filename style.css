@@ -4488,3 +4488,26 @@ body.mode-hub:has(.modal-bg, .cy, .ph, .cg, .lv, .tw-app) #save-ind.saving { vis
 @keyframes bdpop { 0% { opacity: 0; transform: translateX(-14px); } 8% { opacity: 1; transform: none; } 86% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .bdpop { animation: none; } }
 @media (max-width: 340px) { .bds { grid-template-columns: 1fr; } }
+
+/* v138: Intangibles, and plus-minus in the stat tables */
+.itg { margin-top: 12px; padding: 10px; background: var(--deep); border: 2px solid var(--line); }
+.card > .itg { margin: 0; padding: 0; background: none; border: 0; }
+.itg-h { display: flex; gap: 12px; align-items: center; }
+.itg-v { flex: none; min-width: 58px; padding: 12px 6px 10px; text-align: center; border: 2px solid var(--c); }
+.itg-v b { font: 24px/1 var(--hd); color: var(--c); }
+.itg-t { flex: 1; min-width: 0; }
+.itg-t small { font: 14px/1.1 var(--bd); color: var(--dim); }
+.itg-t > b { display: block; font: 600 19px/1.15 var(--bd); }
+.itg-t p { margin: 2px 0 0; font-size: 15px; line-height: 1.2; color: var(--dim); }
+.itg-t em { font-style: normal; font-weight: 600; color: var(--ink); }
+.itg .up { color: #5ee08a; } .itg .dn { color: #ff8fa3; }
+.itg-rs { display: grid; gap: 9px; margin-top: 12px; }
+.itg-r { display: grid; grid-template-columns: 92px 1fr 34px; gap: 3px 8px; align-items: center; }
+.itg-r > span { font: 16px/1.1 var(--bd); }
+.itg-r > b { font: 12px/1 var(--hd); text-align: right; }
+.itg-r > small { grid-column: 1 / -1; font-size: 14px; line-height: 1.2; color: var(--dim); }
+.itg-b { position: relative; height: 10px; background: var(--line); }
+.itg-b::after { content: ''; position: absolute; left: calc(50% - 1px); top: -2px; bottom: -2px; width: 2px; background: var(--dim); }
+.itg-b u { position: absolute; top: 0; bottom: 0; background: #5ee08a; } .itg-b u.dn { background: #ff8fa3; }
+.itg-n { margin: 10px 0 0; font-size: 15px; line-height: 1.25; color: var(--dim); }
+.cm-note { margin: 0; font-size: 15px; line-height: 1.25; color: var(--dim); }

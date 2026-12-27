@@ -36,7 +36,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       perim: 0.55 * g(a, 'perD') + 0.45 * g(a, 'steal'),
       paint: 0.4 * g(a, 'intD') + 0.35 * g(a, 'block') + 0.25 * g(a, 'reb'),
       reb: g(a, 'reb'), pass: g(a, 'pass'),
-      score: 0.6 * (fin[0] + fin[1] + fin[2]) / 3 + 0.4 * (p.ovr || 60)
+      score: 0.6 * (fin[0] + fin[1] + fin[2]) / 3 + 0.4 * ((p.ovr || 60) - (p.ib || 0))
     };
     s.def = Math.max(s.perim, s.paint);
     return s;
@@ -90,7 +90,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if ((t === 'sniper' && t2 === 'playmaker') || (t === 'playmaker' && t2 === 'sniper')) { if (T[t] - T[t2] <= 4) t = 'playshooter'; }
     return { type: t, best: T[ks[0]], second: t2, scores: T };
   }
-  function offVal(p, s, ty) { return 0.5 * ty.best + 0.3 * s.score + 0.2 * (p.ovr || 60); }
+  function offVal(p, s, ty) { return 0.5 * ty.best + 0.3 * s.score + 0.2 * eye(p); }
+  // v138: what a coach goes by is his ratings and what he has done with them (impact.js), not the overall on the card
+  function eye(p) { return Math.round((p.ovr || 60) - (p.ib || 0) + (p.eye || 0)); }
 
   // ------------------------------------------------------------------ schemes
   // use: shot-share multiplier for the star(s); cap: max share of the team's shots; crash: offensive glass
@@ -191,7 +193,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // roster: players (league objects and/or the "me" entry); opts.style: coach style id; opts.coach: coach object
   function analyze(roster, opts) {
     opts = opts || {};
-    var list = (roster || []).filter(Boolean).slice().sort(function (a, b) { return (b.ovr || 0) - (a.ovr || 0); });
+    var list = (roster || []).filter(Boolean).slice().sort(function (a, b) { return eye(b) - eye(a); });
     var rot = list.slice(0, 10), rest = list.slice(10);
     var me = list.filter(function (p) { return p.isMe; })[0];
     if (me && rot.indexOf(me) < 0) { rot.push(me); rest.splice(rest.indexOf(me), 1); }
@@ -562,7 +564,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // ------------------------------------------------------------------ cache
   var CACHE = {}, CN = 0;
   function sig(list, style) {
-    return (style || '') + '|' + list.map(function (p) { var a = p.attrs || {}; return p.id + ':' + (p.ovr || 0) + ':' + ((a.three || 0) + (a.pass || 0) + (a.layup || 0) + (a.inside || 0) + (a.dribble || 0) + (a.dunk || 0)) + (p.trust ? ':' + Math.round(p.trust * 8) : p.cr ? ':' + Math.round(p.cr / 12) : ''); }).join(',');
+    return (style || '') + '|' + list.map(function (p) { var a = p.attrs || {}; return p.id + ':' + ((p.ovr || 0) - (p.ib || 0)) + ':' + eye(p) + ':' + ((a.three || 0) + (a.pass || 0) + (a.layup || 0) + (a.inside || 0) + (a.dribble || 0) + (a.dunk || 0)) + (p.trust ? ':' + Math.round(p.trust * 8) : p.cr ? ':' + Math.round(p.cr / 12) : ''); }).join(',');
   }
   // team: league team object; roster: list to analyze (defaults to team.roster)
   function planFor(team, roster) {

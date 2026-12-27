@@ -49,7 +49,8 @@
 
   // v: { attrs, peak, ovr, pot, pos, age, seed or id, traits }. top = the player he can become, if that is known.
   function base(p) { var a = p.peak || (p.build && typeof p.build === 'object' && p.build.dunk != null ? p.build : p.attrs) || {}; return a; }
-  function level(p, a, ovrFor) { return ovrFor ? ovrFor(a, posOf(p)) : p.peak && p.pot ? p.pot : p.ovr || 64; }
+  function level(p, a, ovrFor) { return ovrFor ? ovrFor(a, posOf(p)) : p.peak && p.pot ? p.pot : sk(p) || 64; }
+  function sk(p) { return p.ovr == null ? p.ovr : p.ovr - (p.ib || 0); }   // v138: his 13 ratings alone, without what Intangibles add
   function key(p) { return String(p.isMe || p.id == null ? 'me' : p.id) + ':' + (p.seed || 0); }
   function ath0(p, ovrFor) {
     var a = base(p), o = level(p, a, ovrFor), n = p.isMe ? 0 : bell(key(p) + 'ath') * 8;
@@ -73,33 +74,33 @@
   // ------------------------------------------------------------------ what they do
   // 1. How much more. Next to two players with the same projection, the better athlete (and, a little, the better body) has
   //    more left in him before he declines: OVR points on top of the ceiling he was drafted with, -7..+7.
-  function room(p) { return p.potB || p.pot || p.ovr; }   // potB: the projection he came with, once he has outgrown it
+  function room(p) { return p.potB || p.pot || sk(p); }   // potB: the projection he came with, once he has outgrown it
   function upside(p) { return clamp((ath(p) - athPar(room(p))) * 0.25 + (build(p) - BUILD_PAR) * 0.03, -7, 7); }
   // 2. How fast. A smart player closes much more of the gap every summer, a slow one much less.
   function learn(p) { return clamp(1 + (iq(p) - iqPar(room(p), p.age)) * 0.042, 0.35, 2.1); }
   function pace(v) { return 1 + clamp((v - 55) * 0.006, 0, 0.25); }   // your own player: the XP a season gives, from your IQ
   // 3. Which ratings move. A trait pulls the ratings it runs: they grow more in a summer, and are lost more slowly, when it is high.
   function pull(p, up) {
-    var t = of(p), o = p.ovr || 64, d = { ath: t.ath - athPar(o), iq: t.iq - iqPar(o, p.age), build: t.build - BUILD_PAR }, r = {};
+    var t = of(p), o = sk(p) || 64, d = { ath: t.ath - athPar(o), iq: t.iq - iqPar(o, p.age), build: t.build - BUILD_PAR }, r = {};
     KEYS.forEach(function (k) { r[k] = k === 'pass' && up ? clamp(1 + d.iq * 0.045, 0.3, 2) : clamp(1 + d[OF[k]] * (up ? 0.025 : -0.02), 0.5, 1.6); });
     return r;
   }
   // v116: Passing is reading the game, so it follows his IQ the closest. What a summer's work on it (gain) is worth to him on
   // top: the smart passer gets more out of it and picks some up just by playing, the other one gets less. Whole points, no dice.
   function feel(p, gain) {
-    var d = iq(p) - iqPar(p.ovr || 64, p.age), has = p.attrs && +p.attrs.pass || 50, x = Math.max(0, gain) * clamp(d * 0.03, -0.6, 0.7);
+    var d = iq(p) - iqPar(sk(p) || 64, p.age), has = p.attrs && +p.attrs.pass || 50, x = Math.max(0, gain) * clamp(d * 0.03, -0.6, 0.7);
     if (d > 4 && has < iq(p) + 10) x += clamp((d - 4) * 0.06, 0, 1.2) * ((p.age || 25) <= 27 ? 1 : 0.5);
     var f = Math.floor(x); return f + (u01(key(p) + 'feel' + (p.age || 25)) < x - f ? 1 : 0);
   }
   function passOff(p) { return iq(p) >= 70 ? 1 : 0; }   // your own player: from a B+ IQ on, a Passing upgrade costs a point less
   // 4. Getting old. The legs go first; a smart veteran loses a touch less (OVR points a summer, -0.4..+0.4).
-  function savvy(p) { return clamp((iq(p) - iqPar(p.ovr, p.age)) * 0.025, -0.4, 0.4); }
+  function savvy(p) { return clamp((iq(p) - iqPar(sk(p), p.age)) * 0.025, -0.4, 0.4); }
   // 5. On the floor: how much better (or worse) he plays than his overall says, in OVR points, -2..+2.
-  function edge(p) { return clamp((ath(p) - athPar(p.ovr || 64)) * 0.02 + (iq(p) - iqPar(p.ovr || 64, p.age)) * 0.03 + (build(p) - BUILD_PAR) * 0.04, -2, 2); }
+  function edge(p) { return clamp((ath(p) - athPar(sk(p) || 64)) * 0.02 + (iq(p) - iqPar(sk(p) || 64, p.age)) * 0.03 + (build(p) - BUILD_PAR) * 0.04, -2, 2); }
   // the same three, each -1..1, for the box scores and the live game
   function off(p) {
     if (!p || p.ovr == null) return { ath: 0, iq: 0, build: 0 };
-    var o = p.ovr, t = of(p);
+    var o = sk(p), t = of(p);
     return { ath: clamp((t.ath - athPar(o)) / 45, -0.7, 0.7), iq: clamp((t.iq - iqPar(o, p.age)) / 45, -0.7, 0.7), build: clamp((t.build - BUILD_PAR) / 25, -1, 1) };
   }
   // v116 (Shine: "iq is how well a player understands basketball"): how well he reads the game, -1..1 around an ordinary pro. This
@@ -134,7 +135,7 @@
     var a = p.age || 25, d = k === 'ath' ? v - athPar(room(p)) : v - iqPar(room(p), a);
     if (k === 'ath') {
       if (p.declAt && a >= p.declAt || p.declSet && a >= p.declSet) return 'Declining. His best years are behind him.';
-      if (a >= 27) { var left = room(p) + upside(p) + 1 - p.ovr; return left >= 4 ? 'Still has more in him before he declines.' : left >= 2 ? 'A little more in him before he declines.' : 'About as good as he will get.'; }
+      if (a >= 27) { var left = room(p) + upside(p) + 1 - sk(p); return left >= 4 ? 'Still has more in him before he declines.' : left >= 2 ? 'A little more in him before he declines.' : 'About as good as he will get.'; }
     } else if (a >= 28) return ['Sees the open man late. Turns it over more than most.', 'Reads the game fine. Done with the big jumps.', 'A step ahead of the play on both ends.'][sees(v)];
     if (k === 'iq') return ['Sees the open man late.', 'Reads the game fine.', 'Sees the pass before it is there.'][sees(v)] + ' ' + ['Slow to develop.', 'Develops at a normal pace.', 'Develops fast, Passing most of all.'][d > 6 ? 2 : d < -6 ? 0 : 1];
     if (k === 'ath' && v >= 62 && d <= 6 && d >= -6) return 'A normal amount left for a player this good.';

@@ -2,7 +2,7 @@
 // a league), one side with a trait at 90 and the other at 35, computer against computer; plus the ordinary game, for the overall level.
 'use strict';
 const path = require('path'), root = path.join(__dirname, '..'), assert = require('node:assert/strict'); global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }; global.window = global; global.HR = {};
-for (const f of ['tools', 'sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match']) require(path.join(root, f + '.js'));
+for (const f of ['tools', 'impact', 'sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match']) require(path.join(root, f + '.js'));
 const S = HR.Sim, AHEAD = process.argv[2] != null ? +process.argv[2] : 4, N = +process.argv[3] || 60, FROM = +process.argv[5] || 0, cp = o => JSON.parse(JSON.stringify(o));
 const L = S.cmNew({ seed: 17, noSave: true }); for (let y = 0; y < AHEAD; y++) { for (let i = 0; i < 400 && L.phase !== 'offseason'; i++) S.cmNight(L, { noSave: true, autoEnd: true }); S.cmOffseason(L); }
 const fives = L.league.teams.map(t => S.teamRotation(L, t.id).map(r => t.roster.find(p => p.id === r.starter.id)));

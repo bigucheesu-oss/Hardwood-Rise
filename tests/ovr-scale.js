@@ -59,6 +59,6 @@ each(s, p => assert(Math.abs(p.ovr - was.get(p.id)) <= 1));
 for (let i = 0; i < 400 && s.phase !== 'offseason'; i++) S.cmNight(s, { noSave: true, autoEnd: true });
 S.cmOffseason(s, { noSave: true });
 let n = 0, top = 0;
-each(s, p => { n++; top = Math.max(top, p.ovr); assert.equal(p.ovr, S.ovrFor(p.attrs, p.pos)); if (p.pot) assert(p.pot >= p.ovr); });
+each(s, p => { n++; top = Math.max(top, p.ovr); assert.equal(S.skill(p), S.ovrFor(p.attrs, p.pos)); if (p.pot) assert(p.pot >= S.skill(p)); });
 assert(n > 380 && top >= 88 && top <= 99);
 console.log('ovr-scale: pass (top OVR after a season ' + top + ')');

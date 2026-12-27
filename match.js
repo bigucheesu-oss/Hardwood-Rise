@@ -2127,6 +2127,7 @@
       // out of bounds (v134 one that was swatted flies on into the seats before it is blown dead, and the clock stays where it was)
       var sw = m._swatOf(), od = sw ? 1.3 : 0.1;
       if (sw && m.phase === 'live' && !sw.out && (Math.abs(b.x) > BASE + 0.1 || Math.abs(b.z) > SIDE + 0.1)) { sw.out = true; if (!m.street) m.clockOn = m.shotOn = false; }
+      if (sw && sw.out && b.y < 0.2 && hyp(b.vx, b.vz) < 1) od = 0.1;   // v138 a soft block that dies just over the line never made the seats, and the game stood still
       if (Math.abs(b.x) > BASE + od || Math.abs(b.z) > SIDE + od) {
         var lt = b.last ? b.last.team : m.off.team;
         m._feed('Out of bounds — ' + (1 - lt === 0 ? 'home' : 'visitors') + ' ball.', 1 - lt);
@@ -2927,7 +2928,7 @@
   // ------------------------------------------------------------------ results
   MP.result = function () {
     var m = this;
-    return { us: m.score[0], them: m.score[1], ot: m.ot, players: m.all.map(function (p) { return { id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line, sec: p.sec || 0 }; }) };
+    return { us: m.score[0], them: m.score[1], ot: m.ot, players: m.all.map(function (p) { return { id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line, sec: p.sec || 0, pm: p.pm || 0 }; }) };
   };
   MP.view = function () {
     var m = this;
@@ -2943,12 +2944,12 @@
     s.box = {};
     // v89: everybody who played (the reserves who checked in too), and how long each of them was on the floor: the
     // box score's minutes are the real ones
-    var sec = { us: {}, them: {} }, tot = 0;
+    var sec = { us: {}, them: {} }, pm = { us: {}, them: {} }, tot = 0;
     m.result().players.forEach(function (p) {
       if (!p.isMe && p.line.pts > 0 && s._credit) s._credit(p.pl, p.line.pts);
-      if (p.sec > 0) { sec[p.team === 0 ? 'us' : 'them'][p.isMe ? 'me' : p.id] = p.sec; tot += p.sec; }
+      if (p.sec > 0) { sec[p.team === 0 ? 'us' : 'them'][p.isMe ? 'me' : p.id] = p.sec; tot += p.sec; pm[p.team === 0 ? 'us' : 'them'][p.isMe ? 'me' : p.id] = p.pm || 0; }
     });
-    s.floorSec = tot > 0 && !m.street ? sec : null;
+    s.floorSec = tot > 0 && !m.street ? sec : null; s.floorPM = s.floorSec ? pm : null;   // v138: and the score while each of them was out there
     s.pending = null;
     return s._finish();
   };
@@ -5548,6 +5549,9 @@
   MP.tick = function (dt) {
     var m = this, q = m.quarter, c = m.clock, on = m.all, r = lcTick.apply(m, arguments);
     if (!m.street && m.quarter === q && m.clock < c) { var d = c - m.clock; for (var i = 0; i < on.length; i++) on[i].sec = (on[i].sec || 0) + d; }
+    // v138 plus-minus: whatever the score did, the ten who were out there own it
+    var mar = m.score[0] - m.score[1], ch = mar - (m._pmAt || 0);
+    if (ch) { m._pmAt = mar; for (var j = 0; j < on.length; j++) on[j].pm = (on[j].pm || 0) + (on[j].team === 0 ? ch : -ch); }
     return r;
   };
   // everybody who played, for the box score
@@ -5556,7 +5560,7 @@
     var r = lcRes.apply(this, arguments), m = this;
     if (m.lc) {
       var seen = {}; r.players.forEach(function (x) { seen[x.id] = 1; });
-      m.lc.all.forEach(function (p) { if (!seen[p.id] && p.sec > 0) { seen[p.id] = 1; r.players.push({ id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line, sec: p.sec }); } });
+      m.lc.all.forEach(function (p) { if (!seen[p.id] && p.sec > 0) { seen[p.id] = 1; r.players.push({ id: p.id, team: p.team, isMe: p.isMe, pl: p.pl, line: p.line, sec: p.sec, pm: p.pm || 0 }); } });
     }
     return r;
   };

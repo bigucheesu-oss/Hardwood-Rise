@@ -143,7 +143,7 @@
       add({ sel: '.od-sleep', text: 'When you are done, *go to sleep*. You get your energy back and tomorrow is game day.' });
     }
     if (name === 'player') {
-      add({ sel: '.pcard', text: 'This is you. *' + F.ovr + ' OVR* is your overall: every rating you have, rolled into one number. Rookies start low. That is the point.' });
+      add({ sel: '.pcard', text: 'This is you. *' + F.ovr + ' OVR* is your overall: every rating you have, plus your Intangibles, which you earn by producing and winning. Rookies start low. That is the point.' });
       add({ sel: '.sp-row', text: F.sp > 0 ? 'You have *' + F.sp + ' skill point' + (F.sp === 1 ? '' : 's') + '*. Playing and training earn XP, and every level gives you more.' : '*Skill points* come from levelling up. Play and train to earn XP.' });
       add({ sel: '.sp-zone .grp', text: 'Spend them with the *+* buttons. Every rating has a *MAX* set by your body and your build, so decide what kind of player you want to be.' });
       add({ sel: '#tot-row', text: 'There is a limit on the *total* too. Nobody is great at everything. Be elite somewhere and give up something else.' });

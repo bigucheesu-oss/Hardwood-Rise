@@ -163,7 +163,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // which year it is for this player
   function devStep(age) { return age <= 22 ? 3 : age <= 25 ? 1.2 : age <= 31 ? 0 : age <= 32 ? -0.5 : age <= 33 ? -1.2 : age <= 34 ? -2 : age <= 35 ? -2.5 : -3; }
   function projOvr(o, age, k) { for (var i = 0; i < k; i++) o = Math.min(99, o + devStep(age + i + 1)); return o; }
-  function ovrOf(st, p) { return isMe(p) ? H.ovr(st.player) : p.ovr; }
+  // v138 (Shine: "make overall have less impact on coaches and gms opinions, and based on their impact on the team and stats"):
+  // what a front office goes by is not the overall on the card. It is his ratings moved by his results: the stats he puts
+  // up (counted twice), his team's record with him, his plus-minus, how steady he is (impact.js `eye`). Up to 10 points either way.
+  function ovrOf(st, p) { return isMe(p) ? H.myEye(st) : H.eyeOvr(p); }
   function ageOf(st, p) { return isMe(p) ? st.player.age : p.age; }
   function posOf(st, p) { return isMe(p) ? st.player.position : p.pos; }
   // this season's production next to what the OVR promises (+-10%)
@@ -190,8 +193,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function ctx(st, t) {
     var key = t.id + '#' + STAMP;
     if (CTX[key]) return CTX[key];
-    var list = t.roster.map(function (p) { return { p: p, id: p.id, ovr: p.ovr, pos: p.pos, age: p.age }; });
-    if (meOn(st, t)) list.push({ p: { isMe: true, id: 'me' }, id: 'me', ovr: H.ovr(st.player), pos: st.player.position, age: st.player.age });
+    var list = t.roster.map(function (p) { return { p: p, id: p.id, ovr: H.eyeOvr(p), pos: p.pos, age: p.age }; });
+    if (meOn(st, t)) list.push({ p: { isMe: true, id: 'me' }, id: 'me', ovr: H.myEye(st), pos: st.player.position, age: st.player.age });
     list.sort(function (a, b) { return b.ovr - a.ovr; });
     var ratings = st.league.teams.map(function (x) { return x.rating; }).sort(function (a, b) { return b - a; });
     var rank = ratings.indexOf(t.rating) + 1, top = ratings[0];
@@ -415,7 +418,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // the coach decides your role: ability first, trust on top
   function myRole(st) {
     var t = H.myTeam(st); if (!t) return 'Starter';
-    var C = ctx(st, t), F = fitOf(st, C, { isMe: true, id: 'me' }), trust = relV(st, 'coach'), o = H.ovr(st.player);
+    var C = ctx(st, t), F = fitOf(st, C, { isMe: true, id: 'me' }), trust = relV(st, 'coach'), o = H.myEye(st);
     var top = C.list[0] ? C.list[0].ovr : o, role = F.slot <= 1 || (F.slot <= 2 && o >= top - 3) ? 'Star' : F.slot <= 6 ? 'Starter' : 'Bench';
     if (role === 'Starter' && F.slot <= 3 && trust >= 40) role = 'Star';
     else if (role === 'Bench' && F.slot <= 8 && trust >= 25) role = 'Starter';
@@ -460,19 +463,28 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (o.gwMake) { d += 2; why.unshift('Delivered the game-winner'); }
     else if (o.cMake) d += 0.8;
     if (o.gwMiss) d -= 0.4;
+    var on = clamp((o.pm || 0) / 14, -1, 1); d += on * 0.6;   // v138: the score while you were out there
+    if (on >= 0.7) why.push('The team was better with you on the floor');
     if (o.playoff) d *= 1.4;
     if (+((p.traits || {}).hustle) >= 75) d += 0.25;
     var label = why[0] || (gd >= 1.5 ? 'Big game' : gd >= 1 ? 'Good game' : gd <= -1.5 ? 'Rough game' : gd < 0 ? 'Off night' : null);
     relAdj(st, 'coach', d, label, false, pace(st));
     // the GM watches too, from further away: only standout nights register
     if (gd >= 2 && o.win) relAdj(st, 'gm', 0.4, null, true, pace(st));
+    var gmV = relV(st, 'gm'), gm = (gd * 0.06 + on * 0.1 + (o.win ? 0.1 : -0.1)) * (o.playoff ? 1.6 : 1);   // v138: stats, impact and winning, every night
+    if (gm > 0 ? gmV < GR_HI : gmV > GR_LO) relAdj(st, 'gm', gm, null, true, pace(st));
   }
-  // every league player's game: the coach judges it against what his rating promises (called from sim's box score)
-  function leagueGame(st, p, a, po) {
+  // every league player's game, as his coach and his GM saw it (called from sim's box score). v138: half of what they expect is
+  // what his ratings promise and half is what anybody owes them for the minutes, so real production earns trust whatever
+  // the number on the card. Then the scoreboard while he was out there, and the result. win: his team won
+  var OWED = 70, GR_LO = -25, GR_HI = 40;
+  function leagueGame(st, p, a, po, win) {
     if (!a || !a[2]) return;
     var min = a[2], gsc = a[3] + 0.4 * a[5] + 0.7 * a[6] + a[7] + a[8] - a[9] - 0.4 * (a[11] - a[10]);
-    var expd = min / 36 * Math.max(4, (p.ovr - 40) * 0.42);
-    var d = clamp((gsc - expd) / 9, -1, 1) * 0.45 * (po ? 1.4 : 1);
+    var expd = min / 36 * Math.max(4, ((H.skill(p) + OWED) / 2 - 40) * 0.42), on = clamp((a[16] || 0) / 14, -1, 1), out = win ? 1 : -1;
+    var d = (clamp((gsc - expd) / 9, -1, 1) * 0.38 + on * 0.12 + out * 0.04) * (po ? 1.4 : 1);
+    var gr = p.gr || 0, g = (clamp((gsc - expd) / 12, -1, 1) * 0.12 + on * 0.08 + out * 0.08) * Math.min(1, min / 30) * (po ? 1.6 : 1);
+    if (g > 0 ? gr < GR_HI : gr > GR_LO) p.gr = Math.round((gr + g * pace(st)) * 100) / 100;   // the GM's opinion moves slower, and results alone never break it
     if (((p.traits && p.traits.hustle) || 50) >= 75) d += 0.1;
     p.cr = clamp(Math.round(((p.cr || 0) + d * pace(st)) * 100) / 100, -100, 100);
   }
@@ -768,8 +780,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       [['a', 'aGot', 'aGave'], ['b', 'bGot', 'bGave']].forEach(function (k) {
         var t = H.team(st, x[k[0]]); if (!t) return;
         var got = 0, gave = 0;
-        x[k[1]].forEach(function (pid) { var q = H.findAny(st, pid); got += q ? ovrValue(q.ovr) : 0; });
-        x[k[2]].forEach(function (pid) { var q = H.findAny(st, pid); gave += q ? ovrValue(q.ovr) : 0; });
+        x[k[1]].forEach(function (pid) { var q = H.findAny(st, pid); got += q ? ovrValue(H.eyeOvr(q)) : 0; });
+        x[k[2]].forEach(function (pid) { var q = H.findAny(st, pid); gave += q ? ovrValue(H.eyeOvr(q)) : 0; });
         var sc = clamp((got - gave) / 8000, -3, 3);
         t.gm.rec.tradeScore = Math.round((t.gm.rec.tradeScore + sc) * 10) / 10; t.gm.rep = clamp(Math.round(t.gm.rep + sc), 0, 100);
       });
@@ -805,7 +817,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var ego = a100(t.gm.ego);
       t.roster.forEach(function (p) {
         if (!p.ct || !p.ct.amt) return;
-        var r = ovrValue(p.ovr) / p.ct.amt;
+        var r = ovrValue(H.eyeOvr(p)) / p.ct.amt;
         p.gr = clamp(Math.round((p.gr || 0) + (r >= 1.2 ? 3 : r <= 0.7 ? -3 * (0.5 + ego) : 0.5)), -100, 100);
         LY().year(p, { s: S, yrs: p.yrs || 0, champ: champ === t.id, miss: t.fo.miss || 0 });   // v117
       });
@@ -893,7 +905,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     fo(st).pool.push(p);
   }
   function repForSigning(st, t, p, amt) {
-    var r = amt / Math.max(MIN_SAL, ovrValue(isMe(p) ? H.ovr(st.player) : p.ovr));
+    var r = amt / Math.max(MIN_SAL, ovrValue(ovrOf(st, p)));
     if (amt >= 10000 && r >= 1.35) { t.gm.rec.overpays++; t.gm.rep = clamp(t.gm.rep - 1, 0, 100); }
     else if (amt >= 6000 && r <= 0.78) { t.gm.rec.bargains++; t.gm.rep = clamp(t.gm.rep + 1, 0, 100); }
   }
@@ -1030,7 +1042,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // free agents decide (best players first). Not always the most money.
   function playersDecide(st) {
     var F = fo(st), day = F.off.day, last = day >= FA_DAYS;
-    var list = F.pool.slice().sort(function (a, b) { return b.ovr - a.ovr; });
+    var list = F.pool.slice().sort(function (a, b) { return H.eyeOvr(b) - H.eyeOvr(a); });
     list.forEach(function (p) {
       var offs = offersFor(st, p.id); if (!offs.length) return;
       var ask = playerAsk(st, p, 3), floor = playerFloor(st, p, day), best = null, bu = -1;

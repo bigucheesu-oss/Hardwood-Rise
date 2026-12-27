@@ -5,7 +5,7 @@
 //   career  the box-score league over whole seasons, and proving the gene with your own player
 'use strict';
 const path = require('path'), root = path.join(__dirname, '..'), assert = require('node:assert/strict'); global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }; global.window = global; global.HR = {};
-for (const f of ['badges', 'tools', 'sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match']) require(path.join(root, f + '.js'));
+for (const f of ['badges', 'tools', 'impact', 'sim', 'tendencies', 'coach', 'dribble', 'dribbleai', 'match']) require(path.join(root, f + '.js'));
 const S = HR.Sim, B = HR.Badges, PART = process.argv[2] || 'who', SEED = +process.argv[3] || 17, AHEAD = process.argv[4] != null ? +process.argv[4] : 6, N = +process.argv[5] || 24, cp = o => JSON.parse(JSON.stringify(o));
 const L = S.cmNew({ seed: SEED, noSave: true }), ppg = [];
 const season = () => { for (let i = 0; i < 400 && L.phase !== 'offseason'; i++) S.cmNight(L, { noSave: true, autoEnd: true }); };
