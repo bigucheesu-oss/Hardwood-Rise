@@ -500,7 +500,7 @@ window.HR = window.HR || {};
     if (view !== 'f' && view !== 'b' && view !== 's') view = 'f';
     if (!D.noSide && Math.abs(dot) < (view === 's' ? 0.62 : 0.42)) view = 's';
     else if (view === 's' || Math.abs(dot) > 0.2) view = dot < 0 ? 'b' : 'f';
-    var h = this.fv; if (q.tl > 0.2 && h && (h === 's' ? Math.abs(dot) < 0.75 : h === 'b' ? dot < 0.3 : dot > -0.3)) view = h;   // squared up: he is seen from there until he is down again, unless he is still turning (a fade out of the post)
+    var h = this.fv; if (q.tl > 0.2 && h && (h === 's' ? Math.abs(dot) < 0.75 : h === 'b' ? dot < -0.3 : dot > 0.3)) view = h;   // squared up: he is seen from there until he is down again, unless he is still turning (a fade out of the post)
     if (view !== h) { this.fv = view; this.fvl = 0; }
     this.view = view; this.isBack = view === 'b';
     if (view === 's') { fl = q.tl > 0.2 && this.fvl ? this.fvl : rt >= 0 ? 1 : -1; this.fvl = fl; }

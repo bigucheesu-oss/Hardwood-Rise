@@ -19,3 +19,17 @@ on fixed seeds come out identical to v126, down to the last dice roll).
 
 Files: `match.js` (last block), `sprites.js` (`jumper`), `scene.js` (`Actor.jumpTex`), `contest.js` (`_shotTick`).
 Test: `node tests/jumpshot.js [summers ahead] [games]`.
+
+## v131: the neck, and the jump off the run
+
+Shine: "on a good chunk of the shots the neck gets like too long fix that ... the run jump shot animations are looking better but as an
+example i ran from the left to the right and shot it and to the plant it is really good but the jump looks unnatural, maybe the body
+should rotate or more realistic direction of the legs."
+
+- **Neck**: his head comes down between his raised shoulders for the whole shot (`B.hd`). From behind there is never more bare skin under
+  his hair than when he just stands there (the test measures it).
+- **His body turns**: he comes in facing the way he runs (`J.a0`) and his shoulders are still coming round to the rim on the way up, square
+  just before the ball leaves (`q.face`). Part way round he is drawn with a narrower chest and the number slid round it (`P.narrow`, `P.turn`),
+  and the scene goes from his side to his back as he turns.
+- **His legs**: instead of hanging split in a running stride they come through together (`JUMP.sweep`), swing out the way he was going,
+  hips following his shoulders round, and he lands on both feet under him.

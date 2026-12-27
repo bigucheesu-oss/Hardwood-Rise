@@ -7055,7 +7055,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   // decided where they always were. p.jq is the moment he is in, for whoever draws him (HR.Sprites.jumper): two clocks, his legs
   // (tl) and his arms (ta), in seconds of a usual jumper, because it can leave his hand early or late in the same jump. One rule
   // for everybody, from his height, his speed and the way he was going when he picked the ball up.
-  var J_UP = 0.24, J_OUT = 0.52, J_DOWN = 0.76, J_END = 1.32, DRIB = { dribble: 1, dribwalk: 1, dribrun: 1, handle: 1, drive: 1, drivef: 1, cross: 1, hesi: 1, stepback: 1, sizeup: 1, signal: 1 };
+  var J_UP = 0.24, J_OUT = 0.52, J_DOWN = 0.76, J_END = 1.32, RUNP = { dribwalk: 1, dribrun: 1, run: 1, sprint: 1, walk: 1, jog: 1, drive: 1 }, DRIB = { dribble: 1, dribwalk: 1, dribrun: 1, handle: 1, drive: 1, drivef: 1, cross: 1, hesi: 1, stepback: 1, sizeup: 1, signal: 1 };
   // o: t how long he has been in it, up when he leaves the floor (null: he stays on it), out when the ball should leave his hand,
   // rel it has left, g the pull that brings him down
   function jumpClock(p, J, o, dt) {
@@ -7110,11 +7110,13 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     // squaring up: his shoulders come round to the rim over the gather, and out of the post the whole man turns, over the shoulder
     // away from the nearest defender, and is still finishing it on the way up
     if (J.a0 == null) {
-      J.a0 = Math.atan2(fx0[1], fx0[0]); J.da = angTo(J.a0, to);
+      J.a0 = Math.atan2(fx0[1], fx0[0]);
+      if (J.run > 0.3 && RUNP[was]) { J.a0 = Math.atan2(J.go[1], J.go[0]); var d0 = angTo(J.a0, to); if (Math.abs(d0) > 2) J.a0 += d0 > 0 ? d0 - 2 : d0 + 2; }   // v131 he comes in facing the way he runs, and the turn carries on up into the air
+      J.da = angTo(J.a0, to);
       if (Math.abs(J.da) > 2.4) { var n = null, nd = 9; m.all.forEach(function (d) { var l = d.team !== p.team ? hyp(d.x - p.x, d.z - p.z) : 9; if (l < nd) { nd = l; n = d; } }); var sg = n ? (n.x - p.x) * -to[1] + (n.z - p.z) * to[0] : 0; J.sg = Math.abs(sg) > 0.1 ? (sg > 0 ? -1 : 1) : hand; }
     }
     var da = angTo(J.a0, to); if (J.sg && da * J.sg < 0) da += J.sg * 2 * Math.PI;
-    var u = clamp(q.tl / (Math.abs(J.da) > 1.6 ? 0.38 : J_UP), 0, 1), an = J.a0 + da * u * u * (3 - 2 * u); q.face = [Math.cos(an), Math.sin(an)];
+    var tr = J.run > 0.3 && !J.sg, u = clamp(q.tl / (tr ? lerp(J_UP, 0.47, clamp(Math.abs(J.da) / 0.9, 0, 1)) : Math.abs(J.da) > 1.6 ? 0.38 : J_UP), 0, 1), an = J.a0 + da * (tr ? (u + Math.sin(u * Math.PI / 2)) / 2 : u * u * (3 - 2 * u)); q.face = [Math.cos(an), Math.sin(an)];
   };
   function angTo(a, f) { var d = Math.atan2(f[1], f[0]) - a; return Math.atan2(Math.sin(d), Math.cos(d)); }
 

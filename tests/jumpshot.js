@@ -75,5 +75,19 @@ for (const look of cast) for (const k of kinds) for (const [v, face, fl] of [['b
   }
   ms += performance.now() - t0;
 }
+// v131 his neck never stretches: from behind, no more bare skin between his hair and his jersey than when he just stands there
+{
+  global.document = { createElement() { const c = { getContext: () => ({ createImageData: (w, h) => new ImageData(new Uint8ClampedArray(w * h * 4), w, h), putImageData(i) { c.img = i; }, drawImage() {}, clearRect() {} }) }; return c; } };
+  const nape = im => {   // from the middle of the back up over his collar: how many rows until the headband
+    const d = im.data, at = (x, y) => y < 0 ? -1 : d[(y * im.width + x) * 4 + 3] ? d[(y * im.width + x) * 4] << 16 | d[(y * im.width + x) * 4 + 1] << 8 | d[(y * im.width + x) * 4 + 2] : -1;
+    let top = 1e9, xs = []; for (let y = 0; y < im.height && top === 1e9; y++) { const r = []; for (let x = 0; x < im.width; x++) if (at(x, y) === 0xff00ff) r.push(x); if (r.length > 5) { top = y; xs = r; } }
+    const cx = (xs[0] + xs[xs.length - 1]) >> 1; for (let n = 0; n < 40; n++) { const v = at(cx, top - n), g = v >> 8 & 255; if (v >= 0 && g > (v >> 16) + 60 && g > (v & 255) + 60) return n; } return 99;
+  };
+  const k2 = { primary: '#ff00ff', secondary: '#101010', number: '' };
+  for (const l0 of cast) {
+    const look = Object.assign({}, l0, { headband: '#00ff00', hair: 'buzz', gear: null }), c0 = sp.player(look, k2, 'idle@b', 0), n0 = nape(c0.img || c0); assert(n0 < 20, 'no headband to measure from');
+    for (const run of [0, 1]) for (let i = 0; i <= 79; i++) { const c = sp.jumper(look, k2, { tl: i / 60, ta: i / 60, run, go: H, face: run ? 0.6 * Math.max(0, 1 - i / 28) : 0, fl: 1, drib: 0, first: 1, ball: i < 31 ? 1 : 0, back: 0 }, 'b'), n = nape(c.img); assert(n < 90 && n <= n0, 'his neck stretched: ' + [look.heightIn, i, run, n, n0]); }
+  }
+}
 console.warn = warn; console.log(made, 'pictures of', cast.map(l => l.heightIn).join('/'), 'inches | biggest step', worst.toFixed(2), 'of him |', (ms / made).toFixed(2), 'ms each'); assert(worst < 1.1, 'a picture that jumps');
 console.log('Jumpshot checks passed');

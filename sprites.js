@@ -1529,7 +1529,7 @@ function personBack(L, fit, P, extra, D, b, R, sk) {
   // the number on the back, only where the jersey shows
   if (fit.top === 'tank' && fit.num !== '' && fit.num != null) {
     const str = String(fit.num).replace(/[^0-9]/g, '').slice(0, 2) || '0', c1 = hx(fit.c1), nc = readable(hx(fit.c2), c1), w = textW(str);
-    const tb = new Buf(W, D.H), mx0 = W - x0 - D.tw, cx = mx0 + Math.floor(D.tw / 2);
+    const tb = new Buf(W, D.H), mx0 = W - x0 - D.tw, cx = mx0 + Math.floor(D.tw / 2) + Math.round((P.turn || 0) * -1.4);
     text(tb, str, Math.round(cx - w / 2), ty0 + 4, nc, 1, undefined, fit.numMir);
     for (let i = 0; i < tb.a.length; i++) if (tb.a[i] !== -1 && b.a[i] === c1) b.a[i] = tb.a[i];
   }
@@ -1870,6 +1870,7 @@ function person(L, fit, P, extra) {
   const D = dims(L), b = new Buf(W, D.H);
   if (typeof P === 'function') P = P(D, !!extra.back);   // v13: a pose worked out from the body it is drawn on (the live handle)
   NEAR = P.near || 0;
+  if (P.narrow) { D.tw -= P.narrow; D.sx -= P.narrow / 2; }
   const R = rig(D, P), sk = SK(L.skin);
   if (extra.back) return tiltBuf(personBack(L, fit, P, extra, D, b, R, sk), P.tilt, 1);
   if (!extra.cap && !P.look) drawHairBack(b, R.head[0], R.head[1], L, 1);
@@ -2956,15 +2957,16 @@ const JUMP = {
   cFt: [[0, 1], [0.1, 3.6], [0.2, 2], [0.36, -0.6], [0.52, -1.2], [0.8, -1], [1, 0], [1.32, 0.6]],
   // his shoulders ahead of his hips, px: along the way he faces standing still, along the way he is going on the run
   lean: [[0, 1.4], [0.1, 3.4], [0.24, 0.8], [0.4, -0.4], [0.6, -0.4], [0.76, 0.6], [0.86, 2.2], [1.05, 0.8], [1.32, 0.8]],
-  leanRun: [[0, 3], [0.1, -1], [0.17, -2.4], [0.3, -2.2], [0.46, -3.8], [0.62, -2.8], [0.76, -0.4], [0.88, 1.6], [1.08, 0.4], [1.32, 0]],
+  leanRun: [[0, 3], [0.1, -1], [0.17, -2.2], [0.3, -1.8], [0.46, -2.2], [0.62, -1.6], [0.76, 0], [0.88, 1.6], [1.08, 0.4], [1.32, 0]],
   leanBack: [[0, 0.5], [0.12, 0], [0.24, 3], [0.42, 5.4], [0.6, 5.6], [0.76, 3.4], [0.88, 0.6], [1.08, 0], [1.32, 0]],
   // the feet, in leg lengths from the middle of his hips: how far ahead (the way he faces), how high. Right, then left
   feet: [[[0, 0.06, 0], [0.24, 0.05, 0.07], [0.4, 0.06, 0.08], [0.56, 0.13, 0.08], [0.76, 0.17, 0], [1.32, 0.09, 0]], [[0, -0.05, 0], [0.24, -0.07, 0.07], [0.4, -0.1, 0.13], [0.56, 0, 0.12], [0.76, 0.06, 0], [1.32, -0.05, 0]]],
   feetFt: [[[0, 0.06, 0], [0.2, 0.06, 0], [0.38, 0.06, 0.07], [0.8, 0.06, 0.07], [1.05, 0.06, 0], [1.32, 0.06, 0]], [[0, -0.05, 0], [0.2, -0.05, 0], [0.38, -0.05, 0.07], [0.8, -0.05, 0.07], [1.05, -0.05, 0], [1.32, -0.05, 0]]],
   // a fade: he pushes off, the right knee comes up and out toward the rim, the left leg hangs long under it
   feetBack: [[[0, 0.1, 0], [0.12, 0.22, 0.04], [0.24, 0.26, 0.14], [0.42, 0.46, 0.38], [0.6, 0.44, 0.3], [0.76, 0.26, 0.04], [0.86, 0.12, 0], [1.32, 0.09, 0]], [[0, -0.1, 0], [0.12, -0.2, 0.03], [0.24, 0.02, 0.05], [0.42, 0.16, 0.08], [0.6, 0.18, 0.06], [0.76, 0.06, 0], [1.32, -0.05, 0]]],
-  // on the run, once he is off the floor (ahead = the way he is going): the lead leg, and the one that trails it
-  lead: [[0.24, 0, 0.05], [0.34, 0.2, 0.1], [0.5, 0.5, 0.19], [0.64, 0.42, 0.11], [0.76, 0.2, 0]], trail: [[0.24, 0, 0.12], [0.36, -0.3, 0.3], [0.52, -0.16, 0.36], [0.66, -0.02, 0.2], [0.76, 0.04, 0.06]],
+  // on the run, once he is off the floor: his legs come through together, swinging out the way he was going and back under him to land
+  // (v131; ahead = the way he is going). The one he pushed off last is a little ahead, the other is bent and catches up
+  sweep: [[0.24, 0], [0.36, 0.11], [0.5, 0.23], [0.62, 0.23], [0.76, 0.13], [0.9, 0.04], [1.05, 0]], leadH: [[0.24, 0.05], [0.36, 0.09], [0.5, 0.13], [0.64, 0.08], [0.76, 0]], trailH: [[0.24, 0.16], [0.34, 0.25], [0.48, 0.23], [0.62, 0.13], [0.76, 0.02], [0.84, 0]],
   // the ball, in arm lengths from between his shoulders: toward his right, out in front, up
   ball: [[0.08, 0.15, 0.5, -0.62], [0.14, 0.22, 0.46, -0.52], [0.24, 0.32, 0.4, 0.1], [0.34, 0.37, 0.32, 0.6], [0.42, 0.38, 0.26, 0.78], [0.52, 0.4, 0.36, 1.18]],
   // from the ball to each hand while he has it: the shooting hand gets round under it, the other stays on the side of it
@@ -2982,8 +2984,8 @@ function jumpBody(D, q) {
   const l0 = flow(JUMP.lean, t) * (1 - m) * (q.ft ? 0.6 : 1), l1 = flow(JUMP.leanRun, t) * m * lerpN(1, -0.7, away), lb = bk ? -flow(JUMP.leanBack, t) - l0 : 0;
   B.lean = [(F[0] * (l0 + lb) + G[0] * l1) * k, (F[1] * (l0 + lb) + G[1] * l1) * k]; B.fwd = B.lean[0] * F[0] + B.lean[1] * F[1];
   // his hips: turned the way he is going, and coming round under his shoulders
-  let yaw = Math.atan2(R[0] * G[0] + R[1] * G[1], cs); yaw = clamp(yaw, -1.4, 1.4) * m * (1 - away) * flow([[0, 1], [0.24, 0.86], [0.52, 0.72], [0.76, 0.5], [1, 0.1], [1.32, 0]], t);
-  const air = t > JT.up && t < JT.land ? Math.sin((t - JT.up) / (JT.land - JT.up) * Math.PI) : 0, on = Math.abs(cs) * m * (1 - away); yaw += (q.first ? 1 : -1) * 0.75 * air * on;   // straight ahead he opens up: his hips turn toward the lead leg and the legs split wide
+  let yaw = Math.atan2(R[0] * G[0] + R[1] * G[1], cs); yaw = clamp(yaw, -1.4, 1.4) * m * (1 - away) * flow([[0, 1], [0.24, 0.86], [0.38, 0.6], [0.52, 0.36], [0.76, 0.18], [1, 0.04], [1.32, 0]], t);
+  const air = t > JT.up && t < JT.land ? Math.sin((t - JT.up) / (JT.land - JT.up) * Math.PI) : 0, on = Math.abs(cs) * m * (1 - away); yaw += (q.first ? 1 : -1) * 0.4 * air * on;   // straight ahead he opens up: his hips turn toward the lead leg and the legs split wide
   const cy = Math.cos(yaw), sy = Math.sin(yaw), HF = [F[0] * cy + R[0] * sy, F[1] * cy + R[1] * sy], HR_ = [HF[1], -HF[0]];
   // the plant: x is how much of the gather's floor he has covered. A foot that is down stays where it landed while he goes over it
   const x = u => run * (1 - Math.exp(-2.2 * u)) / (1 - Math.exp(-2.2 * JT.up)), am = Math.min(1, run / 0.8), leadI = 1 - q.first, st = JUMP[q.ft ? 'feetFt' : bk ? 'feetBack' : 'feet'];
@@ -2991,17 +2993,17 @@ function jumpBody(D, q) {
     const g = Math.min(t, JT.up), T0 = 0.02, T1 = 0.12, fa = 0.4 * am, fb = 0.62 * am, la = fa - (x(JT.up) - x(T0)), lbf = fb - (x(JT.up) - x(T1)); let f, h;
     if (i !== leadI) {        // the first foot down: he runs over it and comes off its toe
       f = g < T0 ? fa : fa - (x(g) - x(T0)); h = g < T0 ? (T0 - g) * 3 : 0.16 * sstep(0.13, 0.24, g) * am;
-      if (t > JT.up) { const A = flow(JUMP.trail, t), w = sstep(0.24, 0.6, t); f = lerpN(la, A[0], w) ; h = A[1] + (0.16 * am - 0.12) * (1 - w); }
+      if (t > JT.up) { f = la; h = lerpN(0.16 * am, flow(JUMP.trailH, t), sstep(0.24, 0.36, t)); }
     } else {                  // the last one: it comes through from behind and lands out in front of him
       const w = sstep(0, T1, g); f = g < T1 ? lerpN(-0.5 * am, fb, w) : fb - (x(g) - x(T1)); h = g < T1 ? 0.3 * am * (1 - w) + 0.1 * Math.sin(Math.PI * w) : 0.05 * sstep(0.17, 0.24, g);
-      if (t > JT.up) { const A = flow(JUMP.lead, t), w2 = sstep(0.24, 0.5, t); f = lerpN(lbf, A[0], w2); h = A[1]; }
+      if (t > JT.up) { f = lbf; h = flow(JUMP.leadH, t); }
     }
-    if (t > JT.land) { const w = sstep(JT.land, 1.05, t); f = i === leadI ? 0.2 * (1 - w) : 0.04 * (1 - w); h = i === leadI ? 0 : 0.06 * (1 - sstep(JT.land, 0.84, t)); }
-    return [f * lerpN(1, t > JT.up ? -0.55 : 1, away), h];
+    return [f, h];
   };
+  const off = sstep(JT.up, 0.44, t), sw = flow(JUMP.sweep, t) * Math.min(1, 0.4 + 0.6 * am) * lerpN(1, -0.9, away);   // from where each foot left the floor to side by side under his hips
   for (let i = 0; i < 2; i++) {
-    const s = i ? -1 : 1, hip = [HR_[0] * s * D.hx, HR_[1] * s * D.hx], S = flow(st[i], t), M = footRun(i), w = D.hx + (3.4 - 1.4 * air) * k, wr = 2.4 + (i === leadI ? 5.5 : 4) * air * k * (1 - away);
-    const gd = j => lerpN(R[j] * s * w + F[j] * S[0] * Lg, G[j] * M[0] * Lg + RG[j] * s * wr, m), h = lerpN(S[1], M[1], m) * Lg, v = [gd(0) - hip[0], gd(1) - hip[1], 0], mx = Lg - 0.3;
+    const s = i ? -1 : 1, hip = [HR_[0] * s * D.hx, HR_[1] * s * D.hx], S = flow(st[i], t), M = footRun(i), w = D.hx + (3.4 - 1.4 * air) * k, wr = 2.4 + 1.2 * air * k * (1 - away), fly = sw + (i === leadI ? 0.07 : -0.07) * (1 - sstep(0.7, 0.95, t));
+    const gd = j => lerpN(R[j] * s * w + F[j] * S[0] * Lg, lerpN(G[j] * M[0] * Lg + RG[j] * s * wr, HR_[j] * s * (D.hx + 1.8 * k) + G[j] * fly * Lg, off), m), h = lerpN(S[1], M[1], m) * Lg, v = [gd(0) - hip[0], gd(1) - hip[1], 0], mx = Lg - 0.3;
     let dn = Lg - B.c - h, gl = Math.hypot(v[0], v[1]); if (gl > mx - 2) { v[0] *= (mx - 2) / gl; v[1] *= (mx - 2) / gl; gl = mx - 2; }
     if (Math.hypot(gl, dn) > mx) dn = Math.sqrt(mx * mx - gl * gl); v[2] = -dn;
     const sp = 0.22 * s, po = [HF[0] + HR_[0] * sp, HF[1] + HR_[1] * sp, 0.05], kn = joint3(v, D.thighLen, D.shinLen, po), up = (Lg - B.c - dn) / Lg;
@@ -3020,23 +3022,24 @@ function jumpBody(D, q) {
     const e = joint3(d, top / 2, top / 2, i ? [-0.45, d[2] < 0 ? -0.5 : 0.25, -0.9] : [0.28, d[2] < 0 ? -0.5 : 0.35, -1]);
     B.arms.push({ h: P3([d[0] + s * sx, d[1], d[2]]), sh: P3([s * sx, 0, 0]), e: P3([e[0], e[1], e[2]]), f: d[1], u: d[2] });
   });
-  B.face = 'focus'; B.hd = a > 0.3 && a < 1 ? -1 : 0;
+  B.face = 'focus'; B.hd = flow([[0, 2], [0.1, 3.1], [0.32, 3.5], [0.9, 3.5], [1.1, 2.6], [1.32, 1.6]], a);   // v131 his eyes are on the rim and his shoulders come up round his ears: the neck never stretches
   return B;
 }
 function jumpP(q) {
   return (D, back) => {
     const B = jumpBody(D, q), mx = back ? -1 : 1, cf = Math.abs(Math.cos(q.face)), fw = Math.max(0, B.fwd), k = D.legLen / 23;
     const under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(B.c - base), lx = mx * B.lean[0], x = Math.round(lx * 0.62), hxs = Math.round(-lx * 0.38), tl = Math.round(fw * 0.3 * cf);
-    const P = { c: oy, tl, hd: B.hd + Math.round(fw * 0.34 * cf), x, hx: hxs, hdx: Math.round(lx * 0.1), f: B.face, fx: [0, 0], lift: [0, 0], kp: [null, null], hp: [0, 0], toe: [null, null], near: (B.c - oy) / TILT };
+    const P = { c: oy, tl, hd: Math.round(B.hd * (back ? 1.2 : 0.6) + fw * 0.34 * cf), x, hx: hxs, hdx: Math.round(lx * 0.1), f: B.face, fx: [0, 0], lift: [0, 0], kp: [null, null], hp: [0, 0], toe: [null, null], near: (B.c - oy) / TILT };
     B.legs.forEach((l, i) => {
       const s = i ? 1 : -1, hd = lerpN(s * D.hx, mx * l.hip[0], 0.7), hipX = CX + hxs + hd, ax = CX + hxs + mx * (l.hip[0] + l.v[0]), ay = D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT;
       P.hp[i] = hd; P.fx[i] = s * (ax - hipX); P.lift[i] = Math.max(0, D.ankleY - ay); P.kp[i] = [mx * (l.hip[0] + l.kn[0]) - hd, -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT];
       const tx = mx * l.toe[0]; P.toe[i] = { d: Math.abs(tx) > 0.62 ? (tx > 0 ? 1 : -1) : 0, dn: l.dn, aw: l.toe[1] > 0 };
     });
     const dep = i => B.legs[i].hip[1] + B.legs[i].v[1] * 0.6 + B.legs[i].kn[1] * 0.4; P.lo = Math.abs(dep(0) - dep(1)) < 1 ? null : dep(0) > dep(1) ? [0, 1] : [1, 0];
+    const tn = Math.sin(q.face) * (back ? 1 : -1), ns = P.narrow = 2 * Math.round(Math.abs(tn) * D.tw * 0.1), SX = D.sx - ns / 2; P.turn = tn;   // v131 part way round to the rim: a narrower chest, the number sliding round it
     const shY = D.shY + oy + tl + 0.5 + D.armW / 2, at = v => [CX + x + mx * v[0], shY - v[2] - v[1] * TILT];
     P.h = B.arms.map((h, i) => {
-      const s = i ? 1 : -1, sh = [CX + x + s * D.sx, shY], ts = at(h.sh), p = at(h.h), gap = [sh[0] - ts[0], sh[1] - ts[1]], e = [ts[0] + mx * h.e[0] + gap[0] * 0.6, ts[1] - h.e[2] - h.e[1] * TILT + gap[1] * 0.6];
+      const s = i ? 1 : -1, sh = [CX + x + s * SX, shY], ts = at(h.sh), p = at(h.h), gap = [sh[0] - ts[0], sh[1] - ts[1]], e = [ts[0] + mx * h.e[0] + gap[0] * 0.6, ts[1] - h.e[2] - h.e[1] * TILT + gap[1] * 0.6];
       return { p, e, l: h.f > 0.12 ? 'f' : 'm' };
     });
     if (B.ball) { const b = at(B.ball); P.ball = { ab: [clamp(Math.round(b[0]), 5, W - 5), clamp(Math.round(b[1]), 5, D.H - 5)], dep: back ? 1 : 0 }; }
@@ -3047,7 +3050,7 @@ function jumpP(q) {
 function jumpS(q) {
   return (D) => {
     const B = jumpBody(D, q), fl = q.fl, near = fl > 0 ? 0 : 1, ord = [1 - near, near], oyf = B.c, under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(oyf - base), lean = Math.round(fl * B.lean[0]), tl = Math.round(Math.max(0, B.fwd) * 0.2), cx = CX - 2;
-    const P = { cx, c: oy, lean, tl, hd: B.hd < 0 ? 0 : 1, hdx: B.fwd > 2 ? 1 : 0, near: (B.c - oy) / TILT, ft: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.v[0]), D.ankleY - (D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT)]; }),
+    const P = { cx, c: oy, lean, tl, hd: Math.round(B.hd * 0.8), hdx: B.fwd > 2 ? 1 : 0, near: (B.c - oy) / TILT, ft: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.v[0]), D.ankleY - (D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT)]; }),
       kp: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.kn[0]), -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT]; }), toe: ord.map(i => { const tx = fl * B.legs[i].toe[0]; return { d: Math.abs(tx) > 0.5 ? (tx > 0 ? 1 : -1) : 0, dn: B.legs[i].dn, aw: B.legs[i].toe[1] > 0 }; }) };
     const A = D.armLen, dn = v => (-v[2] - v[1] * TILT) / A; P.ah = ord.map(i => [fl * B.arms[i].h[0] / A, dn(B.arms[i].h) + B.arms[i].sh[1] * TILT / A]); P.ep = ord.map(i => [fl * B.arms[i].e[0], -B.arms[i].e[2] - B.arms[i].e[1] * TILT]);
     if (B.ball) P.ball = { at: [lean + fl * B.ball[0], D.shY + oy + tl + 0.5 + D.armW / 2 - B.ball[2] - B.ball[1] * TILT * 0.4], far: near === 0 ? 0 : 1 };
@@ -3059,7 +3062,7 @@ const JF = 60;   // pictures a second
 function jumper(look, kit, q, view) {
   if (!look || typeof look !== 'object') return null;
   const pre = gaitPre(look, kit), side = view === 's', back = view === 'b', A15 = Math.PI / 12, run = Math.round(clamp(q.run || 0, 0, 1.3) * 5) / 5, fl = q.fl < 0 ? -1 : 1, on = q.ball ? 1 : 0;
-  const tl = Math.round(clamp(q.tl, 0, JT.end) * JF), ta = Math.round(clamp(q.ta, 0, JT.end) * JF), fa = side ? fl * 6 : Math.round(q.face / A15), go = run ? Math.round(q.go / A15) : 0, dr = q.drib > 0 ? 1 : q.drib < 0 ? -1 : 0;
+  const tl = Math.round(clamp(q.tl, 0, JT.end) * JF), ta = Math.round(clamp(q.ta, 0, JT.end) * JF), fa = side ? fl * clamp(Math.round(fl * q.face / A15), 3, 9) : Math.round(q.face / A15), go = run ? Math.round(q.go / A15) : 0, dr = q.drib > 0 ? 1 : q.drib < 0 ? -1 : 0;
   const key = pre.key + 'J' + view + [tl, ta, fa, go, run, q.back ? 1 : 0, q.ft ? 1 : 0, dr, q.first ? 1 : 0, on].join();
   let c = hcache.get(key);
   if (c) { hcache.delete(key); hcache.set(key, c); return c; }
