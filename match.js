@@ -1813,16 +1813,15 @@
   MP._defense = function (D, O, dt) {
     var m = this, b = m.ball, H = b.holder, ohx = O.s * HX;
     var driver = H && H.drive ? H : null, helper = null;
-    if (driver) {   // one help defender steps in front of the drive: interior defenders see it first and come from further
+    if (driver && m.street) {   // one help defender steps in front of the drive: interior defenders see it first and come from further
       var bd = 1e9;
       D.p.forEach(function (d) {
         if (d === m._defOf(driver)) return;
-        var HG = m._guard(d), k = dist(d, driver) - (d.big ? 1.0 : 0) - HG.id * 1.1 - HG.bk * 0.4 - 0.9 * tk(d, 'help') - (m.helpLast === d && m.time - m.helpT < 0.3 ? 0.7 : 0);   // v26: a help defender leaves his man sooner. v67: the one already going keeps going
+        var HG = m._guard(d), k = dist(d, driver) - (d.big ? 1.0 : 0) - HG.id * 1.1 - HG.bk * 0.4 - 0.9 * tk(d, 'help') - (m.helpLast === d && m.time - m.helpT < 0.3 ? 0.7 : 0);
         if (k < bd && dHoop(d, ohx) < dHoop(driver, ohx) + 1) { bd = k; helper = d; }
       });
-      if (helper && driver.drive.t < clamp(0.36 - m._guard(helper).id * 0.4 - 0.12 * tk(helper, 'help') - 0.14 * helper.mind, 0, 0.6)) helper = null;   // a poor one is a beat late
       if (helper) { m.helpLast = helper; m.helpT = m.time; }
-    }
+    } else if (driver) helper = m._helpPick(D, driver, ohx);   // v129 whoever can still get in front of it
     var transition = m.off && m.off.stage === 'push' && H && O.s * H.x < 3;
     D.p.forEach(function (d) {
       d.def = true;
@@ -1840,8 +1839,8 @@
       }
       var sn = m._seen(d, a), hx = ohx, vx = hx - sn.x, vz = -sn.z, L = hyp(vx, vz) || 1, gap, G = m._guard(d);
       if (d === helper) {
-        // step in front of where the drive is going (the better the interior defender, the earlier he is there)
-        var la0 = 0.2 * Math.max(0, G.id), hx2 = lerp(driver.x + driver.vx * la0, hx, 0.35), hz2 = lerp(driver.z + driver.vz * la0, 0, 0.35);
+        // step in front of where the drive is going (the better the interior defender, the earlier he is there). v129 a place he can be at first
+        var la0 = 0.2 * Math.max(0, G.id), hx2 = d.helpAt ? d.helpAt.x : lerp(driver.x + driver.vx * la0, hx, 0.35), hz2 = d.helpAt ? d.helpAt.z : lerp(driver.z + driver.vz * la0, 0, 0.35);
         // v116 a smart one comes with his body in the pass he is leaving open: the ball has to go over or around him
         if (d.mind > 0 && a !== driver) { var pl0 = segT(hx2, hz2, driver.x, driver.z, a.x, a.z); if (pl0.t > 0.05 && pl0.d < 1.6) { var kz = 0.3 * d.mind; hx2 = lerp(hx2, lerp(driver.x, a.x, pl0.t), kz); hz2 = lerp(hz2, lerp(driver.z, a.z, pl0.t), kz); } }
         setT(d, hx2, hz2, 'sprint'); d.lookAt = driver; return;
@@ -6503,6 +6502,91 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
       for (k = 0; k < 5; k++) { for (i = 0; i < 5; i++) { q = O.p[i]; if (q !== a && q !== H && hyp(d.tx - q.x, d.tz - q.z) < 2.3) break; } if (i === 5) return; d.tx = lerp(d.tx, a.x, 0.22); d.tz = lerp(d.tz, a.z, 0.22); }
     });
   };
+
+  // ------------------------------------------------------------------ v129 (Shine): SCREEN COVERAGE AND THE ROTATION BEHIND IT
+  // "players are scoring like every time on pick and rolls, the center isnt rotating and help defence doesnt come anymore". The big whose
+  // man sets the screen had no job of his own: he trailed his man up to it, and once v122 / v123 emptied the lane there was nobody behind
+  // him. The help was whoever stood nearest the ball, even a man already behind it. Now, for every screen and every drive, by position
+  // and ratings only:
+  //   the big    (`off.cov`) drops off the screener into the lane as it is set: up near the level of it against a man who shoots off the
+  //              dribble, deeper the slower he is or the worse the shooter. He keeps ball and rim in front of him until the man who was
+  //              screened is back, then he goes back to his own
+  //   the low man  the one on the far side whose man hurts least from out there takes a step to the edge of the paint while the screen is on.
+  //              When the big has the ball, he has the roller (`cov.tag`)
+  //   the help   (`_helpPick`) is a man who can be in the way before the ball is (`_meet`). Nobody chases it from behind
+  // The paint stays open the rest of the time: this is only on while there is a screen or a drive.
+  // The first place on the way to the rim, no further out than `out`, where d can be before the ball: how late he is there (s), and where
+  MP._meet = function (d, H, hx, out, early) {
+    var dh = dHoop(H, hx) || 1, ux = (hx - H.x) / dh, uz = -H.z / dh, sp = clamp(H.vx * ux + H.vz * uz + 0.8, 4.2, H.top), end = Math.max(0, dh - 1.1), s = Math.min(end, Math.max(0.8, dh - out)), best = null;
+    for (;; s = Math.min(end, s + 0.4)) {
+      // (from a standstill, or going the other way, he needs a moment to get going)
+      var x = H.x + ux * s, z = H.z + uz * s, gx = x - d.x, gz = z - d.z, gl = hyp(gx, gz) || 1, late = Math.max(0, gl - 0.45) / (0.88 * d.top) + 0.3 * clamp(1 - (gx * d.vx + gz * d.vz) / gl / 4, 0, 1.3) * clamp((gl - 0.3) / 0.8, 0, 1) + 0.05 - s / sp;
+      if (!best || late < best.late) best = { late: late, x: x, z: z };
+      if (late <= -early || s >= end) return best;
+    }
+  };
+  MP._helpPick = function (D, H, hx) {
+    var m = this, off = m.off, C = off && off.cov, d0 = m._defOf(H), best = null, bk = 1e9, bm = null, t = H.drive.t;
+    var held = !m._beaten(H, d0, hx) && !(d0.hung > 0) && dist(d0, H) < 1.7;                     // his own man has him
+    D.p.forEach(function (d) {
+      d.helpAt = null;
+      if (d === d0 || d.act || d.stun > 0 || m._yours(d)) return;                                   // (you go when you decide to: a teammate doesn't wait for you)
+      var G = m._guard(d), on = !!(C && C.big === d), going = m.helpLast === d && m.time - m.helpT < 0.3, M = m._meet(d, H, hx, on ? 5.6 : 3.4 + 0.8 * Math.max(0, G.id), on ? 0.12 + 0.1 * Math.max(0, G.id) : 0);
+      if (M.late > 0.5) return;
+      // the big in the coverage first, then a rim protector; one who is on his way keeps going
+      var k = Math.max(0, M.late) * 14 + dist(d, M) * 0.4 - (d.big ? 0.5 : 0) - 0.8 * G.id - 0.3 * G.bk - 0.5 * tk(d, 'help') - (going ? 0.7 : 0) - (on ? 1.6 : 0);
+      if (k < bk) { bk = k; best = d; bm = M; }
+    });
+    if (!best) return null;
+    var B = m._guard(best), wait = clamp(0.36 - B.id * 0.4 - 0.12 * tk(best, 'help') - 0.14 * best.mind, 0, 0.6);   // a poor one is a beat late
+    if (C && (C.big === best || C.low === best)) wait *= 0.4;                                          // he was waiting for it
+    if (t < wait || held && C && C.big === best && dist(best, H) > 2.2) return null;
+    best.helpAt = { x: bm.x, z: bm.z }; m.helpLast = best; m.helpT = m.time;
+    return best;
+  };
+  // the screen for the ball: who is in the coverage, from when it is about to be set until it has come to nothing
+  MP._cover = function (O, D, H) {
+    var m = this, off = m.off, S = off.screen, C = off.cov, hx = O.s * HX, d0 = m._defOf(H);
+    if (S && S.by && S.by !== H && (!C || C.S !== S) && (S.set || dist(S.by, d0) < 2.6) && dist(S.by, H) < 5) {
+      var big = m._defOf(S.by), G = m._guard(big), sh = clamp((Math.max(g(H.a, 'three'), g(H.a, 'mid') - 4) - 68) / 24, 0, 1);
+      C = off.cov = { S: S, by: S.by, big: big, H: H, t: m.time, low: null, tag: false,
+        deep: clamp(3.0 - 1.7 * sh * clamp(0.6 + 0.35 * G.pd + 0.25 * big.mind + (big.top - 6.2) * 0.25, 0.35, 1.1), 1, 3.2) };
+    }
+    if (!C) return null;
+    if (C.H !== H || m.time - C.t > 6.5 || C.by === H || !C.off && dist(C.by, H) > 6 || !H.drive && off.screen !== C.S && m.time - C.t > 4) { off.cov = null; return null; }
+    if (!C.off && (H.drive || O.s * (H.x - C.by.x) > 0.1 && C.S.set)) C.off = m.time;                 // the ball has come off it
+    return C;
+  };
+  var cCVDef = MP._defense;
+  MP._defense = function (D, O, dt) {
+    cCVDef.call(this, D, O, dt);
+    var m = this, off = m.off, H = m.ball.holder; if (!off || !m._moOn(O) || !H || H.team !== O.t || H.postUp) return;
+    var C = m._cover(O, D, H), hx = O.s * HX, d0 = m._defOf(H), can = function (d) { return d && !d.act && !(d.stun > 0) && !m._yours(d); };
+    if (!C) return;
+    var big = C.big, by = C.by, dh = dHoop(H, hx) || 1, helping = m.time - m.helpT < 0.1 ? m.helpLast : null;
+    // the low man, chosen once: the far side of where the ball is going, the worst shooter out there, the best at the rim
+    if (!C.low) {
+      var bv = 1e9; D.p.forEach(function (d) {
+        var a = m._manOf(d); if (d === d0 || d === big || a === H || !can(d)) return;
+        var v = dHoop(a, hx) * 0.35 + clamp((g(a.a, 'three') - 65) / 12, 0, 2.2) - (a.z * C.S.side < 0 ? 0.8 : 0) - m._guard(d).id * 1.2 - (d.big ? 0.8 : 0) - 0.4 * d.mind; if (v < bv) { bv = v; C.low = d; } });
+    }
+    var back = C.off && !(d0.hung > 0) && !m._beaten(H, d0, hx) && dist(d0, H) < 1.6;               // the man who was screened is back in front
+    if (can(big) && helping !== big && !(back && m.time - C.off > 0.4)) {
+      var lx = H.x, lz = H.z + (C.off ? 0 : C.S.side * 1.1), ld = hyp(hx - lx, lz) || 1, deep = C.off ? Math.max(1.5, Math.min(C.deep, dh - 3)) : C.deep, u;
+      // in front of the ball, on its way to the rim: `deep` metres behind the screen, and never further out than that
+      u = clamp(Math.min(ld - deep, dHoop(by, hx) - deep + (C.off ? 0.6 : 0)), 1.6, 6.6);
+      setT(big, hx - (hx - lx) / ld * u, lz / ld * u, C.off ? 'sprint' : 'run'); big.lookAt = H; big.faceLook = true;
+    }
+    var low = C.low; if (!can(low) || helping === low || !(C.S.set || C.off)) return;
+    var a = m._manOf(low), rd = dHoop(by, hx), roll = C.off && dist(big, by) > 1.6 && rd < 5.4 && !(C.S.pop) && rd < dh + 2.5;
+    if (a.cutT > 0) return;
+    C.tag = !!(roll && (C.tag || m.time - C.off > clamp(0.3 - 0.25 * low.mind - 0.2 * Math.max(0, m._guard(low).id), 0, 0.6)));
+    if (C.tag) { setT(low, by.x + by.vx * 0.12 + (hx - by.x) / (rd || 1) * 0.8, by.z + by.vz * 0.12 - by.z / (rd || 1) * 0.8, 'sprint'); low.lookAt = by; }
+    else if (C.off && dh > 2) { setT(low, hx - (hx - H.x) / dh * 1.7, H.z / dh * 1.7 + (a.z > 0 ? 0.3 : -0.3), 'run'); low.lookAt = H; }   // between the ball and the rim, a step to his own man's side
+    else { setT(low, hx - O.s * 2.0, (a.z > 0 ? 1 : -1) * (1.9 + 0.5 * clamp((g(a.a, 'three') - 70) / 20, 0, 1)), 'run'); low.lookAt = H; }
+  };
+  var cCVNP = MP._newPoss;
+  MP._newPoss = function () { this.all.forEach(function (p) { p.helpAt = null; }); return cCVNP.apply(this, arguments); };
 
   // ------------------------------------------------------------------ v98 (Shine): THE SHOOTAROUND
   // "when i go from the tunnel to the court when im shooting around the camera should just pan and become the regular
