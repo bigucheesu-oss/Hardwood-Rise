@@ -2,11 +2,11 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = 'ef831ef77339';
+const VERSION = 'f0011ccb0d79';
 const FILES = {
 "./": "a17f74fbc0376ff2",
 "index.html": "a17f74fbc0376ff2",
-"sprites.js": "87c368609407ddf6",
+"sprites.js": "2289979058beb7e3",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
 "cityvoice.js": "8e8243bf0560dd25",
@@ -31,11 +31,11 @@ const FILES = {
 "endorse.js": "847d6764db123715",
 "dribble.js": "c1c1eab32003c20c",
 "dribbleai.js": "4d73294c1137a2a7",
-"match.js": "d2d89c7faffcd211",
+"match.js": "32163b19f03bda58",
 "contest.js": "243d858130990544",
 "moments.js": "d2742407d25af382",
 "bowl.js": "dec0d05446635216",
-"scene.js": "1046879549a58763",
+"scene.js": "b7493ea5b6867b7c",
 "simseason.js": "68e71d89ce02de6a",
 "tutorial.js": "031723e458631d0d",
 "tutorial-liga.js": "8f179dc0eef7368f",
@@ -81,8 +81,8 @@ const FILES = {
 "backstage.js": "8a5f4e9ccedd1eb3",
 "pregame.js": "4f631c92b522a9e5",
 "collegeui.js": "b6cdd0fc0b488f98",
-"courtsound.js": "1227e034b8b0327d",
-"ui.js": "8483d33ba840183a",
+"courtsound.js": "499309e15b3d6095",
+"ui.js": "f33f98670fc33bea",
 "style.css": "117cb2843dcc8776",
 "hall.css": "284987ed2b251c2b",
 "music/arena.mp3": "ebc129d0dcc1ac03",

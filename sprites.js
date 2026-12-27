@@ -3265,6 +3265,96 @@ const MOVES = {
     [0.34, { c: 6, lf: 2.6, b: [0.08, 0.4, -0.12], r: [0.28, 0.32, -0.14], l: [-0.14, 0.34, -0.14], R: [0.46, 0, 0], L: [-0.44, 0.02, 0] }],
     [0.52, { c: 4.4, tw: -0.2, b: [-0.06, 0.4, -0.18], r: [0.16, 0.34, -0.2], l: [-0.26, 0.32, -0.2] }],
     [0.72, Object.assign({ tw: 0 }, PROTECT)]]) },
+  // ---- standing there. These go round and round, and never stand still: he breathes, shifts his weight, keeps his hands alive
+  sidle: { loop: 3.2, end: 3.2, T: track(STAND, [
+    [0, { r: [0.5, 0.1, -0.92], l: [-0.5, 0.1, -0.92] }],
+    [0.9, { c: 1.4, lr: 0.8, r: [0.52, 0.16, -0.88], l: [-0.48, 0.08, -0.92] }],
+    [1.7, { c: 0.8, lr: 0.4, r: [0.5, 0.1, -0.92] }],
+    [2.5, { c: 1.4, lr: -0.8, r: [0.48, 0.08, -0.92], l: [-0.52, 0.16, -0.88] }],
+    [3.2, Object.assign({}, STAND, { r: [0.5, 0.1, -0.92], l: [-0.5, 0.1, -0.92] })]]) },
+  sready: { loop: 2, end: 2, f: 'focus', T: track(READY, [
+    [0, {}],
+    [0.5, { c: 3.6, lr: 0.9, r: [0.34, 0.6, -0.4], l: [-0.36, 0.54, -0.54], L: [-0.31, -0.02, 0.04] }],
+    [1, { c: 2.4, lr: 0, r: [0.32, 0.58, -0.44], l: [-0.32, 0.58, -0.44], L: [-0.3, -0.04, 0] }],
+    [1.5, { c: 3.6, lr: -0.9, r: [0.36, 0.54, -0.54], l: [-0.34, 0.6, -0.4], R: [0.31, 0.06, 0.04] }],
+    [2, Object.assign({ lr: 0 }, READY)]]) },
+  shelp: { loop: 2.2, end: 2.2, f: 'focus', T: track(HELP, [
+    [0, {}],
+    [0.5, { c: 4.6, lr: 1, r: [0.92, 0.34, -0.12], l: [-0.66, 0.4, -0.52], L: [-0.4, 0, 0.05] }],
+    [1.1, { c: 3.6, lr: 0, r: [0.88, 0.36, -0.36], l: [-0.72, 0.44, -0.36], L: [-0.42, -0.02, 0] }],
+    [1.6, { c: 4.6, lr: -1, r: [0.8, 0.36, -0.3], l: [-0.78, 0.4, -0.24], R: [0.41, 0.02, 0.05] }],
+    [2.2, Object.assign({ lr: 0 }, HELP)]]) },
+  sguard: { loop: 2.4, end: 2.4, f: 'focus', T: track(GUARD, [
+    [0, {}],
+    [0.3, { c: 6, lr: 0.9, r: [0.82, 0.44, -0.5], l: [-0.42, 0.84, 0.02], L: [-0.44, 0.12, 0.06] }],
+    [0.6, { c: 5, lr: 0.4, r: [0.76, 0.46, -0.36], L: [-0.45, 0.1, 0] }],
+    [0.95, { c: 6.2, lr: -0.6, r: [0.6, 0.66, -0.24], l: [-0.6, 0.62, -0.3], R: [0.46, -0.06, 0.06] }],
+    [1.25, { c: 5.2, lr: -0.9, r: [0.42, 0.8, -0.06], l: [-0.8, 0.42, -0.44], R: [0.45, -0.04, 0] }],
+    [1.6, { c: 6, lr: -0.6, r: [0.42, 0.82, 0], l: [-0.8, 0.42, -0.38], L: [-0.46, 0.08, 0.05] }],
+    [2, { c: 5.4, lr: 0.4, r: [0.62, 0.62, -0.26], l: [-0.58, 0.64, -0.26], L: [-0.44, 0.1, 0] }],
+    [2.4, Object.assign({ lr: 0 }, GUARD)]]) },
+  // a screen: wide, low, his arms crossed over himself, ready to be run into
+  screen: { loop: 1.8, end: 1.8, f: 'focus', T: track(STAND, [
+    [0, { c: 4, lf: 0.8, R: [0.5, 0, 0], L: [-0.5, 0, 0], r: [-0.14, 0.4, -0.52], l: [0.14, 0.42, -0.42] }],
+    [0.9, { c: 5, lf: 0.2, r: [-0.13, 0.42, -0.48], l: [0.14, 0.44, -0.38] }],
+    [1.8, { c: 4, lf: 0.8, r: [-0.14, 0.4, -0.52], l: [0.14, 0.42, -0.42] }]]) },
+  // ---- in the post, his back to the rim: low, wide, his other arm keeping the man off, a dribble out by his far foot
+  backin: { loop: 0.84, end: 0.84, ball: 9, f: 'focus', T: track(BACKIN, [
+    [0, { b: [0.62, 0.42, -1.02], r: [0.58, 0.34, -0.8] }],
+    [0.2, { c: 6.2, b: [0.66, 0.46, -1.72], r: [0.6, 0.36, -0.88], lr: -0.6 }],
+    [0.42, { c: 5.8, b: [0.62, 0.42, -1.0], r: [0.58, 0.34, -0.72] }],
+    [0.6, { c: 5.4, b: [0.6, 0.4, -0.86], r: [0.58, 0.34, -0.64], lr: 0.4 }],
+    [0.84, Object.assign({ lr: 0 }, BACKIN, { b: [0.62, 0.42, -1.02], r: [0.58, 0.34, -0.8] })]]) },
+  // his shoulder into the man behind him: he coils, drives back off his front leg, and settles again
+  bump: { end: 0.6, ball: 9, f: 'mad', T: track(BACKIN, [
+    [0, { b: [0.62, 0.42, -1.02], r: [0.58, 0.34, -0.8] }],
+    [0.09, { c: 7.6, lf: 2.6, b: [0.64, 0.46, -1.5], r: [0.58, 0.36, -0.86], l: [-0.7, 0.2, -0.4] }],
+    [0.21, { c: 5, lf: -4.4, tw: -0.24, b: [0.64, 0.46, -1.68], r: [0.6, 0.36, -0.88], l: [-0.78, -0.2, -0.2], R: [0.4, 0.26, 0], L: [-0.42, -0.2, 0] }],
+    [0.38, { c: 5.4, lf: -1.6, tw: -0.1, b: [0.62, 0.42, -0.98], r: [0.58, 0.34, -0.76], l: [-0.76, -0.02, -0.3], R: [0.42, 0.06, 0.03], L: [-0.42, -0.04, 0] }],
+    [0.6, Object.assign({ tw: 0 }, BACKIN, { b: [0.62, 0.42, -1.02], r: [0.58, 0.34, -0.8] })]]) },
+  // one big step past his hip, a hard dribble with both hands, and up through it
+  dropst: { end: 0.44, ball: 9, f: 'mad', T: track(BACKIN, [
+    [0, { b: [0.5, 0.42, -0.8], r: [0.52, 0.34, -0.7], l: [-0.4, 0.3, -0.5] }],
+    [0.12, { c: 7, lf: 4, lr: -1.4, tw: -0.3, b: [0.1, 0.56, -1.4], r: [0.3, 0.5, -0.86], l: [-0.2, 0.5, -0.86], L: [-0.42, 0.5, 0.1], R: [0.3, -0.36, 0] }],
+    [0.24, { c: 6, lf: 4.6, b: [0.04, 0.54, -1.1], r: [0.24, 0.48, -0.86], l: [-0.2, 0.48, -0.86], L: [-0.36, 0.56, 0], R: [0.28, -0.44, 0.04] }],
+    [0.44, { c: 4, lf: 3, lr: 0, tw: 0, b: [0.06, 0.48, -0.44], r: [0.26, 0.42, -0.46], l: [-0.16, 0.44, -0.46], L: [-0.26, 0.3, 0], R: [0.28, 0.06, 0.12] }]]) },
+  // ---- the stepback: he sells the drive, pushes off his front foot, floats back and lands square with the ball coming up
+  stepb: { end: 0.46, ball: 9, f: 'focus', T: track(PROTECT, [
+    [0, { c: 5, lf: 4, b: [0.6, 0.34, -1.3], r: [0.58, 0.28, -0.86], l: [-0.4, 0.5, -0.34], L: [-0.24, 0.4, 0], R: [0.28, -0.24, 0] }],
+    [0.09, { c: 6.4, lf: 3, lr: 0.6, b: [0.52, 0.42, -1.5], r: [0.52, 0.34, -0.86], L: [-0.24, 0.48, 0] }],
+    [0.2, { c: 1.4, lf: -1.6, lr: 0, b: [0.24, 0.44, -0.72], r: [0.36, 0.36, -0.66], l: [-0.24, 0.42, -0.5], L: [-0.24, 0.42, 0.16], R: [0.24, 0.04, 0.12] }],
+    [0.3, { c: 3, lf: -1.8, b: [0.12, 0.42, -0.5], r: [0.3, 0.34, -0.5], l: [-0.1, 0.4, -0.48], L: [-0.24, 0.22, 0.1], R: [0.26, -0.08, 0] }],
+    [0.46, { c: 5.4, lf: 0.6, b: [0.14, 0.42, -0.4], r: [0.32, 0.34, -0.42], l: [-0.06, 0.42, -0.4], L: [-0.26, 0.08, 0], R: [0.26, -0.04, 0] }]]) },
+  // ---- going for it: in off the front foot, his hand through where the ball is and back out of it. 0.16 he gets there
+  swipe: { end: 0.5, aim: 0.6, one: 1, at: 0.16, f: 'mad', T: track(GUARD, [
+    [0, {}],
+    [0.08, { c: 6.6, lf: 3, tw: 0.3, r: [0.7, 0.16, -0.4], l: [-0.6, 0.3, -0.4], L: [-0.4, 0.2, 0.05] }],
+    [0.16, { c: 7, lf: 6.4, tw: -0.2, r: [0.36, 0.98, -0.5], l: [-0.72, 0, -0.3], L: [-0.34, 0.5, 0], R: [0.42, -0.3, 0] }],
+    [0.24, { lf: 6, tw: -0.5, r: [-0.16, 0.9, -0.34], l: [-0.74, -0.1, -0.3] }],
+    [0.36, { c: 6, lf: 4, tw: -0.2, r: [0.2, 0.7, -0.4], l: [-0.6, 0.3, -0.3], L: [-0.4, 0.3, 0], R: [0.44, -0.16, 0] }],
+    [0.5, Object.assign({ tw: 0 }, GUARD)]]) },
+  // ---- no whistle. His arms out at the ref, what was that; then a shake of his head on the way back, or a clap that isn't for anybody
+  gripe: { end: 2.4, f: 'mad_open', T: track(STAND, [
+    [0, { c: 1.6, lf: 1.4, r: [0.5, 0.3, -0.7], l: [-0.5, 0.3, -0.7] }],
+    [0.2, { c: 0.8, lf: 0.2, r: [1.02, 0.34, -0.3], l: [-1.02, 0.34, -0.3] }],
+    [0.42, { c: 1.4, r: [0.98, 0.36, -0.5], l: [-0.98, 0.36, -0.5] }],
+    [0.62, { c: 0.6, lf: -0.4, r: [1.04, 0.36, -0.16], l: [-1.04, 0.36, -0.16] }],
+    [0.95, { c: 0.8, lf: 0.2, r: [1.02, 0.34, -0.3], l: [-1.02, 0.34, -0.3] }],
+    [1.3, { c: 1, lf: 1, hd: 1, r: [0.62, 0.12, -0.86], l: [-0.62, 0.12, -0.86] }],
+    [2.4, { r: [0.5, 0.16, -0.88], l: [-0.5, 0.16, -0.88] }]]) },
+  gclap: { end: 2.4, f: 'mad_open', T: track(STAND, [
+    [0, { c: 1.6, lf: 1.4, r: [0.5, 0.3, -0.7], l: [-0.5, 0.3, -0.7] }],
+    [0.2, { c: 0.8, lf: 0.2, r: [1.02, 0.34, -0.3], l: [-1.02, 0.34, -0.3] }],
+    [0.42, { c: 1.4, r: [0.98, 0.36, -0.5], l: [-0.98, 0.36, -0.5] }],
+    [0.62, { c: 0.6, lf: -0.4, r: [1.04, 0.36, -0.16], l: [-1.04, 0.36, -0.16] }],
+    [0.95, { c: 0.8, lf: 0.2, r: [1.02, 0.34, -0.3], l: [-1.02, 0.34, -0.3] }],
+    [1.1, { c: 1.4, lf: 1.4, r: [0.06, 0.66, -0.3], l: [-0.06, 0.66, -0.3] }],
+    [1.17, { r: [0.08, 0.66, -0.32], l: [-0.08, 0.66, -0.32] }],
+    [1.36, { r: [0.7, 0.54, -0.2], l: [-0.7, 0.54, -0.2] }],
+    [1.5, { c: 2, lf: 2.2, r: [0.05, 0.66, -0.4], l: [-0.05, 0.66, -0.4] }],
+    [1.6, { r: [0.08, 0.64, -0.42], l: [-0.08, 0.64, -0.42] }],
+    [1.95, { c: 1, lf: 1, hd: 1, r: [0.66, 0.2, -0.76], l: [-0.66, 0.2, -0.76] }],
+    [2.4, { r: [0.5, 0.16, -0.88], l: [-0.5, 0.16, -0.88] }]]) },
   // off the floor on the run: down with one hand, up into both
   scoop: { end: 0.56, ball: [0.12, 9], f: 'focus', T: track(READY, [
     [0, { c: 6, lf: 6, hd: 2, r: [0.4, 0.7, -0.72], l: [-0.4, 0.4, -0.5] }],
@@ -3278,7 +3368,7 @@ const MSTEP = Math.PI / 12;
 // q: k t hand | face go the way his chest points and the way he is travelling (radians on the screen) | m 0..1 how much of a run his legs are in,
 // ph where they are in it | aim how far to his right of where he faces it is going | look his head, f his face, fl as the jumper
 function moveBody(D, q) {
-  const M = MOVES[q.k], mir = q.hand < 0 ? -1 : 1, v = flow(M.T, M.loop ? md(q.t, M.loop) : clamp(q.t, 0, M.end)), Lg = D.legLen, k = Lg / 23, A = D.armLen, V = i => [v[i] * mir, v[i + 1], v[i + 2]];
+  const M = q.M || MOVES[q.k], mir = q.hand < 0 ? -1 : 1, v = flow(M.T, M.loop ? md(q.t, M.loop) : clamp(q.t, 0, M.end)), Lg = D.legLen, k = Lg / 23, A = D.armLen, V = i => [v[i] * mir, v[i + 1], v[i + 2]];
   const m = q.m || 0, tw = v[3] * mir, hy = v[4] * mir * (1 - m), fc = q.face + tw, F = [Math.sin(fc), Math.cos(fc)], R = [F[1], -F[0]], H0 = q.face + hy;
   // on the move his hips turn the way he is going (backwards when he backs off)
   let bk = 1, go = q.go; if (m && Math.cos(q.go - q.face) < -0.2) { bk = -1; go += Math.PI; }
@@ -3309,10 +3399,10 @@ function moveBody(D, q) {
   B.face = q.f || M.f || 'focus'; B.hd = Math.round(v[5]); B.look = q.look || 0; B.cf = fc;
   return B;
 }
-const mmap = new Map(), MMAX = 1600;
+const mmap = new Map(), MMAX = 1500, LF = 12;   // LF: pictures a second of what goes round and round
 function move(look, kit, q, view) {
   const M = MOVES[q.k]; if (!M || !look || typeof look !== 'object') return null;
-  const pre = gaitPre(look, kit), side = view === 's', back = view === 'b', fl = q.fl < 0 ? -1 : 1, t = Math.round((M.loop ? md(q.t, M.loop) : clamp(q.t, 0, M.end)) * (M.loop ? 15 : JF)) / (M.loop ? 15 : JF);
+  const pre = gaitPre(look, kit), side = view === 's', back = view === 'b', fl = q.fl < 0 ? -1 : 1, t = Math.round((M.loop ? md(q.t, M.loop) : clamp(q.t, 0, M.end)) * (M.loop ? LF : JF)) / (M.loop ? LF : JF);
   const face = side ? fl * clamp(Math.round(fl * q.face / MSTEP), 3, 9) : Math.round(q.face / MSTEP), m = Math.round(clamp(q.m || 0, 0, 1) * 4) / 4, go = m ? Math.round(q.go / MSTEP) : 0, ph = m ? Math.floor(md(q.ph || 0, 1) * 16) / 16 : 0;
   const Q = { k: q.k, t, hand: q.hand < 0 ? -1 : 1, face: face * MSTEP, m, go: go * MSTEP, ph, g: m && q.g === 2 ? 2 : 1, aim: M.aim ? Math.round((q.aim || 0) / 0.2) * 0.2 : 0, look: q.look > 0 ? 1 : q.look < 0 ? -1 : 0, f: q.f || '', fl };
   const key = pre.key + 'M' + view + [q.k, Math.round(t * 60), Q.hand, face, m, go, ph, Q.g, Math.round(Q.aim * 5), Q.look, Q.f, side ? fl : 0].join();
@@ -3339,91 +3429,101 @@ function move(look, kit, q, view) {
 //   how  0 over on his side (then a roll, however many quarter turns the engine asks for)   1 back onto the seat of his shorts
 //   st   0 in the air, knocked over (r 0..1)     1 hitting the floor (r 0..1)     2 rolling (r = quarter turns done)
 //        3 on his back (r 0..1)     4 sitting up (r 0..1)     5 sitting there (r = beat; arm: 'flex' 'yell' or nothing)     6 getting up (r 0..1)
-const TQ = 6;   // pictures in each part
-const mixP = (a, b, u) => {   // two standing poses, part way between
-  const o = { f: u < 0.5 ? a.f : b.f };
-  ['x', 'hx', 'c', 'tl', 'hd', 'hdx', 'y'].forEach(k => { o[k] = Math.round(lerpN(a[k] || 0, b[k] || 0, u)); });
-  o.kn = lerpN(a.kn == null ? 0.35 : a.kn, b.kn == null ? 0.35 : b.kn, u);
-  ['fx', 'lift'].forEach(k => { o[k] = [0, 1].map(i => lerpN(a[k] ? a[k][i] : 0, b[k] ? b[k][i] : 0, u)); });
-  o.h = [0, 1].map(i => [lerpN(a.h[i][0], b.h[i][0], u), lerpN(a.h[i][1], b.h[i][1], u), (u < 0.5 ? a : b).h[i][2] || 'm']);
-  if (a.kp || b.kp) { const p = (u < 0.5 ? a : b).kp; if (p) o.kp = p; }
-  return o;
+// v135 (Shine: "the animation of a foul after a dunk looks pretty stiff when they fall"): one movement from the bump to his feet again,
+// on the same body as the jumpshot. He is posed in his own frame (his spine is up) and that is tipped over about his hips, more of
+// him every picture: the leg that was hit goes first, the arms come round late, he gives when he lands, comes over onto his back,
+// sits up off it, and gets up off one knee. u is st + r, so the parts run into each other.
+//   FALL.side  over on his left (hand -1 the other side)     FALL.seat  back onto the seat of his shorts
+//   rot        how far over he is, in degrees   hip  how high his hips are held (leg px; 0 whatever is lowest is on the floor)
+//   psi        which way his chest points: 0 as he started, 1 straight up when he is lying down, 2 on his feet, half turned to us
+const SIT = { c: 21.5, lf: 2.6, lr: 0, tw: 0, hy: 0, hd: 1, R: [0.34, 0.78, 0.02], L: [-0.32, 0.62, 0.04], r: [0.5, -0.3, -0.78], l: [-0.36, 0.62, -0.5] };
+const GETUP = [
+  [6, Object.assign({}, SIT)],
+  [6.2, { c: 18.5, lf: 6, R: [0.28, 0.34, 0], L: [-0.24, 0.42, 0.02], r: [0.56, 0.1, -0.86], l: [-0.34, 0.6, -0.4] }],
+  [6.48, { c: 11.5, lf: 8, hd: 2, R: [0.26, 0.3, 0], L: [-0.22, -0.5, 0.03], r: [0.32, 0.52, -0.72], l: [-0.5, 0.4, -0.6] }],
+  [6.76, { c: 5.4, lf: 6, hd: 1, R: [0.26, 0.2, 0], L: [-0.22, -0.28, 0.04], r: [0.4, 0.4, -0.7], l: [-0.44, 0.3, -0.74] }],
+  [7, Object.assign({}, STAND, { c: 1.6 })]];
+const FALL = {
+  side: { T: track(STAND, [
+    [0, { c: 0, lf: 0.6, r: [0.36, 0.46, 0.8], l: [-0.3, 0.56, 0.5], R: [0.2, 0.1, 0.18], L: [-0.18, -0.14, 0.1] }],
+    [0.22, { c: 0, lr: 2.6, tw: 0.24, r: [0.56, 0.3, 0.84], l: [-0.7, 0.36, 0.24], R: [0.4, 0.12, 0.2], L: [-0.02, 0, 0.12] }],
+    [0.55, { lr: 3, tw: 0.3, r: [0.86, 0.12, 0.5], l: [-0.92, 0.26, -0.2], R: [0.62, 0.2, 0.34], L: [0.1, 0.16, 0.2] }],
+    [1, { c: 2, lr: 1.4, tw: 0.2, r: [0.9, 0.2, 0.1], l: [-0.84, 0.22, -0.5], R: [0.62, 0.3, 0.42], L: [0.04, 0.3, 0.28] }],
+    [1.45, { c: 5, lr: -1.6, tw: -0.1, hd: 0, r: [0.6, 0.6, 0.1], l: [-0.86, 0.3, 0], R: [0.42, 0.42, 0.4], L: [-0.08, 0.36, 0.3] }],
+    [2, { c: 4, lr: -1, tw: -0.24, r: [0.2, 0.88, 0], l: [-0.66, 0.36, 0.66], R: [0.2, 0.34, 0.24], L: [-0.14, 0.2, 0.18] }],
+    [3, {}],
+    [3.3, { c: 3, lr: 0, tw: -0.1, r: [0.36, 0.7, -0.2], l: [-0.74, 0.2, 0.5], R: [0.22, 0.3, 0.12], L: [-0.18, 0.1, 0.06] }],
+    [3.7, { c: 3, tw: 0, r: [0.62, 0.16, -0.36], l: [-0.76, 0.1, 0.1], R: [0.24, 0.42, 0.2], L: [-0.2, 0.06, 0.02] }],
+    [4, { c: 4, lf: 1, r: [0.6, 0, -0.6], l: [-0.66, 0.2, -0.2], R: [0.24, 0.42, 0.16], L: [-0.22, 0.1, 0] }],
+    [4.35, { c: 11, lf: 3.4, r: [0.54, -0.2, -0.76], l: [-0.44, 0.66, -0.2], R: [0.28, 0.6, 0.12], L: [-0.26, 0.4, 0.02] }],
+    [4.75, { c: 18.5, lf: 4, r: [0.52, -0.34, -0.8], l: [-0.38, 0.7, -0.36], R: [0.32, 0.78, 0.04], L: [-0.3, 0.6, 0.04] }],
+    [5, Object.assign({}, SIT)]]).concat(track(SIT, GETUP)),
+    rot: [[0, 0], [0.22, 7], [0.55, 26], [1, 56], [1.45, 82], [2, 93], [3, 93], [3.22, 88], [3.5, 91], [4, 86], [4.35, 56], [4.75, 14], [5, 0]],
+    hip: [[0, 23], [0.55, 20], [1, 11], [1.3, 0]], psi: [[0, 0], [3.05, 0], [3.7, 1], [6.5, 1], [7, 2]] },
+  seat: { T: track(STAND, [
+    [0, { c: 0, lf: 0.6, r: [0.36, 0.46, 0.8], l: [-0.3, 0.56, 0.5], R: [0.2, 0.1, 0.18], L: [-0.18, -0.14, 0.1] }],
+    [0.3, { lf: 3, r: [0.5, 0.8, 0.4], l: [-0.46, 0.84, 0.2], R: [0.22, 0.34, 0.2], L: [-0.2, 0.2, 0.12] }],
+    [0.7, { c: 3, lf: 3.4, r: [0.66, 0.6, 0.1], l: [-0.62, 0.6, 0], R: [0.26, 0.6, 0.3], L: [-0.24, 0.44, 0.2] }],
+    [1, { c: 7, lf: 2.6, r: [0.66, 0.1, -0.5], l: [-0.6, 0.14, -0.5], R: [0.28, 0.72, 0.34], L: [-0.26, 0.6, 0.26] }],
+    [1.5, { c: 13, lf: 1, hd: 1, r: [0.56, -0.44, -0.7], l: [-0.56, -0.42, -0.7], R: [0.3, 0.82, 0.42], L: [-0.28, 0.78, 0.34] }],
+    [2, { c: 12, lf: 3, r: [0.58, -0.5, -0.62], l: [-0.58, -0.48, -0.62], R: [0.3, 0.78, 0.5], L: [-0.28, 0.76, 0.4] }],
+    [3, {}],
+    [4, { c: 15, lf: 3.4, r: [0.54, -0.42, -0.72], l: [-0.52, -0.4, -0.72], R: [0.32, 0.82, 0.3], L: [-0.3, 0.78, 0.22] }],
+    [4.5, { c: 19, lf: 3.4, r: [0.52, -0.34, -0.78], l: [-0.44, 0.2, -0.7], R: [0.34, 0.8, 0.08], L: [-0.32, 0.68, 0.06] }],
+    [5, Object.assign({}, SIT)]]).concat(track(SIT, GETUP)),
+    rot: [[0, 0], [0.3, 6], [0.7, 18], [1, 27], [1.5, 36], [2, 46], [3, 46], [3.5, 40], [4, 34], [4.6, 8], [5, 0]],
+    hip: [[0, 23], [0.6, 19], [1, 11], [1.25, 0]], psi: [[0, 0], [0.55, 1], [6.5, 1], [7, 2]] }
 };
-function tumP(q, D) {
-  const r = q.r || 0, sit = { x: -1, c: D.legLen - 5, kn: 1, fx: [7, 9], kp: [[-5, -5], [6, -4]], f: 'frown', h: [[0.75, 0.82], [0.75, 0.82]] };
-  const K = {
-    up: { c: -1, kn: 0.6, lift: [2, 6], fx: [1, 2], f: 'open', h: [[0.55, -0.35], [0.5, -0.75]] },            // the follow-through he was hit in
-    hit: { x: 2, c: 0, kn: 0.9, lift: [9, 5], fx: [5, 1], f: 'shock', h: [[0.95, -0.5], [0.95, 0.15]] },      // the far leg swept up, the near arm looking for the floor
-    land: { x: 2, c: 2, kn: 1, lift: [8, 4], fx: [5, 3], f: 'shock', h: [[0.95, -0.2], [0.55, -0.8]] },
-    lie: { c: 1, kn: 0.8, lift: [3, 5], fx: [3, 2], f: 'frown', h: [[0.5, 0.55, 'f'], [0.35, -0.92]] },
-    back: { x: 3, hx: -1, c: 2, tl: -1, kn: 0.8, lift: [7, 4], fx: [7, 3], f: 'shock', h: [[0.95, -0.15], [1.0, -0.4]] },
-    butt: { x: 4, c: D.legLen - 5, tl: -2, kn: 1, fx: [9, 6], lift: [7, 2], f: 'shock', h: [[0.9, 0.2], [0.85, 0.8]] },
-    prop: { x: 2, c: D.legLen - 5, kn: 1, fx: [6, 9], kp: [[-5, -5], [6, -4]], f: 'frown', h: [[0.4, 0.6, 'f'], [0.8, 0.85]] },
-    sit,
-    knee: { x: 1, c: Math.round(D.legLen * 0.55), tl: 1, kn: 1, fx: [4, 2], lift: [0, 0], f: 'frown', h: [[0.45, 0.75], [0.12, 0.7, 'f']] },
-    rise: { c: Math.round(D.legLen * 0.2), tl: 1, kn: 0.6, fx: [2, 2], f: 'focus', h: [[0.16, 0.85], [0.16, 0.85]] },
-    stand: { f: q.up ? 'mad_open' : 'focus', h: [[0.06, 0.97], [0.06, 0.97]] }
-  };
-  const side = (ft, ah, x) => Object.assign({ cx: 26, lean: 0, ft, ah }, x || {});
-  if (q.how) {
-    if (q.st === 0) return { v: 0, rot: 18 * sstep(0, 1, r), P: mixP(K.up, K.back, sstep(0, 0.8, r)) };
-    if (q.st === 1) return { v: 0, rot: lerpN(18, 34, sstep(0, 0.7, r)), P: mixP(K.back, K.butt, sstep(0, 0.6, r)) };
-    if (q.st < 4) return { v: 0, rot: lerpN(34, 26, r), P: K.butt };
-    if (q.st === 4) return { v: 0, rot: lerpN(26, 0, sstep(0, 0.8, r)), P: mixP(K.butt, K.sit, sstep(0.2, 0.8, r)) };
-  }
-  if (q.st === 0) return { v: 0, rot: lerpN(0, 48, r * (0.5 + 0.5 * r)), P: mixP(K.up, K.hit, sstep(0, 0.6, r)) };
-  if (q.st === 1) return { v: 0, rot: lerpN(48, 90, r * r * (1.6 - 0.6 * r)), P: mixP(K.hit, K.land, r) };
-  if (q.st === 2) {     // over and over on the floor: his side, his front, the other side, his back
-    const n = Math.floor(r + 0.001), t = r - n, half = [0, 1, 2, 3][n % 4];
-    if (half === 1) return { v: 2, rot: 90, face: -1, P: side([[-3, 3], [2, 1]], [[0.5, -0.75], [0.35, -0.9]]) };   // face down
-    if (half === 3) return { v: 2, rot: 90, face: 1, P: side([[4, 9], [1, 2]], [[0.75, 0.1], [0.3, -0.85]]) };       // on his back, legs coming over
-    return { v: half === 2 ? 1 : 0, rot: 90, P: mixP(K.land, K.lie, half ? 1 : t) };
-  }
-  if (q.st === 3) return { v: 2, rot: lerpN(94, 88, r), face: 1, P: side([[6 - 2 * r, 8 - 5 * r], [3, 4 - 3 * r]], [[0.55, 0.55], [0.2 + 0.2 * r, -0.8 + 1.1 * r]]) };
-  if (q.st === 4) return { v: 3, rot: lerpN(62, 0, sstep(0, 1, r)), P: mixP(K.prop, K.sit, sstep(0.3, 1, r)) };
-  if (q.st === 5) {
-    const b = Math.floor(r) & 1;
-    if (q.arm === 'flex') return { v: 3, rot: 0, P: Object.assign({}, sit, { y: b, tl: b, f: 'mad_open', h: [[0.52, -0.62 + 0.1 * b], [0.52, -0.62 + 0.1 * b]] }) };
-    if (q.arm === 'yell') return { v: 3, rot: 0, P: Object.assign({}, sit, { y: b, hd: -b, f: 'mad_open', h: b ? [[0.5, 0.3], [0.5, 0.3]] : [[0.55, 0.1], [0.55, 0.1]] }) };
-    return { v: 3, rot: 0, P: Object.assign({}, sit, { hd: b }) };
-  }
-  return { v: 3, rot: 0, P: r < 0.45 ? mixP(K.sit, K.knee, r / 0.45) : r < 0.8 ? mixP(K.knee, K.rise, (r - 0.45) / 0.35) : mixP(K.rise, K.stand, (r - 0.8) / 0.2) };
+const FSTEP = [15, 10, 24, 16, 18, 12, 28];   // pictures in each part
+function flex5(T, arm, b) {   // sitting there: only his arms and his head do anything
+  const o = Object.assign({}, SIT);
+  if (arm === 'flex') { o.r = [0.46, 0.3, 0.52 + 0.16 * b]; o.l = [-0.46, 0.3, 0.52 + 0.16 * b]; o.lf = 1.4 - b; }
+  else if (arm === 'yell') { o.r = [0.62, 0.66, -0.16 + 0.24 * b]; o.l = [-0.62, 0.66, -0.16 + 0.24 * b]; o.lf = 4 - 3 * b; o.hd = b; }
+  else { o.lf = 2.6 + b * 0.8; o.hd = 1 + b * 0.6; }
+  return track(o, [[0, {}], [1, {}]]);
 }
-// a drawn figure tipped over by deg to the right about his hips (px, py). Every pixel of the new picture takes the colour most of
-// it comes from, so the outline stays one line
+// a drawn figure tipped over by deg to the right about his hips (px, py), which land on (ox, oy). Every pixel of the new picture takes
+// the colour most of it comes from, so the outline stays one line
 function tipBuf(b, deg, px, py, w, h, ox, oy) {
-  const o = new Buf(w, h), a = -deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), N = 3;
+  const o = new Buf(w, h), a = -deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), N = 3, cs = [0, 0, 0, 0, 0, 0, 0, 0, 0], ns = [0, 0, 0, 0, 0, 0, 0, 0, 0];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const n = []; let none = 0, best = -1, bn = 0;
+    const mx = Math.floor(px + (x + 0.5 - ox) * ca - (y + 0.5 - oy) * sa), my = Math.floor(py + (x + 0.5 - ox) * sa + (y + 0.5 - oy) * ca); if (mx < -1 || my < -1 || mx > b.w || my > b.h) continue;
+    let none = 0, k = 0, best = -1, bn = 0;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const dx = x + (i + 0.5) / N - ox, dy = y + (j + 0.5) / N - oy, c = b.g(Math.floor(px + dx * ca - dy * sa), Math.floor(py + dx * sa + dy * ca));
       if (c === -1) { none++; continue; }
-      const k = n[c] = (n[c] || 0) + (c === OL ? 0.9 : 1); if (k > bn) { bn = k; best = c; }
+      let q = 0; while (q < k && cs[q] !== c) q++; if (q === k) { cs[k] = c; ns[k++] = 0; } ns[q] += c === OL ? 0.9 : 1; if (ns[q] > bn) { bn = ns[q]; best = c; }
     }
     if (none < 5 && best !== -1) o.s(x, y, best);
   }
   return o;
 }
-function tumble(look, kit, q, view) {
-  let pre = look && typeof look === 'object' ? hpre.get(look) : null, L, K;
-  if (!pre || pre.kit !== kit) { L = normLook(look); K = normKit(kit); pre = { kit, L, K, key: JSON.stringify([L, K]) }; if (look && typeof look === 'object') hpre.set(look, pre); }
-  L = pre.L; K = pre.K;
-  const st = q.st | 0, Q = { how: q.how ? 1 : 0, st, r: st === 5 ? Math.floor(q.r || 0) & 1 : st === 2 ? Math.floor(q.r * 2 + 0.001) / 2 : Math.round(clamp(q.r || 0, 0, 1) * TQ) / TQ, arm: q.arm || '', up: st === 6 && q.up ? 1 : 0 }, back = view === 'b';
-  const key = pre.key + 'T' + (back ? 'b' : 'f') + [Q.how, st, Q.r, Q.arm, Q.up].join();
+// q: how st r arm up, roll (quarter turns of st 2), dunk (his arms start where a dunk leaves them). view: he is hit facing us 'f' or facing
+// away 'b'. fl: 1 he goes down to the right of the picture, -1 to the left. It comes out the way it is meant to be shown
+function tumble(look, kit, q, view, fl) {
+  if (!look || typeof look !== 'object') return null;
+  fl = fl < 0 ? -1 : 1; const pre = gaitPre(look, kit), st = clamp(q.st | 0, 0, 6), n = FSTEP[st], back = view === 'b', M = q.how ? FALL.seat : FALL.side, beat = st === 5 ? Math.round(6 - 6 * Math.cos(Math.PI * (q.r || 0))) / 12 : 0;
+  const r = st === 5 ? 0 : Math.round(clamp(st === 2 ? (q.r || 0) / 3 : q.r || 0, 0, 1) * n) / n, arm = st === 5 ? q.arm || '' : '', up = st >= 5 && q.up ? 1 : 0, dk = q.dunk && st < 1 ? 1 : 0;
+  const key = pre.key + 'T' + (back ? 'b' : 'f') + [fl, q.how ? 1 : 0, st, r, arm, beat, up, dk].join();
   let c = hcache.get(key);
   if (c) { hcache.delete(key); hcache.set(key, c); return c; }
-  W = 56; CX = 28; TOP = 10;
+  W = 64; CX = 32; TOP = 26;
   try {
-    const D = dims(L), S = tumP(Q, D), v = S.v, left = back, away = v === 3 ? false : v === 1 ? !back : back, hy = D.hipY + (S.P.c || 0) + (S.P.y || 0);
-    // a picture from behind goes down to the left, and so does everything after it: whatever was drawn the other way is turned over
-    const turn = v === 2 ? (S.face > 0) !== left : v === 3 ? left : away !== back, fit = fitFor(L, turn ? Object.assign({}, K, { mir: K.mir ? 0 : 1 }) : K);
-    let b = v === 2 ? personSide(L, fit, S.P, {}) : person(L, fit, S.P, away ? { back: true } : null), rot = S.rot, cx = v === 2 ? 26 : CX;
-    if (turn) { const o = new Buf(b.w, b.h); for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) o.s(b.w - 1 - x, y, b.g(x, y)); b = o; cx = b.w - cx; }
-    const TW = 104, TH = 92, t = tipBuf(b, left ? -rot : rot, cx, hy, TW, TH, TW / 2, 50);
-    // whatever is lowest is what touches the floor
+    const u = st + r, rot = flow(M.rot, u), k3 = flow(M.psi, u), HP = Math.PI / 2, s0 = back ? 0 : Math.PI, s1 = back ? -HP : 3 * HP, s2 = back ? -0.8 * Math.PI : 1.2 * Math.PI;
+    let psi = k3 <= 1 ? lerpN(s0, s1, k3) : lerpN(s1, s2, k3 - 1); if (st === 2) psi += (back ? -1 : 1) * 2 * Math.PI * r; psi *= fl;   // on his back his chest is up, whichever side he went down on
+    const cs = Math.cos(psi), sn = Math.sin(psi), side = Math.abs(cs) < 0.6, vb = !side && cs > 0, sf = sn >= 0 ? 1 : -1, hand = back ? -fl : fl;
+    let T = M.T; if (st === 5) T = flex5(M.T, arm, beat); else if (dk) { T = T.map(x => x.slice()); [[0, [0.24, 0.86, 0.14], [-0.3, 0.8, 0.2]], [1, [0.5, 0.74, 0.5], [-0.62, 0.6, 0.1]]].forEach(e => { e[1].forEach((v, j) => { T[e[0]][13 + j] = v; }); e[2].forEach((v, j) => { T[e[0]][16 + j] = v; }); }); }
+    const f = st === 5 ? (arm ? 'mad_open' : 'frown') : st === 6 ? (r > 0.7 ? (up ? 'mad_open' : 'focus') : 'frown') : u < 2.6 ? 'shock' : 'frown';
+    const mv = { M: { k: 'fall', end: 7, T }, t: st === 5 ? 0 : u, hand, face: side ? sf * clamp(Math.abs(Math.atan2(sn, cs)), Math.PI / 4, 3 * Math.PI / 4) : Math.atan2(sn, cs), go: 0, m: 0, ph: 0, g: 1, aim: 0, look: 0, f, fl: sf };
+    let hy = 0; const fit = pre.K.fit || fitFor(pre.L, pre.K), P = D => { const B = moveBody(D, mv), p = side ? sideOf(D, B, sf) : frontOf(D, B, B.cf, vb); if (side) p.f = f; hy = D.hipY + p.c; return p; };
+    let b = side ? personSide(pre.L, fit, P, {}) : person(pre.L, fit, P, vb ? { back: true } : null), cx = side ? CX - 2 : CX;
+    if (side && sf < 0) { const o = new Buf(b.w, b.h); for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) o.s(b.w - 1 - x, y, b.g(x, y)); b = o; cx = b.w - cx; }
+    const TW = 124, TH = 104, OY = 62, t = Math.abs(rot) < 1.5 ? tipBuf(b, 0, cx, hy, TW, TH, TW / 2, OY) : tipBuf(b, rot * fl, cx, hy, TW, TH, TW / 2, OY);
+    // whatever is lowest is what touches the floor; in the air his hips come down the way they fall, not the way his feet move
     let low = -1; for (let y = TH - 1; y >= 0 && low < 0; y--) for (let x = 0; x < TW; x++) if (t.g(x, y) !== -1) { low = y; break; }
-    const o = new Buf(TW, TH); for (let y = 0; y <= low; y++) for (let x = 0; x < TW; x++) { const k = t.g(x, y); if (k !== -1) o.s(x, y + TH - 1 - low, k); }
-    c = toCanvas(o); c.near = 0;
+    const hip = Math.round(flow(M.hip, u) * dims(pre.L).legLen / 23), dy = Math.min(TH - 1 - low, TH - 1 - hip - OY < 0 ? TH - 1 - low : hip ? TH - 1 - hip - OY : 1e9), d = new Uint8ClampedArray(TW * TH * 4);
+    for (let y = 0; y <= low; y++) for (let x = 0; x < TW; x++) { const v = t.g(x, y), i = ((y + dy) * TW + x) * 4; if (v !== -1 && y + dy >= 0 && y + dy < TH) { d[i] = v >> 16 & 255; d[i + 1] = v >> 8 & 255; d[i + 2] = v & 255; d[i + 3] = 255; } }
+    c = { w: TW, h: TH, img: new ImageData(d, TW, TH), near: 0 };
   } catch (e) { if (typeof console !== 'undefined') console.warn('HR.Sprites.tumble', e); c = null; }
   finally { W = 40; CX = 20; TOP = 0; }
   if (!c) return null;

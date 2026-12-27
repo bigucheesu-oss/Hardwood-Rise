@@ -275,6 +275,7 @@
       else if (t === 'charge' || (t === 'violation' && h != null)) { hush(); if (h == null || (t === 'charge' ? o.team === h : o.team !== h)) pop('y', 3, 0.6); else mur('B0', 0.5); }
       else if (t === 'foul') { hush(); i = S.M.all.filter(function (p) { return p.name === o.by; })[0]; if (i && h != null && i.team === h && Math.random() < 0.5 + late()) mur('B0', 0.3 + 0.25 * late()); }
       else if (t === 'ankles') { if (o.fall) { pop('o', 2, 1); hype(0.2); } }
+      else if (t === 'nocall') { if (h != null && o.team === h) mur('B0', 0.35 + 0.25 * late()); }   // v135 the whole building saw it
       else if (t === 'down') { if (o.hard > 0.3) pop('o', 2, 0.25 + 0.4 * o.hard); }   // v126
       else if (t === 'hype') { if (h == null || o.team === h) { pop(o.floor ? 'y' : 'R', 3, 0.5 + 0.25 * late()); hype(0.12); } }
       else if (t === 'oop') S.swell = 1;

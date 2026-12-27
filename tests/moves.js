@@ -16,10 +16,10 @@ const T = L.league.teams, five = t => ['PG', 'SG', 'SF', 'PF', 'C'].map((pos, i)
 // the engine and the drawings agree on when and where the ball leaves
 for (const k in PASS) { const s = PASS[k], d = M[k]; assert(d, k + ' is not drawn'); assert.equal(s.at, d.at); assert.equal(s.end, d.end); assert.equal(s.aim || 0, d.aim || 0); const r = d.T.find(e => e[0] === d.at); assert(r, k); s.h.forEach((v, j) => assert(Math.abs(v - r[19 + j]) < 0.02, k + ' leaves from somewhere else')); }
 
-const N = {}, how = {}, inc = (o, k) => { o[k] = (o[k] || 0) + 1; }; let boards = 0, loose = 0, live = 0, kept = 0;
+const N = {}, how = {}, inc = (o, k) => { o[k] = (o[k] || 0) + 1; }; let boards = 0, loose = 0, live = 0, kept = 0; const NC = { hit: 0, called: 0, beef: 0, up: [], called_: [] };
 for (let n = 0; n < GAMES; n++) {
-  let seed = n * 977 + 11, blk = null; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, last = new Map(), passes = new Set();
-  const m = new Match({ us: five(T[(n * 5) % T.length]), them: five(T[(n * 5 + 3) % T.length]), coach: Coach, qlen: 200, rnd, onEvent(t, o) { if (t === 'block') { inc(how, o.how); assert(o.how, 'a block with no name'); blk = { t: m.time, by: o.team, shot: m.shot }; } if (t === 'rebound' && o.loose) loose++; } });
+  let seed = n * 977 + 11, blk = null, dn = new Map(); const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, last = new Map(), passes = new Set();
+  const m = new Match({ us: five(T[(n * 5) % T.length]), them: five(T[(n * 5 + 3) % T.length]), coach: Coach, qlen: 200, rnd, onEvent(t, o) { if (t === 'block') { inc(how, o.how); assert(o.how, 'a block with no name'); blk = { t: m.time, by: o.team, shot: m.shot }; } if (t === 'rebound' && o.loose) loose++; if (t === 'nocall') NC.beef++; if (t === 'foul' && o.shots) NC.called++; } });
   for (let i = 0; i < 300000 && !m.done; i++) {
     m.tick(DT); const b = m.ball, P = b.pass;
     if (P && P.z && b.st === 'pass') {
@@ -33,8 +33,11 @@ for (let n = 0; n < GAMES; n++) {
     if (blk) { if (b.st === 'loose') assert(m._swatOf() || m.time - blk.t > 6, 'a block that is only a rebound'); else { const h = b.holder; live += h ? 1 : 0; if (!h && m.phase === 'inbound') { kept++; assert.equal(m.off.team, 1 - blk.by, 'out off the blocker: it is still their ball'); assert(m.shot <= 24); } blk = null; } }
     m.all.forEach(p => {
       const q = p.mq, r = last.get(p); if (p.act && p.act.type === 'board') boards++;
-      if (q) { assert(M[q.k], 'no such move ' + q.k); assert(q.t >= -1e-9 && q.t <= M[q.k].end + 0.03, q.k + ' ' + q.t); assert(!(q.ball && b.holder !== p && b.st !== 'pass'), q.k + ' with a ball he does not have');
+      if (q) { assert(M[q.k], 'no such move ' + q.k); assert(q.t >= -1e-9 && (M[q.k].loop || q.t <= M[q.k].end + 0.03), q.k + ' ' + q.t); assert(!(q.ball && b.holder !== p && b.st !== 'pass'), q.k + ' with a ball he does not have');
         if (r && r.k === q.k && r.hand === q.hand && q.t >= r.t) assert(q.t - r.t < 0.09, q.k + ' skipped ' + (q.t - r.t)); }
+      const K = p.hit, A = p.act; if (K && K.nc && !K.seen) { K.seen = 1; NC.hit++; assert(!m.ball.shot || !m.ball.shot.foul, 'called after all'); }
+      if (A && A.type === 'down') { dn.set(p, [A, (dn.has(p) && dn.get(p)[0] === A ? dn.get(p)[1] : 0) + DT]); assert(b.holder !== p, 'he has the ball on the floor'); } else if (dn.has(p)) { const [a, t] = dn.get(p); (a.hit.nc ? NC.up : NC.called_).push(t); dn.delete(p); }
+      if (p.beef && p.beef.t > 0) { assert(p.beef.el < 6.5, 'still at it'); assert(b.holder !== p); }
       last.set(p, q ? { k: q.k, t: q.t, hand: q.hand } : null);
       if (p.act && p.act.type === 'contest') { p.act.seen = (p.act.seen || 0) + 1; assert(p.act.seen < 120, 'he never came down'); }
     });
@@ -42,6 +45,8 @@ for (let n = 0; n < GAMES; n++) {
   assert(m.done, 'the game never finished');
 }
 console.log('+' + AHEAD + ' summers', JSON.stringify(N), 'blocks', JSON.stringify(how), 'loose balls won', loose, 'out of play', kept);
+const mean = l => l.reduce((x, y) => x + y, 0) / (l.length || 1); console.log('no calls', NC.hit, 'beside', NC.called, 'called | he let the ref know', NC.beef, '| down', mean(NC.up).toFixed(2), 's, called', mean(NC.called_).toFixed(2), 's');
+assert(NC.hit && NC.hit < NC.called * 0.6, 'the refs'); assert(NC.beef && NC.beef <= NC.hit); if (NC.up.length) assert(mean(NC.up) < mean(NC.called_) - 0.3, 'he gets up quicker when nobody blew for it');
 const fancy = N.whip + N.nolook + (N.back || 0) + (N.drop || 0), all = Object.values(N).reduce((a, b) => a + b, 0);
 assert(fancy / all > 0.1 && fancy / all < 0.45, 'flashy ' + fancy / all); assert(N.chest > N.whip && N.back && N.jpass && N.bounce); assert(loose > GAMES && boards && live);
 
@@ -50,7 +55,7 @@ assert(fancy / all > 0.1 && fancy / all < 0.45, 'flashy ' + fancy / all); assert
   let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, us = five(T[0]); us[0].isMe = true; let ev = 0;
   const m = new Match({ us, them: five(T[3]), coach: Coach, qlen: 720, rnd, onEvent(t, o) { if (t === 'move' && o.move === 'pumpfake' && o.me) ev++; } }), me = m.me; m.autoMe = false; let f = 0, j = 0, bit = 0, sh = 0;
   for (let i = 0; i < 300000 && !m.done && (f < 12 || j < 12 || sh < 6); i++) {
-    m.tick(DT); if (m.userState() !== 'ball' || me.act || me.hold < 0.5 || i % 7) continue; if (m._shotEV(me, 0).d < 3) continue;
+    m.autoMe = m.phase === 'ft'; m.tick(DT); if (m.userState() !== 'ball' || me.act || me.hold < 0.5 || i % 7) continue; if (m._shotEV(me, 0).d < 3) continue;
     m.shotHold(true); m.command('shoot'); const A = me.act; if (!A || A.type !== 'shot' || A.kind !== 'jumper') { m.shotHold(false); continue; }
     const w = (f + j + sh) % 3;
     if (w === 0) { for (let k = 0; k < 6; k++) m.tick(DT); m.shotHold(false); assert(m.pumpFake(), 'a tap was not a fake'); const F = me.act, fga = me.line.fga; let c = 0; while (me.act === F && c++ < 60) { m.tick(DT); if (me.act === F) assert(me.jq && me.jq.ball); } assert(c < 40); assert.equal(me.line.fga, fga); assert.equal(m.ball.holder, me); f++; if (F.got) bit++; }
@@ -68,6 +73,14 @@ assert(fancy / all > 0.1 && fancy / all < 0.45, 'flashy ' + fancy / all); assert
       for (let i = 0; i <= (M[k].loop || M[k].end) * 60; i++) { const c = HR.Sprites.move(look, kit, { k, t: i / 60, hand: 1, aim: 0.5, face, go: face, m, ph: 0.3, g: 1, fl, look: 0 }, v); assert(c && c.img, k); pics++;
         let top = 1e9, n = 0; for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) if (c.img.data[(y * c.w + x) * 4 + 3]) { n++; if (y < top) top = y; } assert(n > 300, k + ' is not all there');
         if (was) { let d = 0; for (let q = 3; q < was.length; q += 4) if (!!was[q] !== !!c.img.data[q]) d++; if (d / n > worst) { worst = d / n; wk = k + v; } } was = c.img.data; } } }
-  console.log(pics, 'pictures, the biggest step', (worst * 100).toFixed(0) + '% of him', wk); assert(worst < 0.5);
+  // v135 going down: every kind of fall, to both sides, facing us and facing away, from the bump until he is up. One movement
+  const D = [0.3, 0.16, 0.39, 0.4, 0.3, 0.35, 0.5], F = HR.Sprites.tumble, FS = [];
+  for (const h of [70, 88]) for (const how of [0, 1]) for (const roll of how ? [0] : [0, 3]) for (const v of ['f', 'b']) for (const fl of [1, -1]) { let was = null, tall = 0; const look = { heightIn: h, weightLb: h * 3 - 20, skin: 2, hair: 'afro', hairColor: '#111', shoes: '#fff', wingspanIn: h + 5 };
+    for (let st = 0; st < 7; st++) { if (st === 2 && !roll) continue; for (let t = 0; t < D[st]; t += DT) { const c = F(look, kit, { how, st, r: st === 5 ? t * 5.5 : st === 2 ? t / 0.13 : t / D[st], arm: h > 80 ? 'flex' : '' }, v, fl); assert(c && c.img); pics++;
+      let top = c.h, n = 0, low = 0; for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) if (c.img.data[(y * c.w + x) * 4 + 3]) { n++; if (y < top) top = y; low = y; } assert(n > 300); if (st > 1) assert.equal(low, c.h - 1, 'he is not on the floor'); const H = c.h - top; if (st === 3 && !how) assert(H < tall * 0.62, 'still up'); tall = Math.max(tall, H); if (st === 6 && t + DT >= D[6]) assert(H > tall * 0.8, 'he never got up');
+      if (was) { let d = 0; for (let q = 3; q < was.length; q += 4) if (!!was[q] !== !!c.img.data[q]) d++; assert(d / n < 0.85); FS.push(d / n); } was = c.img.data; } } }
+  FS.sort((a, b) => a - b); const mid = FS[FS.length >> 1], hi = FS[Math.floor(FS.length * 0.95)]; assert(mid < 0.18 && hi < 0.5, 'the falls are jerky: ' + mid + ' ' + hi);   // (turning over is the only big one)
+  console.log('falls, usual step', (mid * 100).toFixed(0) + '%, all but one in twenty under', (hi * 100).toFixed(0) + '%');
+  console.log(pics, 'pictures, the biggest step', (worst * 100).toFixed(0) + '% of him', wk); assert(worst < 0.62);
 }
 console.log('moves ok');

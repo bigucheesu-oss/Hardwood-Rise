@@ -541,12 +541,11 @@ window.HR = window.HR || {};
       this.tv = D.fx * cd.x + D.fz * cd.z < -0.15 ? 'b' : 'f';
       var d = q.dir, g = q.go || d, lt = d[0] * cr.x + d[1] * cr.z, lg = g[0] * cr.x + g[1] * cr.z; if (q.from) lt = lt * 0.4 + q.from[0] * cr.x + q.from[1] * cr.z;
       if (Math.abs(lt) < 0.2) lt += lg * 0.6;
-      this.tfl = (lt >= 0 ? 1 : -1) * (this.tv === 'b' ? -1 : 1);
+      this.tfl = lt >= 0 ? 1 : -1;
     }
     this.view = q.st >= 4 ? 'f' : this.tv; this.isBack = this.view === 'b';
-    if (this.tfl < 0) kit = src.mkit || (src.mkit = mirKit(src.kit));   // a mirrored picture keeps a readable number
-    try { c = s.tumble(src.look, kit, q, this.tv); } catch (e) { c = null; }
-    var t = this.dynTex(c); return t ? { t: t, fl: this.tfl } : null;
+    try { c = s.tumble(src.look, kit, q, this.tv, this.tfl); } catch (e) { c = null; }   // v135 drawn the way he goes down
+    var t = this.dynTex(c); return t ? { t: t, fl: 1 } : null;
   };
   // v93 (Shine: "they all look like they're ice skating"): everyone without the ball, and the walk up with it, on legs that
   // hold the floor. The step goes round by the ground he really covered since the last picture, so a foot that is down stays

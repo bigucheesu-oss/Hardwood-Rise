@@ -2140,7 +2140,7 @@
       var cand = [];
       m.all.forEach(function (p) {
         var hd = hyp(p.x - b.x, p.z - b.z), reachY = p.h + 0.45 + p.y + 0.5;
-        if (hd < 0.95 && b.y < reachY && !(sw && m._tooHot(p, b, sw, dt))) cand.push(p);
+        if (hd < 0.95 && b.y < reachY && !(p.act && p.act.type === 'down') && !(sw && m._tooHot(p, b, sw, dt))) cand.push(p);
       });
       if (cand.length) {
         var tot = 0, w = cand.map(function (p) { var v = Math.pow(g(p.a, 'reb') / 60, 2) * (p.h / 2) * (0.7 + trait(p.pl, 'hustle') / 160) * (p.team === m.off.team ? 0.75 : 1) * (0.75 + (p.str || 50) / 200); tot += v; return v; });
@@ -6939,7 +6939,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   MP._releaseShot = function (p) {
     var m = this, A = p.act; p.hit = null; ftvRel.call(m, p);
     var S = m.ball.shot; if (!A || !S || S.by !== p || !S.foul || !S.fouler || m.warm || Object.prototype.hasOwnProperty.call(m, '_foul')) return;   // (a flashback runs its own play)
-    p.hit = m._bumpOf(p, S.fouler);
+    p.hit = m._bumpOf(p, S.fouler); p.hit.kind = S.kind;
   };
   // the moment of it: a few hundredths after the ball is gone
   MP._knock = function (p) {
@@ -6974,19 +6974,23 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     if (!K.fall && !K.stood) {      // he has come down on his feet
       K.stood = true; if (K.stag) { p.act = { type: 'stagger', pose: 'shoved', frame: 0, t: 0, T: 0.34 + 0.16 * K.hard, pdir: K.dir }; p.vx = p.vx * 0.5 + K.dir[0] * (1.1 + K.hard); p.vz = p.vz * 0.5 + K.dir[1] * (1.1 + K.hard); return; }
     }
+    if (K.nc) { p.hit = null; m._beef(p, K); return; }      // v135 no whistle: play on
     if (K.res == null) return;      // it is still up there: he watches it
     if (K.res && !K.hyped) { m._hype(p); return; }
     p.hit = null; sendOn(m, p);
   };
   var ftvTick = MP.tick;
   MP.tick = function (dt) { var m = this, r = ftvTick.apply(m, arguments), i, L = m.all; for (i = 0; i < L.length; i++) if (L[i].hit) { var A = L[i].act; m._hitTick(L[i]); if (L[i].act !== A) m._anim(L[i], 0); } return r; };
+  // how long each part of it takes. Nobody lies there when there was no whistle (v135)
+  function downD(A) { var q = !!A.hit.nc; return [A.air, 0.16, A.roll * 0.13, A.lie * (q ? 0.4 : 1), q ? 0.22 : 0.3, A.hold || 0.35, q ? 0.36 : 0.5]; }
   var ftvAct = MP._act;
   MP._act = function (p, dt) {
     var m = this, A = p.act; if (!busy(p)) return ftvAct.call(m, p, dt);
     A.t += dt;
     if (A.type === 'stagger') { A.frame = A.t < A.T * 0.5 ? 1 : 0; if (A.t >= A.T) p.act = null; return; }
     if (A.type === 'hype') { A.frame = A.t < 0.13 ? 0 : 1 + Math.floor((A.t - 0.13) * 7) % 3; if (A.t >= A.T) p.act = null; return; }
-    var K = A.hit, D = [A.air, 0.16, A.roll * 0.13, A.lie, 0.3, A.hold || 0.35, 0.5]; A.s += dt;
+    var K = A.hit, D = downD(A); A.s += dt;
+    if (A.st === 5 && K.nc) A.hold = 0.08;
     if (A.st === 5 && !A.hold) {    // sitting there: did it go in?
       if (K.res == null && A.s < 1.6) return;
       A.hold = 0.3; A.s = 0;
@@ -7018,9 +7022,9 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   MP._anim = function (p, dt) {
     var m = this, A = p.act, K = p.hit; ftvAnim.call(m, p, dt); p.tq = null;
     if (A && A.type === 'down') {
-      var D = [A.air, 0.16, 0.13, A.lie, 0.3, 1, 0.5], st = A.st;
+      var D = downD(A), st = A.st; D[2] = 0.13; D[5] = 1;
       p.fq = null; p.pose = 'fall'; p.frame = st < 5 ? Math.min(4, st + 1) : 5; p.pdir = A.pdir;
-      p.tq = { how: A.how, st: st, r: st === 5 ? A.s * 5.5 : A.s / D[st], arm: A.arm, dir: A.pdir, from: A.how ? null : [K.from[0] * HIT_SIDE, K.from[1] * HIT_SIDE], go: K.go, up: K.res ? 1 : 0 };
+      p.tq = { how: A.how, st: st, r: st === 5 ? A.s * 5.5 : A.s / D[st], arm: A.arm, dir: A.pdir, from: A.how ? null : [K.from[0] * HIT_SIDE, K.from[1] * HIT_SIDE], go: K.go, up: K.res || K.nc ? 1 : 0, dunk: K.kind === 'dunk' ? 1 : 0 };
     } else if (K && K.on && !K.fall && p.fq && p.fq.st >= 2 && p.fq.st !== 3) p.fq.lean = clamp(m._sideOf(p, K.dir) * (0.35 + 0.5 * K.hard) * clamp((m.time - K.t) / 0.12, 0, 1), -1, 1);   // he felt it
   };
   // nobody stands on him: a man on the floor is stepped round, and whoever is on the spot he slides into gives way
@@ -7387,6 +7391,66 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
       p.mq = A.got != null ? { k: 'snag', t: A.sn, hand: 1, aim: 0, face: null, eye: null, air: 1, ball: 1 } : { k: 'board', t: Math.min(t, 0.86), hand: 1, aim: 0, face: null, eye: null, air: 1, ball: 0 }; return; }
     // a move of the hands alone, on top of whatever his feet are doing
     var o = p.oz; if (o) { o.t += dt; if (A || p.mq || o.t > (o.k === 'scoop' ? 0.52 : 0.6) || (o.k === 'scoop' && (m.ball.holder !== p || (o.t > 0.3 && (p.dribT || p.drive))))) p.oz = null; else p.mq = { k: o.k, t: o.t, hand: o.hand, aim: 0, face: null, eye: null, air: 0, ball: o.k === 'scoop' ? 1 : 0 }; }
+  };
+
+  // ------------------------------------------------------------------ v135 (Shine): NO CALL
+  // "make it so fouls can happen as normal but theres a chance the ref wont call it so theyll get up quicker and put their arms out as
+  // they get back on defence looking at the ref confused and annoyed before shaking their head or a upset clap". The fouls that are called
+  // are called exactly as often as they were. On top of them there is contact at the rim nobody blows for: about one in four of all the
+  // bumps, a little more in the last two minutes, when refs let them play. The shot is what it was going to be, and the game goes on
+  // while he picks himself up. Then he lets the nearest ref know about it on his way back. One rule for everybody, you too.
+  var NOCALL = 0.32;
+  MP._noCall = function (p) {
+    var m = this, S = m.ball.shot; if (!m.refs || !S || S.by !== p || S.ft || S.foul || S.blk || p.hit || m.warm || m.street || m.contest || m.allstar || Object.prototype.hasOwnProperty.call(m, '_foul')) return null;
+    if (dHoop(p, m.teams[p.team].s * HX) > 2.4) return null;
+    var d = null, bd = 1.4; m._opp(p).p.forEach(function (o) { var q = dist(o, p); if (q < bd && !(o.act && MINE[o.act.type])) { bd = q; d = o; } }); if (!d) return null;
+    var late = m.quarter >= 4 && m.clock < Math.min(120, m.qlen * 0.3) ? 1.4 : 1;
+    return m.R() < 0.24 * NOCALL * (0.6 + (S.c || 0)) * tm(d, 'block', 0.7, 1.35) * late ? d : null;
+  };
+  var ncRel = MP._releaseShot;
+  MP._releaseShot = function (p) {
+    var m = this; ncRel.apply(m, arguments); var d = m._noCall(p); if (!d) return;
+    var K = p.hit = m._bumpOf(p, d); K.nc = true; K.kind = m.ball.shot.kind;
+  };
+  // he is on his feet again. His team still has it: no time for that. Otherwise he turns to the nearest ref with his arms out
+  MP._beef = function (p, K) { p.beef = { t: -1, at: this.time, K: K, clap: vis(this) < 0.5 }; };
+  var ncPass = MP._passTo;
+  MP._passTo = function (a, b) {   // nobody throws it to a man on the floor
+    var m = this, A = b && b.act, x = null, bd = 1e9; if (!A || A.type !== 'down' || m.phase !== 'live') return ncPass.apply(m, arguments);
+    m.teams[a.team].p.forEach(function (q) { if (q !== a && q !== b && !q.act && !q.oob && dist(q, a) < bd) { bd = dist(q, a); x = q; } });
+    if (x) { var g_ = Array.prototype.slice.call(arguments); g_[1] = x; return ncPass.apply(m, g_); } return false;
+  };
+  var ncAnim = MP._anim;
+  MP._anim = function (p, dt) {
+    var m = this, G = p.beef, b = m.ball; ncAnim.call(m, p, dt); if (!G) return;
+    if (m.phase === 'ft' || m.phase === 'final' || m.phase === 'break' || !m.refs || b.holder === p || (b.pass && b.pass.to === p) || p.act || p.tq || p.y > 0) { p.beef = null; return; }
+    if (G.t < 0) {
+      if (m.time - G.at > 2.6 || (b.holder && b.holder.team === p.team && m.phase === 'live')) { p.beef = null; return; }
+      if (!b.holder && !m._pendingInbound && m.phase === 'live') return;      // it is still anybody's: he goes on playing
+      G.t = 0; G.ref = m._refNear(p); m._feed((p.isMe ? 'You want' : p.name + ' wants') + ' a foul. No call.', p.team); m._ev('nocall', { who: p.name, by: G.K.by.name, team: p.team, me: p.isMe && !m.autoMe });
+    }
+    G.t += dt; G.el = (G.el || 0) + dt; if (G.el > 1.7 && hyp(b.x - p.x, b.z - p.z) < 8.5) G.near = true;
+    if (G.t >= 0.95 && !G.near && G.el < 4) G.t -= 0.75;      // the ball is up the other end already: his arms stay out till he has caught up with the play
+    var man = b.holder && m._defOf && m._defOf(b.holder) === p && dist(b.holder, p) < 3 && G.el > 1.7;
+    if (G.t > 2.3 || man || p.mq || p.jq || p.fq || p.stun > 0) { p.beef = null; return; }
+    var R = G.ref, e = [R.x - p.x, R.z - p.z]; if (!G.clap && G.t > 1.25) { var h = Math.sin((G.t - 1.25) * 15) * 1.1, c = Math.cos(h), s = Math.sin(h); e = Math.abs(h) < 0.35 ? [p.fx, p.fz] : [p.fx * c - p.fz * s, p.fx * s + p.fz * c]; }   // shaking his head
+    p.mq = { k: G.clap ? 'gclap' : 'gripe', t: G.t, hand: 1, aim: 0, face: null, eye: e, air: 0, ball: 0 };
+  };
+
+  // ------------------------------------------------------------------ v135 (Shine: "yeah do all that"): STANDING, THE POST, STEPBACKS, STEALS
+  // Two drawings each until now. What he is doing and how long it takes is untouched; this only says which movement it is and where he is in it.
+  var STAND_K = { idle: 'sidle', ready: 'sready', help: 'shelp', stance: 'sguard', screen: 'screen' };
+  var stAnim = MP._anim;
+  MP._anim = function (p, dt) {
+    var m = this, A = p.act, P = p.postUp, k = '', t = 0, hand = 1, aim = 0, ball = 0, lazy = 0; stAnim.call(m, p, dt);
+    if (p.mq || p.tq || p.jq || p.fq || p.stun > 0 || p.y > 0) return;
+    var mine = m.ball.holder === p;
+    if (A && A === p.act && A.type === 'swipe') { var h = A.hit || 0.18; k = 'swipe'; t = Math.min(0.5, A.t < h ? A.t / h * 0.16 : 0.16 + A.t - h); hand = A.side > 0 ? -1 : 1; if (A.on) aim = clamp(-hand * m._sideOf(p, unit2(A.on.x - p.x, A.on.z - p.z)), -1, 1); }
+    else if (A && A.type === 'stepb' && mine) { k = 'stepb'; t = Math.min(0.46, A.t / A.T * 0.46); hand = (p.hand || p.out || 1) < 0 ? -1 : 1; ball = 1; }
+    else if (A && A.type === 'dropstep' && mine) { k = 'dropst'; t = Math.min(0.44, A.t); hand = A.side > 0 ? 1 : -1; ball = 1; }
+    else if (!A && P && mine && p.pose === 'post') { hand = (p.hand || p.out || 1) < 0 ? -1 : 1; ball = 1; if (P.bt > 0.02) { k = 'bump'; t = 0.62 - P.bt; P.lt = 0; } else { k = 'backin'; P.lt = (P.lt || 0) + dt; t = P.lt; lazy = 1; } }
+    else if (!A && !mine && STAND_K[p.pose]) { k = STAND_K[p.pose]; t = p.t; lazy = 1; }
+    if (k) p.mq = { k: k, t: t, hand: hand, aim: aim, face: null, eye: null, air: 0, ball: ball, lazy: lazy, watch: k !== 'swipe' };
   };
 
   Match.NF = NF; Match.HX = HX; Match.COURT = { HX: HX, BASE: BASE, SIDE: SIDE, R3: R3, C3Z: C3Z, FTD: FTD, LANE_L: LANE_L, LANE_W: LANE_W }; Match.contestLabel = contestLabel;

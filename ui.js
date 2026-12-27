@@ -4412,6 +4412,7 @@ window.HR = window.HR || {};
     else if (t === 'miss') playFlash(g, 'miss', 'MISS', 'NO GOOD', o.team);
     else if (t === 'rebound') playFlash(g, 'reb', o.loose ? 'LOOSE BALL' : o.off ? 'OFFENSIVE BOARD' : 'REBOUND', nm(o.who), o.team);
     else if (t === 'block') playFlash(g, 'stop', o.how === 'pin' || o.how === 'chase' ? 'CHASE-DOWN BLOCK!' : o.how === 'stands' ? 'INTO THE SEATS!' : o.how === 'spike' ? 'SPIKED!' : 'BLOCKED!', 'BY ' + nm(o.by), o.team);
+    else if (t === 'nocall') playFlash(g, 'miss', 'NO CALL', nm(o.who) + ' WANTS A FOUL', o.team);   // v135
     else if (t === 'steal') playFlash(g, 'stop', 'STOLEN!', nm(o.by), o.team);
     else if (t === 'charge') playFlash(g, 'stop', 'CHARGE!', 'DRAWN BY ' + nm(o.by), o.team);
     else if (t === 'foul') playFlash(g, 'foul', o.shots ? `FOUL · ${o.shots} FT${o.shots > 1 ? 'S' : ''}` : 'FOUL', 'ON ' + nm(o.by), null);

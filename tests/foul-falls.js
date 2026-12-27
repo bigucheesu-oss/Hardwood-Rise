@@ -18,7 +18,7 @@ function play(cfg, n, F, wait) {
     m.tick(DT);
     m.all.forEach(p => {
       assert(isFinite(p.x + p.y + p.z + p.vx + p.vz), 'somebody left the world'); const A = p.act, K = p.hit; let r = live.get(p);
-      if (K && (!r || r.K !== K)) { r = { K, str: p.str, x: p.x, z: p.z, by: [K.by.x - p.x, K.by.z - p.z], t0: m.time, hype: 0, down: 0 }; live.set(p, r); F.push(r); cur = r; }
+      if (K && !K.nc && (!r || r.K !== K)) { r = { K, str: p.str, x: p.x, z: p.z, by: [K.by.x - p.x, K.by.z - p.z], t0: m.time, hype: 0, down: 0 }; live.set(p, r); F.push(r); cur = r; }
       if (!r) return;
       if (A && A.type === 'down') { const o = at.get(p); if (o && r.down) assert(hy(p.x - o[0], p.z - o[1]) < 0.2, 'he jumped along the floor'); r.down += DT; r.mv = [p.x - r.x, p.z - r.z]; r.roll = A.roll; r.floor = r.floor || A.arm; assert(p.tq && p.tq.st === A.st, 'drawn in another moment than he is in'); assert(A.st < 1 || p.y === 0, 'lying in the air');
         if (A.st > 2) m.all.forEach(q => { if (q !== p && q.y === 0 && hy(q.x - p.x, q.z - p.z) < 0.3) r.on = (r.on || 0) + DT; }); }
@@ -57,4 +57,4 @@ const T = L.league.teams;
   assert(rate(90, 7, 0.9) > rate(90, 2, 0.3) + 0.25, 'momentum has to matter for a strong man too');
   const flex = str => { p.str = str; let k = 0; for (let i = 0; i < N; i++) if (/flex/.test(m._hypeOf(p))) k++; return k / N; }; const a = flex(50), b = flex(90); console.log('flexes after an and-one: light', pct(a, 1), 'strong', pct(b, 1)); assert(b > 0.7 && b > a + 0.25);
   const D0 = [1, -1].map(z => { p.str = 40; p.x = s * 10; p.z = 0; p.vx = s * 5; p.vz = 0; p.y = 0.5; d.x = p.x; d.z = z * 0.5; const K = m._bumpOf(p, d); return K.dir[1] * z; }); assert(D0.every(v => v > 0.9), 'bumped from the left he goes left, from the right he goes right'); }
-console.log('Foul checks passed');
+console.log('Foul checks passed');   // (v135: contact nobody blew for is checked in tests/moves.js)

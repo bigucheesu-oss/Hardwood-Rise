@@ -64,10 +64,10 @@ for (let n = 0; n < Math.min(GAMES, 6); n++) {
 }
 assert(mine >= 2, 'too few stick cases were played');
 
-// 3. whole games: no ball ever sits, and the boards under the rim go the way they always have
+// 3. whole games: no ball ever sits, and the boards under the rim go the way they always have  (a swatted shot run down is not one of them, v134)
 let eps = 0, longest = 0, oreb = 0, reb = 0, runs = 0;
 for (let n = 0; n < GAMES; n++) {
-  const m = game(n + 50, n % 2 === 1, (t, o) => { if (t === 'rebound') { reb++; if (o.off) oreb++; } if (t === 'feed' && /loose ball/.test(o.text)) runs++; });
+  const m = game(n + 50, n % 2 === 1, (t, o) => { if (t === 'rebound' && !o.loose) { reb++; if (o.off) oreb++; } if (t === 'feed' && /loose ball/.test(o.text)) runs++; });
   let t0 = null;
   for (let i = 0; i < 60 * 60 * 30 && !m.done; i++) {
     m.tick(DT);
@@ -78,5 +78,6 @@ for (let n = 0; n < GAMES; n++) {
 }
 assert(longest < 6, 'a ball stayed loose for ' + longest.toFixed(1) + ' s');
 const share = oreb / Math.max(1, reb);
-assert(share > 0.12 && share < 0.3, 'offensive rebound share moved: ' + (share * 100).toFixed(1) + '%');
+assert(share > 0.12 && share < 0.34,   // (12 short games: give or take 3 points. 27% over 30 games before v134, 29% after)
+  'offensive rebound share moved: ' + (share * 100).toFixed(1) + '%');
 console.log('loose ball ok', JSON.stringify({ season: L.season, drops, chases, slowest: +slowest.toFixed(2), stick: mine, games: GAMES, loose: eps, longest: +longest.toFixed(2), runDowns: runs, orebShare: +(share * 100).toFixed(1) }));
