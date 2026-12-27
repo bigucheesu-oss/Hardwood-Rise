@@ -44,6 +44,7 @@ assert(led(90, 99) > led(80, 85) + 9, `teams led by a 90+ won ${led(90, 99).toFi
 
 // a save from before (ovrModel 3): the same people at the same OVR with rounder games, hand-made players untouched, once
 const own = S.cmCreate(st, { name: 'Own Man', pos: 'SF', attrs: whole, ovr: 90, age: 27, height: 81, weight: 250, dest: 'fa' });
+S.cmList(st).forEach(({ p }) => { p.ovr = S.skill(p); ['ib', 'itg', 'eye', 'im'].forEach(k => delete p[k]); });   // (there were no Intangibles then: overall was the ratings)
 const some = st.league.teams[3].roster[0]; some.ovr = 88; some.attrs = { ...special }; some.pos = 'PG'; own.ovr = 90; st.ovrModel = 3;
 const was = new Map(S.cmList(st).map(({ p }) => [p.id, p.ovr])), pots = new Map(S.cmList(st).map(({ p }) => [p.id, p.pot]));
 S.save(st); let L = S.cmLoad(); assert.equal(L.ovrModel, S.OVR_MODEL);

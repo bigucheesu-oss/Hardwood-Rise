@@ -242,17 +242,30 @@
   // `gen`: 1 while the country believes it, 2 once his college seasons have cooled the talk. Never two at a time.
   var GEN_ODDS = 0.12;
   function genOn(k) { return k.gen === 1; }
+  // v139 (Shine: "the top 5 ovrs are all pgs"): kids grow up playing what gets you noticed, and that is what the league is short
+  // of. A prospect with a star's ceiling (84 and up) is more likely to play a position with few stars, counting the
+  // league's own (sim.js posStars) and the ones already in school. So no position runs the league for
+  // good, whatever happened to it. Everybody else plays anything, as before.
+  function posPull(st, C) {
+    var s = H.posStars(st); C.pl.concat(C.hs).forEach(function (k) { if (k.T > H.POS_AT) s[PI[k.p]] += (k.T - H.POS_AT) * 0.8; });
+    return s;
+  }
+  function starPos(C, Q, pot) {   // one roll of the dice, like any other prospect; Q counts him for the next one
+    var w = H.posLack(Q), r = rnd(C), tot = 0, i; for (i = 0; i < 5; i++) tot += w[i];
+    r *= tot; for (i = 0; i < 4; i++) { r -= w[i]; if (r <= 0) break; }
+    Q[i] += (pot - H.POS_AT) * 0.8; return POS[i];
+  }
   function makeClass(st, C, n, older) {
     var G = !older && !C.pl.concat(C.hs).some(genOn) && chance(C, GEN_ODDS), pots = classPots(C, n);
     if (G) { pots.sort(function (a, b) { return b - a; }); pots[0] = chance(C, 0.8) ? 96 + rnd(C) * 3 : 86 + rnd(C) * 6; }
-    var cls = pots.map(function (pot, i) {
+    var Q = posPull(st, C), cls = pots.map(function (pot, i) {
       if (G && i === 0) {
-        var ps = POS[ri(C, 0, 4)], o = 70 + ri(C, 0, 3), g = null, q;
+        var ps = starPos(C, Q, pot), o = 70 + ri(C, 0, 3), g = null, q;
         for (var t = 0; t < 10 && (!g || g.T < Math.round(pot) - 1); t++) { q = makeKid(st, C, ps, Math.round(pot), 17, o); if (!g || q.T > g.T) g = q; }   // a body that can carry a ceiling like this
         g.gen = 1; g.X = pot >= 95 ? ri(C, 2, 4) : -ri(C, 0, 2);
         var up = ri(C, 1, 2); g.lk[6] = Math.min(88, g.lk[6] + up); g.lk[2] = Math.min(g.lk[6] + 9, g.lk[2] + up + 2); return g;
       }
-      var pos = POS[ri(C, 0, 4)], early = gauss(C), late0 = 0, late = chance(C, 0.055) ? 14 + rnd(C) * 9 : chance(C, 0.08) ? 5 + rnd(C) * 7 : chance(C, 0.1) ? -5 - rnd(C) * 5 : 0;   // a few nobody has noticed yet, some bloom late, some early
+      var pos = pot > H.POS_AT ? starPos(C, Q, pot) : POS[ri(C, 0, 4)], early = gauss(C), late0 = 0, late = chance(C, 0.055) ? 14 + rnd(C) * 9 : chance(C, 0.08) ? 5 + rnd(C) * 7 : chance(C, 0.1) ? -5 - rnd(C) * 5 : 0;   // a few nobody has noticed yet, some bloom late, some early
       if (slow({ id: 'k' + C.nid }) < 0.6) late0 = 6 + rnd(C) * 7;
       var o = clamp(pot - gapAt(17, pot) - early * 4 - late - late0, 34, Math.min(pot - 4, 71));
       return makeKid(st, C, pos, pot, 17, o);

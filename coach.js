@@ -272,7 +272,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var r = roles[p.id];
       use[p.id] = r === 'star' ? S.use[0] * fs * 0.95 : r === 'costar' ? (S.use[1] || 1.2) * fs * 0.95 : (ROLES[r].use || 1);
       // v9.2: a defence-first player who can score still gets his share (a stopper with 80+ finishing is no zero)
-      if (r === 'stopper' || r === 'anchor' || r === 'board' || r === 'glue') use[p.id] = Math.max(use[p.id], Math.min(1, 0.65 + (info[p.id].s.score - 70) * 0.028));
+      // v139: the same for everybody who isn't one of the two stars: a third star who passes well is no mere floor general,
+      // and a well-rounded wing who doesn't fit a box is still one of the best scorers they have
+      var defFirst = r === 'stopper' || r === 'anchor' || r === 'board';
+      if (r !== 'star' && r !== 'costar') use[p.id] = Math.max(use[p.id], defFirst ? Math.min(1.05, 0.65 + (info[p.id].s.score - 70) * 0.028) : Math.min(1.25, 0.65 + (info[p.id].s.score - 70) * 0.033));
     });
     rest.forEach(function (p) { use[p.id] = 0.9; });
 

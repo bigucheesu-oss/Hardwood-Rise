@@ -5,6 +5,7 @@
 //   overall. So overall = what he can do (the 13 ratings) + what it is worth on the floor (this).
 // It reads four things from the season's games, all measured against the league as it is that night, never against a name:
 //   PRODUCTION   his stats next to what the league gets out of a player with his ratings, minute for minute
+//                (a star next to other stars is asked for fewer shots, so less is expected of him: see LESS)
 //   WINNING      his team's record in the games he played, times how big a part of that team he is
 //   PLUS-MINUS   the score while he is on the floor
 //   CONSISTENCY  how much his nights go up and down, next to other men who produce as much
@@ -23,12 +24,16 @@
   var STAR_SHARE = 0.2;    // a man who is a fifth of his team's production gets all the credit (or the blame) for its record
   var EYE_K = 0.45, EYE_CAP = 4;   // the extra weight a coach or a GM puts on the stat sheet, in OVR points
   // a season's games so far, kept on the player as p.im: [season, games, average impact a game, its spread (sum of squares),
-  // minutes, plus-minus, wins, the Intangibles and the eye he brought into the season]. Everything as in a 48-minute game.
-  var S = 0, N = 1, M = 2, V = 3, T = 4, D = 5, W = 6, P0 = 7, E0 = 8;
+  // minutes, plus-minus, wins, the Intangibles and the eye he brought into the season, v139: how much of the offence he gives up
+  // to the other stars, 0-0.4 a game]. Everything as in a 48-minute game.
+  var S = 0, N = 1, M = 2, V = 3, T = 4, D = 5, W = 6, P0 = 7, E0 = 8, F0 = 9;
+  // v139 (Shine: "super teams should be super, they shouldn't make players suck"): of what a man gives up to play with other
+  // stars, this much is not held against him. The rest is: the numbers still have to come from somewhere
+  var LESS = 0.65;
 
   // one man's box score as one number (the award votes read the same one)
   function impact(a) { return a.pts + 0.7 * a.reb + 1.25 * a.ast + 2 * (a.stl + a.blk) - a.tov - 0.35 * (a.fga - a.fgm); }
-  function fresh(p, season) { return [season, 0, 0, 0, 0, 0, 0, p.itg == null ? PAR : p.itg, p.eye || 0]; }
+  function fresh(p, season) { return [season, 0, 0, 0, 0, 0, 0, p.itg == null ? PAR : p.itg, p.eye || 0, 0]; }
   function mine(p, season) { if (!p.im || p.im[S] !== season) p.im = fresh(p, season); return p.im; }
   // book one game. g: { line, k (48 minutes over the length it was played at), pm, win, po }
   function log(p, season, g) {
@@ -36,6 +41,7 @@
     c[N] = r2(c[N] + w); c[M] = r2(c[M] + d * w / c[N]);
     c[V] = r2(c[V] + w * d * (x - c[M]) / Math.max(1, g.k));   // a short game swings more by itself: that is not on him
     c[T] = Math.round(c[T] + w * g.line.min * g.k); c[D] = r2(c[D] + w * g.pm * Math.sqrt(g.k)); if (g.win) c[W] = r2(c[W] + w);
+    c[F0] = Math.round(((c[F0] || 0) + ((g.less || 0) - (c[F0] || 0)) * w / c[N]) * 1000) / 1000;
   }
 
   // ---- what the league gets out of a player, from the season so far: impact per 36 minutes = a + b x + c x^2 + d (g - gm),
@@ -52,13 +58,18 @@
     for (i = n - 1; i >= 0; i--) { for (k = i + 1; k < n; k++) y[i] -= A[i][k] * y[k]; y[i] /= A[i][i]; }
     return y;
   }
+  function asked(c) { return 1 - LESS * (c[F0] || 0); }
+  function high(x) { return Math.max(0, x - 0.5); }
+  function posPar(F, pos, x) { var q = F.pos[pos]; return !q ? 0 : typeof q === 'number' ? q : q[0] + q[1] * high(x); }   // (a number: a save from before v139, until its next night)
+  function posLean(F, pos) { var q = F.pos[pos]; return q && q[2] || 0; }
   function spread(m) { return 1.7 + 0.136 * Math.max(0, m); }   // the usual swing of a man's nights around his average
   // list: [{ p, skill, off, pos }], everybody in the league
   function fit(list, season) {
     var A = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], y = [0, 0, 0, 0], rows = [], tm = 0, gs = 0, tot = 0, sd = 0, sx = 0, i, j;
     list.forEach(function (q) {
       var c = q.p.im; if (!c || c[S] !== season || c[T] < 1) return;
-      rows.push([c[T], c[M] * c[N] / c[T] * 36, (q.skill - 75) / 10, (q.off - q.skill) / 10, q.pos, c[M], c[N]]); tm += c[T]; gs += c[T] * (q.off - q.skill) / 10; tot += c[M] * c[N];
+      var ask = asked(c);   // the curve is what he would do with a team of his own
+      rows.push([c[T], c[M] * c[N] / c[T] * 36 / ask, (q.skill - 75) / 10, (q.off - q.skill) / 10, q.pos, c[M] / ask, c[N]]); tm += c[T]; gs += c[T] * (q.off - q.skill) / 10; tot += c[M] * c[N];
       if (c[N] >= 8) { sd += Math.sqrt(c[V] / (c[N] - 1)); sx += spread(c[M]); }
     });
     if (tm < 2000 || rows.length < 20) return STD;
@@ -70,9 +81,14 @@
     // the usual curve holds it still while there are only a few nights to go by
     for (i = 0; i < 4; i++) { A[i][i] += STD_MIN * hold[i]; y[i] += STD_MIN * hold[i] * STD.b[i]; }
     var b = solve(A, y); if (!b) return STD;
-    // one box score number is a little kinder to some positions: a man is measured against his own
-    var ps = {}; rows.forEach(function (r) { var q = ps[r[4]] || (ps[r[4]] = [0, 0]); q[0] += r[0]; q[1] += r[0] * (r[1] - b[0] - b[1] * r[2] - b[2] * r[2] * r[2] - b[3] * (r[3] - gm)); });
-    Object.keys(ps).forEach(function (k) { ps[k] = r2(ps[k][1] / (ps[k][0] + STD_MIN / 5)); });
+    // one box score number is a little kinder to some positions: a man is measured against his own. v139: and a star against
+    // the stars at his own (the second number, from 80 up): a great wing does a bit of everything and a great point guard
+    // fills the sheet, so with one number for a whole position the best point guards always came out ahead
+    var ps = {}; rows.forEach(function (r) {
+      var q = ps[r[4]] || (ps[r[4]] = [STD_MIN / 5, 0, STD_MIN / 12, 0, 0, 0]), h = high(r[2]), e = r[1] - b[0] - b[1] * r[2] - b[2] * r[2] * r[2] - b[3] * (r[3] - gm);
+      q[0] += r[0]; q[1] += r[0] * h; q[2] += r[0] * h * h; q[3] += r[0] * e; q[4] += r[0] * e * h; q[5] += r[0] * (r[3] - gm);
+    });
+    Object.keys(ps).forEach(function (k) { var q = ps[k], d = q[0] * q[2] - q[1] * q[1]; ps[k] = [r2((q[3] * q[2] - q[4] * q[1]) / d), r2((q[0] * q[4] - q[1] * q[3]) / d), r2(q[5] / q[0])]; });   // the third: how much of a scorer the position is, next to the league
     // and what men with his ratings give in a night, with the minutes they get
     var B = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], z = [0, 0, 0], H = STD_MIN / 25;
     rows.forEach(function (r) { var f = [1, r[2], r[2] * r[2]]; for (i = 0; i < 3; i++) { z[i] += r[6] * f[i] * r[5]; for (j = 0; j < 3; j++) B[i][j] += r[6] * f[i] * f[j]; } });
@@ -81,16 +97,17 @@
     return { b: b.map(r2), ng: ng.map(r2), gm: r2(gm), tm: r2(STD.tm + (tot / (tm / 240) - STD.tm) * own), sw: r2(sx > 60 ? clamp(sd / sx, 0.5, 2) : STD.sw), pos: ps };
   }
   // what a man with these ratings usually puts up in 36 minutes. Half of the difference between a scorer and a stopper is
-  // forgiven: nobody asks the defensive specialist for twenty a night, but stats are still stats
-  function par(F, skill, off, pos) { var x = (skill - 75) / 10, b = F.b; return Math.max(6, b[0] + b[1] * x + b[2] * x * x + 0.5 * b[3] * ((off - skill) / 10 - F.gm) + (F.pos[pos] || 0)); }
+  // forgiven: nobody asks the defensive specialist for twenty a night, but stats are still stats (v139: the difference to the
+  // others at his position. It used to be the difference to the league, which gave every point guard some of it for free)
+  function par(F, skill, off, pos) { var x = (skill - 75) / 10, b = F.b, g = posLean(F, pos); return Math.max(6, b[0] + b[1] * x + b[2] * x * x + b[3] * (g + 0.5 * ((off - skill) / 10 - F.gm - g)) + posPar(F, pos, x)); }
 
   // the season read back: { itg, eye, ev, parts: { pro, win, pm, con } (points of Intangibles), got, par, pct, pm, share }
   function read(p, season, F, skill, off, pos) {
     var c = p.im;
     if (!c || c[S] !== season || c[T] < 1) return { itg: p.itg == null ? PAR : p.itg, eye: p.eye || 0, ev: 0, parts: { pro: 0, win: 0, pm: 0, con: 0 } };
-    var n = c[N], got = c[M] * n / c[T] * 36, exp = par(F, skill, off, pos), mpg = c[T] / n, role = clamp(mpg / 28, 0.35, 1);
+    var ask = asked(c), n = c[N], got = c[M] * n / c[T] * 36, exp = par(F, skill, off, pos) * ask, mpg = c[T] / n, role = clamp(mpg / 28, 0.35, 1);
     var over = got - exp, pct = c[W] / n, pm = c[D] / n, share = c[M] / F.tm, credit = clamp(share / STAR_SHARE, 0.1, 1);
-    var sx = (skill - 75) / 10, night = c[M] - Math.max(4, F.ng[0] + F.ng[1] * sx + F.ng[2] * sx * sx);
+    var sx = (skill - 75) / 10, night = c[M] - (Math.max(4, F.ng[0] + F.ng[1] * sx + F.ng[2] * sx * sx) + (posPar(F, pos, sx) + F.b[3] * posLean(F, pos)) * mpg / 36) * ask;
     var pro = clamp((over * PER_MIN * role + night * PER_GAME) * PRO.k, PRO.lo, PRO.hi);
     var x = (pct - 0.5) * 4, win = (x > 0 ? Math.min(WIN.hi, WIN.up * Math.pow(x, WIN.bend)) : Math.max(-WIN.dn, x * WIN.dn)) * credit;   // a great record is worth much more than a good one
     var above = pm - (skill - 75) * PM.usual, on = clamp(above * (above > 0 ? PM.up : PM.dn), PM.lo, PM.hi);   // a star is expected to win his minutes
@@ -100,7 +117,7 @@
     // the coach's and the GM's number is the whole of it, not rounded, and the stat sheet once more
     var eye = c[E0] + ((raw - PAR) / PER_OVR + clamp(over * EYE_K, -EYE_CAP, EYE_CAP) * role - c[E0]) * ev;
     return { itg: Math.round(itg), eye: Math.round(eye * 10) / 10, ev: ev, parts: { pro: pro, win: win, pm: on, con: con },
-      got: got, par: exp, pct: pct, pm: pm, share: share, g: n, mpg: mpg };
+      got: got, par: exp, ask: ask, pct: pct, pm: pm, share: share, g: n, mpg: mpg };
   }
   function bonus(itg) { return itg == null ? 0 : Math.round((itg - PAR) / PER_OVR); }
 
@@ -146,6 +163,7 @@
       win: Math.round(R.pct * 100) + '% wins when he plays, ' + Math.round(R.share * 100) + '% of the production',
       pm: s1(R.pm) + ' a game with him on the floor' + (q.pm >= 1 ? ', better than expected' : q.pm <= -1 ? ', worse than expected' : ''),
       con: R.g < 5 ? 'Too early to tell' : q.con >= 1 ? 'Steady night to night' : q.con <= -1 ? 'Up and down' : 'About as steady as most' };
+    if (R.ask < 0.95) say.pro += ', sharing the ball with other stars';
     return PARTS.map(function (x) { return { id: x[0], name: x[1], v: Math.round(q[x[0]]), max: x[2], say: say[x[0]] }; });
   }
 

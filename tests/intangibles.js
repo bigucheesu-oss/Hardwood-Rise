@@ -79,7 +79,7 @@ if (process.argv[2] === 'league') {
     c.player.energy = 90; const s = S.startGame(c);
     if (live) { let r = 9; const M = new Match({ us: s.lu.us, them: s.lu.them, plans: s.gplan, coach: Coach, qlen: 120, mc: true, rnd: () => (r = (r * 16807) % 2147483647) / 2147483647, rot: s.liveRot, onEvent() {} }); M.autoMe = true;
       for (let i = 0; i < 400000 && !M.done && M.phase !== 'final' && (live === 'all' || M.quarter < 2); i++) M.tick(1 / 30);
-      const pl = M.result().players; [0, 1].forEach(t => { const mar = (M.score[0] - M.score[1]) * (t ? -1 : 1); assert.equal(pl.filter(p => p.team === t).reduce((x, p) => x + p.pm, 0), 5 * mar, 'live plus-minus of side ' + t); }); M.applyTo(s); }
+      const pl = M.result().players; [0, 1].forEach(t => { const mar = (M.score[0] - M.score[1]) * (t ? -1 : 1); assert.equal(pl.filter(p => p.team === t).reduce((x, p) => x + p.pm, 0), 5 * mar + 0, 'live plus-minus of side ' + t); }); M.applyTo(s); }
     s.simToEnd(); const B = S.boxScore(c); [[B.us, B.them], [B.them, B.us]].forEach(([x, y]) => assert.equal(x.rows.reduce((n, r) => n + (r.line.pm || 0), 0), 5 * (x.pts - y.pts), 'the box score adds up' + (live ? ' (live)' : '')));
   };
   play(); play('all'); for (let i = 0; i < 12; i++) play(i % 6 === 2);

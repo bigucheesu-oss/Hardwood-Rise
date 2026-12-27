@@ -418,7 +418,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var k = clamp(240 / tot, 0.5, 8);
     lines.forEach(function (L) {
       var p = L.pl.isMe ? st.player : L.pl; if (!(L.min > 0)) return;
-      ImpactMod().log(p, st.season, { line: L, k: k, pm: L.pm || 0, win: win, po: po }); impactSet(st, p);
+      ImpactMod().log(p, st.season, { line: L, k: k, pm: L.pm || 0, win: win, po: po, less: L.freed || 0 }); impactSet(st, p);
     });
   }
   // the rating with everything behind it, for the player card
@@ -1726,6 +1726,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var FOm = FOMod();
     if (FOm) FOm.ensure(st);   // v24: GMs, budgets and contracts, still on the official seed (after every roster draw)
     applyHighFlyers(st);       // v61.4: after every draw, so the league is otherwise exactly the one it always was
+    levelStars(st); refreshSuperstars(st, false);
     delete st._officialBuild;
     if (st.player) claimName(st, st.player.name);
     st.rng = careerRng;
@@ -1803,6 +1804,59 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
     touched.forEach(function (t) { refreshTeam(t); });
     return made;
+  }
+  // v139 (Shine: "I generated 10 seasons and the top 5 ovrs are all pgs"): the league opens with its stars spread over the
+  // positions. The best man at each of the five positions, the second best and so on down to the LEVEL_N-th are brought
+  // most of the way to what the five of them average, and never further than LEVEL_MAX points. Before, three young point
+  // guards were made better than everybody else on day one, and since nobody loses a point before 32 they stayed there for
+  // ten years. After that the draft classes keep it even (college.js posPull). His shape stays, no dice are rolled. Runs
+  // when a league is made, and once on an older save that needs it (upgradeStarModel). A player somebody made or edited by hand is counted, not touched.
+  // posStars: how much star there is at each position, points over POS_AT added up (32 and older count half: they are on their
+  // way out). posLack turns it into a weight: 1 is the average, up to 4 for a position nobody is good at, 0.2 for a crowded one
+  var POS_AT = 84, POS_SOFT = 14, LACK_UP = 0.3;
+  function posStars(st) {
+    var s = [0, 0, 0, 0, 0];
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) {
+      var i = POSITIONS.indexOf(p.pos), v = Math.max(skill(p), p.age <= 25 && p.pot || 0) - POS_AT; if (i >= 0 && v > 0) s[i] += v * (p.age >= 32 ? 0.5 : 1);
+    }); });
+    return s;
+  }
+  function posLack(s) { var m = mean(s); return s.map(function (v) { return clamp(Math.exp((m - v) / POS_SOFT), 0.2, 4); }); }
+  // The same balance in the summer's growing: next to a crowd of great point guards a good center has more room to become
+  // somebody. A man of 29 or younger who is good already (82+) now and then finds an extra point when his position is
+  // short of stars, and at a crowded one the last steps up (from 86) come less often. Nobody ever loses anything by it.
+  function lackGrowth(st, p, ob, d) {
+    if (p.age > 29 || ob < 82) return d;
+    var L = st.league, k = st.season + ':' + st.phase; if (!L.lack || L.lack.k !== k) L.lack = { k: k, w: posLack(posStars(st)).map(function (v) { return Math.round(v * 100) / 100; }) };
+    var w = L.lack.w[POSITIONS.indexOf(p.pos)] || 1;
+    if (w > 1) return d + (ob < 95 && chance(st, Math.min(0.6, LACK_UP * (w - 1))) ? 1 : 0);
+    return d > 0 && ob + d > 86 ? Math.max(Math.min(d, 86 - ob), chanceRound(st, d * w), 0) : d;
+  }
+  var STAR_MODEL = 1, LEVEL_YOUNG = 0.5, LEVEL_N = 4, LEVEL_PULL = 0.85, LEVEL_MAX = 3;
+  function levelStars(st, crowded) {   // crowded: the position with too many of the best (older saves): it comes down, the others only go up
+    var by = POSITIONS.map(function () { return []; }), hit = {};
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { var i = POSITIONS.indexOf(p.pos); if (i >= 0 && p.attrs && !p.isMe) by[i].push({ p: p, t: t, o: skill(p) + Math.max(0, 26 - p.age) * LEVEL_YOUNG }); }); });   // a star of 22 still has some growing to do
+    by.forEach(function (l) { l.sort(function (a, b) { return b.o - a.o || (String(a.p.id) < String(b.p.id) ? -1 : 1); }); });
+    for (var k = 0; k < LEVEL_N; k++) {
+      if (by.some(function (l) { return !l[k]; })) break;
+      var par = mean(by.map(function (l) { return l[k].o; }));
+      by.forEach(function (l) {
+        var x = l[k], p = x.p, d = clamp(Math.round((par - x.o) * LEVEL_PULL), -LEVEL_MAX, LEVEL_MAX); if (!d || p._cm || p.cmCaps || (crowded && (d < 0) !== (p.pos === crowded))) return;
+        developAttrs(p.attrs, p.look, p.pos, skill(p) + d, Math.min(27, p.age), p.origin);
+        setOvr(p, ovrFor(p.attrs, p.pos)); if (p.pot && p.pot < skill(p)) p.pot = skill(p);
+        setArch(p, p.pos, p.archetype && p.archetype.id); hit[x.t.id] = x.t;
+      });
+    }
+    Object.keys(hit).forEach(function (id) { refreshTeam(hit[id]); });
+    st.starModel = STAR_MODEL;
+  }
+  // a league that is under way is only touched when one position holds three or more of its five best players
+  function upgradeStarModel(st) {
+    var n = {}, all = []; st.league.teams.forEach(function (t) { all = all.concat(t.roster); });
+    all.sort(function (a, b) { return b.ovr - a.ovr; }).slice(0, 5).forEach(function (p) { n[p.pos] = (n[p.pos] || 0) + 1; });
+    var k = POSITIONS.filter(function (q) { return n[q] >= 3; })[0];
+    if (k) { levelStars(st, k); refreshSuperstars(st, false); addNews(st, 'AROUND THE LEAGUE: Most of the best players were ' + k + 's. The stars at the other positions have closed the gap'); }
+    st.starModel = STAR_MODEL;
   }
   function refreshSuperstars(st, announce) {
     var all = [];
@@ -2603,6 +2657,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var FOl = FOMod();
       if (FOl) FOl.ensure(st);                                       // v24: GMs, contracts and the cap for old saves
       stretchSeason(st);                                             // v74: 82 games
+      if (st.starModel !== STAR_MODEL) upgradeStarModel(st);   // v139: the best players are not all at one position
       if (st.impactModel !== IMPACT_MODEL) upgradeImpactModel(st);   // v138: Intangibles from the season so far
       upgradePlayoffs(st);                                           // v64: an old 8-team bracket restarts as NBA playoffs
       return st;
@@ -2947,6 +3002,38 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     return list;
   }
+  // ---- v139 stars together (Shine: "super teams should be super, they shouldn't make players suck to assimilate ... LeBron
+  // stayed around the same, Wade went from 26 to 24, Bosh went from 20+ to a good bit lower but was defensively way better").
+  // One ball and three men who could each carry a team. Who gives up shots? First the men around them, then the stars, the
+  // last option the most. And a star who is asked for less isn't a worse player: what he saves goes into better shots and
+  // into the other end of the floor.
+  //  starPow   how much of a star scorer he is: 0 for a good starter, about 1 for one of the best in the league
+  //  crowd     star scorers next to the first one, by the minutes they play
+  //  defer     the more of a crowd, the steeper the shares: a scorer's rate is raised to 1 + DEFER_K x crowd
+  //  freed     the part of the offence he would have on a team of his own that he doesn't have here (0 to FREE_HI)
+  //  help      star scorers on the floor with him beyond what a team usually has (HELP_PAR): the defence can't leave them
+  // list: [{ pl, min, w: his minutes x shotRate }], everybody who plays, you too. Sets w (the new weight), freed and help.
+  var STAR_AT = 82, STAR_SPAN = 10, DEFER_K = 0.52, CROWD_CAP = 0.01, FREE_HI = 0.4, ALONE_CAP = 0.27, LOOKS = 0.36, HELP_PAR = 0.8;
+  function starPow(p) { return clamp((scoringRating(p) - STAR_AT) / STAR_SPAN, 0, 1.2); }
+  function shareOut(list, cap) {
+    var top = 0, all = 0, tot = 0, min = 0;
+    list.forEach(function (x) { min += x.min; });
+    list.forEach(function (x) { x.on = Math.min(1.1, x.min / 35 * 240 / Math.max(1, min)); x.sp = starPow(x.pl) * x.on; all += x.sp; top = Math.max(top, x.sp); });   // on: his part of the game, 1 for a starter's 35 of 48
+    var k = 1 + DEFER_K * (all - top);
+    list.forEach(function (x) { if (x.w > x.min) x.w = x.min * Math.pow(x.w / x.min, k); });   // (who is under an ordinary rate of 1 keeps it: nobody in a rotation is a passenger)
+    capShares(list, Math.max(Math.min(cap, 0.235), cap - CROWD_CAP * (all - top)));   // and nobody gets more of the ball here than he would without them
+    for (var i = 0; i < 2; i++) {   // however many stars there are, a man on the floor gets a look now and then (LOOKS: this part of an even share)
+      tot = 0; list.forEach(function (x) { tot += x.w; });
+      list.forEach(function (x) { x.w = Math.max(x.w, LOOKS * x.min / Math.max(1, min) * tot); });
+    }
+    tot = 0; list.forEach(function (x) { tot += x.w; });
+    list.forEach(function (x) {
+      var alone = shareCap(x, ALONE_CAP) * x.on;
+      x.freed = tot > 0 && x.sp > 0 ? clamp(1 - x.w / tot / alone, 0, FREE_HI) * Math.min(1, x.sp * 1.5) : 0;
+      x.help = Math.max(0, all - x.sp - HELP_PAR);
+    });
+    return list;
+  }
 
   function trustOvr(p) { var F = FOMod(); return eyeOvr(p) + (F && F.trustEdge ? F.trustEdge(p) : 0); }   // v24: coaches lean toward players they trust
   function startersOf(roster, skipPos) {
@@ -3110,12 +3197,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var list = team.roster.slice(); if (mine && !self.sat) list.push(self.me);
       var R = rotation(null, list, start, 48, self.meMin, 0, null), cap = plan ? plan.cap : coachStyle(team).star ? SHARE_CAP_ISO : SHARE_CAP;
       var rate = function (x) { return plan ? shotRate(x, plan) : usage(x) * (x === team.roster[0] && coachStyle(team).star ? coachStyle(team).star : 1); };
-      var main = list.filter(function (x) { return !x.isMe && R.mins[x.id] > 0; }).map(function (x) { return { pl: x, w: rate(x) * R.mins[x.id] }; });
+      var main = shareOut(list.filter(function (x) { return R.mins[x.id] > 0; }).map(function (x) { return { pl: x, min: R.mins[x.id], w: rate(x) * R.mins[x.id] }; }), cap).filter(function (x) { return !x.pl.isMe; });
       // a blowout's last minutes belong to the reserves (the box score sits the starters then, too)
       var mop = R.chart.back.concat(R.chart.third).filter(function (x) { return x && !x.isMe; }).map(function (x) { return { pl: x, w: rate(x) }; });
       // the same plan for a game played live (match.js line changes): each starter, his backup, his minutes of the 48
       var rows = R.chart.start.map(function (x, i) { return x ? { start: x, back: R.chart.back[i], min: R.mins[x.id] } : null; });
-      return { main: capShares(main, cap), mop: mop, rows: rows };
+      return { main: main, mop: mop, rows: rows };
     };
     var rU = rot(this.my, usStart, this.gplan.us, true), rT = rot(this.opp, themStart, this.gplan.them, false);
     this.rot = { us: rU.main, them: rT.main }; this.mop = { us: rU.mop, them: rT.mop }; this.liveRot = { us: rU.rows, them: rT.rows };
@@ -3914,6 +4001,18 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var HIST_TOP = 25, GAME_LOG_N = 5, YEAR0 = 2026;
   var REB_K = 2.2, REB_36 = 4.8;   // how steep the rating is, and what a 60 pulls down in 36 minutes
   // Rebounds (Shine): "high rebound = more rebounds". A man's pull on the glass is his Rebound rating, times his minutes. Nothing else.
+  // v139: what a star who gives up shots does with it. Each is per unit of `freed` (see shareOut): a third option who has a
+  // quarter less of the ball than on his own team steals and blocks about a third more, and rebounds a tenth more
+  var LOOK_FREED = 0.2, LOOK_HELP = 0.012, DEF_FREED = 1.6, STL_FREED = 1.5, REB_FREED = 0.45;
+  function energy(L, k) { return 1 + k * (L.freed || 0); }
+  function moreBlocks(L) { var r = blkRate(L.pl); return Math.max(r, Math.min(BLK_99, r * energy(L, DEF_FREED))); }   // up to what a 99 Block does, never past it
+  // and thieves together don't share one pile of steals: a team of them takes the ball away more (PRESS_PAR: the usual team)
+  var PRESS_PAR = 1.27, PRESS_TOV = 2.8, PRESS_STL = 0.4;
+  function stealPull(x) { return Math.pow(Math.max(25, x.attrs.steal || 50) / 60, 1.9) * Math.pow(Math.max(25, x.attrs.perD || 50) / 60, 0.8); }
+  function pressure(lines) {
+    var s = 0, m = 0; lines.forEach(function (L) { if (L.min > 0) { s += L.min * stealPull(L.pl) * energy(L, STL_FREED); m += L.min; } });
+    return m ? clamp(s / m / PRESS_PAR - 1, -0.6, 1) : 0;
+  }
   function rebPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.reb) || 50) / 60, REB_K); }
   function rebPer36(p) { return REB_36 * rebPull(p); }
   // Assists work the same way: a man's part of his team's assists is his Passing rating, times his minutes. The scheme
@@ -3939,7 +4038,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function apos(x) { return normPos(x.pos || x.position); }
   function hust(x) { return trait(x, 'hustle'); }
 
-  function shotProfile(x, cs) {
+  function shotProfile(x, cs, L) {   // L (v139): his line, for what the stars next to him do for his looks
     var a = x.attrs || {}, rimA = Math.max(a.layup || 40, a.dunk || 40, a.inside || 40), mid = a.mid || 40, three = a.three || 40;
     var T = ToolsMod().off(x);   // v107: the athlete finishes, the smart one takes the right shot, the big body gets to the line
     var r3 = clamp(0.31 + (three - 65) * 0.009 - ((a.inside || 40) - 65) * 0.003 + (cs ? cs.three || 0 : 0) + 0.07 * tLean(x, 'shoot3') - 0.04 * tLean(x, 'drive'), 0.02, 0.66);
@@ -3948,6 +4047,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var p2 = rimP * clamp(0.55 * (1 + (rimA - 70) * 0.004) + T.ath * 0.03 + T.build * 0.012 + T.iq * 0.012 + badgeShot(x, tLean(x, 'post') > 0.4 ? 'post' : 'rim', W), 0.4, 0.73) + (1 - rimP) * clamp(0.48 * (1 + (mid - 70) * 0.004) + T.iq * 0.02 + badgeShot(x, 'mid', W), 0.34, 0.61);
     var ftr = clamp(0.2 + (Math.max(a.layup || 40, a.dunk || 40) - 65) * 0.003 + rimP * 0.08 - r3 * 0.15 + 0.04 * tLean(x, 'finish') + T.ath * 0.025 + T.build * 0.04, 0.08, 0.47);
     var pft = clamp(0.56 + ((a.ft || 50) - 50) * 0.007, 0.45, 0.95);
+    if (L) { var easy = 1 + LOOK_FREED * (L.freed || 0) + LOOK_HELP * (L.help || 0); p3 *= easy; p2 *= easy; }
     return { r3: r3, p3: p3, p2: p2, ftr: ftr, pft: pft, ppa: (1 - r3) * 2 * p2 + r3 * 3 * p3 + ftr * pft };
   }
   // turn a point total into makes and attempts that add up exactly
@@ -4004,10 +4104,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (L.pl.isMe) { my = L; pool -= side.myLine.pts || 0; }
       else if (known[L.id]) { L.pts = known[L.id]; pool -= L.pts; }
     });
-    var open = lines.filter(function (L) { return !L.pl.isMe && L.min > 0; });
-    if (pool > 0 && open.length) {
-      var sh = open.map(function (L) { return { L: L, pl: L.pl, w: L.min * shotRate(L.pl, plan) }; });   // minutes first, then role and scoring
-      capShares(sh, plan ? plan.cap : SHARE_CAP);
+    // minutes first, then role and scoring, then who else is out there (shareOut)
+    var fed = shareOut(lines.filter(function (L) { return L.min > 0; }).map(function (L) { return { L: L, pl: L.pl, min: L.min, w: L.min * shotRate(L.pl, plan) }; }), plan ? plan.cap : SHARE_CAP);
+    fed.forEach(function (o) { o.L.freed = o.freed; o.L.help = o.help; o.L.rate = o.w / o.min; });
+    var sh = fed.filter(function (o) { return !o.pl.isMe; });
+    if (pool > 0 && sh.length) {
       var W = 0; sh.forEach(function (o) { o.w *= Math.exp(gauss(st) * 0.28); W += o.w; });
       var add = roundTo(sh.map(function (o) { return W > 0 ? pool * o.w / W : 0; }), pool);
       sh.forEach(function (o, i) { o.L.pts += add[i]; });
@@ -4018,7 +4119,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     lines.forEach(function (L) {
       if (L.pl.isMe) return;
       if (L.min <= 0) { L.pts = 0; return; }
-      splitPoints(st, L.pts, L.min, shotProfile(L.pl, cs), L);
+      splitPoints(st, L.pts, L.min, shotProfile(L.pl, cs, L), L);
     });
     if (my) {   // your line is what you did on the floor
       var M = side.myLine;
@@ -4036,7 +4137,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var oppMiss = O.sum.fga - O.sum.fgm;
     var drebN = Math.max(0, Math.round((oppMiss - O.orebN) * 0.95 + (O.sum.ftx == null ? 4 : O.sum.ftx) * 0.45 + gauss(st) * 1.5 * nz));   // ftx: missed free throws, about half of them live
     var orebN = B.orebN, tovN = B.tovN;
-    var stlN = Math.max(0, Math.round(O.tovN * 0.56 + gauss(st) * 1.2 * nz));
+    var stlN = Math.max(0, Math.round(O.tovN * 0.56 * (1 + PRESS_STL * B.press) + gauss(st) * 1.2 * nz));
     var astN = Math.max(0, Math.round(B.sum.fgm * 0.63 + gauss(st) * 2.5 * nz));
     if (my) {   // yours came from the game itself
       var mr = M.reb || 0, mo = Math.min(mr, Math.round(mr * 0.22 + (rnd(st) < 0.3 ? 1 : 0) * (mr > 0 ? 1 : 0)));
@@ -4045,24 +4146,24 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       orebN -= mo; drebN -= my.dreb; astN -= my.ast; stlN -= my.stl; tovN -= my.tov;
     }
     var pw = function (v, k) { return Math.pow(Math.max(25, v || 50) / 60, k); };
-    var glass = function (L) { return L.min * rebPull(L.pl); };
+    var glass = function (L) { return L.min * rebPull(L.pl) * energy(L, REB_FREED); };
     scatter(st, others, orebN, glass, 'oreb');
     scatter(st, others, drebN, glass, 'dreb');
-    var ballN = 0, ballM = 0; others.forEach(function (L) { ballN += shotRate(L.pl, plan) * L.min; ballM += L.min; });
+    var ballN = 0, ballM = 0; others.forEach(function (L) { ballN += L.rate * L.min; ballM += L.min; });
     var ball = ballN / Math.max(1, ballM) || 1;
     scatter(st, others, astN, function (L) {
       var x = L.pl, r = plan && plan.roles ? plan.roles[x.id] : null, ty = plan && plan.info && plan.info[x.id] ? plan.info[x.id].ty.type : '';
       var rm = r === 'creator' ? 1.4 : (r === 'star' || r === 'costar') && /playmaker|playshooter|hub/.test(ty) ? 1.35 : r === 'star' ? 1.1 : 1;
-      return L.min * astPull(x) * rm * Math.pow(clamp(shotRate(x, plan) / ball, 0.5, 2.5), AST_USE) * tMul(x, 'share', 0.7, 1.35);
+      return L.min * astPull(x) * rm * Math.pow(clamp(L.rate / ball, 0.5, 2.5), AST_USE) * tMul(x, 'share', 0.7, 1.35);
     }, 'ast');
     var role = function (x) { return plan && plan.roles ? plan.roles[x.id] : null; };
     // v9.2: ball hawks are the steal (steal + perimeter D) and block (block + interior D) leaders; stoppers and anchors more so
-    scatter(st, others, stlN, function (L) { var x = L.pl; return mm(L) * pw(x.attrs.steal, 1.9) * pw(x.attrs.perD, 0.8) * (role(x) === 'stopper' ? 1.3 : 1) * (hust(x) / 50) * tMul(x, 'steal', 0.6, 1.45) * tMul(x, 'lanes', 0.8, 1.2) * (1 + 0.12 * (badgeW(x).glove || 0) + 0.12 * (badgeW(x).lanes || 0)); }, 'stl');
+    scatter(st, others, stlN, function (L) { var x = L.pl; return mm(L) * stealPull(x) * energy(L, STL_FREED) * (role(x) === 'stopper' ? 1.3 : 1) * (hust(x) / 50) * tMul(x, 'steal', 0.6, 1.45) * tMul(x, 'lanes', 0.8, 1.2) * (1 + 0.12 * (badgeW(x).glove || 0) + 0.12 * (badgeW(x).lanes || 0)); }, 'stl');
     // blocks: every man against the twos taken while he was out there (see blkRate); never more than the twos they missed
     var twos = O.sum.fga - O.sum.tpa, floorMin = 0, miss2 = twos, blkN = my ? my.blk : 0;
     lines.forEach(function (L) { floorMin += L.min / 5; });
     if (O.lines) O.lines.forEach(function (L) { miss2 -= L.fgm - L.tpm; }); else miss2 = Math.round(twos * 0.45);   // (a generated past season has no opponent lines)
-    others.forEach(function (L) { L.blk = floorMin > 0 ? binom(st, Math.round(twos * Math.min(1, L.min / floorMin)), blkRate(L.pl)) : 0; blkN += L.blk; });
+    others.forEach(function (L) { L.blk = floorMin > 0 ? binom(st, Math.round(twos * Math.min(1, L.min / floorMin)), moreBlocks(L)) : 0; blkN += L.blk; });
     for (var top = null; blkN > Math.max(0, miss2); blkN--) {
       top = others.reduce(function (a, L) { return !a || L.blk > a.blk ? L : a; }, null);
       if (!top || top.blk <= 0) break;
@@ -4072,11 +4173,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     B.lines.forEach(function (L) { L.reb = L.oreb + L.dreb; });
   }
   function avgSmart(lines) { var s = 0, m = 0; lines.forEach(function (L) { s += ToolsMod().off(L.pl).iq * L.min; m += L.min; }); return m ? s / m : 0; }
-  function boxSummary(st, B) {   // offensive rebounds and turnovers decided before phase 2
+  function boxSummary(st, B, O) {   // offensive rebounds and turnovers decided before phase 2
+    B.press = pressure(B.lines);
     var side = B.side, plan = side.plan, miss = B.sum.fga - B.sum.fgm, hd = (avgTrait(side.list.slice(0, 8), 'hustle') - 50);
     var part = side.part == null ? 1 : side.part, nz = Math.sqrt(part);   // v132: the rest of a watched game is only a part of one
     B.orebN = Math.max(0, Math.round(miss * (0.235 + ((plan && plan.crash) || 0) * 0.03 + hd * 0.003) + gauss(st) * 1.5 * nz));
-    B.tovN = Math.max(Math.round(4 * part), Math.round((12.5 - avgSmart(B.lines) * 3) * part + gauss(st) * 2.6 * nz));   // v107: a smart team keeps the ball
+    B.tovN = Math.max(Math.round(4 * part), Math.round((12.5 - avgSmart(B.lines) * 3 + (O ? PRESS_TOV * pressure(O.lines) : 0)) * part + gauss(st) * 2.6 * nz));   // v107: a smart team keeps the ball
   }
   // one game, both teams. a/b: { t, pts, known, myLine (you, or null), plan }; returns lines per side
   // a game played live: seconds on the floor { id: seconds } become whole minutes that add up to the game's length
@@ -4105,7 +4207,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (me) { s.starters[POSITIONS.indexOf(me.pos)] = me; s.meMin = s.meMin != null ? clamp(s.meMin + (ot || 0) * 3, 16, 44) : myMinutes(st, ot); }
     });
     var A = boxPhase1(st, a, total, margin), B = boxPhase1(st, b, total, margin);
-    boxSummary(st, A); boxSummary(st, B);
+    boxSummary(st, A, B); boxSummary(st, B, A);
     boxPhase2(st, A, B);
     boxPhase2(st, B, A);
     boxPM(st, A.lines, a.pts - b.pts, a.t, fpm && fpm.us); boxPM(st, B.lines, b.pts - a.pts, b.t, fpm && fpm.them);
@@ -4158,7 +4260,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         S.given = mins; return S;
       };
       var A = boxPhase1(st, side(a, 0, sa - L.score[0]), 5 * G, margin), B = boxPhase1(st, side(b, 1, sb - L.score[1]), 5 * G, margin);
-      boxSummary(st, A); boxSummary(st, B); boxPhase2(st, A, B); boxPhase2(st, B, A);
+      boxSummary(st, A, B); boxSummary(st, B, A); boxPhase2(st, A, B); boxPhase2(st, B, A);
       var box = {}, lines = [A, B].map(function (X, k) {
         var sec = {}, whole;
         X.lines.forEach(function (l) {
@@ -4202,8 +4304,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var list = t.roster.slice(), starters = startersOf(t.roster, me ? me.pos : null);
     if (me) { list.push(me); starters[POSITIONS.indexOf(me.pos)] = me; }
     var R = rotation(null, list, starters, 48, me ? clamp(Math.round(myMinutesPlan(st)), 16, 44) : 0, 0, null), tot = 0, share = {};
-    var sh = list.filter(function (x) { return !x.isMe && R.mins[x.id] > 0; }).map(function (x) { return { pl: x, w: R.mins[x.id] * shotRate(x, plan) }; });
-    capShares(sh, plan ? plan.cap : SHARE_CAP).forEach(function (o) { tot += o.w; });
+    var sh = shareOut(list.filter(function (x) { return R.mins[x.id] > 0; }).map(function (x) { return { pl: x, min: R.mins[x.id], w: R.mins[x.id] * shotRate(x, plan) }; }), plan ? plan.cap : SHARE_CAP).filter(function (o) { return !o.pl.isMe; });
+    sh.forEach(function (o) { tot += o.w; });
     sh.forEach(function (o) { share[o.pl.id] = tot > 0 ? o.w / tot : 0; });
     var man = function (x) { return x ? { id: x.id, name: x.name, pos: apos(x), ovr: x.ovr, isMe: !!x.isMe, min: R.mins[x.id] || 0, share: share[x.id] || 0 } : null; };
     return POSITIONS.map(function (pos, i) { return { pos: pos, starter: man(R.chart.start[i]), backup: man(R.chart.back[i]), third: man(R.chart.third[i]) }; });
@@ -5251,13 +5353,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (p.declSet && down && p.age < 30) {   // the commissioner ended his prime early: no more growing, whatever his age
           tgt = clamp(ob + vetStep(st, p), 38, 99);
         } else if (p.pot) {   // v63: drafted players grow toward their potential (see potGrowth); the prime and the decline follow the same rules for everybody
-          d = potGrowth(st, p, ob);
-          tgt = clamp(ob + d, 38, Math.max(ob, Math.min(99, Math.round(trueTop(p)) + 1)));
+          var dp = potGrowth(st, p, ob); d = down ? dp : lackGrowth(st, p, ob, dp);
+          tgt = clamp(ob + d, 38, Math.max(ob + Math.max(0, d - dp), Math.min(99, Math.round(trueTop(p)) + 1)));
         } else {
           d = p.age <= 22 ? ri(st, 1, 5) : p.age <= 25 ? Math.max(0, ri(st, -2, 3)) : p.age <= 29 ? primeStep(st, ob) : vetStep(st, p);
           if (p.age <= 25) d = Math.max(0, chanceRound(st, d * ToolsMod().learn(p)) );   // v108: nobody projected him, so the same two rules on the plain curve
           if (p.age <= 31 && !down && chance(st, Math.abs(ToolsMod().upside(p)) * 0.08)) d = Math.max(0, d + (ToolsMod().upside(p) > 0 ? 1 : -1));
           if (!p.superstar && ob + d > NON_SUPER_MAX + 3) d = Math.min(d, chance(st, 0.4) ? 1 : 0);   // rising stars can grow past the creation cap
+          if (!down) d = lackGrowth(st, p, ob, d);
           tgt = clamp(ob + d, 38, p.superstar ? 99 : 92);
         }
         p.look = lookWithBody(p.look, p.pos);
@@ -5462,7 +5565,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       seasonAvg: seasonAvg, myHonors: myHonors, legendChase: legendChase, makeCoach: makeCoach, POSITIONS: POSITIONS, ageLeague: ageLeague,
       findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genFringe: genFringe, leaveLeague: leaveLeague });
     var Co = ColMod();   // v103
-    if (Co) Co.bind({ genProspect: genProspect, roundOut: roundOut, growTo: growTo, ovrFor: ovrFor, setArch: setArch, makeTraits: makeTraits, addNews: addNews, yearOf: yearOf, fmtHeight: fmtHeight, LAST: LAST,
+    if (Co) Co.bind({ posStars: posStars, posLack: posLack, POS_AT: POS_AT, genProspect: genProspect, roundOut: roundOut, growTo: growTo, ovrFor: ovrFor, setArch: setArch, makeTraits: makeTraits, addNews: addNews, yearOf: yearOf, fmtHeight: fmtHeight, LAST: LAST,
       names: function (st) { return (st.league._names = st.league._names || buildNameSet(st)); },
       agePro: function (st, p) { agePlayer(st, { name: '', roster: [] }, p, null); } });
   })();
