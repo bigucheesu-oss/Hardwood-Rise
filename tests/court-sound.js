@@ -13,8 +13,9 @@ for (let y = 0; y < YEARS; y++) { for (let g = 0; g < 999 && st.phase !== 'offse
 const teams = st.league.teams, K = CS._tables;
 for (const t of teams) {   // every team in the league has its chant, and the file is there
   const id = t.name.toLowerCase().replace(/[^a-z]/g, '');
-  assert(K.NAMES.includes(' ' + id + ' '), t.name + ' has no chant'); assert(fs.existsSync(path.join(__dirname, '../sfx/chant_' + id + '.mp3')), id);
+  assert(K.ROUND[id] > 2, t.name + ' has no chant'); assert(fs.existsSync(path.join(__dirname, '../sfx/chant_' + id + '.mp3')), id);
 }
+for (const id of Object.keys(K.ROUND)) assert(fs.existsSync(path.join(__dirname, '../sfx/chant_' + id + '.mp3')), id);
 const five = t => ['PG', 'SG', 'SF', 'PF', 'C'].map((pos, i) => JSON.parse(JSON.stringify(t.roster.find(p => p.pos === pos) || t.roster[i])));
 const all = { gaps: [], sq: 0, st: 0, secs: 0, live: 0, go: 0, de: 0, mvp: 0, organ: 0, pops: 0, scores: 0, jump: [] };
 for (let n = 0; n < GAMES; n++) {
@@ -39,6 +40,11 @@ for (let n = 0; n < GAMES; n++) {
   all.secs += M.time; const cnt = re => lines.filter(l => re.test(l[1])).length;
   all.sq += cnt(/^[ql]\d$/); all.st += cnt(/^s\d$/); all.go += cnt(/^chant:go/); all.de += cnt(/^chant:de/); all.mvp += cnt(/^chant:mvp/); all.organ += cnt(/^chant:organ/); all.pops += cnt(/^[yR]\d$/); void ev;
   for (let i = 1, l = lines.filter(x => /^[bsqcnr]\d$/.test(x[1])); i < l.length; i++) assert(!(l[i][1] === l[i - 1][1] && l[i][1][0] !== 's' && l[i][0] - l[i - 1][0] < 0.5), 'the same take twice running: ' + l[i][1]);
+  for (let i = 1, l = lines.filter(x => /^chant[_:]/.test(x[1])); i < l.length; i++) {   // one voice at a time: a round is over before the next one starts
+    if (l[i][1] !== l[i - 1][1] || l[i][1][5] === ':') continue;   // a new chant
+    const d = l[i][3].at - l[i - 1][3].at, want = K.ROUND[l[i][1].slice(6)]; assert(d > want - 0.02 && d < want + 0.05, l[i][1] + ' comes round after ' + d);
+  }
+  { const own = 'chant_' + [a, b][home].name.toLowerCase().replace(/[^a-z]/g, ''); for (const l of lines) if (/^chant_/.test(l[1])) assert([own, 'chant_de', 'chant_mvp', 'chant_charge'].includes(l[1]), l[1] + " in somebody else's building"); }
   assert(lines.every(l => isFinite(l[2])), 'a volume that is not a number');
 }
 const g = all.gaps.sort((x, y) => x - y), q = f => g[Math.floor(f * (g.length - 1))], min = all.live / 60, gm = GAMES;

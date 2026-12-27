@@ -1,22 +1,24 @@
-/* Hardwood Rise: the sound of a live game (v124, Shine: "add crowd cheering, crowd pops on scores, "lets go (team name) lets
+/* Hardwood Rise: the sound of a live game (v124, chants v125, Shine: "add crowd cheering, crowd pops on scores, "lets go (team name) lets
    go" and a universal "defence, clap clap clap, defence" ... smooth transitioning dribble sounds and shoe squeaks").
    HR.CourtSound listens to the same things the picture is drawn from. It never touches the game.
-     load(ctx, team)     fetch and decode the files (sound-src/ makes them), and the home team's name
+     load(ctx, team)     fetch and decode the files (sound-src/ makes them), and the home team's chant
      update(M, o)        every frame of a live game. o: { ctx, mode 'arena' | 'gym' | 'park', home 0 | 1 | null (nobody's building),
                          names [us, them], speed, paused, sim, muted, pan(x, z) -> -1..1 }. Not called for half a second = the game is over: it fades out
      event(type, o)      the engine's events (match.js _ev)
      takes(name)         ui.js Snd.play asks first: true = a real sound stands in for that beep
    The floor: a bounce is heard when the ball that is drawn is at the floor, whatever pose or speed he is in, and how hard, how high
    and how close together they are is eased from one to the next, so walking it up, sizing up and taking off run into each other.
-   Shoes squeak when a man's speed really changes. The building: a hum that follows the game (hype), pops, groans, boos, chants on a beat.
+   Shoes squeak when a man's speed really changes. The building: a hum that follows the game (hype), pops, groans, boos, chants.
    Everything goes by sides, score and clock, never by who is playing. A team with no recorded name still gets "let's go". */
 (function () {
   'use strict';
   var HR = typeof window !== 'undefined' ? (window.HR = window.HR || {}) : {};
   // where each sound is in its file: [start, length] in seconds (sound-src/render.py prints these)
   var COURT = { b0: [0.09, 0.42], b1: [0.6, 0.42], b2: [1.11, 0.42], b3: [1.62, 0.42], q0: [2.13, 0.208], q1: [2.428, 0.084], q2: [2.601, 0.269], q3: [2.96, 0.07], q4: [3.12, 0.06], q5: [3.27, 0.058], q6: [3.418, 0.146], q7: [3.653, 0.057], l0: [3.8, 0.51], l1: [4.4, 0.452], l2: [4.942, 0.403], l3: [5.435, 0.269], s0: [5.794, 0.13], s1: [6.014, 0.13], s2: [6.234, 0.13], s3: [6.454, 0.124], s4: [6.668, 0.128], s5: [6.886, 0.126], s6: [7.102, 0.13], s7: [7.322, 0.126], n0: [7.538, 0.418], n1: [8.046, 0.418], n2: [8.554, 0.418], r0: [9.062, 0.7], r1: [9.852, 0.7], r2: [10.642, 0.7], r3: [11.432, 0.7], d0: [12.222, 0.95], d1: [13.262, 0.95], d2: [14.302, 0.95], c0: [15.342, 0.18], c1: [15.612, 0.18], c2: [15.882, 0.18], w0: [16.152, 0.7], w1: [16.942, 0.7], w2: [17.732, 0.7], h0: [18.522, 1.9] };
-  var CROWD = { y0: [0.09, 3.4], y1: [3.58, 3.4], y2: [7.07, 3.4], R0: [10.56, 5.2], R1: [15.85, 5.2], R2: [21.14, 5.2], g0: [26.43, 2.5], g1: [29.02, 2.5], B0: [31.61, 3.8], o0: [35.5, 3], o1: [38.59, 3], clap0: [41.68, 0.6], clap1: [42.37, 0.6], go: [43.06, 1.55], de: [44.7, 1.77], mvp: [46.56, 2.3], charge: [48.95, 1.7], organ: [50.74, 2.89] };
-  var V = '?v=1', PAD = 0.09, NAMES = ' comets anchors rattlers owls volts foxes gulls yetis lanterns herons rhinos sundogs krakens tides bison phantoms golems corsairs stags coyotes meteors wraiths condors scorpions narwhals stingrays boars crocs kites monarchs ';
+  var CROWD = { y0: [0.09, 3.4], y1: [3.58, 3.4], y2: [7.07, 3.4], R0: [10.56, 5.2], R1: [15.85, 5.2], R2: [21.14, 5.2], g0: [26.43, 2.5], g1: [29.02, 2.5], B0: [31.61, 3.8], o0: [35.5, 3], o1: [38.59, 3], organ: [41.68, 2.89] };
+  // the chants, a file each (sfx/chant_<name>.mp3, sound-src/chants.py): the whole line and its claps, and how long one round lasts
+  var ROUND = { comets: 2.92, anchors: 2.92, rattlers: 2.92, owls: 2.92, volts: 2.92, foxes: 2.92, gulls: 2.92, yetis: 3.052, lanterns: 2.92, herons: 2.92, rhinos: 3.003, sundogs: 2.84, krakens: 2.92, tides: 2.92, bison: 2.92, phantoms: 2.92, golems: 3.015, corsairs: 2.92, stags: 2.92, coyotes: 2.92, meteors: 2.92, wraiths: 2.92, condors: 2.92, scorpions: 2.92, narwhals: 3.052, stingrays: 2.92, boars: 2.954, crocs: 2.856, kites: 2.92, monarchs: 2.92, go: 3.2, de: 2.12, mvp: 2.95, charge: 1.6 };
+  var V = '?v=2', PAD = 0.09;
   // the frames where the ball is on the floor, pose by pose (sprites.js), and how many frames the pose has
   var LOW = { dribble: [2], signal: [2], dribwalk: [2, 6], dribrun: [2, 6], sizeup: [2, 5], post: [3], cross: [1], drivef: [3], drive: [2] };
   var NFR = { dribble: 4, signal: 4, dribwalk: 8, dribrun: 8, sizeup: 6, post: 4, cross: 4, drivef: 8, drive: 6 };
@@ -42,13 +44,13 @@
         }
       }).catch(function (e) { setTimeout(function () { loading[id] = false; }, 5000); if (window.console) console.warn('HR.CourtSound', e && e.message || e); });
   }
-  function nameId(n) { n = String(n || '').toLowerCase().replace(/[^a-z]/g, ''); return n && NAMES.indexOf(' ' + n + ' ') >= 0 ? 'chant_' + n : null; }
+  function chantOf(n) { n = String(n || '').toLowerCase().replace(/[^a-z]/g, ''); return ROUND[n] && !/^(go|de|mvp|charge)$/.test(n) ? 'chant_' + n : 'chant_go'; }
   function load(c, team) {
     if (!c) return; ctx = c;
     get('court', 'sfx/court.mp3'); get('crowd', 'sfx/crowd.mp3'); get('bed', 'sfx/crowd_bed2.mp3');
-    var id = nameId(team);
-    Object.keys(buf).forEach(function (k) { if (k.indexOf('chant_') === 0 && k !== id) delete buf[k]; });
-    if (id) get(id, 'sfx/' + id + '.mp3');
+    var want = team ? [chantOf(team), 'chant_de', 'chant_mvp', 'chant_charge'] : [];
+    Object.keys(buf).forEach(function (k) { if (k.indexOf('chant_') === 0 && want.indexOf(k) < 0) delete buf[k]; });
+    want.forEach(function (k) { get(k, 'sfx/' + k + '.mp3'); });
   }
   function gain(v) { var g = ctx.createGain(); g.gain.value = v; return g; }
   function wire() {
@@ -161,14 +163,14 @@
       if (team === 0) mur(pick('y', 3), 0.14 + k * 0.16, { rate: 1.05 });
     }
   }
+  // one round of each: [when, file or sprite], how long it lasts, and the most times it goes round. A line is always one recording, never words put together
   var CH = {
-    go: { len: 8, max: 3, p: function (nm) { return nm ? [[0, 'go'], [2, nm], [4, 'go'], [6, 'clap0'], [7, 'clap1']] : [[0, 'go'], [2, 'clap0'], [3, 'clap1'], [4, 'go'], [6, 'clap0'], [6.5, 'clap1'], [7, 'clap0']]; } },
-    de: { len: 4, max: 7, p: function () { return [[0, 'de'], [2, 'clap0'], [2.5, 'clap1'], [3, 'clap0']]; } },
-    mvp: { len: 4, max: 3, p: function () { return [[0, 'mvp']]; } },
-    organ: { len: 8, max: 1, p: function () { return [[0, 'organ'], [4.2, 'charge']]; } }
+    go: { max: 3, p: function (id) { return [[0, id]]; } }, de: { max: 7, p: function () { return [[0, 'chant_de']]; } }, mvp: { max: 3, p: function () { return [[0, 'chant_mvp']]; } },
+    organ: { max: 1, len: 5, p: function () { return [[0, 'organ'], [3.02, 'chant_charge']]; } }
   };
+  function sung(k) { return k === 'go' ? chantOf(S.o.home == null ? '' : S.o.names[S.o.home]) : k === 'organ' ? 'chant_charge' : 'chant_' + k; }
   function chant(k, max) {
-    if (S.ch || !buf.crowd || !N) { if (!CS.log || S.ch) return false; }
+    if (S.ch || !buf.crowd || !buf[sung(k)] || !N) { if (!CS.log || S.ch) return false; }
     S.ch = { k: k, left: max || CH[k].max, next: ctx.currentTime + 0.06, g: N ? gain(0) : null, on: [], n: 0 }; CS.log && CS.log('chant:' + k, 1, {});
     if (N) { S.ch.g.connect(N.crowd); S.ch.g.gain.setValueAtTime(0.5, ctx.currentTime); }
     chantTick(); return true;
@@ -177,15 +179,14 @@
     var c = S.ch; if (!c) return; var t = ctx.currentTime, D = CH[c.k];
     if (t < c.next - 0.18) return;
     if (c.left-- <= 0) { if (t > c.next + 0.3) { S.ch = null; S.chT = clock(); } return; }
-    var beat = c.k === 'de' ? 0.56 - 0.05 * S.hype - 0.03 * late() : c.k === 'organ' ? 0.72 : 0.54, nm = c.k === 'go' ? nameId(S.o.home == null ? '' : S.o.names[S.o.home]) : null;
+    var id = sung(c.k);
     if (c.next < t) c.next = t + 0.02;
-    if (nm && !buf[nm]) nm = null;
-    if (c.g) c.g.gain.linearRampToValueAtTime(clamp(0.42 + 0.12 * c.n + 0.25 * S.hype, 0.4, 0.85), c.next + beat * 2);   // it catches on
+    if (c.g) c.g.gain.linearRampToValueAtTime(clamp(0.42 + 0.12 * c.n + 0.25 * S.hype, 0.4, 0.85), c.next + 1);   // it catches on
     c.on = c.on.filter(function (q) { return q.end > t; });
-    D.p(nm).forEach(function (q) {
-      var own = q[1] === nm && nm, at = c.next + q[0] * beat, h = hit(own ? nm : 'crowd', own ? null : q[1], /clap/.test(q[1]) ? 0.75 : 1, { at: at, dst: c.g }); if (h) { h.at = at; h.end = at + 3; c.on.push(h); }
+    D.p(id).forEach(function (q) {
+      var own = q[1] !== 'organ', at = c.next + q[0], h = hit(own ? q[1] : 'crowd', own ? null : q[1], own ? 0.85 : 1, { at: at, dst: c.g }); if (h) { h.at = at; h.end = at + 5; c.on.push(h); }
     });
-    c.next += D.len * beat; c.n++;
+    c.next += D.len || ROUND[id.slice(6)]; c.n++;
   }
   function hush(s) {   // the chant stops: what is being said dies away, what hasn't been said isn't
     var c = S && S.ch; if (!c) return; S.ch = null; S.chT = clock(); if (!c.g) return;
@@ -235,7 +236,7 @@
       if (N && o.mode === 'arena' && !S.bed && buf.bed) {
         var s = ctx.createBufferSource(), g = gain(0); s.buffer = buf.bed; s.loop = true; s.loopStart = 0.06; s.loopEnd = buf.bed.duration - 0.06; s.connect(g); g.connect(N.crowd); s.start(0, 0.06 + Math.random() * 8); S.bed = { s: s, g: g };
       }
-      if (N && S.held !== !!o.paused) { S.held = !!o.paused; to(N.crowd.gain, o.paused ? 0.35 : 1, 0.4); if (o.paused) hush(0.3); }
+      if (S.held !== !!o.paused) { S.held = !!o.paused; if (N) to(N.crowd.gain, o.paused ? 0.35 : 1, 0.4); if (o.paused) hush(0.3); }
       var dt = M.time - S.t; S.t = M.time; if (o.paused || !(dt > 0)) { if (o.mode === 'arena' && !o.paused) chantTick(); return; }
       if (dt > 0.2) dt = 0.2;
       if (!o.sim && (o.speed || 1) < 1.6) { ballTick(); feetTick(dt); } else S.b.pose = '';
@@ -292,7 +293,7 @@
       return false;
     },
     state: function () { return S ? { hype: S.hype, chant: S.ch && S.ch.k, run: S.run, dead: !!S.dead, mode: S.o.mode, home: S.o.home, bed: S.lv } : null; },
-    log: null, _tables: { COURT: COURT, CROWD: CROWD, NAMES: NAMES, LOW: LOW, NFR: NFR }
+    log: null, _tables: { COURT: COURT, CROWD: CROWD, ROUND: ROUND, LOW: LOW, NFR: NFR }
   };
   function quiet(s) {
     if (!S || S.dead) return; hush(0.3); S.dead = true; var q = S;
