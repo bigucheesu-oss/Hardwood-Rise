@@ -23,3 +23,8 @@ clock does not reset for the shooting team. `_chaseWho`: anybody behind the play
 **Boards** the rebounder goes up for it (`act 'board'`, then `snag`), or bends for it (`scoop`).
 
 Tests: `tests/moves.js [summers ahead] [games]`.
+
+**v136, out of a jumper.** Shine: "if there mid jumpshot and there completely smothered by a jump contest and someones open, if theyre iq and pass
+rating is decent enough theyll attempt to pass out of the jumpshot, shouldnt be too rare". `_smothered`: somebody up in the air with him, right on
+him, at any moment before it leaves his hand. `_outlet`: a man with room, a clear lane and a better look. Then his passing and IQ: a poor passer
+nearly always forces it, a decent one gives it up about half the time, a smart one seven times in ten. One rule for everybody.

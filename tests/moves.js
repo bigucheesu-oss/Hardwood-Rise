@@ -49,6 +49,17 @@ const mean = l => l.reduce((x, y) => x + y, 0) / (l.length || 1); console.log('n
 assert(NC.hit && NC.hit < NC.called * 0.6, 'the refs'); assert(NC.beef && NC.beef <= NC.hit); if (NC.up.length) assert(mean(NC.up) < mean(NC.called_) - 0.3, 'he gets up quicker when nobody blew for it');
 const fancy = N.whip + N.nolook + (N.back || 0) + (N.drop || 0), all = Object.values(N).reduce((a, b) => a + b, 0);
 assert(fancy / all > 0.1 && fancy / all < 0.45, 'flashy ' + fancy / all); assert(N.chest > N.whip && N.back && N.jpass && N.bounce); assert(loose > GAMES && boards && live);
+assert(N.jpass >= GAMES && N.jpass < all * 0.06, 'passes out of a jumper: ' + N.jpass);   // v136 not a rarity, not every trip
+
+// v136 smothered in the air with somebody open: smart passers give it up far more than poor ones, whoever they are
+{
+  const m = new Match({ us: five(T[0]), them: five(T[1]), coach: Coach, qlen: 300, rnd: Math.random, onEvent() {} }), p = m.teams[0].p[0], d = m.teams[1].p[0]; while (m.phase !== 'live' || m.ball.st !== 'held') m.tick(DT);
+  const C = Match.COURT, s = m.teams[0].s, rate = (pass, mind) => { p.a = Object.assign({}, p.a, { pass }); p.mind = mind; let k = 0; for (let i = 0; i < 400; i++) {
+    m.off.team = 0; m.phase = 'live'; m.shot = 14; m.clock = 100; m.all.forEach((q, j) => { q.act = null; q.y = q.vy = q.vx = q.vz = q.stun = 0; q.oob = false; q.x = q.team ? -s * 9 : s * (C.HX - 1); q.z = q.team ? j - 7 : [0, 6.8, -6.8, 5.5, -5.5][j % 5]; });
+    p.x = s * (C.HX - 5.5); p.z = 0; p.fx = s; p.fz = 0; d.x = p.x + s * 0.75; d.z = 0; d.y = 0.45; d.act = { type: 'contest', pose: 'reach', t: 0.3, T: 0.7, frame: 1, jumpAt: 0, jumped: true }; m.ball.holder = p; m.ball.st = 'held'; m.ball.pass = null; p.y = 0.3;
+    p.act = { type: 'shot', kind: 'jumper', pose: 'shoot', t: 0.4, T: 1, relT: 0.52, jumped: true, frame: 1 }; m._act(p, DT); if (m.ball.pass && m.ball.pass.from === p) k++; } return k / 400; };
+  const poor = rate(50, -0.5), ok = rate(72, 0), good = rate(88, 0.6); console.log('smothered, somebody open: poor passer gives it up', poor, 'decent', ok, 'smart one', good); assert(poor < 0.15 && ok > 0.3 && good > 0.6);
+}
 
 // you
 {

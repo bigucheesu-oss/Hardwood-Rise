@@ -7229,12 +7229,26 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
       else p.think = Math.max(p.think || 0, 0.05);
       return;
     }
-    // up there with a hand in his face and somebody open: a man who sees it gives it up instead (you do it yourself: PASS while he is up)
-    if (A && A.type === 'shot' && A.kind === 'jumper' && !A.hook && !A.rel && !A.jpC && A.jumped && A.t > (A.relT || 0.52) - 0.14 && !(p.isMe && !m.autoMe) && !m.warm && !m.street && !m.contest && m.phase === 'live' && m.shot > 1 && m.clock > 1.5) {
-      A.jpC = 1; var ev = m._shotEV(p, 0, 'jumper');
-      if (ev.c > 0.5) { var bp = m._bestPass(m.teams[p.team], p); if (bp.p && bp.p !== p && m._openness(bp.p) > 2 && bp.ev > ev.ev + 0.12 && m.R() < clamp(0.35 + 0.4 * p.mind + (g(p.a, 'pass') - 70) / 90 + 0.15 * tk(p, 'share'), 0.05, 0.85)) { m._jumpPass(p, bp.p); return; } }
+    // v136 (Shine: "if there mid jumpshot and there completely smothered by a jump contest and someones open, if theyre iq and pass rating
+    // is decent enough theyll attempt to pass out of the jumpshot, shouldnt be too rare"): he goes up, somebody comes up with him, and until it
+    // leaves his hand he can still give it to an open man (you do it yourself: PASS while he is up)
+    if (A && A.type === 'shot' && A.kind === 'jumper' && !A.hook && !A.rel && !A.jpC && A.jumped && A.t > (A.relT || 0.52) - 0.24 && !(p.isMe && !m.autoMe) && !m.warm && !m.street && !m.contest && m.phase === 'live' && m.shot > 1.8 && m.clock > 1.8) {
+      var ev = m._shotEV(p, 0, 'jumper');
+      if (m._smothered(p, ev)) {
+        A.jpC = 1; var to = m._outlet(p, ev);
+        if (to && m.R() < clamp(0.42 + 0.3 * p.mind + (g(p.a, 'pass') - 70) / 75 + 0.15 * tk(p, 'share'), 0.04, 0.72)) { m._jumpPass(p, to); return; }
+      }
     }
     return psAct.call(m, p, dt);
+  };
+  // all over his shot: a man up in the air with him, right on him
+  MP._smothered = function (p, e) { return e.c > 0.45 && this._opp(p).p.some(function (o) { return o.y > 0.1 && dist(o, p) < 1.5; }); };
+  // the man to give it to from up there: open, nobody in the way, and a better look than the one he has (or all the room in the world)
+  MP._outlet = function (p, e) {
+    var m = this, best = null, bv = -1; m.teams[p.team].p.forEach(function (q) {
+      if (q === p || q.act || q.oob || q.stun > 0 || dist(p, q) < 1.8) return; var o = m._openness(q); if (o < 1.9 || !m._laneClear(p, q)) return;
+      var v = m._shotEV(q, 0.2).ev; if (v < e.ev + 0.05 && o < 3) return; v += clamp((o - 2) * 0.08, 0, 0.25); if (v > bv) { bv = v; best = q; }
+    }); return best;
   };
   MP._jumpPass = function (p, to) {
     var m = this; p.act = null; p.jq = null; p.src = null; m._passTo(p, to, 'kick'); m._ev('jumppass', { who: p.name, to: to.name, team: p.team, me: p.isMe && !m.autoMe });
