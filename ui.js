@@ -2790,7 +2790,7 @@ window.HR = window.HR || {};
     const D = window.HR.Days; if (!g || !g.attend || g.attend.done) return null;
     g.attend.done = 1;
     let r = null;
-    try { r = early ? D.attendDone(state, g.attend.idx, 0, 0, true) : D.attendDone(state, g.attend.idx, g.M.score[0], g.M.score[1]); } catch (e) { console.warn('attend', e); }
+    try { r = early ? D.attendDone(state, g.attend.idx, 0, 0, true) : D.attendDone(state, g.attend.idx, g.M.score[0], g.M.score[1], false, g.simBox && g.simBox.box); } catch (e) { console.warn('attend', e); }
     save(); twSync();
     return r;
   }
@@ -4479,7 +4479,14 @@ window.HR = window.HR || {};
     closeLiveMeter(g); closeSheet();
     cancelAnimationFrame(g.raf);
     scene('pauseMatch', true);     // the scene stops stepping the engine: this loop does it, as fast as the device allows
-    try {
+    // v132: a game you were only watching is finished by the season simulator, with benches and normal shot shares. The
+    // live engine only plays on by itself in the All-Star Game and in your own overtime
+    let full = null;
+    if (g.exh && !g.allstar && !M.street && !M.done && M.phase !== 'final') {
+      const L = exhLeague();
+      full = L && simQ('simRestOfGame', L, g.s.my.id, g.s.opp.id, { score: M.score.slice(), quarter: M.quarter, clock: M.clock, qlen: M.qlen, players: M.result().players });
+    }
+    if (!full) try {
       const me = M.me;
       if (me && me.act && me.act.user && !me.act.rel) { if (me.act.type === 'ft') M.releaseFT(0.8); else M.release(0.8); }   // a shot that was waiting on your thumb goes up
       if (M.user) { M.user.holdShot = false; M.user.holdFT = false; }
@@ -4500,7 +4507,8 @@ window.HR = window.HR || {};
     const ov = document.createElement('div'); ov.className = 'simend';
     ov.innerHTML = `<b>SIMULATING</b><div class="se-sc"><span id="se-us">${M.score[0]}</span><i>-</i><span id="se-them">${M.score[1]}</span></div><small id="se-clk"></small><div class="se-bar"><i id="se-fill"></i></div>`;
     app.appendChild(ov);
-    if (!g.exh && g.s && g.s.plan && M.quarter <= 4 && !M.done) { simRestFull(g, ov); return; }
+    if (!g.exh && g.s && g.s.plan && M.quarter <= 4 && !M.done && M.phase !== 'final') { simRestFull(g, ov); return; }
+    if (full) { simRestWatched(g, ov, full); return; }
     const QL = M.qlen || 720, left0 = Math.max(1, (4 - Math.min(4, M.quarter)) * QL + M.clock);
     let ticks = 0;
     const off = () => { ov.remove(); scene('pauseMatch', false); };
@@ -4522,35 +4530,14 @@ window.HR = window.HR || {};
     g.raf = requestAnimationFrame(step);
   }
   // Sim to end in a career game: the rest of the game is played out by the season simulator, which plays real 12-minute
-  // quarters with a bench, so the final reads like a full game. The part you played counts as the share of a full game
-  // it was (the score scales up to 12-minute quarters; your own line stays exactly what you did), and the simulator picks
-  // up at the same quarter and the same point of it.
+  // quarters with a bench, so the final reads like a full game. It picks up at the same quarter and the same point of it:
+  // everything done so far stays as it was, and the minutes a short quarter leaves out are filled in (sim.js pickUp).
   function simRestFull(g, ov) {
-    const M = g.M, s = g.s, q0 = M.qlen, k = 720 / q0;
-    const clkEq = clamp(M.clock * k, 0, 720), q = clamp(M.quarter, 1, 4);
-    const played = (q - 1) * q0 + (q0 - M.clock);
+    const M = g.M, s = g.s, q = clamp(M.quarter, 1, 4), clkEq = clamp(M.clock * 720 / M.qlen, 0, 720);
     const off = () => { ov.remove(); scene('pauseMatch', false); };
     const bail = () => { off(); if (G === g && !g.ended) { cancelAnimationFrame(g.raf); endGame(g, safeSimEnd(g)); } };
     try {
-      s.press = M.press ? Object.assign({}, M.press) : null; s.rep = M.rep || null;
-      s.live = true; s.pending = null; s._ot = 0;
-      s.score = { us: Math.round(M.score[0] * k), them: Math.round(M.score[1] * k) };
-      const L = s.myLine || (s.myLine = {}), me = M.me;
-      if (me) ['pts', 'reb', 'oreb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'dstop', 'dbeat', 'dfga', 'dfgm'].forEach(x => { L[x] = me.line[x] || 0; });
-      s.box = {};
-      M.result().players.forEach(p => { if (!p.isMe && p.line.pts > 0 && s._credit) s._credit(p.pl, Math.round(p.line.pts * k)); });   // v89: the reserves who checked in too
-      // the season simulator leaves your boards and assists on a live game alone, so give the simmed part its share
-      const rf = clamp(1 - played / (4 * q0), 0, 1), P = state && state.player, at = (P && P.attrs) || {}, pos = (P && P.position) || 'SF';
-      const nz = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.6;
-      L.reb = (L.reb || 0) + Math.max(0, Math.round(rf * (P ? Sim.rebPer36(P) : 5) + nz()));
-      L.ast = (L.ast || 0) + Math.max(0, Math.round(rf * ((pos === 'PG' ? 7 : pos === 'SG' ? 3.5 : pos === 'SF' ? 2.8 : 2) + ((at.pass || 55) - 55) / 9) + nz()));
-      s.quarter = q; s.clock = mmss(clkEq);
-      const slots = s.plan[q - 1] || []; let i = 0;
-      while (i < slots.length - 1 && slots[i].end >= clkEq) i++;
-      s.slot = i;
-      // your grade is judged against the minutes the game really had: what you played plus the full-length rest
-      const real = played + (1 - played / (4 * q0)) * 2880;
-      s.gradeK = clamp(2880 / Math.max(60, real), 1, 6);
+      s.pickUp(M);   // v132 (sim.js)
     } catch (e) { console.warn('sim to end', e); bail(); return; }
     const left0 = Math.max(1, (4 - q) * 720 + clkEq);
     const secs = c => { const m = String(c || '0:00').split(':'); return m.length > 1 ? (+m[0]) * 60 + (+m[1]) : +m[0] || 0; };
@@ -4574,6 +4561,27 @@ window.HR = window.HR || {};
       g.raf = requestAnimationFrame(step);
     };
     g.raf = requestAnimationFrame(step);
+  }
+  // v132: the final is known (Sim.simRestOfGame); the overlay runs the score and the clock up to it
+  function simRestWatched(g, ov, R) {
+    const M = g.M, from = M.score.slice(), to = [R.home, R.away], q0 = Math.min(4, M.quarter) - 1 + (M.quarter > 4 ? 1 : 1 - M.clock / M.qlen);
+    const T = dbgFast ? 1 : 1100, t0 = performance.now(), off = () => { ov.remove(); scene('pauseMatch', false); };
+    const step = () => {
+      if (G !== g || g.ended) { off(); return; }
+      const f = clamp((performance.now() - t0) / T, 0, 1), at = q0 + (4 - q0) * f, q = Math.min(4, Math.floor(at) + 1);
+      $('#se-us', ov).textContent = Math.round(from[0] + (to[0] - from[0]) * f); $('#se-them', ov).textContent = Math.round(from[1] + (to[1] - from[1]) * f);
+      $('#se-clk', ov).textContent = f >= 1 ? 'FINAL' : M.quarter > 4 ? 'OT' : 'Q' + q + ' ' + mmss((q - at) * 720);
+      $('#se-fill', ov).style.width = 100 * f + '%';
+      if (f < 1) { g.raf = requestAnimationFrame(step); return; }
+      g.simBox = R; M.score[0] = to[0]; M.score[1] = to[1]; M.ot = R.ot; M.phase = 'final'; M.done = true;
+      off(); finishLive(g);
+    };
+    g.raf = requestAnimationFrame(step);
+  }
+  // the best three of a side of a watched game: from the finished box score when the rest was simmed, else from the floor
+  function exhTop(g, team) {
+    const l = g.simBox ? g.simBox.lines[team ? 'away' : 'home'].map(x => ({ name: x.pl.name, line: x })) : g.M.teams[team].p.map(p => ({ name: p.pl.name || p.name, line: p.line }));
+    return l.sort((a, b) => b.line.pts - a.line.pts).slice(0, 3);
   }
   function finishLive(g) {
     if (g.ended) return;
@@ -4641,10 +4649,10 @@ window.HR = window.HR || {};
   }
   function exhFinal(g) {
     if (g.attend) return attendFinal(g);
-    if (g.cmWatch != null && !g.cmDone) { g.cmDone = 1; if (!simQ('cmWatched', state, g.cmWatch, g.M.score[0], g.M.score[1])) toast('That game was already played', 'bad'); }   // v66: it counts
-    const M = g.M, s = g.s, sc = M.score, top = team => M.teams[team].p.slice().sort((a, b) => b.line.pts - a.line.pts).slice(0, 3);
+    if (g.cmWatch != null && !g.cmDone) { g.cmDone = 1; if (!simQ('cmWatched', state, g.cmWatch, g.M.score[0], g.M.score[1], g.simBox && g.simBox.box)) toast('That game was already played', 'bad'); }   // v66: it counts
+    const M = g.M, s = g.s, sc = M.score, top = team => exhTop(g, team);
     const tm = (t, v, win) => `<div class="pg-team ${win ? 'win' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><span class="pg-sc">${v}</span></div>`;
-    const lines = (team, t) => `<div class="exh-box"><div class="exh-bh" style="--tc:${t.primary}">${esc(t.abbr)}</div>${top(team).map(p => `<div class="exh-bl"><b>${esc(p.pl.name || p.name)}</b><span>${p.line.pts} PTS · ${p.line.reb} REB · ${p.line.ast} AST</span></div>`).join('')}</div>`;
+    const lines = (team, t) => `<div class="exh-box"><div class="exh-bh" style="--tc:${t.primary}">${esc(t.abbr)}</div>${top(team).map(p => `<div class="exh-bl"><b>${esc(p.name)}</b><span>${p.line.pts} PTS · ${p.line.reb} REB · ${p.line.ast} AST</span></div>`).join('')}</div>`;
     show(`<div class="post"><div class="pg-head">FINAL${M.ot ? ' / OT' : ''}</div>
         <div class="card pg-score">${tm(s.my, sc[0], sc[0] > sc[1])}<div class="pg-dash">-</div>${tm(s.opp, sc[1], sc[1] > sc[0])}</div>
         <div class="card">${lines(0, s.my)}${lines(1, s.opp)}</div>
@@ -4655,8 +4663,8 @@ window.HR = window.HR || {};
   function attendFinal(g) {   // v46: the game you watched from courtside is over: its score is the real result
     const r = attendFinish(g, false) || {}, M = g.M, s = g.s, sc = M.score;
     const tm = (t, v, win) => `<div class="pg-team ${win ? 'win' : ''}">${logo(t, 'lg')}<b style="--tc:${t.primary}">${esc(t.abbr)}</b><span class="pg-sc">${v}</span></div>`;
-    const top = team => M.teams[team].p.slice().sort((a, b) => b.line.pts - a.line.pts).slice(0, 3);
-    const lines = (team, t) => `<div class="exh-box"><div class="exh-bh" style="--tc:${t.primary}">${esc(t.abbr)}</div>${top(team).map(p => `<div class="exh-bl"><b>${esc(p.pl.name || p.name)}</b><span>${p.line.pts} PTS · ${p.line.reb} REB · ${p.line.ast} AST</span></div>`).join('')}</div>`;
+    const top = team => exhTop(g, team);
+    const lines = (team, t) => `<div class="exh-box"><div class="exh-bh" style="--tc:${t.primary}">${esc(t.abbr)}</div>${top(team).map(p => `<div class="exh-bl"><b>${esc(p.name)}</b><span>${p.line.pts} PTS · ${p.line.reb} REB · ${p.line.ast} AST</span></div>`).join('')}</div>`;
     const chips = (r.fx || []).map(c => `<i class="tag ${c.v >= 0 ? 'teal' : 'coral'}">${esc(c.t)}</i>`).join(' ');
     show(`<div class="post"><div class="pg-head">FINAL · YOU WERE COURTSIDE</div>
         <div class="card pg-score">${tm(s.my, sc[0], sc[0] > sc[1])}<div class="pg-dash">-</div>${tm(s.opp, sc[1], sc[1] > sc[0])}</div>

@@ -578,10 +578,10 @@
     return out;
   }
   // after the courtside game: the score you saw becomes the real result
-  function attendDone(st, idx, homeScore, awayScore, early) {
+  function attendDone(st, idx, homeScore, awayScore, early, box) {
     var D = ensure(st), s = S(), sl = st.slate, gm = sl && sl.games && sl.games[idx]; if (!gm) return null;
     var sc = early ? null : (gm[2] ? { a: homeScore, b: awayScore } : { a: awayScore, b: homeScore });
-    var r = null; try { r = s.playSlateGame(st, idx, sc); } catch (e) { warn(e); }
+    var r = null; try { r = s.playSlateGame(st, idx, sc, box); } catch (e) { warn(e); }
     D.watched = idx; D.st.att++; exDone(st);
     var P = st.player, fx = { fansP: 0.006 + R(D) * 0.006, energy: -4 };
     var chips = apply(st, fx);

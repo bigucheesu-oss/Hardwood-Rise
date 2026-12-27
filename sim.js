@@ -2190,14 +2190,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // slate is played (days.js picks which). playSlateGame plays one of them now: with the score you watched from the
   // courtside seats when you went (score = { a, b }, a = the slate's first team), else simulated. The game is marked in
   // the slate (gm[3] = 1, gm[4] = its studio-show summary) so the night itself skips it and still reports it.
-  function playSlateGame(st, idx, score) {
+  function playSlateGame(st, idx, score, box) {
     var sl = weekSlate(st); if (!sl || st.phase !== 'regular') return null;
     var gm = sl.games[idx]; if (!gm || gm[3]) return gm ? { done: true, sa: gm[4] && gm[4].sa, sb: gm[4] && gm[4].sb } : null;
     var a = team(st, gm[0]), b = team(st, gm[1]); if (!a || !b) return null;
     var r = score && score.a != null && score.b != null && score.a !== score.b ? { a: +score.a, b: +score.b, aWin: +score.a > +score.b } : simGame(st, a, b, !!gm[2]);
     if (r.aWin) { a.w++; b.l++; } else { a.l++; b.w++; }
     var keep = st._cap; st._cap = [];
-    recordAIGame(st, a, b, r, !!gm[2], false);
+    recordAIGame(st, a, b, r, !!gm[2], false, box);
     var cap = st._cap[0] || { a: a.id, b: b.id, home: gm[2] ? 1 : 0, sa: r.a, sb: r.b, po: 0 };
     cap.pre = 1; st._cap = keep; if (!keep) delete st._cap;
     gm[3] = 1; gm[4] = cap;
@@ -3799,6 +3799,32 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return this.choose(best, 0.55 + rnd(this.state) * 0.35);
   };
 
+  // v132: a live career game is handed to this simulator where it stands (SIM TO END). M: the match. Your line is what you
+  // did; a teammate's points so far are his, and the minutes a short quarter leaves out are shared by the rotation
+  // (they used to be his points times four: 8 in a hot two minutes were 32).
+  GP.pickUp = function (M) {
+    var s = this, st = this.state, L = s.myLine || (s.myLine = {}), me = M.me, R = M.result(), P = st.player, i = 0;
+    var N = liveAt(st, s.my, s.opp, { score: M.score, quarter: clamp(M.quarter, 1, 4), clock: M.clock, qlen: M.qlen }), rf = 1 - N.at / N.full;
+    s.press = M.press ? Object.assign({}, M.press) : null; s.rep = M.rep || null;
+    s.live = true; s.pending = null; s._ot = 0; s.box = {};
+    if (me) ['pts', 'reb', 'oreb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'dstop', 'dbeat', 'dfga', 'dfgm'].forEach(function (x) { L[x] = me.line[x] || 0; });
+    R.players.forEach(function (p) { if (!p.isMe && p.line.pts > 0) s._credit(p.pl, p.line.pts); });   // v89: the reserves who checked in too
+    s.score = { us: N.a, them: N.b }; s.quarter = 1;
+    [['us', N.a - M.score[0]], ['them', N.b - M.score[1]]].forEach(function (x) {
+      for (var n = x[1]; n > 0;) { var k = Math.min(n, chance(st, 0.35) ? 3 : 2); s._credit(s._pickShooter(x[0]), k); n -= k; }
+    });
+    // the simulator leaves your boards and assists on a live game alone, so give the simmed part its share
+    var at = P.attrs || {}, pos = P.position || 'SF', nz = function () { return (rnd(st) + rnd(st) + rnd(st) - 1.5) * 1.6; };
+    L.reb = (L.reb || 0) + Math.max(0, Math.round(rf * rebPer36(P) + nz()));
+    L.ast = (L.ast || 0) + Math.max(0, Math.round(rf * ((pos === 'PG' ? 7 : pos === 'SG' ? 3.5 : pos === 'SF' ? 2.8 : 2) + ((at.pass || 55) - 55) / 9) + nz()));
+    // the same quarter, and the same point of it
+    s.quarter = clamp(M.quarter, 1, 4); var c = clamp(M.clock * 720 / M.qlen, 0, 720), slots = s.plan[s.quarter - 1] || [];
+    s._clockSec = c; s.clock = fmtClock(c);
+    while (i < slots.length - 1 && slots[i].end >= c) i++;
+    s.slot = i;
+    // your grade is judged against the minutes the game really had: what you played plus the full-length rest
+    s.gradeK = clamp(2880 / Math.max(60, N.seen + rf * 2880), 1, 6);
+  };
   GP.simToEnd = function () {
     var guard = 0;
     while (!this.done && guard++ < 600) {
@@ -3933,14 +3959,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   // phase 2: rebounds, assists, steals, blocks, turnovers (needs the other team's shooting)
   function boxPhase2(st, B, O) {
-    var side = B.side, plan = side.plan, lines = B.lines.filter(function (L) { return L.min > 0; }), M = side.myLine, my = B.my;
+    var side = B.side, plan = side.plan, lines = B.lines.filter(function (L) { return L.min > 0; }), M = side.myLine, my = B.my, nz = Math.sqrt(side.part == null ? 1 : side.part);
     var others = lines.filter(function (L) { return !L.pl.isMe; });
     var mm = function (L) { return L.min / 36; };
     var oppMiss = O.sum.fga - O.sum.fgm;
-    var drebN = Math.max(0, Math.round((oppMiss - O.orebN) * 0.95 + (O.sum.ftx == null ? 4 : O.sum.ftx) * 0.45 + gauss(st) * 1.5));   // ftx: missed free throws, about half of them live
+    var drebN = Math.max(0, Math.round((oppMiss - O.orebN) * 0.95 + (O.sum.ftx == null ? 4 : O.sum.ftx) * 0.45 + gauss(st) * 1.5 * nz));   // ftx: missed free throws, about half of them live
     var orebN = B.orebN, tovN = B.tovN;
-    var stlN = Math.max(0, Math.round(O.tovN * 0.56 + gauss(st) * 1.2));
-    var astN = Math.max(0, Math.round(B.sum.fgm * 0.63 + gauss(st) * 2.5));
+    var stlN = Math.max(0, Math.round(O.tovN * 0.56 + gauss(st) * 1.2 * nz));
+    var astN = Math.max(0, Math.round(B.sum.fgm * 0.63 + gauss(st) * 2.5 * nz));
     if (my) {   // yours came from the game itself
       var mr = M.reb || 0, mo = Math.min(mr, Math.round(mr * 0.22 + (rnd(st) < 0.3 ? 1 : 0) * (mr > 0 ? 1 : 0)));
       my.oreb = mo; my.dreb = mr - mo; my.ast = M.ast || 0; my.stl = M.stl || 0; my.blk = M.blk || 0;
@@ -3977,8 +4003,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function avgSmart(lines) { var s = 0, m = 0; lines.forEach(function (L) { s += ToolsMod().off(L.pl).iq * L.min; m += L.min; }); return m ? s / m : 0; }
   function boxSummary(st, B) {   // offensive rebounds and turnovers decided before phase 2
     var side = B.side, plan = side.plan, miss = B.sum.fga - B.sum.fgm, hd = (avgTrait(side.list.slice(0, 8), 'hustle') - 50);
-    B.orebN = Math.max(0, Math.round(miss * (0.235 + ((plan && plan.crash) || 0) * 0.03 + hd * 0.003) + gauss(st) * 1.5));
-    B.tovN = Math.max(4, Math.round(12.5 - avgSmart(B.lines) * 3 + gauss(st) * 2.6));   // v107: a smart team keeps the ball
+    var part = side.part == null ? 1 : side.part, nz = Math.sqrt(part);   // v132: the rest of a watched game is only a part of one
+    B.orebN = Math.max(0, Math.round(miss * (0.235 + ((plan && plan.crash) || 0) * 0.03 + hd * 0.003) + gauss(st) * 1.5 * nz));
+    B.tovN = Math.max(Math.round(4 * part), Math.round((12.5 - avgSmart(B.lines) * 3) * part + gauss(st) * 2.6 * nz));   // v107: a smart team keeps the ball
   }
   // one game, both teams. a/b: { t, pts, known, myLine (you, or null), plan }; returns lines per side
   // a game played live: seconds on the floor { id: seconds } become whole minutes that add up to the game's length
@@ -4006,6 +4033,76 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     boxPhase2(st, A, B);
     boxPhase2(st, B, A);
     return { a: A.lines, b: B.lines };
+  }
+  // ---- v132: simming the rest of a game that was being watched or played live (Shine: "when I watch a game for like 2 minutes
+  // and I sim it, it makes players have crazy stat lines"). The rest is a season-simulator game, never the live engine run to
+  // the end at 12-minute quarters: that one kept the ten starters on the floor for 48 minutes and fed one man (70 a night).
+  // What was seen stays: every point, board and assist of it. It only counts for the minutes it really took.
+  //
+  // liveAt: where a live game stands in a full-length one. A 3-minute quarter that is half over is half a 12-minute one, so
+  // there are minutes nobody saw. They are played at the league's pace, and the lead grows with the square root of the
+  // length (as in match.js), not with the length: 9-0 after two minutes is a good start, not 36-0.
+  function liveAt(st, a, b, L) {
+    var q = L.qlen || 720, oq = Math.max(60, Math.round(q * 5 / 12)), over = L.quarter > 4, ot = over ? Math.max(1, L.quarter - 4) : 0;
+    var seen = over ? 4 * q + (ot - 1) * oq + (oq - L.clock) : (L.quarter - 1) * q + (q - L.clock);
+    var at = over ? 2880 + (ot - 1) * 300 + (1 - L.clock / oq) * 300 : seen / (4 * q) * 2880, full = 2880 + ot * 300;
+    seen = clamp(seen, 0, full); at = clamp(at, seen, full);
+    var pace = (coachStyle(a).pace * planPace(st, a) + coachStyle(b).pace * planPace(st, b)) / 2;
+    var fill = 98 * pace / 2880 * (at - seen), lead = (L.score[0] - L.score[1]) * (Math.sqrt(at / Math.max(1, seen)) - 1) / 2;
+    if (over) lead = 0;   // it was level after four quarters
+    return { seen: seen, at: at, full: full, ot: ot, pace: pace, a: L.score[0] + Math.max(0, Math.round(fill + lead)), b: L.score[1] + Math.max(0, Math.round(fill - lead)) };
+  }
+  // the rest of a game between two league teams that was only being watched. L: { score: [home, away], quarter, clock, qlen,
+  // players: [{ id, team: 0 home / 1 away, line, sec }] }. Nothing is recorded here: cmWatched / playSlateGame take `box`, so
+  // the box score on the screen is the one that goes in the books.
+  var LIVE_KEYS = ['pts', 'oreb', 'reb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta'];
+  function simRestOfGame(st, homeId, awayId, L, seed) {
+    var a = team(st, homeId), b = team(st, awayId); if (!a || !b || a === b || !L) return null;
+    var rng0 = st.rng; st.rng = (seed == null ? Math.floor(Math.random() * 4294967296) : seed) >>> 0;   // its own dice: an exhibition changes nothing in the save
+    try {
+      var N = liveAt(st, a, b, L), w = 1 - N.at / N.full, len = N.full / 2880, g = simGame(st, a, b, true);
+      // the rest of the score: the favourite's edge goes with the time left, the luck of the night with its square root
+      var edge = (2 * simOdds(st, a, b, true) - 1) * (7.4 + Math.abs(a.rating - b.rating) * 0.25), tot = (g.a + g.b) * w * len;
+      var mar = edge * w + (g.a - g.b - edge) * Math.sqrt(w);
+      var sa = N.a + Math.max(0, Math.round((tot + mar) / 2)), sb = N.b + Math.max(0, Math.round((tot - mar) / 2));
+      if (sa === sb) { if (chance(st, simOdds(st, a, b, true))) sa += 2; else sb += 2; }
+      var part = 1 - N.seen / N.full, margin = Math.abs(sa - sb), G = N.full / 60, live = [{}, {}];
+      (L.players || []).forEach(function (p) { if (live[p.team]) live[p.team][p.id] = p; });
+      var side = function (t, k, pts) {
+        var S = { t: t, pts: pts, plan: teamPlan(st, t), list: t.roster.slice(), starters: startersOf(t.roster, null), part: part };
+        // the minutes still to play: each man's for the whole night, less what he has played. Who sat until now plays more
+        var mins = rotation(st, S.list, S.starters, G, 0, margin, null).mins, room = G * part, need = 5 * room, sum = 0, i, f;
+        S.list.forEach(function (x) { var l = live[k][x.id]; mins[x.id] = clamp((mins[x.id] || 0) - (l ? (l.sec || 0) / 60 : 0), 0, room); });
+        for (i = 0; i < 12; i++) {
+          sum = 0; S.list.forEach(function (x) { sum += mins[x.id]; });
+          if (sum <= 0 || Math.abs(sum - need) < 0.01) break;
+          f = need / sum; S.list.forEach(function (x) { mins[x.id] = Math.min(room, mins[x.id] * f); });
+        }
+        S.given = mins; return S;
+      };
+      var A = boxPhase1(st, side(a, 0, sa - L.score[0]), 5 * G, margin), B = boxPhase1(st, side(b, 1, sb - L.score[1]), 5 * G, margin);
+      boxSummary(st, A); boxSummary(st, B); boxPhase2(st, A, B); boxPhase2(st, B, A);
+      var box = {}, lines = [A, B].map(function (X, k) {
+        var sec = {}, whole;
+        X.lines.forEach(function (l) {
+          var p = live[k][l.id]; sec[l.id] = l.min * 60 + (p ? p.sec || 0 : 0);
+          if (p && p.line) LIVE_KEYS.forEach(function (key) { l[key] += p.line[key] || 0; });
+        });
+        whole = floorMinutes(X.side.list, sec) || {}; X.lines.forEach(function (l) { l.min = whole[l.id] || 0; });
+        box[X.side.t.id] = X.lines.filter(function (l) { return l.min > 0; }).map(function (l) { return [l.id].concat(lineArr(l)); });
+        return X.lines.filter(function (l) { return l.min > 0; });
+      });
+      return { home: sa, away: sb, ot: N.ot, from: [N.a, N.b], lines: { home: lines[0], away: lines[1] }, box: box };
+    } finally { st.rng = rng0; }
+  }
+  // a finished box score in its compact form (rows of [id, ...STAT_KEYS]) back into the lines gameBox makes, or null
+  function boxLines(box, t, pts) {
+    var rows = box && box[t.id]; if (!Array.isArray(rows) || !rows.length) return null;
+    var sum = 0, out = rows.map(function (r) {
+      var x = t.roster.filter(function (p) { return p.id === r[0]; })[0], l = { pl: x, id: r[0] }; if (!x) return null;
+      STAT_KEYS.forEach(function (k, i) { l[k] = +r[i + 1] || 0; }); l.dreb = l.reb - l.oreb; sum += l.pts; return l;
+    });
+    return sum === pts && out.every(Boolean) ? out : null;
   }
   function meBoxEntry(st) {
     var p = st.player;
@@ -4073,9 +4170,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return lines.map(function (L) { var x = L.pl; return [x.id, x.name, normPos(x.pos || x.position), x.number].concat(lineArr(L)); });
   }
   // AI vs AI: called by simWeek / simMatch
-  function recordAIGame(st, a, b, r, aHome, po) {
+  function recordAIGame(st, a, b, r, aHome, po, box) {   // box: the one that was on the screen (simRestOfGame), if there is one
     try {
-      var bx = gameBox(st, { t: a, pts: r.a }, { t: b, pts: r.b }, 0);
+      var la = boxLines(box, a, r.a), lb = boxLines(box, b, r.b), bx = la && lb ? { a: la, b: lb } : gameBox(st, { t: a, pts: r.a }, { t: b, pts: r.b }, 0);
       recordSide(st, a, bx.a, b, aHome, r.a, r.b, po);
       recordSide(st, b, bx.b, a, !aHome, r.b, r.a, po);
       if (st._cap) st._cap.push({ a: a.id, b: b.id, home: aHome ? 1 : 0, sa: r.a, sb: r.b, po: po ? 1 : 0, top: [capTop(bx.a), capTop(bx.b)], tm: [capTeam(bx.a), capTeam(bx.b)] });
@@ -5594,11 +5691,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       st._cap = [];
       var slk = (weekSlate(st) || {}).key, w = st.commish.mine;   // tonight's other games (some may already be watched)
       var r = w && w.n === (st.commish.n || 0) ? (w.a === me.id ? { a: w.sa, b: w.sb, aWin: w.sa > w.sb } : { a: w.sb, b: w.sa, aWin: w.sb > w.sa }) : simGame(st, me, op, g.home);
-      delete st.commish.mine;
+      var wbox = w && w.n === (st.commish.n || 0) ? w.box : null; delete st.commish.mine;
       var gm = st.schedule[g.week - 1], e = curEntry(st);
       gm.played = true; gm.result = { us: r.a, them: r.b, win: r.aWin, myPts: 0, sat: true };
       if (r.aWin) { me.w++; op.l++; e.w++; } else { me.l++; op.w++; e.l++; }
-      recordAIGame(st, me, op, r, g.home, false);
+      recordAIGame(st, me, op, r, g.home, false, wbox);
       simWeek(st, [me.id, op.id], slk);
       st.slate = null;
       out.games = st._cap; delete st._cap;
@@ -5658,26 +5755,26 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return out;
   }
   // a game the commissioner watched: the score he saw is the real result
-  function cmWatched(st, idx, homeScore, awayScore) {
+  function cmWatched(st, idx, homeScore, awayScore, box) {
     var gs = cmTonight(st), x = gs.filter(function (q) { return String(q.idx) === String(idx); })[0];
     if (!x || x.done) return false;
     homeScore = Math.round(+homeScore) || 0; awayScore = Math.round(+awayScore) || 0;
     if (homeScore === awayScore) homeScore++;
     var n = st.commish.n || 0;
-    if (idx === 'm') st.commish.mine = { n: n, a: x.home.id, b: x.away.id, sa: homeScore, sb: awayScore };
+    if (idx === 'm') st.commish.mine = { n: n, a: x.home.id, b: x.away.id, sa: homeScore, sb: awayScore, box: box || undefined };
     else if (String(idx).charAt(0) === 'p') {
       var m = poList(st.playoff)[+String(idx).slice(1)]; if (!m || m.winner) return false;
       var aH = poHomeA(m), A = team(st, m.a), B = team(st, m.b), aIsHome = x.home.id === m.a;
       var r = { a: aIsHome ? homeScore : awayScore, b: aIsHome ? awayScore : homeScore }; r.aWin = r.a > r.b;
       var keep = st._cap; st._cap = [];
-      recordAIGame(st, A, B, r, aH, true);
+      recordAIGame(st, A, B, r, aH, true, box);
       poAddGame(m, r.a, r.b, aH);
       var po = st.commish.po && st.commish.po.n === n ? st.commish.po : (st.commish.po = { n: n, done: {}, res: {}, cap: {} });
       var k = m.a + ':' + m.b; po.done[k] = 1; po.res[k] = { h: x.home.id, v: x.away.id, hs: homeScore, vs: awayScore }; po.cap[k] = st._cap[0] || null;
       st._cap = keep; if (!keep) delete st._cap;
     } else {
       var gm = (weekSlate(st) || {}).games[+idx]; if (!gm) return false;
-      playSlateGame(st, +idx, gm[2] ? { a: homeScore, b: awayScore } : { a: awayScore, b: homeScore });
+      playSlateGame(st, +idx, gm[2] ? { a: homeScore, b: awayScore } : { a: awayScore, b: homeScore }, box);
     }
     save(st);
     return true;
@@ -5953,7 +6050,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     restDay: restDay, buy: buy, startGame: startGame, seasonOver: seasonOver, seasonSummary: seasonSummary,
     mvpLadder: mvpLadder, seasonReady: seasonReady, endRegularSeason: endRegularSeason, releasePlayoffs: releasePlayoffs,
     offers: offers, signOffer: signOffer, startNextSeason: startNextSeason,
-    archetypeOf: archetypeOf, potentialOf: potentialOf, exhibition: exhibition, setMyTend: setMyTend, attrCap: attrCap, previewAttrs: previewAttrs, teamRoster: teamRoster, leagueLeaders: leagueLeaders,
+    archetypeOf: archetypeOf, potentialOf: potentialOf, exhibition: exhibition, simRestOfGame: simRestOfGame, setMyTend: setMyTend, attrCap: attrCap, previewAttrs: previewAttrs, teamRoster: teamRoster, leagueLeaders: leagueLeaders,
     // extras (not in contract, optional for UI)
     kit: kit, timingFor: timingFor, GameSession: GameSession, ovrFor: ovrFor, jobsOf: jobsOf, roundOut: roundOut, shapeOvr: shapeOvr, physicals: physicals, buildOf: buildOf, weightForBuild: weightForBuild, fmtHeight: fmtHeight, fmtWeight: fmtWeight,
     findPlayer: findPlayer, groupOf: groupOf, capFor: capFor,
