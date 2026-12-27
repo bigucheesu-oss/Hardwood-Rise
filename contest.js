@@ -197,7 +197,7 @@
     c._ballsTick(dt);
     c.players.forEach(function (p) { if (p !== (c.turn && c.turn.p)) { p.t += dt; p.pose = 'idle'; p.frame = Math.floor(p.t * 3) % 4; } });
     var T = c.turn; if (!T) return;
-    var p = T.p;
+    var p = T.p; p.jq = null;
     p.vy -= 20 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; }
     T.t += dt;
     var live = T.st !== 'intro' && T.st !== 'end' && T.st !== 'over';
@@ -262,7 +262,12 @@
     T.st = 'shot'; T.t = 0;
     T.A = { jumped: false, rel: false, user: this._userOn(p), gT: 0.2, top: 0.5 };
   };
+  // v128 the same worked-out jumpshot as in a game (Match.jumpClock)
   CP._shotTick = function (p, T, dt) {
+    var A = T.A, M = HR.Match; this._shotTick0(p, T, dt);
+    if (M && M.jumpClock && T.A === A && T.st === 'shot' && p.pose === 'shoot') M.jumpClock(p, A.js || (A.js = {}), { t: T.t, up: A.gT, out: A.top, rel: A.rel, g: 20 }, dt);
+  };
+  CP._shotTick0 = function (p, T, dt) {
     var c = this, A = T.A; c._face(p);
     p.pose = 'shoot';
     if (T.t < A.gT) p.frame = 0;
@@ -291,7 +296,8 @@
     }
     var make = c.R() < pr;
     T.att++;
-    var hx = HX, ax = p.x + p.fx * 0.2, az = p.z + p.fz * 0.2, ay = p.h + 0.25 + p.y, d = hyp(hx - p.x, p.z);
+    var hx = HX, ax = p.x + p.fx * 0.2, az = p.z + p.fz * 0.2, ay = p.h + 0.25 + p.y, JH = A.js && HR.Match && HR.Match.jumpHand ? HR.Match.jumpHand(p.hIn, A.js.ta) : null, d = hyp(hx - p.x, p.z);
+    if (JH) { ax = p.x + p.fx * JH[1] - p.fz * JH[0]; az = p.z + p.fz * JH[1] + p.fx * JH[0]; ay = p.y + JH[2]; }   // v128 from his fingertips
     var miss = make ? null : { side: c.R() < 0.5 ? -1 : 1, long: c.R() < 0.55 };
     var tx = hx, tz = 0;
     if (miss) { var ux = (hx - ax) / (d || 1), uz = -az / (d || 1); tx = hx + ux * (miss.long ? 0.2 : -0.24) - uz * miss.side * 0.12; tz = uz * (miss.long ? 0.2 : -0.24) + ux * miss.side * 0.12; }
