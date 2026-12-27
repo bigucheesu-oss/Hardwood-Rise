@@ -7049,6 +7049,75 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   var ftvReady = MP._ftReady;
   MP._ftReady = function () { var m = this, on = m.ftS && m.ftS.by; return on && (busy(on) || on.hit) && (!m.adm || m.adm.total < 12) ? false : ftvReady.call(m); };
 
+  // ------------------------------------------------------------------ v128 (Shine): THE JUMPSHOT, AND SHOTS OFF THE RUN
+  // "smoother more realistic jumpshot animation and make it look more realistic when shooting off the run, right now the momentum
+  // stays but its still the same jumpshot animation". Only what you see: when it goes up, when it leaves and whether it drops are
+  // decided where they always were. p.jq is the moment he is in, for whoever draws him (HR.Sprites.jumper): two clocks, his legs
+  // (tl) and his arms (ta), in seconds of a usual jumper, because it can leave his hand early or late in the same jump. One rule
+  // for everybody, from his height, his speed and the way he was going when he picked the ball up.
+  var J_UP = 0.24, J_OUT = 0.52, J_DOWN = 0.76, J_END = 1.32, DRIB = { dribble: 1, dribwalk: 1, dribrun: 1, handle: 1, drive: 1, drivef: 1, cross: 1, hesi: 1, stepback: 1, sizeup: 1, signal: 1 };
+  // o: t how long he has been in it, up when he leaves the floor (null: he stays on it), out when the ball should leave his hand,
+  // rel it has left, g the pull that brings him down
+  function jumpClock(p, J, o, dt) {
+    if (o.up == null) {         // a free throw: he sits into it, waits, and goes
+      if (!o.rel) J.ta = J.tl = o.t < 0.45 ? o.t / 0.45 * 0.1 : Math.min(0.44, 0.1 + (o.t - 0.45) * 2.2);
+    } else {
+      if (!J.up && !(o.t >= o.up && (p.y > 0 || p.vy > 0))) J.tl = Math.min(1, o.t / o.up) * J_UP;
+      else {
+        if (!J.up) { J.up = o.t; J.air = Math.max(0.2, 2 * (p.vy + o.g * dt) / o.g); }
+        if (J.land == null && p.y <= 0 && o.t > J.up + 0.1) J.land = o.t;
+        J.tl = J.land == null ? J_UP + (J_DOWN - J_UP) * Math.min(1, (o.t - J.up) / J.air) : J_DOWN + o.t - J.land;
+      }
+      if (!o.rel) J.ta = o.t < o.up ? o.t / o.up * J_UP : Math.min(J_OUT - 0.015, J_UP + (J_OUT - J_UP) * (o.t - o.up) / Math.max(0.05, o.out - o.up));
+    }
+    if (o.rel) {   // let go short of the top: the arm still goes all the way through, only quicker
+      if (J.t1 == null) J.t1 = J.ta; J.ta += dt * (J.ta < J_OUT ? Math.max(1, (J_OUT - J.t1) / 0.06) : 1); if (o.up == null) J.tl = J.ta;
+    }
+    J.ta = Math.min(J.ta, J_END); J.tl = Math.min(J.tl, J_END);
+    return p.jq = { tl: J.tl, ta: J.ta, run: J.run || 0, go: J.go || null, back: J.back || 0, ft: o.up == null ? 1 : 0, drib: J.drib || 0, first: J.first || 0, ball: o.rel ? 0 : 1 };
+  }
+  // where the ball is in his hands at that moment (the same points HR.Sprites draws it at): along his right, out in front, off the floor
+  function jumpHand(hIn, ta) {
+    var A = 21 + (hIn - 78) * 0.45, k = clamp(ta, 0.24, J_OUT), up = k < 0.34 ? lerp(0.1, 0.6, (k - 0.24) / 0.1) : k < 0.42 ? lerp(0.6, 0.78, (k - 0.34) / 0.08) : lerp(0.78, 1.18, (k - 0.42) / 0.1);
+    return [0.39 * A * PXM, 0.34 * A * PXM, (hIn - 32.5 + up * A) * PXM];
+  }
+  Match.jumpClock = jumpClock; Match.jumpHand = jumpHand;
+  // and how far that is from where the engine starts the flight: the picture of the ball starts in his hand and is back on its line at the rim (shot.off, scene.js)
+  function fromHand(p, b, ta) { var H = jumpHand(p.hIn || 78, ta), r = rightOf([p.fx, p.fz]); b.shot.off = [p.x + p.fx * H[1] + r[0] * H[0] - b.x, p.y + H[2] - b.y, p.z + p.fz * H[1] + r[1] * H[0] - b.z]; }
+  var jsRel = MP._releaseShot;
+  MP._releaseShot = function (p) {
+    var A = p.act, J = A && A.js; jsRel.call(this, p);
+    if (J && A.kind === 'jumper' && !A.hook && this.ball.shot && this.ball.shot.by === p) fromHand(p, this.ball, J.ta);
+  };
+  var jsFt = MP._ftRelease;
+  MP._ftRelease = function (p) { var J = p.act && p.act.js; jsFt.call(this, p); if (J && this.ball.shot && this.ball.shot.ft) fromHand(p, this.ball, J.ta); };
+  var jsAnim = MP._anim;
+  MP._anim = function (p, dt) {
+    var m = this, A = p.act, was = p.pose, fx0 = [p.fx, p.fz], hand = (p.out || p.hand || 1) < 0 ? -1 : 1, ph = ((p.phase || 0) % 1 + 1) % 1; jsAnim.call(m, p, dt); p.jq = null;
+    if (!A || p.act !== A || p.tq) return;
+    if (A.type === 'ft') { jumpClock(p, A.js || (A.js = {}), { t: A.t, up: null, rel: A.rel }, dt); return; }
+    if (A.type !== 'shot' || A.kind !== 'jumper' || A.hook) return;
+    var gT = A.gT || J_UP, J = A.js;
+    if (!J) {
+      J = A.js = { drib: DRIB[was] ? hand : 0, back: A.fade ? 1 : 0, first: ph < 0.5 ? 1 : 0 };
+      var v = A.dv && !A.fade ? hyp(A.dv[0], A.dv[1]) : 0;
+      if (v > 0.8) {   // the floor he will cover before he goes up, in his own leg lengths, and which foot he plants last: the one on the side he is going
+        J.go = [A.dv[0] / v, A.dv[1] / v]; J.run = v * (1 - Math.exp(-2.2 * gT)) / 2.2 / ((15 + Math.round(((p.hIn || 78) - 64) * 0.6)) * PXM);
+        var f = A.face || [p.fx, p.fz], sd = J.go[0] * -f[1] + J.go[1] * f[0]; if (Math.abs(sd) > 0.35) J.first = sd > 0 ? 1 : 0;
+      }
+    }
+    var q = jumpClock(p, J, { t: A.t, up: gT, out: A.relT || J_OUT, rel: A.rel, g: 20 }, dt), to = m._toRim(p);
+    // squaring up: his shoulders come round to the rim over the gather, and out of the post the whole man turns, over the shoulder
+    // away from the nearest defender, and is still finishing it on the way up
+    if (J.a0 == null) {
+      J.a0 = Math.atan2(fx0[1], fx0[0]); J.da = angTo(J.a0, to);
+      if (Math.abs(J.da) > 2.4) { var n = null, nd = 9; m.all.forEach(function (d) { var l = d.team !== p.team ? hyp(d.x - p.x, d.z - p.z) : 9; if (l < nd) { nd = l; n = d; } }); var sg = n ? (n.x - p.x) * -to[1] + (n.z - p.z) * to[0] : 0; J.sg = Math.abs(sg) > 0.1 ? (sg > 0 ? -1 : 1) : hand; }
+    }
+    var da = angTo(J.a0, to); if (J.sg && da * J.sg < 0) da += J.sg * 2 * Math.PI;
+    var u = clamp(q.tl / (Math.abs(J.da) > 1.6 ? 0.38 : J_UP), 0, 1), an = J.a0 + da * u * u * (3 - 2 * u); q.face = [Math.cos(an), Math.sin(an)];
+  };
+  function angTo(a, f) { var d = Math.atan2(f[1], f[0]) - a; return Math.atan2(Math.sin(d), Math.cos(d)); }
+
   Match.NF = NF; Match.HX = HX; Match.COURT = { HX: HX, BASE: BASE, SIDE: SIDE, R3: R3, C3Z: C3Z, FTD: FTD, LANE_L: LANE_L, LANE_W: LANE_W }; Match.contestLabel = contestLabel;
   HR.Match = Match;
   if (typeof module !== 'undefined' && module.exports) module.exports = Match;

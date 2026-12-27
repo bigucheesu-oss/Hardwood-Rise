@@ -760,7 +760,7 @@ function rig(D, P) {
   // further than the hips (a deep lean / bend)
   const S = [-1, 1], ox = P.x || 0, oy = (P.y || 0) + (P.c || 0), hxs = P.hx || 0, oyS = oy + (P.tl || 0);
   const hipY = D.hipY + oy, head = [CX - 7 + ox + (P.hdx || 0), D.headTop + oyS + (P.hd || 0)];   // hd: the head sinks forward of the shoulders
-  const hips = S.map(s => [CX + hxs + s * D.hx, hipY]);
+  const hips = S.map((s, i) => [CX + hxs + (P.hp ? P.hp[i] : s * D.hx), hipY]);   // v128 hp: turned hips, seen part side-on
   const shs = S.map(s => [CX + ox + s * D.sx, D.shY + oyS + 0.5 + D.armW / 2]);
   const legs = S.map((s, i) => {
     const hip = hips[i], lift = P.lift ? P.lift[i] : 0, fx = P.fx ? P.fx[i] : 0;
@@ -772,7 +772,7 @@ function rig(D, P) {
     if (P.run) { const t = D.thighLen / D.legLen; knee = [hip[0] + (ax - hip[0]) * t, hip[1] + (ay - hip[1]) * t]; }
     else knee = ik(hip, [ax, ay], D.thighLen, D.shinLen, s * (P.kd ? P.kd[i] : 1), (P.kn === undefined ? 0.35 : P.kn) * (P.kb ? P.kb[i] : 1));   // kd: -1 bends the knee inward (a crossing step); kb: how far each knee bends, below 0 = inward (v18.2, blends smoothly)
     if (P.kp && P.kp[i]) knee = [hip[0] + P.kp[i][0], hip[1] + P.kp[i][1]];   // kp: a knee placed by hand (pose lab)
-    return { hip, knee, ank: [ax, ay], s, sole: P.sole ? P.sole[i] : 0 };
+    return { hip, knee, ank: [ax, ay], s, sole: P.sole ? P.sole[i] : 0, toe: P.toe ? P.toe[i] : null };
   });
   const bs = P.ball; let ball = null, arms = null;
   const placeBall = () => {
@@ -816,6 +816,7 @@ function rig(D, P) {
     }
     // a hanging arm stays nearly straight (no bowed-out elbows); raised / reaching arms bend
     const rd = (ty - A[1]) / len, e = ik(A, [tx, ty], len / 2, len / 2, s, rd > 0.62 ? 0.3 : rd > 0.38 ? 0.3 + (0.62 - rd) / 0.24 * 0.6 : 0.9);
+    if (hs.e) { e[0] = hs.e[0]; e[1] = hs.e[1]; }   // v128 an elbow worked out by the pose
     e[0] = clamp(e[0], ar + 0.51, W - ar - 0.51); e[1] = Math.max(e[1], ar + 0.51);
     return { s: A, e, h: [tx, ty], ly, side: s, top: clamp(D.shY + oyS, 0, D.H - 1), gap, dir: d ? [dx / d, dy / d] : [0, 0] };
   });
@@ -1217,8 +1218,23 @@ function drawLegs(b, R, fit, sk, D, lo) {
   R.legs.forEach(l => drawLeg(b, l, fit, sk, D));
   if (!fit.pbag) R.legs.forEach(l => drawShoe(b, l, fit));
 }
+// v128 a shoe turned the way the foot points: d the toe to the right (1) or left (-1) of the picture, or toward / away from
+// the camera (0, aw); dn 0 flat on the floor .. 1 hanging off a pointed foot
+function shoeAt(m, ax, ay, T) {
+  const d = T.d, R = (x0, y, w) => rect(m, d < 0 ? ax - x0 - w : ax + x0, ay + y, w, 1);   // rows, written for a toe to the right
+  if (d) {
+    if (T.dn < 0.35) { R(-2, 1, 4); R(-2, 2, 5); R(-2, 3, 7); R(-2, 4, 7); }
+    else if (T.dn < 0.8) { R(-2, 0, 4); R(-2, 1, 5); R(-1, 2, 5); R(0, 3, 5); R(2, 4, 3); }
+    else { R(-2, 0, 4); R(-2, 1, 4); R(-1, 2, 4); R(-1, 3, 4); R(0, 4, 4); R(1, 5, 2); }
+  } else if (T.dn < 0.35) { rect(m, ax - 2, ay + 1, 4, 1); rect(m, ax - 3, ay + 2, 6, 3); }
+  else { rect(m, ax - 2, ay, 4, 5); rect(m, ax - 1, ay + 5, 2, 1); }
+}
 function drawShoe(b, L, fit) {
   const ax = Math.round(L.ank[0]), ay = Math.round(L.ank[1]), s = L.s, m = new Mask(b.w, b.h);
+  if (L.toe && (L.toe.d || L.toe.dn >= 0.35)) {
+    shoeAt(m, ax, ay, L.toe); const up = hx(fit.shoes), sole = hx(fit.sole), un = !L.toe.d && L.toe.aw;
+    part(b, m, up, 0, (x, y) => un ? (y >= ay + 3 ? sole : up) : !m.g(x, y + 1) ? sole : up, 1); return;
+  }
   if (L.sole) {   // v91 pushed off and swinging through: from behind you see the bottom of the shoe, the toe hanging down
     rect(m, ax - 2, ay, 4, 6); rect(m, ax - 1, ay + 6, 2, 1);
     const up = hx(fit.shoes), sole = hx(fit.sole);
@@ -1631,7 +1647,7 @@ function personSide(L, fit, P, extra) {
     if (d > D.legLen) { ax = hip[0] + dx / d * D.legLen; ay = hip[1] + dy / d * D.legLen; }
     ax = Math.round(ax); ay = Math.round(ay);
     const knee = P.kp && P.kp[i] ? [hip[0] + P.kp[i][0], hip[1] + P.kp[i][1]] : ik(hip, [ax, ay], D.thighLen, D.shinLen, 1, t[1] > 0 ? 1 : 0.4);
-    return { hip: [hip[0] + (i ? 0 : -1), hip[1]], knee, ank: [ax, ay], s: 1, far: !i };
+    return { hip: [hip[0] + (i ? 0 : -1), hip[1]], knee, ank: [ax, ay], s: 1, far: !i, toe: P.toe ? P.toe[i] : null };
   });
   // arms: elbow bends back
   const arms = P.ah.map((t, i) => {
@@ -1640,7 +1656,7 @@ function personSide(L, fit, P, extra) {
     const dx = tx - A[0], dy = ty - A[1], d = Math.hypot(dx, dy);
     if (d > D.armLen) { tx = A[0] + dx / d * D.armLen; ty = A[1] + dy / d * D.armLen; }
     tx = clamp(tx, 3, W - 3); ty = clamp(ty, 3, D.H - 3);
-    const e = ik(A, [tx, ty], D.armLen / 2, D.armLen / 2, -1, 0.9);
+    const e = P.ep ? [A[0] + P.ep[i][0], A[1] + P.ep[i][1]] : ik(A, [tx, ty], D.armLen / 2, D.armLen / 2, -1, 0.9);
     return { s: A, e, h: [tx, ty], side: 1, top: clamp(shY, 0, D.H - 1), far: !i };
   });
   let ball = null;
@@ -1660,7 +1676,8 @@ function personSide(L, fit, P, extra) {
     // shoe, toe forward; tipped up when the foot is in the air behind
     const ax = l.ank[0], ay = l.ank[1], up = hx(f.shoes), sole = far ? dk(hx(fit.sole)) : hx(fit.sole), sm = new Mask(b.w, b.h);
     const air = ay < D.ankleY - 1, back = ax < cx - 2;
-    if (air && back) { rect(sm, ax - 2, ay, 4, 3); rect(sm, ax - 3, ay + 2, 3, 2); }
+    if (l.toe) shoeAt(sm, ax, ay, l.toe);
+    else if (air && back) { rect(sm, ax - 2, ay, 4, 3); rect(sm, ax - 3, ay + 2, 3, 2); }
     else { rect(sm, ax - 2, ay + 1, 4, 2); rect(sm, ax - 2, ay + 3, 7, 2); }
     part(b, sm, up, 0, (x, y) => (!sm.g(x, y + 1) ? sole : up), 1);
   };
@@ -2892,6 +2909,167 @@ function finish(look, kit, q, view) {
   W = 56; CX = 28; TOP = 16;
   try { const fit = fitFor(L, K); c = toCanvas(side ? personSide(L, fit, finS(Q), {}) : person(L, fit, finP(Q), back ? { back: true } : null)); c.near = side ? 0 : NEAR; }
   catch (e) { if (typeof console !== 'undefined') console.warn('HR.Sprites.finish', e); c = null; }
+  finally { W = 40; CX = 20; TOP = 0; }
+  if (!c) return null;
+  if (hcache.size > 700) hcache.delete(hcache.keys().next().value);
+  hcache.set(key, c); return c;
+}
+
+// ---------------------------------------------------------------- v128 the jumpshot (Shine: "smoother more realistic jumpshot
+// animation and make it look more realistic when shooting off the run ... their legs more turned and out")
+// It was four drawings, and a shot on the run was the same four sliding sideways. Now it is one movement worked out from the
+// body: down into the dip, up through his legs into the set point over the shooting shoulder, off the fingertips at the top,
+// the wrist through, down on both feet, and the hands come down. On the run the last two steps are the plant: the back foot,
+// then the lead foot out in front of him, hips still turned the way he was going while his shoulders square up; in the air
+// that lead leg kicks out ahead of him, the other one trails behind it bent, his chest stays back over them, and he lands
+// lead foot first. Every joint is a point in space and is turned to whichever side the camera is on.
+//   tl / ta  where his legs / his arms are in it, in seconds of a usual jumper: 0 the ball comes up, 0.24 he leaves the floor,
+//            0.52 it leaves his hand, 0.76 he lands, 1.32 his hands are down (two clocks: it can be let go early or late)
+//   run      how much floor he covers in the gather, in leg lengths (0 standing still)      go    the way he is travelling
+//   face     the way he is facing. Both are angles on the screen: 0 straight away from the camera, a quarter turn = to the right
+//   back     a fadeaway: up off a push backwards, the knee on his shooting side up          ft    a free throw: he stays on the floor
+//   drib     it came off the dribble: 1 out of his right hand, -1 his left, 0 a catch       first the foot he plants first (0 his right)
+//   ball     it is still in his hands
+const JT = { up: 0.24, rel: 0.52, land: 0.76, end: 1.32 };
+// a smooth line through [time, value, ...] points: no corner at any of them, and it never swings past one
+function flow(K, t) {
+  const n = K.length, w = K[0].length - 1, one = w === 1; if (t <= K[0][0]) return one ? K[0][1] : K[0].slice(1); if (t >= K[n - 1][0]) return one ? K[n - 1][1] : K[n - 1].slice(1);
+  let i = 0; while (K[i + 1][0] < t) i++;
+  const a = K[i], b = K[i + 1], z = K[i - 1], y = K[i + 2], h = b[0] - a[0], u = (t - a[0]) / h, u2 = u * u, u3 = u2 * u, o = [];
+  for (let j = 1; j <= w; j++) {
+    const s = (b[j] - a[j]) / h, sa = z ? (a[j] - z[j]) / (a[0] - z[0]) : 0, sb = y ? (y[j] - b[j]) / (y[0] - b[0]) : 0;
+    const ma = sa * s > 0 ? 2 * sa * s / (sa + s) : 0, mb = sb * s > 0 ? 2 * sb * s / (sb + s) : 0;
+    o.push((2 * u3 - 3 * u2 + 1) * a[j] + (u3 - 2 * u2 + u) * h * ma + (3 * u2 - 2 * u3) * b[j] + (u3 - u2) * h * mb);
+  }
+  return one ? o[0] : o;
+}
+// two bones in space: the joint between them, bending toward pole
+function joint3(T, l1, l2, pole) {
+  let d = Math.hypot(T[0], T[1], T[2]) || 1e-3; const n = [T[0] / d, T[1] / d, T[2] / d]; d = clamp(d, Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.001);
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)), k = pole[0] * n[0] + pole[1] * n[1] + pole[2] * n[2], p = [0, 1, 2].map(j => pole[j] - k * n[j]), pl = Math.hypot(p[0], p[1], p[2]) || 1e-3;
+  return [0, 1, 2].map(j => n[j] * a + p[j] / pl * h);
+}
+const JUMP = {
+  // how far his hips are down (px on an average leg): the dip, up through the floor, soft on the landing
+  c: [[0, 2], [0.1, 5.8], [0.17, 3.8], [0.24, -0.6], [0.36, -1], [0.62, -0.8], [0.76, 0.2], [0.85, 4.4], [1, 2], [1.15, 1.2], [1.32, 1.4]],
+  cRun: [[0, 2.6], [0.08, 4.4], [0.15, 5.6], [0.24, 0], [0.36, -1], [0.62, -0.6], [0.76, 0.8], [0.87, 5], [1.04, 2.6], [1.18, 1.4], [1.32, 1.4]],
+  cFt: [[0, 1], [0.1, 3.6], [0.2, 2], [0.36, -0.6], [0.52, -1.2], [0.8, -1], [1, 0], [1.32, 0.6]],
+  // his shoulders ahead of his hips, px: along the way he faces standing still, along the way he is going on the run
+  lean: [[0, 1.4], [0.1, 3.4], [0.24, 0.8], [0.4, -0.4], [0.6, -0.4], [0.76, 0.6], [0.86, 2.2], [1.05, 0.8], [1.32, 0.8]],
+  leanRun: [[0, 3], [0.1, -1], [0.17, -2.4], [0.3, -2.2], [0.46, -3.8], [0.62, -2.8], [0.76, -0.4], [0.88, 1.6], [1.08, 0.4], [1.32, 0]],
+  leanBack: [[0, 0.5], [0.12, 0], [0.24, 3], [0.42, 5.4], [0.6, 5.6], [0.76, 3.4], [0.88, 0.6], [1.08, 0], [1.32, 0]],
+  // the feet, in leg lengths from the middle of his hips: how far ahead (the way he faces), how high. Right, then left
+  feet: [[[0, 0.06, 0], [0.24, 0.05, 0.07], [0.4, 0.06, 0.08], [0.56, 0.13, 0.08], [0.76, 0.17, 0], [1.32, 0.09, 0]], [[0, -0.05, 0], [0.24, -0.07, 0.07], [0.4, -0.1, 0.13], [0.56, 0, 0.12], [0.76, 0.06, 0], [1.32, -0.05, 0]]],
+  feetFt: [[[0, 0.06, 0], [0.2, 0.06, 0], [0.38, 0.06, 0.07], [0.8, 0.06, 0.07], [1.05, 0.06, 0], [1.32, 0.06, 0]], [[0, -0.05, 0], [0.2, -0.05, 0], [0.38, -0.05, 0.07], [0.8, -0.05, 0.07], [1.05, -0.05, 0], [1.32, -0.05, 0]]],
+  // a fade: he pushes off, the right knee comes up and out toward the rim, the left leg hangs long under it
+  feetBack: [[[0, 0.1, 0], [0.12, 0.22, 0.04], [0.24, 0.26, 0.14], [0.42, 0.46, 0.38], [0.6, 0.44, 0.3], [0.76, 0.26, 0.04], [0.86, 0.12, 0], [1.32, 0.09, 0]], [[0, -0.1, 0], [0.12, -0.2, 0.03], [0.24, 0.02, 0.05], [0.42, 0.16, 0.08], [0.6, 0.18, 0.06], [0.76, 0.06, 0], [1.32, -0.05, 0]]],
+  // on the run, once he is off the floor (ahead = the way he is going): the lead leg, and the one that trails it
+  lead: [[0.24, 0, 0.05], [0.34, 0.2, 0.1], [0.5, 0.5, 0.19], [0.64, 0.42, 0.11], [0.76, 0.2, 0]], trail: [[0.24, 0, 0.12], [0.36, -0.3, 0.3], [0.52, -0.16, 0.36], [0.66, -0.02, 0.2], [0.76, 0.04, 0.06]],
+  // the ball, in arm lengths from between his shoulders: toward his right, out in front, up
+  ball: [[0.08, 0.15, 0.5, -0.62], [0.14, 0.22, 0.46, -0.52], [0.24, 0.32, 0.4, 0.1], [0.34, 0.37, 0.32, 0.6], [0.42, 0.38, 0.26, 0.78], [0.52, 0.4, 0.36, 1.18]],
+  // from the ball to each hand while he has it: the shooting hand gets round under it, the other stays on the side of it
+  handS: [[0, 0.16, -0.08, 0.02], [0.14, 0.12, -0.1, -0.12], [0.3, 0.02, -0.08, -0.22], [0.42, 0, -0.1, -0.21], [0.52, 0, -0.04, -0.22]], handG: [[0, -0.19, 0, 0], [0.42, -0.2, 0.02, 0], [0.47, -0.22, 0.02, -0.06], [0.52, -0.27, 0.02, -0.2]],
+  // and after it has gone: the wrist goes through and the arm stays up there until he is down
+  armS: [[0.52, 0.41, 0.32, 0.96], [0.6, 0.41, 0.46, 0.88], [0.76, 0.42, 0.5, 0.82], [0.94, 0.44, 0.52, 0.7], [1.1, 0.5, 0.5, 0.02], [1.24, 0.5, 0.36, -0.6], [1.32, 0.5, 0.32, -0.7]],
+  armG: [[0.52, 0.14, 0.38, 0.98], [0.62, -0.1, 0.46, 0.74], [0.78, -0.32, 0.5, 0.3], [0.94, -0.48, 0.45, -0.25], [1.12, -0.5, 0.36, -0.62], [1.32, -0.5, 0.32, -0.7]]
+};
+// everything both views need, turned to the camera: [to the right of the screen, away from the camera, up], px
+function jumpBody(D, q) {
+  const t = q.tl, a = q.ta, Lg = D.legLen, k = Lg / 23, F = [Math.sin(q.face), Math.cos(q.face)], R = [F[1], -F[0]], G = [Math.sin(q.go), Math.cos(q.go)], cs = F[0] * G[0] + F[1] * G[1], RG = [G[1] * cs, -G[0] * cs];
+  const bk = q.back ? 1 : 0, run = q.ft || bk ? 0 : clamp(q.run, 0, 1.3), m = sstep(0.08, 0.75, run) * (1 - sstep(0.9, 1.16, t)), away = sstep(-0.2, -0.75, cs);   // away: drifting backwards, his legs kick out in front of him instead
+  const B = { legs: [], arms: [], ball: null };
+  B.c = (q.ft ? flow(JUMP.cFt, t) : lerpN(flow(JUMP.c, t), flow(JUMP.cRun, t), m)) * k;
+  const l0 = flow(JUMP.lean, t) * (1 - m) * (q.ft ? 0.6 : 1), l1 = flow(JUMP.leanRun, t) * m * lerpN(1, -0.7, away), lb = bk ? -flow(JUMP.leanBack, t) - l0 : 0;
+  B.lean = [(F[0] * (l0 + lb) + G[0] * l1) * k, (F[1] * (l0 + lb) + G[1] * l1) * k]; B.fwd = B.lean[0] * F[0] + B.lean[1] * F[1];
+  // his hips: turned the way he is going, and coming round under his shoulders
+  let yaw = Math.atan2(R[0] * G[0] + R[1] * G[1], cs); yaw = clamp(yaw, -1.4, 1.4) * m * (1 - away) * flow([[0, 1], [0.24, 0.86], [0.52, 0.72], [0.76, 0.5], [1, 0.1], [1.32, 0]], t);
+  const air = t > JT.up && t < JT.land ? Math.sin((t - JT.up) / (JT.land - JT.up) * Math.PI) : 0, on = Math.abs(cs) * m * (1 - away); yaw += (q.first ? 1 : -1) * 0.75 * air * on;   // straight ahead he opens up: his hips turn toward the lead leg and the legs split wide
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), HF = [F[0] * cy + R[0] * sy, F[1] * cy + R[1] * sy], HR_ = [HF[1], -HF[0]];
+  // the plant: x is how much of the gather's floor he has covered. A foot that is down stays where it landed while he goes over it
+  const x = u => run * (1 - Math.exp(-2.2 * u)) / (1 - Math.exp(-2.2 * JT.up)), am = Math.min(1, run / 0.8), leadI = 1 - q.first, st = JUMP[q.ft ? 'feetFt' : bk ? 'feetBack' : 'feet'];
+  const footRun = i => {
+    const g = Math.min(t, JT.up), T0 = 0.02, T1 = 0.12, fa = 0.4 * am, fb = 0.62 * am, la = fa - (x(JT.up) - x(T0)), lbf = fb - (x(JT.up) - x(T1)); let f, h;
+    if (i !== leadI) {        // the first foot down: he runs over it and comes off its toe
+      f = g < T0 ? fa : fa - (x(g) - x(T0)); h = g < T0 ? (T0 - g) * 3 : 0.16 * sstep(0.13, 0.24, g) * am;
+      if (t > JT.up) { const A = flow(JUMP.trail, t), w = sstep(0.24, 0.6, t); f = lerpN(la, A[0], w) ; h = A[1] + (0.16 * am - 0.12) * (1 - w); }
+    } else {                  // the last one: it comes through from behind and lands out in front of him
+      const w = sstep(0, T1, g); f = g < T1 ? lerpN(-0.5 * am, fb, w) : fb - (x(g) - x(T1)); h = g < T1 ? 0.3 * am * (1 - w) + 0.1 * Math.sin(Math.PI * w) : 0.05 * sstep(0.17, 0.24, g);
+      if (t > JT.up) { const A = flow(JUMP.lead, t), w2 = sstep(0.24, 0.5, t); f = lerpN(lbf, A[0], w2); h = A[1]; }
+    }
+    if (t > JT.land) { const w = sstep(JT.land, 1.05, t); f = i === leadI ? 0.2 * (1 - w) : 0.04 * (1 - w); h = i === leadI ? 0 : 0.06 * (1 - sstep(JT.land, 0.84, t)); }
+    return [f * lerpN(1, t > JT.up ? -0.55 : 1, away), h];
+  };
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, hip = [HR_[0] * s * D.hx, HR_[1] * s * D.hx], S = flow(st[i], t), M = footRun(i), w = D.hx + (3.4 - 1.4 * air) * k, wr = 2.4 + (i === leadI ? 5.5 : 4) * air * k * (1 - away);
+    const gd = j => lerpN(R[j] * s * w + F[j] * S[0] * Lg, G[j] * M[0] * Lg + RG[j] * s * wr, m), h = lerpN(S[1], M[1], m) * Lg, v = [gd(0) - hip[0], gd(1) - hip[1], 0], mx = Lg - 0.3;
+    let dn = Lg - B.c - h, gl = Math.hypot(v[0], v[1]); if (gl > mx - 2) { v[0] *= (mx - 2) / gl; v[1] *= (mx - 2) / gl; gl = mx - 2; }
+    if (Math.hypot(gl, dn) > mx) dn = Math.sqrt(mx * mx - gl * gl); v[2] = -dn;
+    const sp = 0.22 * s, po = [HF[0] + HR_[0] * sp, HF[1] + HR_[1] * sp, 0.05], kn = joint3(v, D.thighLen, D.shinLen, po), up = (Lg - B.c - dn) / Lg;
+    B.legs.push({ hip, v, kn, h: Lg - B.c - dn, toe: po, dn: clamp((up - 0.025) / 0.05, 0, 1) });
+  }
+  // the ball and the hands
+  const A = D.armLen, sx = D.sx / A, P3 = p => [(R[0] * p[0] + F[0] * p[1]) * A, (R[1] * p[0] + F[1] * p[1]) * A, p[2] * A], add = (p, o) => p.map((v, j) => v + o[j]); let S, G_;
+  if (q.ball || a < JT.rel) {   // (let go early: his hands still go up the same way without it)
+    const st0 = q.drib ? [0.6 * q.drib, 0.3, -0.98] : [0.1, 0.56, -0.34], b = flow([[0].concat(st0)].concat(JUMP.ball), a), hs = flow(JUMP.handS, a), hg = flow(JUMP.handG, a), late = q.drib ? 1 - sstep(0, 0.09, a) : 0;
+    if (q.ball) B.ball = P3(b); S = add(b, hs); G_ = add(b, hg);
+    if (q.drib > 0) { S = add(b, [0.04, -0.02, 0.24].map((v, j) => lerpN(hs[j], v, late))); G_ = [-0.5, 0.3, -0.7].map((v, j) => lerpN(G_[j], v, late)); }
+    if (q.drib < 0) { G_ = add(b, [-0.04, -0.02, 0.24].map((v, j) => lerpN(hg[j], v, late))); S = [0.5, 0.3, -0.7].map((v, j) => lerpN(S[j], v, late)); }
+  } else { S = flow(JUMP.armS, a); G_ = flow(JUMP.armG, a); }
+  [S, G_].forEach((p, i) => {
+    const s = i ? -1 : 1, d = [p[0] - s * sx, p[1], p[2]], l = Math.hypot(d[0], d[1], d[2]), top = 1.04; if (l > top) for (let j = 0; j < 3; j++) d[j] *= top / l;
+    const e = joint3(d, top / 2, top / 2, i ? [-0.45, d[2] < 0 ? -0.5 : 0.25, -0.9] : [0.28, d[2] < 0 ? -0.5 : 0.35, -1]);
+    B.arms.push({ h: P3([d[0] + s * sx, d[1], d[2]]), sh: P3([s * sx, 0, 0]), e: P3([e[0], e[1], e[2]]), f: d[1], u: d[2] });
+  });
+  B.face = 'focus'; B.hd = a > 0.3 && a < 1 ? -1 : 0;
+  return B;
+}
+function jumpP(q) {
+  return (D, back) => {
+    const B = jumpBody(D, q), mx = back ? -1 : 1, cf = Math.abs(Math.cos(q.face)), fw = Math.max(0, B.fwd), k = D.legLen / 23;
+    const under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(B.c - base), lx = mx * B.lean[0], x = Math.round(lx * 0.62), hxs = Math.round(-lx * 0.38), tl = Math.round(fw * 0.3 * cf);
+    const P = { c: oy, tl, hd: B.hd + Math.round(fw * 0.34 * cf), x, hx: hxs, hdx: Math.round(lx * 0.1), f: B.face, fx: [0, 0], lift: [0, 0], kp: [null, null], hp: [0, 0], toe: [null, null], near: (B.c - oy) / TILT };
+    B.legs.forEach((l, i) => {
+      const s = i ? 1 : -1, hd = lerpN(s * D.hx, mx * l.hip[0], 0.7), hipX = CX + hxs + hd, ax = CX + hxs + mx * (l.hip[0] + l.v[0]), ay = D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT;
+      P.hp[i] = hd; P.fx[i] = s * (ax - hipX); P.lift[i] = Math.max(0, D.ankleY - ay); P.kp[i] = [mx * (l.hip[0] + l.kn[0]) - hd, -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT];
+      const tx = mx * l.toe[0]; P.toe[i] = { d: Math.abs(tx) > 0.62 ? (tx > 0 ? 1 : -1) : 0, dn: l.dn, aw: l.toe[1] > 0 };
+    });
+    const dep = i => B.legs[i].hip[1] + B.legs[i].v[1] * 0.6 + B.legs[i].kn[1] * 0.4; P.lo = Math.abs(dep(0) - dep(1)) < 1 ? null : dep(0) > dep(1) ? [0, 1] : [1, 0];
+    const shY = D.shY + oy + tl + 0.5 + D.armW / 2, at = v => [CX + x + mx * v[0], shY - v[2] - v[1] * TILT];
+    P.h = B.arms.map((h, i) => {
+      const s = i ? 1 : -1, sh = [CX + x + s * D.sx, shY], ts = at(h.sh), p = at(h.h), gap = [sh[0] - ts[0], sh[1] - ts[1]], e = [ts[0] + mx * h.e[0] + gap[0] * 0.6, ts[1] - h.e[2] - h.e[1] * TILT + gap[1] * 0.6];
+      return { p, e, l: h.f > 0.12 ? 'f' : 'm' };
+    });
+    if (B.ball) { const b = at(B.ball); P.ball = { ab: [clamp(Math.round(b[0]), 5, W - 5), clamp(Math.round(b[1]), 5, D.H - 5)], dep: back ? 1 : 0 }; }
+    return P;
+  };
+}
+// the same in profile. fl: 1 he is facing the right of the screen, -1 the left (drawn to the right either way, the scene turns it)
+function jumpS(q) {
+  return (D) => {
+    const B = jumpBody(D, q), fl = q.fl, near = fl > 0 ? 0 : 1, ord = [1 - near, near], oyf = B.c, under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(oyf - base), lean = Math.round(fl * B.lean[0]), tl = Math.round(Math.max(0, B.fwd) * 0.2), cx = CX - 2;
+    const P = { cx, c: oy, lean, tl, hd: B.hd < 0 ? 0 : 1, hdx: B.fwd > 2 ? 1 : 0, near: (B.c - oy) / TILT, ft: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.v[0]), D.ankleY - (D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT)]; }),
+      kp: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.kn[0]), -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT]; }), toe: ord.map(i => { const tx = fl * B.legs[i].toe[0]; return { d: Math.abs(tx) > 0.5 ? (tx > 0 ? 1 : -1) : 0, dn: B.legs[i].dn, aw: B.legs[i].toe[1] > 0 }; }) };
+    const A = D.armLen, dn = v => (-v[2] - v[1] * TILT) / A; P.ah = ord.map(i => [fl * B.arms[i].h[0] / A, dn(B.arms[i].h) + B.arms[i].sh[1] * TILT / A]); P.ep = ord.map(i => [fl * B.arms[i].e[0], -B.arms[i].e[2] - B.arms[i].e[1] * TILT]);
+    if (B.ball) P.ball = { at: [lean + fl * B.ball[0], D.shY + oy + tl + 0.5 + D.armW / 2 - B.ball[2] - B.ball[1] * TILT * 0.4], far: near === 0 ? 0 : 1 };
+    return P;
+  };
+}
+const JF = 60;   // pictures a second
+// q as above (face and go in radians). view 'f' | 'b' | 's'. Plain pixels, like the gaits: { w, h, img, near }
+function jumper(look, kit, q, view) {
+  if (!look || typeof look !== 'object') return null;
+  const pre = gaitPre(look, kit), side = view === 's', back = view === 'b', A15 = Math.PI / 12, run = Math.round(clamp(q.run || 0, 0, 1.3) * 5) / 5, fl = q.fl < 0 ? -1 : 1, on = q.ball ? 1 : 0;
+  const tl = Math.round(clamp(q.tl, 0, JT.end) * JF), ta = Math.round(clamp(q.ta, 0, JT.end) * JF), fa = side ? fl * 6 : Math.round(q.face / A15), go = run ? Math.round(q.go / A15) : 0, dr = q.drib > 0 ? 1 : q.drib < 0 ? -1 : 0;
+  const key = pre.key + 'J' + view + [tl, ta, fa, go, run, q.back ? 1 : 0, q.ft ? 1 : 0, dr, q.first ? 1 : 0, on].join();
+  let c = hcache.get(key);
+  if (c) { hcache.delete(key); hcache.set(key, c); return c; }
+  W = 64; CX = 32; TOP = 26;
+  try {
+    const Q = { tl: tl / JF, ta: ta / JF, face: fa * A15, go: go * A15, run, back: q.back, ft: q.ft, drib: dr, first: q.first ? 1 : 0, ball: on, fl }, fit = pre.K.fit || fitFor(pre.L, pre.K);
+    const b = side ? personSide(pre.L, fit, jumpS(Q), {}) : person(pre.L, fit, jumpP(Q), back ? { back: true } : null), d = new Uint8ClampedArray(b.w * b.h * 4);
+    for (let i = 0; i < b.a.length; i++) { const v = b.a[i]; if (v >= 0) { d[i * 4] = v >> 16 & 255; d[i * 4 + 1] = v >> 8 & 255; d[i * 4 + 2] = v & 255; d[i * 4 + 3] = 255; } }
+    c = { w: b.w, h: b.h, img: new ImageData(d, b.w, b.h), near: NEAR };
+  } catch (e) { if (typeof console !== 'undefined') console.warn('HR.Sprites.jumper', e); c = null; }
   finally { W = 40; CX = 20; TOP = 0; }
   if (!c) return null;
   if (hcache.size > 700) hcache.delete(hcache.keys().next().value);
@@ -4245,7 +4423,7 @@ function workout(look, kit, kind, frame) {
 }
 
 HR.Sprites = {
-  stride, finish, tumble, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
+  stride, finish, jumper, tumble, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
   HPX, heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
   ICONS: Object.keys(ICONS)
 };

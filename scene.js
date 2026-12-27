@@ -402,11 +402,11 @@ window.HR = window.HR || {};
       fl = (lat >= 0 ? 1 : -1) * (view === 'b' ? -1 : 1); if (Math.abs(lat) < 0.2 && this.dflip) fl = this.dflip; this.dflip = fl;
     } else if (p === 'drivef') fl = (D.hand || 1) < 0 ? 1 : -1;   // drawn with the ball in his left hand
     var str = STRIDE_N[p] && !(p === 'dribrun' && D.acting), gt = !str && GAIT_P[p] && !D.acting; if (str || gt) view = this.view = vw0;   // v91 strideTex picks its own view (v93: so does gaitTex)
-    var fn = D.fq; if (fn) { str = gt = false; view = this.view = vw0; } else { this.fv = null; this.fvl = 0; }   // v94 finTex picks its own view too
+    var fn = D.fq || D.jq; if (fn) { str = gt = false; view = this.view = vw0; } else { this.fv = null; this.fvl = 0; }   // v94 finTex picks its own view too
     if (!gt) { this.gx = null; this.gg = ''; }
     this.pose = key; this.frame = f; this.near = 0;
     var tq = D.tq || null; if (tq) { str = gt = false; view = this.view = vw0; } else this.tv = null;   // v126 a man going down
-    var fd = tq ? this.tumbleTex(D, tq) : fn ? this.finTex(D, fn) : null;
+    var fd = tq ? this.tumbleTex(D, tq) : D.fq ? this.finTex(D, fn) : fn ? this.jumpTex(D, fn) : null;
     var tx = fd ? fd.t : p === 'handle' ? (this.handleTex(D.hdl, view === 'b') || this.tex(view === 'b' ? 'dribble@b' : 'dribble', 0)) : this.tex(key, f, fl < 0 && view !== 's');   // v18.1: mirrored frames keep a readable number
     if (fd) { fl = fd.fl; this.pose = p + (this.view === 's' ? '@s' : this.isBack ? '@b' : ''); }   // v94
     else if (p === 'handle') fl = 1;
@@ -488,6 +488,24 @@ window.HR = window.HR || {};
     if (view === 's') { fl = q.st >= 1 && this.fvl && !FIN_TURN[q.k] ? this.fvl : rt >= 0 ? 1 : -1; this.fvl = fl; Q.dx = 1; Q.dy = 0; Q.near = q.hand * fl > 0; }
     else { Q.dx = rt * (view === 'b' ? 1 : -1); Q.dy = Math.abs(dot); Q.lean = q.lean * Math.abs(dot); }
     try { c = s.finish(src.look, src.kit, Q, view); } catch (e) { c = null; }
+    var t = this.dynTex(c); return t ? { t: t, fl: fl } : null;
+  };
+  // v128 (Shine: "smoother more realistic jumpshot animation ... when shooting off the run"): a man shooting a jumper, drawn from
+  // the moment the engine says he is in. The way he faces and the way he is travelling are both turned to the screen, so his
+  // shoulders are at the rim while his legs still go where he was running.
+  Actor.prototype.jumpTex = function (D, q) {
+    var s = S(), src = this.src, cd = this.rm.camDir, cr = this.rm.camRight, c = null;
+    if (!s || typeof s.jumper !== 'function' || !src || !src.look) return null;
+    var fx = q.face ? q.face[0] : D.fx, fz = q.face ? q.face[1] : D.fz, rt = fx * cr.x + fz * cr.z, dot = fx * cd.x + fz * cd.z, view = this.view, fl = 1;
+    if (view !== 'f' && view !== 'b' && view !== 's') view = 'f';
+    if (!D.noSide && Math.abs(dot) < (view === 's' ? 0.62 : 0.42)) view = 's';
+    else if (view === 's' || Math.abs(dot) > 0.2) view = dot < 0 ? 'b' : 'f';
+    var h = this.fv; if (q.tl > 0.2 && h && (h === 's' ? Math.abs(dot) < 0.75 : h === 'b' ? dot < 0.3 : dot > -0.3)) view = h;   // squared up: he is seen from there until he is down again, unless he is still turning (a fade out of the post)
+    if (view !== h) { this.fv = view; this.fvl = 0; }
+    this.view = view; this.isBack = view === 'b';
+    if (view === 's') { fl = q.tl > 0.2 && this.fvl ? this.fvl : rt >= 0 ? 1 : -1; this.fvl = fl; }
+    var g = q.go, Q = { tl: q.tl, ta: q.ta, run: q.run, back: q.back, ft: q.ft, drib: q.drib, first: q.first, ball: q.ball, fl: fl, face: Math.atan2(rt, -dot), go: g ? Math.atan2(g[0] * cr.x + g[1] * cr.z, -(g[0] * cd.x + g[1] * cd.z)) : 0 };
+    try { c = s.jumper(src.look, src.kit, Q, view); } catch (e) { c = null; }
     var t = this.dynTex(c); return t ? { t: t, fl: fl } : null;
   };
   // v126 (Shine: "make players fall the way they got fouled"): a man knocked down, drawn from the moment the engine says he is in.
@@ -2941,18 +2959,19 @@ window.HR = window.HR || {};
       } catch (e) { if (!rm.matchErr) { rm.matchErr = true; if (window.console) console.warn('HR.Match tick', e); } }
     } else { rm.mAhead = 0; al = 1; }
     rm.mBall = mid(M.ball, rm.mBall || {});
+    var MS = M.ball.st === 'shot' && M.ball.shot, mo = MS && MS.off; if (mo) { var mk1 = 1 - clamp(MS.t / (MS.T || 1), 0, 1); rm.mBall.x += mo[0] * mk1; rm.mBall.y += mo[1] * mk1; rm.mBall.z += mo[2] * mk1; }   // v128 a jumper leaves from his fingertips
     if (rm.wd) rm.wd.balls.forEach(function (w) { mid(w.b, w.at); });
     (rm.mMap || []).forEach(function (pr) {
       var p = pr[0], a = pr[1], D = a.drv || (a.drv = {});
       mid(p, D); D.vx = p.vx; D.vz = p.vz; D.fx = p.fx; D.fz = p.fz; D.pose = p.pose; D.frame = p.frame;
       var A = p.act; if (A && A.lat) { D.lx = A.lat[0]; D.lz = A.lat[1]; }
       D.pdir = p.pdir || null; D.hand = p.hand || 1; D.out = p.out || D.hand; D.phase = p.phase; D.acting = !!(p.act || p.co); D.lean = p.lean || 0; D.hdl = p.pose === 'handle' ? p.hdl : null;
-      D.fq = p.fq || null; D.tq = p.tq || null; D.def = !!p.def; D.watch = p === M.ball.holder ? null : p.watch || p.lookAt || null;   // v93
+      D.fq = p.fq || null; D.jq = p.jq || null; D.tq = p.tq || null; D.def = !!p.def; D.watch = p === M.ball.holder ? null : p.watch || p.lookAt || null;   // v93
       D.noSide = !!p.noSide; a.hidden = !!p.hidden;   // v19: a player the scene is told not to draw, or never to draw in profile
     });
     (rm.refMap || []).forEach(function (pr) {
       var r = pr[0], a = pr[1], D = a.drv || (a.drv = {});
-      mid(r, D); D.y = 0; D.fq = D.tq = null; D.vx = r.vx; D.vz = r.vz; D.fx = r.fx; D.fz = r.fz; D.pose = r.pose; D.frame = r.frame; D.pdir = null; D.hand = 1;
+      mid(r, D); D.y = 0; D.fq = D.jq = D.tq = null; D.vx = r.vx; D.vz = r.vz; D.fx = r.fx; D.fz = r.fz; D.pose = r.pose; D.frame = r.frame; D.pdir = null; D.hand = 1;
     });
   }
   Scene.startMatch = function (M) {
