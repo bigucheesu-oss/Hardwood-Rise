@@ -18,7 +18,7 @@
   var CROWD = { y0: [0.09, 3.4], y1: [3.58, 3.4], y2: [7.07, 3.4], R0: [10.56, 5.2], R1: [15.85, 5.2], R2: [21.14, 5.2], g0: [26.43, 2.5], g1: [29.02, 2.5], B0: [31.61, 3.8], o0: [35.5, 3], o1: [38.59, 3], organ: [41.68, 2.89] };
   // the chants, a file each (sfx/chant_<name>.mp3, sound-src/chants.py): the whole line and its claps, and how long one round lasts
   var ROUND = { comets: 2.92, anchors: 2.92, rattlers: 2.92, owls: 2.92, volts: 2.92, foxes: 2.92, gulls: 2.92, yetis: 3.052, lanterns: 2.92, herons: 2.92, rhinos: 3.003, sundogs: 2.84, krakens: 2.92, tides: 2.92, bison: 2.92, phantoms: 2.92, golems: 3.015, corsairs: 2.92, stags: 2.92, coyotes: 2.92, meteors: 2.92, wraiths: 2.92, condors: 2.92, scorpions: 2.92, narwhals: 3.052, stingrays: 2.92, boars: 2.954, crocs: 2.856, kites: 2.92, monarchs: 2.92, go: 3.2, de: 2.12, mvp: 2.95, charge: 1.6 };
-  var V = '?v=2', PAD = 0.09;
+  var V = '?v=3', PAD = 0.09;
   // the frames where the ball is on the floor, pose by pose (sprites.js), and how many frames the pose has
   var LOW = { dribble: [2], signal: [2], dribwalk: [2, 6], dribrun: [2, 6], sizeup: [2, 5], post: [3], cross: [1], drivef: [3], drive: [2] };
   var NFR = { dribble: 4, signal: 4, dribwalk: 8, dribrun: 8, sizeup: 6, post: 4, cross: 4, drivef: 8, drive: 6 };

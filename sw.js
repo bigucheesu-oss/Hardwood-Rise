@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '7f4fb746254f';
+const VERSION = '537c35f5ec17';
 const FILES = {
 "./": "a17f74fbc0376ff2",
 "index.html": "a17f74fbc0376ff2",
@@ -81,7 +81,7 @@ const FILES = {
 "backstage.js": "8a5f4e9ccedd1eb3",
 "pregame.js": "4f631c92b522a9e5",
 "collegeui.js": "b6cdd0fc0b488f98",
-"courtsound.js": "569432fc0fd6eee4",
+"courtsound.js": "d098c8750e5de760",
 "ui.js": "d3550d89a28b6b10",
 "style.css": "117cb2843dcc8776",
 "hall.css": "284987ed2b251c2b",
@@ -103,7 +103,7 @@ const FILES = {
 "sfx/chant_corsairs.mp3": "1adff37848085da4",
 "sfx/chant_coyotes.mp3": "174584949b370d11",
 "sfx/chant_crocs.mp3": "4a91371d80a3c574",
-"sfx/chant_de.mp3": "715d144f498797f5",
+"sfx/chant_de.mp3": "55f8e6eba91726cb",
 "sfx/chant_foxes.mp3": "127498f0da40ad89",
 "sfx/chant_go.mp3": "bb78c1911078557e",
 "sfx/chant_golems.mp3": "e070db65571a0799",
