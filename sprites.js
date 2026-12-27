@@ -3040,14 +3040,14 @@ function jumpBody(D, q) {
     const e = joint3(d, top / 2, top / 2, i ? [-0.45, d[2] < 0 ? -0.5 : 0.25, -0.9] : [0.28, d[2] < 0 ? -0.5 : 0.35, -1]);
     B.arms.push({ h: P3([d[0] + s * sx, d[1], d[2]]), sh: P3([s * sx, 0, 0]), e: P3([e[0], e[1], e[2]]), f: d[1], u: d[2] });
   });
-  B.face = 'focus'; B.hd = flow([[0, 2], [0.1, 3.1], [0.32, 3.5], [0.9, 3.5], [1.1, 2.6], [1.32, 1.6]], a);   // v131 his eyes are on the rim and his shoulders come up round his ears: the neck never stretches
+  B.face = 'focus'; B.hd = 1;   // v133 his head stays put on his shoulders the whole way through, the distance he carries it at when he dribbles (it was up a pixel in v128, sunk three in v131)
   return B;
 }
 function jumpP(q) {
   return (D, back) => {
     const B = jumpBody(D, q), mx = back ? -1 : 1, cf = Math.abs(Math.cos(q.face)), fw = Math.max(0, B.fwd), k = D.legLen / 23;
     const under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(B.c - base), lx = mx * B.lean[0], x = Math.round(lx * 0.62), hxs = Math.round(-lx * 0.38), tl = Math.round(fw * 0.3 * cf);
-    const P = { c: oy, tl, hd: Math.round(B.hd * (back ? 1.2 : 0.6) + fw * 0.34 * cf), x, hx: hxs, hdx: Math.round(lx * 0.1), f: B.face, fx: [0, 0], lift: [0, 0], kp: [null, null], hp: [0, 0], toe: [null, null], near: (B.c - oy) / TILT };
+    const P = { c: oy, tl, hd: B.hd, x, hx: hxs, hdx: Math.round(lx * 0.1), f: B.face, fx: [0, 0], lift: [0, 0], kp: [null, null], hp: [0, 0], toe: [null, null], near: (B.c - oy) / TILT };
     B.legs.forEach((l, i) => {
       const s = i ? 1 : -1, hd = lerpN(s * D.hx, mx * l.hip[0], 0.7), hipX = CX + hxs + hd, ax = CX + hxs + mx * (l.hip[0] + l.v[0]), ay = D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT;
       P.hp[i] = hd; P.fx[i] = s * (ax - hipX); P.lift[i] = Math.max(0, D.ankleY - ay); P.kp[i] = [mx * (l.hip[0] + l.kn[0]) - hd, -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT];
@@ -3068,7 +3068,7 @@ function jumpP(q) {
 function jumpS(q) {
   return (D) => {
     const B = jumpBody(D, q), fl = q.fl, near = fl > 0 ? 0 : 1, ord = [1 - near, near], oyf = B.c, under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(oyf - base), lean = Math.round(fl * B.lean[0]), tl = Math.round(Math.max(0, B.fwd) * 0.2), cx = CX - 2;
-    const P = { cx, c: oy, lean, tl, hd: Math.round(B.hd * 0.8), hdx: B.fwd > 2 ? 1 : 0, near: (B.c - oy) / TILT, ft: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.v[0]), D.ankleY - (D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT)]; }),
+    const P = { cx, c: oy, lean, tl, hd: B.hd, hdx: B.fwd > 2 ? 1 : 0, near: (B.c - oy) / TILT, ft: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.v[0]), D.ankleY - (D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT)]; }),
       kp: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.kn[0]), -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT]; }), toe: ord.map(i => { const tx = fl * B.legs[i].toe[0]; return { d: Math.abs(tx) > 0.5 ? (tx > 0 ? 1 : -1) : 0, dn: B.legs[i].dn, aw: B.legs[i].toe[1] > 0 }; }) };
     const A = D.armLen, dn = v => (-v[2] - v[1] * TILT) / A; P.ah = ord.map(i => [fl * B.arms[i].h[0] / A, dn(B.arms[i].h) + B.arms[i].sh[1] * TILT / A]); P.ep = ord.map(i => [fl * B.arms[i].e[0], -B.arms[i].e[2] - B.arms[i].e[1] * TILT]);
     if (B.ball) P.ball = { at: [lean + fl * B.ball[0], D.shY + oy + tl + 0.5 + D.armW / 2 - B.ball[2] - B.ball[1] * TILT * 0.4], far: near === 0 ? 0 : 1 };

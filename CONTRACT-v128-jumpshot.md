@@ -26,10 +26,15 @@ Shine: "on a good chunk of the shots the neck gets like too long fix that ... th
 example i ran from the left to the right and shot it and to the plant it is really good but the jump looks unnatural, maybe the body
 should rotate or more realistic direction of the legs."
 
-- **Neck**: his head comes down between his raised shoulders for the whole shot (`B.hd`). From behind there is never more bare skin under
-  his hair than when he just stands there (the test measures it).
+- **Neck**: see v133.
 - **His body turns**: he comes in facing the way he runs (`J.a0`) and his shoulders are still coming round to the rim on the way up, square
   just before the ball leaves (`q.face`). Part way round he is drawn with a narrower chest and the number slid round it (`P.narrow`, `P.turn`),
   and the scene goes from his side to his back as he turns.
 - **His legs**: instead of hanging split in a running stride they come through together (`JUMP.sweep`), swing out the way he was going,
   hips following his shoulders round, and he lands on both feet under him.
+
+## v133: his head stays put
+
+Shine: "Now they look a but hunchback when they shoot and there hear gets too low, it should just stay around the same distance from head
+to torso." v128 lifted the head a pixel at the top, v131 sank it three. Now `B.hd` is one number for the whole shot, from every side: the
+distance he carries it at when he dribbles, a pixel under standing still. Nothing in the shot may move it (the test measures every frame).
