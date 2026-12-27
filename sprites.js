@@ -1189,11 +1189,21 @@ function legGear(fit, L, right, x, y, sk) {
   if (onSide(G.kn, right) && Math.hypot(x + 0.5 - L.knee[0], y + 0.5 - L.knee[1]) < 3.1) return gearCol(fit, G.kn[1]);
   return sk;
 }
-function drawLeg(b, L, fit, sk, D) {
-  const pb = fit.pants && fit.pbag ? fit.pbag : 0, m = new Mask(b.w, b.h), sr = fit.pants ? 2.05 + pb * 0.95 : D.shinR;
-  capsule(m, L.hip, L.knee, D.thighR + pb * 0.9); capsule(m, L.knee, L.ank, sr);
+// v130 one leg of a pair of long pants. However wide the cut is, it starts out as wide as the hips it hangs from and gets its
+// width on the way down to the knee; nothing of it sticks up beside the waist
+function pantsLeg(b, L, fit, D) {
+  const pb = fit.pbag || 0, m = new Mask(b.w, b.h), sr = 2.05 + pb * 0.95, r1 = D.thighR + pb * 0.9, r0 = Math.min(r1, D.tw / 2 + 0.5 - D.hx);
+  for (let i = 0; i <= 8; i++) { const t = i / 8, q = [lerpN(L.hip[0], L.knee[0], t), lerpN(L.hip[1], L.knee[1], t)]; capsule(m, q, q, lerpN(r0, r1, Math.min(1, t * 1.25))); }
+  const top = Math.round(Math.min(L.hip[1] - 1, L.knee[1] - r1));
+  for (let y = 0; y < top; y++) for (let x = 0; x < m.w; x++) m.a[y * m.w + x] = 0;
+  capsule(m, L.knee, L.ank, sr);
   // v42 baggy pants: the legs hang straight and wide and the hem stacks on top of the sneaker
   if (pb) slab(m, [L.ank[0] + L.s * 0.5, L.ank[1] - 2], [L.ank[0] + L.s * 0.5, L.ank[1] + 2.2], sr + 0.45);
+  return m;
+}
+function drawLeg(b, L, fit, sk, D) {
+  const pb = fit.pants && fit.pbag ? fit.pbag : 0, m = fit.pants ? pantsLeg(b, L, fit, D) : new Mask(b.w, b.h), sr = D.shinR;
+  if (!fit.pants) { capsule(m, L.hip, L.knee, D.thighR); capsule(m, L.knee, L.ank, sr); }
   const ay = L.ank[1], top = ay - D.sockLen + 1 - highSock(fit, D), ky = Math.round(L.knee[1]);
   const outer = (x, y) => { let k = 1; while (k < 5 && m.g(x + L.s * k, y)) k++; return k; };   // px to the outside seam
   part(b, m, fit.pants ? fit.botC : sk, 1, (x, y) => {
@@ -1251,8 +1261,16 @@ function drawShoe(b, L, fit) {
 }
 
 function drawShorts(b, R, fit, D) {
-  const pb = fit.pants && fit.pbag ? fit.pbag : 0, hipY = R.hipY, x0 = Math.round(CX + (R.hxs || 0) - D.tw / 2 - 1 - pb), waist = new Mask(b.w, b.h);
-  rect(waist, x0, hipY - 1, D.tw + 2 + 2 * pb, 4 + pb);
+  const hipY = R.hipY, x0 = Math.round(CX + (R.hxs || 0) - D.tw / 2 - 1), waist = new Mask(b.w, b.h);
+  if (fit.pants) {
+    // v130 the seat: as wide as the body at the waist, running into the outside of the legs below it. It used to be a box wider
+    // than both, wider still on a baggy cut, which gave everybody huge hips (most of all from behind, feet close together)
+    const legs = union(pantsLeg(b, R.legs[0], fit, D), pantsLeg(b, R.legs[1], fit, D)), n = 3 + (fit.pbag ? 1 : 0), a0 = x0 + 1, a1 = x0 + D.tw, yE = hipY - 1 + n;
+    let l = 0, r = b.w - 1; while (l < b.w && !legs.g(l, yE)) l++; while (r >= 0 && !legs.g(r, yE)) r--;
+    if (l > r) { l = a0; r = a1; }
+    l = clamp(l, a0 - 1, a0 + 2); r = clamp(r, a1 - 2, a1 + 1);
+    for (let i = 0; i <= n; i++) { const xl = Math.round(lerpN(a0, l, i / n)), xr = Math.round(lerpN(a1, r, i / n)); rect(waist, xl, hipY - 1 + i, xr - xl + 1, 1); }
+  } else rect(waist, x0, hipY - 1, D.tw + 2, 4);
   const c1 = hx(fit.botC), c2 = hx(fit.c2), acc = hx(fit.acc);
   if (fit.pants) {
     part(b, waist, c1, 1, (x, y) => y === hipY - 1 ? 0x24202a : botC(fit, c1, x, y), 1);
