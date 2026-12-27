@@ -1749,7 +1749,7 @@ function personSide(L, fit, P, extra) {
       const dx = x + 0.5 - px, dy = y + 0.5 - py, sx = Math.floor(px + dx * ca + dy * sa), sy = Math.floor(py - dx * sa + dy * ca), c = hb.g(sx, sy);
       if (c !== -1) b.s(x, y, c);
     }
-  } else if (P.look > 0) { if (!extra.cap) drawHairBack(b, hdX - 1, hdY, L, 1); drawHead(b, hdX - 1, hdY, L, { s: 1, face: 'focus', cap: extra.cap }); }   // v93 toward the camera
+  } else if (P.look > 0) { if (!extra.cap) drawHairBack(b, hdX - 1, hdY, L, 1); drawHead(b, hdX - 1, hdY, L, { s: 1, face: P.f || 'focus', cap: extra.cap }); }   // v93 toward the camera
   else if (P.look < 0) { drawHeadBack(b, hdX - 1, hdY, L, { cap: extra.cap }); }
   else drawHeadSide(b, hdX, hdY, L, { cap: extra.cap });
   if (L.casual && L.casual.hat && !extra.cap && !P.nod) { const hc = hx(L.casual.hatC, 0xf2f0ea), bm = new Mask(b.w, b.h); rect(bm, hdX + 1, hdY - 2, 9, 3); rect(bm, hdX, hdY + 1, 11, 3); part(b, bm, hc, 1, (x, y) => (x & 1) ? mix(hc, SHADOW, 0.2) : hc, 1); }
@@ -3043,37 +3043,35 @@ function jumpBody(D, q) {
   B.face = 'focus'; B.hd = 1;   // v133 his head stays put on his shoulders the whole way through, the distance he carries it at when he dribbles (it was up a pixel in v128, sunk three in v131)
   return B;
 }
-function jumpP(q) {
-  return (D, back) => {
-    const B = jumpBody(D, q), mx = back ? -1 : 1, cf = Math.abs(Math.cos(q.face)), fw = Math.max(0, B.fwd), k = D.legLen / 23;
-    const under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(B.c - base), lx = mx * B.lean[0], x = Math.round(lx * 0.62), hxs = Math.round(-lx * 0.38), tl = Math.round(fw * 0.3 * cf);
-    const P = { c: oy, tl, hd: B.hd, x, hx: hxs, hdx: Math.round(lx * 0.1), f: B.face, fx: [0, 0], lift: [0, 0], kp: [null, null], hp: [0, 0], toe: [null, null], near: (B.c - oy) / TILT };
-    B.legs.forEach((l, i) => {
-      const s = i ? 1 : -1, hd = lerpN(s * D.hx, mx * l.hip[0], 0.7), hipX = CX + hxs + hd, ax = CX + hxs + mx * (l.hip[0] + l.v[0]), ay = D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT;
-      P.hp[i] = hd; P.fx[i] = s * (ax - hipX); P.lift[i] = Math.max(0, D.ankleY - ay); P.kp[i] = [mx * (l.hip[0] + l.kn[0]) - hd, -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT];
-      const tx = mx * l.toe[0]; P.toe[i] = { d: Math.abs(tx) > 0.62 ? (tx > 0 ? 1 : -1) : 0, dn: l.dn, aw: l.toe[1] > 0 };
-    });
-    const dep = i => B.legs[i].hip[1] + B.legs[i].v[1] * 0.6 + B.legs[i].kn[1] * 0.4; P.lo = Math.abs(dep(0) - dep(1)) < 1 ? null : dep(0) > dep(1) ? [0, 1] : [1, 0];
-    const tn = Math.sin(q.face) * (back ? 1 : -1), ns = P.narrow = 2 * Math.round(Math.abs(tn) * D.tw * 0.1), SX = D.sx - ns / 2; P.turn = tn;   // v131 part way round to the rim: a narrower chest, the number sliding round it
-    const shY = D.shY + oy + tl + 0.5 + D.armW / 2, at = v => [CX + x + mx * v[0], shY - v[2] - v[1] * TILT];
-    P.h = B.arms.map((h, i) => {
-      const s = i ? 1 : -1, sh = [CX + x + s * SX, shY], ts = at(h.sh), p = at(h.h), gap = [sh[0] - ts[0], sh[1] - ts[1]], e = [ts[0] + mx * h.e[0] + gap[0] * 0.6, ts[1] - h.e[2] - h.e[1] * TILT + gap[1] * 0.6];
-      return { p, e, l: h.f > 0.12 ? 'f' : 'm' };
-    });
-    if (B.ball) { const b = at(B.ball); P.ball = { ab: [clamp(Math.round(b[0]), 5, W - 5), clamp(Math.round(b[1]), 5, D.H - 5)], dep: back ? 1 : 0 }; }
-    return P;
-  };
+const jumpP = q => (D, back) => frontOf(D, jumpBody(D, q), q.face, back), jumpS = q => D => sideOf(D, jumpBody(D, q), q.fl);
+// a body worked out in space, seen from the front or from behind (face: the way his chest points on the screen)
+function frontOf(D, B, face, back) {
+  const mx = back ? -1 : 1, cf = Math.abs(Math.cos(face)), fw = Math.max(0, B.fwd), k = D.legLen / 23;
+  const under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(B.c - base), lx = mx * B.lean[0], x = Math.round(lx * 0.62), hxs = Math.round(-lx * 0.38), tl = Math.round(fw * 0.3 * cf);
+  const P = { c: oy, tl, hd: B.hd, x, hx: hxs, hdx: Math.round(lx * 0.1), f: B.face, fx: [0, 0], lift: [0, 0], kp: [null, null], hp: [0, 0], toe: [null, null], near: (B.c - oy) / TILT };
+  B.legs.forEach((l, i) => {
+    const s = i ? 1 : -1, hd = lerpN(s * D.hx, mx * l.hip[0], 0.7), hipX = CX + hxs + hd, ax = CX + hxs + mx * (l.hip[0] + l.v[0]), ay = D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT;
+    P.hp[i] = hd; P.fx[i] = s * (ax - hipX); P.lift[i] = Math.max(0, D.ankleY - ay); P.kp[i] = [mx * (l.hip[0] + l.kn[0]) - hd, -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT];
+    const tx = mx * l.toe[0]; P.toe[i] = { d: Math.abs(tx) > 0.62 ? (tx > 0 ? 1 : -1) : 0, dn: l.dn, aw: l.toe[1] > 0 };
+  });
+  const dep = i => B.legs[i].hip[1] + B.legs[i].v[1] * 0.6 + B.legs[i].kn[1] * 0.4; P.lo = Math.abs(dep(0) - dep(1)) < 1 ? null : dep(0) > dep(1) ? [0, 1] : [1, 0];
+  const tn = Math.sin(face) * (back ? 1 : -1), ns = P.narrow = 2 * Math.round(Math.abs(tn) * D.tw * 0.1), SX = D.sx - ns / 2; P.turn = tn;   // v131 part way round to the rim: a narrower chest, the number sliding round it
+  const shY = D.shY + oy + tl + 0.5 + D.armW / 2, at = v => [CX + x + mx * v[0], shY - v[2] - v[1] * TILT];
+  P.h = B.arms.map((h, i) => {
+    const s = i ? 1 : -1, sh = [CX + x + s * SX, shY], ts = at(h.sh), p = at(h.h), gap = [sh[0] - ts[0], sh[1] - ts[1]], e = [ts[0] + mx * h.e[0] + gap[0] * 0.6, ts[1] - h.e[2] - h.e[1] * TILT + gap[1] * 0.6];
+    return { p, e, l: h.f > 0.12 ? 'f' : h.f < -0.2 && h.u < 0.3 ? 'b' : 'm' };
+  });
+  if (B.ball) { const b = at(B.ball); P.ball = { ab: [clamp(Math.round(b[0]), 5, W - 5), clamp(Math.round(b[1]), 5, D.H - 5)], dep: B.behind ? -1 : back ? 1 : 0 }; }
+  return P;
 }
 // the same in profile. fl: 1 he is facing the right of the screen, -1 the left (drawn to the right either way, the scene turns it)
-function jumpS(q) {
-  return (D) => {
-    const B = jumpBody(D, q), fl = q.fl, near = fl > 0 ? 0 : 1, ord = [1 - near, near], oyf = B.c, under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(oyf - base), lean = Math.round(fl * B.lean[0]), tl = Math.round(Math.max(0, B.fwd) * 0.2), cx = CX - 2;
-    const P = { cx, c: oy, lean, tl, hd: B.hd, hdx: B.fwd > 2 ? 1 : 0, near: (B.c - oy) / TILT, ft: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.v[0]), D.ankleY - (D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT)]; }),
-      kp: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.kn[0]), -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT]; }), toe: ord.map(i => { const tx = fl * B.legs[i].toe[0]; return { d: Math.abs(tx) > 0.5 ? (tx > 0 ? 1 : -1) : 0, dn: B.legs[i].dn, aw: B.legs[i].toe[1] > 0 }; }) };
-    const A = D.armLen, dn = v => (-v[2] - v[1] * TILT) / A; P.ah = ord.map(i => [fl * B.arms[i].h[0] / A, dn(B.arms[i].h) + B.arms[i].sh[1] * TILT / A]); P.ep = ord.map(i => [fl * B.arms[i].e[0], -B.arms[i].e[2] - B.arms[i].e[1] * TILT]);
-    if (B.ball) P.ball = { at: [lean + fl * B.ball[0], D.shY + oy + tl + 0.5 + D.armW / 2 - B.ball[2] - B.ball[1] * TILT * 0.4], far: near === 0 ? 0 : 1 };
-    return P;
-  };
+function sideOf(D, B, fl) {
+  const near = fl > 0 ? 0 : 1, ord = [1 - near, near], oyf = B.c, under = B.legs.map(l => -(l.hip[1] + l.v[1]) * TILT - l.h), base = Math.max(0, under[0], under[1]), oy = Math.round(oyf - base), lean = Math.round(fl * B.lean[0]), tl = Math.round(Math.max(0, B.fwd) * 0.2), cx = CX - 2;
+  const P = { cx, c: oy, lean, tl, hd: B.hd, hdx: B.fwd > 2 ? 1 : 0, near: (B.c - oy) / TILT, ft: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.v[0]), D.ankleY - (D.hipY + oy - l.v[2] - (l.hip[1] + l.v[1]) * TILT)]; }),
+    kp: ord.map(i => { const l = B.legs[i]; return [fl * (l.hip[0] + l.kn[0]), -l.kn[2] - (l.hip[1] + l.kn[1]) * TILT]; }), toe: ord.map(i => { const tx = fl * B.legs[i].toe[0]; return { d: Math.abs(tx) > 0.5 ? (tx > 0 ? 1 : -1) : 0, dn: B.legs[i].dn, aw: B.legs[i].toe[1] > 0 }; }) };
+  const A = D.armLen, dn = v => (-v[2] - v[1] * TILT) / A; P.ah = ord.map(i => [fl * B.arms[i].h[0] / A, dn(B.arms[i].h) + B.arms[i].sh[1] * TILT / A]); P.ep = ord.map(i => [fl * B.arms[i].e[0], -B.arms[i].e[2] - B.arms[i].e[1] * TILT]);
+  if (B.ball) P.ball = { at: [lean + fl * B.ball[0], D.shY + oy + tl + 0.5 + D.armW / 2 - B.ball[2] - B.ball[1] * TILT * 0.4], far: near === 0 ? 0 : 1 };
+  return P;
 }
 const JF = 60;   // pictures a second
 // q as above (face and go in radians). view 'f' | 'b' | 's'. Plain pixels, like the gaits: { w, h, img, near }
@@ -3095,6 +3093,243 @@ function jumper(look, kit, q, view) {
   if (!c) return null;
   if (hcache.size > 700) hcache.delete(hcache.keys().next().value);
   hcache.set(key, c); return c;
+}
+
+// ---------------------------------------------------------------- v134 everything else he does (Shine: "make fancy passes ... no looks
+// behind the backs and one hand passes", then blocks, rebounds, stances, the post, steals). These were two to four drawings each.
+// Now every one of them is one movement in space on the same body as the jumpshot: a few moments of it are set down here, the rest is
+// worked out between them, and his legs keep running underneath it when he is on the move.
+//   A moment: [time, { what has changed since the last one }]
+//     c how far his hips are down   lf / lr his shoulders ahead of / to the right of his hips (px on an average leg)
+//     tw / hy his chest / his hips turned toward his right (radians)
+//     R L his feet [out to his right, ahead, up] in leg lengths    r l his hands, b the ball [to his right, in front, up] in arm lengths
+//     from between his shoulders     hd his head ahead / down (px)
+//   All of it is a right-handed man; hand -1 is the same in the mirror. Nothing here is about anybody in particular.
+const STAND = { c: 0.8, lf: 0.6, lr: 0, tw: 0, hy: 0, hd: 0, R: [0.24, 0.03, 0], L: [-0.24, -0.03, 0], r: [0.47, 0.06, -0.93], l: [-0.47, 0.06, -0.93], b: [0.1, 0.45, -0.35] };
+const MK = ['c', 'lf', 'lr', 'tw', 'hy', 'hd', 'R', 'L', 'r', 'l', 'b'];
+function track(from, keys) {
+  let S = Object.assign({}, STAND, from); const row = (t, K) => MK.reduce((o, k) => o.concat(K[k]), [t]);
+  return keys.map(e => row(e[0], S = Object.assign({}, S, e[1])));
+}
+const READY = { c: 2.4, lf: 1.6, hd: 1, R: [0.3, 0.05, 0], L: [-0.3, -0.04, 0], r: [0.34, 0.56, -0.5], l: [-0.34, 0.56, -0.5] };
+const HELP = { c: 3.4, lf: 1.8, hd: 1, R: [0.4, 0.04, 0], L: [-0.4, -0.02, 0], r: [0.86, 0.32, -0.3], l: [-0.6, 0.45, -0.62] };
+const GUARD = { c: 5.2, lf: 3, hd: 1, R: [0.46, -0.08, 0], L: [-0.44, 0.12, 0], r: [0.78, 0.4, -0.42], l: [-0.42, 0.8, -0.12] };
+const PROTECT = { c: 3.4, lf: 2, hd: 1, R: [0.32, -0.12, 0], L: [-0.28, 0.16, 0], r: [0.52, 0.3, -0.52], l: [0.1, 0.46, -0.62], b: [0.36, 0.42, -0.6] };
+const BACKIN = { c: 5.6, lf: 0.4, hd: 1, R: [0.42, -0.05, 0], L: [-0.42, 0.05, 0], r: [0.62, 0.34, -0.72], l: [-0.74, 0.05, -0.34], b: [0.64, 0.4, -0.95] };
+const AIR = { R: [0.16, -0.02, 0.1], L: [-0.16, -0.1, 0.16] };
+// loop: it goes round and round, this long     ball: he has it until this moment     at: the moment that matters (the ball leaving, the hit)
+// air: his feet are off the floor between these, so his legs do not run    eye: his eyes are where they were, not on the man he gives it to
+const MOVES = {
+  // ---- passes. at: it leaves his hand
+  chest: { at: 0.16, end: 0.62, ball: 0.16, f: 'focus', T: track(PROTECT, [
+    [0, { c: 2.6, b: [0.05, 0.42, -0.34], r: [0.24, 0.38, -0.38], l: [-0.14, 0.38, -0.38] }],
+    [0.07, { c: 3.8, lf: 0.6, b: [0, 0.32, -0.24], r: [0.2, 0.24, -0.26], l: [-0.2, 0.24, -0.26], L: [-0.24, 0.1, 0.05] }],
+    [0.16, { c: 3.2, lf: 4, b: [0, 1, -0.12], r: [0.14, 0.9, -0.16], l: [-0.14, 0.9, -0.16], L: [-0.22, 0.4, 0], R: [0.24, -0.2, 0] }],
+    [0.28, { lf: 4.4, c: 3, r: [0.2, 1.0, -0.14], l: [-0.2, 1.0, -0.14], R: [0.24, -0.24, 0.06] }],
+    [0.44, { lf: 2.6, c: 2, r: [0.4, 0.7, -0.42], l: [-0.4, 0.7, -0.42], R: [0.24, -0.04, 0.05], L: [-0.26, 0.2, 0] }],
+    [0.62, Object.assign({}, READY)]]) },
+  bounce: { at: 0.17, end: 0.62, ball: 0.17, f: 'focus', T: track(PROTECT, [
+    [0, { c: 3, b: [0.05, 0.42, -0.4], r: [0.24, 0.38, -0.44], l: [-0.14, 0.38, -0.44] }],
+    [0.08, { c: 5, lf: 1.4, b: [0.1, 0.34, -0.34], r: [0.28, 0.26, -0.34], l: [-0.1, 0.26, -0.36], L: [-0.26, 0.14, 0.05] }],
+    [0.17, { c: 5.6, lf: 4.6, b: [0.02, 0.92, -0.62], r: [0.16, 0.84, -0.6], l: [-0.12, 0.84, -0.6], L: [-0.24, 0.44, 0], R: [0.26, -0.18, 0] }],
+    [0.3, { c: 5, lf: 4.6, r: [0.2, 0.86, -0.7], l: [-0.2, 0.86, -0.7], R: [0.26, -0.22, 0.05] }],
+    [0.46, { c: 2.8, lf: 2.6, r: [0.4, 0.6, -0.55], l: [-0.4, 0.6, -0.55], R: [0.26, -0.02, 0.04], L: [-0.28, 0.18, 0] }],
+    [0.62, Object.assign({}, READY)]]) },
+  over: { at: 0.18, end: 0.66, ball: 0.18, f: 'focus', T: track(PROTECT, [
+    [0, { c: 2, b: [0, 0.42, -0.1], r: [0.2, 0.34, -0.14], l: [-0.2, 0.34, -0.14] }],
+    [0.09, { c: 2.4, lf: -1.2, b: [0, -0.02, 0.78], r: [0.2, -0.06, 0.72], l: [-0.2, -0.06, 0.72], L: [-0.24, 0.12, 0.06] }],
+    [0.18, { c: 2, lf: 3.6, b: [0, 0.62, 0.86], r: [0.17, 0.5, 0.82], l: [-0.17, 0.5, 0.82], L: [-0.22, 0.42, 0], R: [0.24, -0.2, 0] }],
+    [0.32, { lf: 4.4, r: [0.2, 0.98, 0.18], l: [-0.2, 0.98, 0.18], R: [0.24, -0.22, 0.06] }],
+    [0.48, { lf: 2.4, r: [0.38, 0.7, -0.35], l: [-0.38, 0.7, -0.35], R: [0.24, -0.04, 0.05], L: [-0.26, 0.18, 0] }],
+    [0.66, Object.assign({}, READY)]]) },
+  // one hand, the length of the floor, off the back foot
+  long: { at: 0.2, end: 0.78, ball: 0.2, one: 1, f: 'focus', T: track(PROTECT, [
+    [0, { c: 2.6, b: [0.3, 0.36, -0.3], r: [0.42, 0.24, -0.34], l: [0.08, 0.38, -0.36], tw: 0.1 }],
+    [0.1, { c: 3.6, lf: -2.4, tw: 0.75, hy: 0.5, b: [0.52, -0.3, 0.42], r: [0.52, -0.46, 0.34], l: [-0.34, 0.84, 0.2], L: [-0.2, 0.3, 0.12], R: [0.22, -0.2, 0] }],
+    [0.2, { c: 2, lf: 3.4, tw: -0.2, hy: 0.1, b: [0.36, 0.62, 0.86], r: [0.36, 0.5, 0.82], l: [-0.6, 0.2, -0.2], L: [-0.16, 0.5, 0], R: [0.22, -0.3, 0.02] }],
+    [0.34, { lf: 5.4, tw: -0.6, hy: -0.2, r: [0.02, 0.96, -0.1], l: [-0.62, -0.2, -0.4], R: [0.2, -0.1, 0.22] }],
+    [0.52, { lf: 3.4, tw: -0.4, r: [-0.1, 0.6, -0.6], l: [-0.52, 0.1, -0.7], R: [0.24, 0.2, 0.05], L: [-0.24, 0.1, 0] }],
+    [0.78, Object.assign({ tw: 0, hy: 0 }, READY)]]) },
+  // one hand off the dribble, side arm, whipped past the man in front of him
+  whip: { at: 0.16, end: 0.66, ball: 0.16, one: 1, aim: 0.7, f: 'open', T: track(PROTECT, [
+    [0, { c: 3.6, b: [0.6, 0.22, -0.66], r: [0.62, 0.1, -0.54], l: [-0.5, 0.42, -0.4] }],
+    [0.08, { c: 4.2, lf: 1, lr: 1.6, tw: 0.42, b: [0.78, -0.2, -0.3], r: [0.74, -0.36, -0.3], l: [-0.52, 0.5, -0.2], L: [-0.26, 0.14, 0.06] }],
+    [0.16, { c: 3.6, lf: 3.2, lr: 0.6, tw: -0.2, b: [0.42, 0.94, -0.14], r: [0.42, 0.8, -0.14], l: [-0.66, 0.16, -0.32], L: [-0.24, 0.42, 0], R: [0.26, -0.2, 0] }],
+    [0.28, { lf: 3.8, lr: -0.8, tw: -0.55, r: [0.02, 0.98, 0.06], l: [-0.7, -0.1, -0.34], R: [0.24, -0.2, 0.12] }],
+    [0.42, { lf: 2.8, tw: -0.4, r: [-0.16, 0.8, 0.02], l: [-0.6, 0.1, -0.5], R: [0.26, 0, 0.08], L: [-0.26, 0.2, 0] }],
+    [0.66, Object.assign({ tw: 0, lr: 0 }, READY)]]) },
+  // looking one way, giving it the other: across his body and out to his right, his chin on his other shoulder
+  nolook: { at: 0.16, end: 0.8, ball: 0.16, one: 1, aim: 0.45, eye: 1, f: 'focus', T: track(PROTECT, [
+    [0, { c: 3.4, b: [0.02, 0.44, -0.42], r: [-0.14, 0.38, -0.42], l: [-0.2, 0.36, -0.46] }],
+    [0.08, { c: 4.2, lf: 1, lr: -1.8, tw: -0.4, b: [-0.36, 0.42, -0.36], r: [-0.22, 0.34, -0.4], l: [-0.5, 0.3, -0.38] }],
+    [0.16, { c: 3.4, lr: 0.8, tw: 0.1, b: [0.86, 0.5, -0.2], r: [0.76, 0.46, -0.2], l: [-0.42, 0.36, -0.44], R: [0.38, 0.12, 0] }],
+    [0.28, { lr: 1.2, tw: 0.22, r: [0.98, 0.3, -0.04], l: [-0.5, 0.3, -0.5] }],
+    [0.56, { c: 2.4, lr: 0.6, tw: 0.12, r: [0.92, 0.32, -0.12], l: [-0.46, 0.2, -0.7] }],
+    [0.8, Object.assign({ tw: 0, lr: 0 }, READY)]]) },
+  // round his back from his right hand to a man on his left
+  back: { at: 0.2, end: 0.72, ball: 0.2, one: 1, f: 'focus', eye: 1, T: track(PROTECT, [
+    [0, { c: 3.4, b: [0.62, 0.3, -0.7], r: [0.66, 0.16, -0.62], l: [-0.46, 0.44, -0.42] }],
+    [0.08, { c: 4, lf: 2.4, lr: 1, tw: 0.3, b: [0.72, -0.16, -0.7], r: [0.74, -0.14, -0.56], l: [-0.6, 0.4, -0.3] }],
+    [0.15, { lf: 3.4, tw: 0.2, b: [0.16, -0.52, -0.74], r: [0.34, -0.5, -0.68], l: [-0.74, 0.34, -0.12] }],
+    [0.2, { lf: 3.4, lr: -0.6, tw: -0.1, b: [-0.48, -0.42, -0.62], r: [-0.12, -0.52, -0.66], l: [-0.82, 0.3, 0.02] }],
+    [0.3, { lf: 3, lr: -1.2, tw: -0.24, r: [-0.36, -0.46, -0.58], l: [-0.84, 0.26, 0.06], L: [-0.32, 0.12, 0] }],
+    [0.46, { c: 2.8, tw: -0.12, r: [0.16, -0.42, -0.74], l: [-0.66, 0.36, -0.3] }],
+    [0.72, Object.assign({ tw: 0, lr: 0 }, READY)]]) },
+  // dropped off behind him, off the hip, for the man trailing: he never turns round
+  drop: { at: 0.17, end: 0.66, ball: 0.17, one: 1, f: 'focus', eye: 1, T: track(PROTECT, [
+    [0, { c: 3.4, b: [0.52, 0.5, -0.58], r: [0.56, 0.38, -0.5], l: [-0.44, 0.42, -0.4] }],
+    [0.08, { c: 4.4, lf: 3, b: [0.62, 0.16, -0.78], r: [0.64, 0.12, -0.66], l: [-0.56, 0.44, -0.24] }],
+    [0.17, { lf: 4.2, tw: 0.3, b: [0.52, -0.78, -0.5], r: [0.54, -0.64, -0.5], l: [-0.66, 0.44, -0.1] }],
+    [0.28, { lf: 4.2, tw: 0.36, r: [0.5, -0.86, -0.28], l: [-0.66, 0.44, -0.1] }],
+    [0.44, { lf: 2.6, tw: 0.1, r: [0.56, -0.3, -0.74], l: [-0.52, 0.42, -0.4] }],
+    [0.66, Object.assign({ tw: 0 }, READY)]]) },
+  // out of a jumpshot: up there with it, no shot, so it comes down to somebody
+  jpass: { at: 0.14, end: 0.8, ball: 0.14, one: 1, air: 1, aim: 0.8, f: 'open', T: track(Object.assign({}, STAND, AIR), [
+    [0, { c: -1, lf: -0.6, b: [0.36, 0.3, 0.76], r: [0.36, 0.2, 0.56], l: [0.16, 0.32, 0.7] }],
+    [0.06, { lf: -0.4, tw: 0.16, b: [0.42, 0.16, 0.6], r: [0.42, 0.02, 0.52], l: [0.1, 0.4, 0.4], R: [0.16, 0.12, 0.2], L: [-0.18, -0.12, 0.2] }],
+    [0.14, { lf: 2.2, tw: -0.16, b: [0.26, 0.9, 0.36], r: [0.28, 0.8, 0.32], l: [-0.5, 0.34, -0.1], R: [0.18, 0.02, 0.16], L: [-0.2, 0.02, 0.22] }],
+    [0.28, { lf: 2.4, tw: -0.34, r: [0.08, 0.96, -0.06], l: [-0.62, 0.16, -0.3], R: [0.22, 0.02, 0.06], L: [-0.22, 0, 0.12] }],
+    [0.4, { c: 3.6, r: [0.2, 0.7, -0.4], l: [-0.6, 0.2, -0.5], R: [0.28, 0.06, 0], L: [-0.28, -0.04, 0] }],
+    [0.8, Object.assign({ tw: 0 }, READY)]]) },
+  // hands out for it, and it is pulled in. at: it gets there
+  catch: { at: 0.24, end: 0.56, ball: [0.24, 9], aim: 0.6, f: 'focus', T: track(READY, [
+    [0, {}],
+    [0.14, { lf: 2.6, r: [0.22, 0.86, -0.2], l: [-0.22, 0.86, -0.2] }],
+    [0.24, { lf: 2.6, b: [0, 0.94, -0.18], r: [0.17, 0.82, -0.2], l: [-0.17, 0.82, -0.2] }],
+    [0.34, { c: 3.2, lf: 1.2, b: [0.06, 0.52, -0.3], r: [0.26, 0.44, -0.32], l: [-0.14, 0.46, -0.34] }],
+    [0.56, Object.assign({}, PROTECT)]]) },
+  // ---- hands up. One for a shooter, both straight up at the rim. In the air from 0.16 to 0.62
+  contest: { end: 0.86, air: 1, f: 'focus', T: track(GUARD, [
+    [0, { c: 5, r: [0.56, 0.4, -0.1], l: [-0.5, 0.5, -0.4] }],
+    [0.1, { c: 6.4, lf: 2, r: [0.46, 0.22, -0.5], l: [-0.52, 0.1, -0.6], R: [0.3, -0.06, 0], L: [-0.3, 0.1, 0] }],
+    [0.17, { c: 0, lf: 0.4, r: [0.36, 0.34, 0.62], l: [-0.56, 0.2, -0.3], R: [0.2, -0.04, 0.04], L: [-0.2, 0.04, 0.04] }],
+    [0.3, { c: -1, lf: 1, lr: 0.5, r: [0.46, 0.34, 1.02], l: [-0.66, 0.24, -0.1], R: [0.16, -0.06, 0.12], L: [-0.18, 0.02, 0.3] }],
+    [0.48, { r: [0.44, 0.48, 0.96], l: [-0.68, 0.24, -0.12], R: [0.18, -0.04, 0.1], L: [-0.2, 0.02, 0.2] }],
+    [0.62, { c: 1.4, r: [0.34, 0.62, 0.5], l: [-0.62, 0.24, -0.3], R: [0.26, 0, 0], L: [-0.26, 0.04, 0] }],
+    [0.7, { c: 5.4, lf: 2.4, r: [0.5, 0.56, -0.1], l: [-0.56, 0.36, -0.42] }],
+    [0.86, Object.assign({}, GUARD)]]) },
+  wall: { end: 0.86, air: 1, f: 'focus', T: track(GUARD, [
+    [0, { c: 4.4, r: [0.44, 0.4, 0.1], l: [-0.44, 0.4, 0.1] }],
+    [0.1, { c: 6.2, lf: 1.2, r: [0.42, 0.26, 0.2], l: [-0.42, 0.26, 0.2], R: [0.3, 0, 0], L: [-0.3, 0.02, 0] }],
+    [0.18, { c: 0, lf: 0, r: [0.42, 0.12, 0.92], l: [-0.42, 0.12, 0.92], R: [0.2, 0, 0.04], L: [-0.2, 0, 0.04] }],
+    [0.3, { c: -1, lf: -0.6, r: [0.42, 0.14, 1.03], l: [-0.42, 0.14, 1.03], R: [0.18, -0.08, 0.14], L: [-0.18, -0.04, 0.2] }],
+    [0.5, { r: [0.42, 0.16, 1.02], l: [-0.42, 0.16, 1.02], R: [0.2, -0.04, 0.08], L: [-0.2, -0.02, 0.12] }],
+    [0.62, { c: 1.4, r: [0.43, 0.24, 0.9], l: [-0.43, 0.24, 0.9], R: [0.26, 0, 0], L: [-0.26, 0.02, 0] }],
+    [0.7, { c: 5, lf: 1.6, r: [0.42, 0.36, 0.5], l: [-0.42, 0.36, 0.5] }],
+    [0.86, Object.assign({}, GUARD)]]) },
+  // running it down from behind: off one foot at full stretch
+  leap: { end: 0.86, air: 1, f: 'open', T: track(GUARD, [
+    [0, { c: 4, lf: 4, r: [0.5, 0.1, -0.7], l: [-0.42, 0.5, -0.3], R: [0.14, -0.4, 0.2], L: [-0.14, 0.3, 0] }],
+    [0.16, { c: 1, lf: 3, r: [0.42, 0.2, 0.3], l: [-0.46, 0.5, 0.2], R: [0.16, 0.34, 0.34], L: [-0.14, -0.26, 0.02] }],
+    [0.3, { c: -1, lf: 3.4, lr: 0.8, r: [0.46, 0.54, 0.98], l: [-0.6, 0.2, 0], R: [0.18, 0.34, 0.42], L: [-0.16, -0.42, 0.22] }],
+    [0.48, { lf: 3.6, r: [0.42, 0.7, 0.84], l: [-0.66, 0.02, -0.1], R: [0.18, 0.3, 0.26], L: [-0.16, -0.4, 0.3] }],
+    [0.62, { c: 1.6, lf: 2.4, r: [0.36, 0.7, 0.2], l: [-0.6, 0.1, -0.4], R: [0.22, 0.26, 0], L: [-0.2, -0.24, 0.16] }],
+    [0.72, { c: 5, lf: 3, r: [0.5, 0.4, -0.3], l: [-0.5, 0.2, -0.6], R: [0.26, 0.14, 0], L: [-0.26, -0.1, 0.04] }],
+    [0.86, Object.assign({}, READY)]]) },
+  // ---- got it. 0 is his hand on the ball: his arm carries on through it
+  swat: { end: 0.7, air: 1, f: 'mad_open', T: track(Object.assign({}, GUARD, { R: [0.18, -0.06, 0.16], L: [-0.18, -0.2, 0.3] }), [
+    [0, { c: -1, lf: 0.4, lr: 0.8, tw: 0.3, r: [0.46, 0.38, 0.98], l: [-0.62, 0.3, 0] }],
+    [0.06, { lf: 2.6, lr: 0, tw: -0.2, r: [0.06, 0.88, 0.58], l: [-0.7, 0.1, -0.1] }],
+    [0.15, { lf: 3.6, lr: -1, tw: -0.6, r: [-0.4, 0.86, 0.02], l: [-0.72, -0.2, -0.24], R: [0.2, 0.06, 0.14], L: [-0.2, -0.3, 0.36] }],
+    [0.3, { lf: 3, lr: -1, tw: -0.62, r: [-0.62, 0.52, -0.34], l: [-0.64, -0.24, -0.4], R: [0.24, 0.06, 0.04], L: [-0.22, -0.16, 0.12] }],
+    [0.42, { c: 5, lf: 2.8, lr: 0, tw: -0.4, r: [-0.3, 0.5, -0.6], l: [-0.6, 0, -0.6], R: [0.32, 0.04, 0], L: [-0.3, -0.04, 0] }],
+    [0.7, Object.assign({ tw: 0 }, GUARD)]]) },
+  spike: { end: 0.76, air: 1, f: 'mad_open', T: track(Object.assign({}, GUARD, { R: [0.2, -0.24, 0.3], L: [-0.2, -0.3, 0.34] }), [
+    [0, { c: -1, lf: -1.6, r: [0.4, 0.22, 1.02], l: [-0.36, 0.3, 0.96] }],
+    [0.06, { lf: 3, r: [0.2, 0.92, 0.5], l: [-0.18, 0.92, 0.42] }],
+    [0.14, { lf: 5.4, r: [0.18, 0.8, -0.56], l: [-0.2, 0.78, -0.56], R: [0.2, 0.1, 0.2], L: [-0.2, 0, 0.3] }],
+    [0.3, { lf: 4.6, r: [0.34, 0.36, -0.88], l: [-0.36, 0.34, -0.88], R: [0.26, 0.08, 0.02], L: [-0.26, 0.02, 0.06] }],
+    [0.44, { c: 5.4, lf: 3, r: [0.62, 0.3, -0.6], l: [-0.62, 0.3, -0.6], R: [0.36, 0.04, 0], L: [-0.36, -0.02, 0] }],
+    [0.76, Object.assign({}, GUARD)]]) },
+  pin: { end: 0.8, air: 1, f: 'mad_open', T: track(Object.assign({}, GUARD, { R: [0.18, 0.32, 0.36], L: [-0.16, -0.42, 0.26] }), [
+    [0, { c: -1, lf: 3.4, lr: 0.6, r: [0.42, 0.62, 0.92], l: [-0.6, 0.2, 0] }],
+    [0.09, { lf: 4.2, r: [0.16, 0.92, 0.62], l: [-0.66, 0, -0.1], L: [-0.16, -0.46, 0.4] }],
+    [0.2, { lf: 3.4, tw: -0.3, r: [-0.12, 0.96, 0.2], l: [-0.66, -0.1, -0.2], R: [0.2, 0.26, 0.2], L: [-0.18, -0.36, 0.34] }],
+    [0.36, { c: 1, lf: 2.6, tw: -0.3, r: [-0.1, 0.7, -0.4], l: [-0.6, 0, -0.5], R: [0.24, 0.24, 0], L: [-0.2, -0.2, 0.14] }],
+    [0.5, { c: 5, lf: 3, tw: 0, r: [0.3, 0.5, -0.6], l: [-0.5, 0.2, -0.6], R: [0.28, 0.12, 0], L: [-0.26, -0.08, 0] }],
+    [0.8, Object.assign({}, READY)]]) },
+  // ---- the board: both hands up for it, and when he has it, ripped down under his chin with his elbows out
+  board: { end: 0.86, air: 1, f: 'open', T: track(READY, [
+    [0, { c: 3 }],
+    [0.09, { c: 6.6, lf: 2.4, r: [0.5, 0, -0.5], l: [-0.5, 0, -0.5], R: [0.3, 0.02, 0], L: [-0.3, -0.02, 0] }],
+    [0.17, { c: 0, lf: 0, r: [0.46, 0.3, 0.6], l: [-0.46, 0.3, 0.6], R: [0.22, 0, 0.04], L: [-0.22, 0, 0.04] }],
+    [0.3, { c: -1.2, lf: -0.6, r: [0.36, 0.2, 1.03], l: [-0.36, 0.2, 1.03], R: [0.22, -0.16, 0.24], L: [-0.22, -0.1, 0.16] }],
+    [0.48, { r: [0.36, 0.3, 0.98], l: [-0.36, 0.3, 0.98], R: [0.24, -0.06, 0.12], L: [-0.24, -0.04, 0.1] }],
+    [0.62, { c: 1.4, r: [0.4, 0.4, 0.3], l: [-0.4, 0.4, 0.3], R: [0.3, 0, 0], L: [-0.3, 0, 0] }],
+    [0.7, { c: 5, lf: 2, r: [0.46, 0.44, -0.3], l: [-0.46, 0.44, -0.3] }],
+    [0.86, Object.assign({}, READY)]]) },
+  snag: { end: 0.72, air: 1, ball: 9, f: 'mad', T: track(PROTECT, [
+    [0, { c: -1.2, lf: -0.4, b: [0, 0.24, 1.12], r: [0.2, 0.2, 1.02], l: [-0.2, 0.2, 1.02], R: [0.24, -0.14, 0.24], L: [-0.24, -0.08, 0.16] }],
+    [0.1, { lf: 1, tw: 0.1, b: [0.04, 0.46, 0.46], r: [0.24, 0.38, 0.42], l: [-0.18, 0.4, 0.42], R: [0.32, 0.02, 0.24], L: [-0.32, -0.04, 0.2] }],
+    [0.22, { c: 0, lf: 1.6, tw: 0.2, b: [0.06, 0.4, 0.02], r: [0.26, 0.32, 0], l: [-0.16, 0.34, 0], R: [0.4, 0.02, 0.06], L: [-0.4, 0, 0.06] }],
+    [0.34, { c: 6, lf: 2.6, b: [0.08, 0.4, -0.12], r: [0.28, 0.32, -0.14], l: [-0.14, 0.34, -0.14], R: [0.46, 0, 0], L: [-0.44, 0.02, 0] }],
+    [0.52, { c: 4.4, tw: -0.2, b: [-0.06, 0.4, -0.18], r: [0.16, 0.34, -0.2], l: [-0.26, 0.32, -0.2] }],
+    [0.72, Object.assign({ tw: 0 }, PROTECT)]]) },
+  // off the floor on the run: down with one hand, up into both
+  scoop: { end: 0.56, ball: [0.12, 9], f: 'focus', T: track(READY, [
+    [0, { c: 6, lf: 6, hd: 2, r: [0.4, 0.7, -0.72], l: [-0.4, 0.4, -0.5] }],
+    [0.12, { c: 10, lf: 9, hd: 3, b: [0.22, 0.78, -0.98], r: [0.28, 0.66, -0.94], l: [-0.1, 0.6, -0.8], R: [0.34, -0.16, 0], L: [-0.3, 0.32, 0] }],
+    [0.26, { c: 7, lf: 6, hd: 2, b: [0.12, 0.6, -0.74], r: [0.3, 0.5, -0.74], l: [-0.08, 0.52, -0.74] }],
+    [0.42, { c: 4, lf: 3, hd: 1, b: [0.1, 0.48, -0.42], r: [0.3, 0.4, -0.44], l: [-0.1, 0.42, -0.44], R: [0.3, -0.04, 0], L: [-0.28, 0.14, 0] }],
+    [0.56, Object.assign({}, PROTECT)]]) }
+};
+Object.keys(MOVES).forEach(k => { MOVES[k].k = k; });
+const MSTEP = Math.PI / 12;
+// q: k t hand | face go the way his chest points and the way he is travelling (radians on the screen) | m 0..1 how much of a run his legs are in,
+// ph where they are in it | aim how far to his right of where he faces it is going | look his head, f his face, fl as the jumper
+function moveBody(D, q) {
+  const M = MOVES[q.k], mir = q.hand < 0 ? -1 : 1, v = flow(M.T, M.loop ? md(q.t, M.loop) : clamp(q.t, 0, M.end)), Lg = D.legLen, k = Lg / 23, A = D.armLen, V = i => [v[i] * mir, v[i + 1], v[i + 2]];
+  const m = q.m || 0, tw = v[3] * mir, hy = v[4] * mir * (1 - m), fc = q.face + tw, F = [Math.sin(fc), Math.cos(fc)], R = [F[1], -F[0]], H0 = q.face + hy;
+  // on the move his hips turn the way he is going (backwards when he backs off)
+  let bk = 1, go = q.go; if (m && Math.cos(q.go - q.face) < -0.2) { bk = -1; go += Math.PI; }
+  const dy = Math.atan2(Math.sin(go - H0), Math.cos(go - H0)), H = H0 + clamp(dy, -1.3, 1.3) * m, HF = [Math.sin(H), Math.cos(H)], HR_ = [HF[1], -HF[0]], G = [Math.sin(go), Math.cos(go)], RG = [G[1], -G[0]];
+  const Q = GAITS[bk < 0 ? 'back' : q.g === 2 ? 'run' : 'jog'], stp = Math.cos((q.ph || 0) * 2 * TAU), cr = Q.c + stp * Q.b, B = { legs: [], arms: [], ball: null };
+  B.c = lerpN(v[0], cr + Math.max(0, v[0] - 2) * 0.4, m) * k; const lf = v[1] + m * bk * 1.2, lr = v[2] * mir;
+  B.lean = [(F[0] * lf + R[0] * lr) * k, (F[1] * lf + R[1] * lr) * k]; B.fwd = lf * k;
+  const hipU = Lg - Math.max(0, cr * k), P = [V(6), V(9)]; if (mir < 0) P.reverse();
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, hip = [HR_[0] * s * D.hx, HR_[1] * s * D.hx], p = P[i], g = legG(D, (q.ph || 0) * bk + (i ? 0.5 : 0), Q, hipU), f0 = q.face + hy, f = [Math.sin(f0), Math.cos(f0)], r = [f[1], -f[0]];
+    const gd = j => lerpN(r[j] * p[0] * Lg + f[j] * p[1] * Lg, G[j] * g.f + RG[j] * s * 1.7 * k, m), h = lerpN(p[2] * Lg, Math.max(0, hipU - g.dn), m), u = [gd(0) - hip[0], gd(1) - hip[1], 0], mx = Lg - 0.3;
+    let dn = Lg - B.c - h, gl = Math.hypot(u[0], u[1]); if (gl > mx - 2) { u[0] *= (mx - 2) / gl; u[1] *= (mx - 2) / gl; gl = mx - 2; }
+    if (Math.hypot(gl, dn) > mx) dn = Math.sqrt(mx * mx - gl * gl); u[2] = -dn;
+    const po = [HF[0] + HR_[0] * 0.3 * s * (1 - m), HF[1] + HR_[1] * 0.3 * s * (1 - m), 0.05], kn = joint3(u, D.thighLen, D.shinLen, po), up = (Lg - B.c - dn) / Lg;
+    B.legs.push({ hip, v: u, kn, h: Lg - B.c - dn, toe: po, dn: clamp((up - 0.03) / 0.06, 0, 1) });
+  }
+  // his hands. aim: a pass goes where the man is, so the arm that throws it (and the ball) swings round that way as it leaves
+  const sx = D.sx / A, P3 = p => [(R[0] * p[0] + F[0] * p[1]) * A, (R[1] * p[0] + F[1] * p[1]) * A, p[2] * A], at = M.at || 0, w = M.aim && q.aim ? q.aim * M.aim * sstep(at * 0.35, at, q.t) * (1 - sstep(at + 0.18, at + 0.4, q.t)) : 0;
+  const turn = p => { if (!w) return p; const c = Math.cos(w), s = Math.sin(w); return [p[0] * c + p[1] * s, p[1] * c - p[0] * s, p[2]]; };
+  let hs = [V(12), V(15)]; if (mir < 0) hs.reverse(); const thr = M.one ? (mir > 0 ? 0 : 1) : -1; hs = hs.map((p, i) => thr < 0 || i === thr ? turn(p) : p);
+  hs.forEach((p, i) => {
+    const s = i ? -1 : 1, d = [p[0] - s * sx, p[1], p[2]], l = Math.hypot(d[0], d[1], d[2]), top = 1.04; if (l > top) for (let j = 0; j < 3; j++) d[j] *= top / l;
+    const e = joint3(d, top / 2, top / 2, d[1] < -0.08 ? [s * 0.8, -0.8, -0.15] : [s * 0.42, d[2] < 0 ? -0.55 : 0.3, -0.95]);
+    B.arms.push({ h: P3([d[0] + s * sx, d[1], d[2]]), sh: P3([s * sx, 0, 0]), e: P3([e[0], e[1], e[2]]), f: d[1], u: d[2] });
+  });
+  const has = Array.isArray(M.ball) ? q.t >= M.ball[0] && q.t < M.ball[1] : M.ball ? q.t < M.ball : 0;
+  if (has) { const b = turn(V(18)); B.ball = P3(b); B.behind = b[1] < -0.08; }
+  B.face = q.f || M.f || 'focus'; B.hd = Math.round(v[5]); B.look = q.look || 0; B.cf = fc;
+  return B;
+}
+const mmap = new Map(), MMAX = 1600;
+function move(look, kit, q, view) {
+  const M = MOVES[q.k]; if (!M || !look || typeof look !== 'object') return null;
+  const pre = gaitPre(look, kit), side = view === 's', back = view === 'b', fl = q.fl < 0 ? -1 : 1, t = Math.round((M.loop ? md(q.t, M.loop) : clamp(q.t, 0, M.end)) * (M.loop ? 15 : JF)) / (M.loop ? 15 : JF);
+  const face = side ? fl * clamp(Math.round(fl * q.face / MSTEP), 3, 9) : Math.round(q.face / MSTEP), m = Math.round(clamp(q.m || 0, 0, 1) * 4) / 4, go = m ? Math.round(q.go / MSTEP) : 0, ph = m ? Math.floor(md(q.ph || 0, 1) * 16) / 16 : 0;
+  const Q = { k: q.k, t, hand: q.hand < 0 ? -1 : 1, face: face * MSTEP, m, go: go * MSTEP, ph, g: m && q.g === 2 ? 2 : 1, aim: M.aim ? Math.round((q.aim || 0) / 0.2) * 0.2 : 0, look: q.look > 0 ? 1 : q.look < 0 ? -1 : 0, f: q.f || '', fl };
+  const key = pre.key + 'M' + view + [q.k, Math.round(t * 60), Q.hand, face, m, go, ph, Q.g, Math.round(Q.aim * 5), Q.look, Q.f, side ? fl : 0].join();
+  let c = mmap.get(key);
+  if (c) { mmap.delete(key); mmap.set(key, c); return c; }
+  if (q.lazy) { if (gaitStat.left <= 0) return null; gaitStat.left--; gaitStat.made++; }
+  W = 64; CX = 32; TOP = 26;
+  try {
+    const fit = pre.K.fit || fitFor(pre.L, pre.K), P = D => { const B = moveBody(D, Q), p = side ? sideOf(D, B, fl) : frontOf(D, B, B.cf, back); p.look = B.look; if (side) p.f = B.face; return p; };
+    const b = side ? personSide(pre.L, fit, P, {}) : person(pre.L, fit, P, back ? { back: true } : null), d = new Uint8ClampedArray(b.w * b.h * 4);
+    for (let i = 0; i < b.a.length; i++) { const v = b.a[i]; if (v >= 0) { d[i * 4] = v >> 16 & 255; d[i * 4 + 1] = v >> 8 & 255; d[i * 4 + 2] = v & 255; d[i * 4 + 3] = 255; } }
+    c = { w: b.w, h: b.h, img: new ImageData(d, b.w, b.h), near: NEAR };
+  } catch (e) { if (typeof console !== 'undefined') console.warn('HR.Sprites.move', e); c = null; }
+  finally { W = 40; CX = 20; TOP = 0; }
+  if (!c) return null;
+  if (mmap.size > MMAX) mmap.delete(mmap.keys().next().value);
+  mmap.set(key, c); return c;
 }
 
 // ---------------------------------------------------------------- v126 going down (Shine: "make players fall the way they got fouled on shots
@@ -4444,7 +4679,7 @@ function workout(look, kit, kind, frame) {
 }
 
 HR.Sprites = {
-  stride, finish, jumper, tumble, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
+  stride, finish, jumper, move, MOVES, tumble, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
   HPX, heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
   ICONS: Object.keys(ICONS)
 };

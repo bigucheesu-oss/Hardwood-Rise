@@ -29,7 +29,7 @@ function games(name, T) {
       m.tick(DT);
       m.all.forEach(p => {
         const A = p.act, ft = A && A.type === 'ft', on = A && (ft || (A.type === 'shot' && A.kind === 'jumper' && !A.hook)) && !p.tq;
-        if (!on) { if (!A || (A.type !== 'shot' && A.type !== 'ft')) assert(!p.jq || !A, 'still shooting'); live.delete(p); return; }
+        if (!on) { if (!A || (A.type !== 'shot' && A.type !== 'ft' && A.type !== 'pump')) assert(!p.jq || !A, 'still shooting'); live.delete(p); return; }
         if (!p.jq && !live.has(p)) return;   // (he only just started: the drawing comes with the next step)
         let r = live.get(p); if (!r || r.A !== A) { r = { A }; live.set(p, r); N[ft ? 'ft' : A.fade ? 'fade' : A.mom > 2.5 ? 'run' : 'set']++; if (!ft && A.mom > 2.5) runs.push(p.jq); }
         step(r, p.jq, p.y, A.rel, ft); const b = m.ball.shot;

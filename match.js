@@ -1330,6 +1330,7 @@
       var pb = (e.cd.isMe && m.mc && !m.autoMe ? 1.35 : 1) * (e.d < 2.2 ? 0.185 : e.d < 4.2 ? 0.075 : 0.035) * e.prox * bkr * bkr * clamp(1 + (e.cd.h - p.h) * 2, 0.5, 1.6) * (e.trail ? 0.55 : 1) * (e.cd.biteRec > 0 ? 0.6 : 1) * tm(e.cd, 'block', 0.4, 1.55);
       if (m.R() < pb) blk = e.cd;
     }
+    if (!blk && A.chaser) blk = m._chaseSwat(p, A.chaser);   // v134 the man running it down from behind
     var make = !blk && m.R() < pr;
     if (p.isMe) m._pressShot(p, make, e, A.kind);
     // fouls: contact on drives, now and then on jumpers
@@ -1344,8 +1345,10 @@
     if (e.cd && e.c >= 0.18) e.cd.line.dfga++;                    // a shot he made difficult
     if (blk) {
       bx.st = 'loose'; bx.shot = null; bx.vx = -T.s * (2 + m.R() * 2); bx.vz = (m.R() - 0.5) * 5; bx.vy = 2.5 + m.R() * 2;
-      blk.line.blk++; m._ev('block', { by: blk.name, on: p.name, team: blk.team }); m._feed((blk.isMe ? 'You swat ' : blk.name + ' swats ') + (p.isMe ? 'you' : p.name) + '!', blk.team);
-      m.ballFreeAt = m.time;
+      blk.line.blk++; m.ballFreeAt = m.time;
+      var how = m._swatted(p, blk, A), yb = blk.isMe, on = p.isMe ? 'you' : p.name;   // v134 where it goes, and how hard
+      m._ev('block', { by: blk.name, on: p.name, team: blk.team, how: how, me: yb && !m.autoMe });
+      m._feed((yb ? 'You ' : blk.name + ' ') + (how === 'pin' ? (yb ? 'chase ' : 'chases ') + on + ' down and ' + (yb ? 'pin' : 'pins') + ' it on the glass!' : how === 'chase' ? (yb ? 'chase ' : 'chases ') + on + ' down from behind. Swatted!' : how === 'stands' ? (yb ? 'send ' : 'sends ') + (p.isMe ? 'yours' : 'it') + ' into the seats!' : how === 'spike' ? (yb ? 'spike ' : 'spikes ') + (p.isMe ? 'your shot' : "it on " + p.name) + '!' : (yb ? 'swat ' : 'swats ') + on + '! Loose ball!'), blk.team);
     }
     m._ev('release', { team: p.team, who: p.name, me: p.isMe && !m.autoMe, look: contestLabel(e.c), three: e.three, make: make, kind: A.kind, fin: A.fin || null, c: e.c, p: pr, d: e.d, src: p.src || (p.post ? 'post' : p.cutT > 0 ? 'cut' : 'set') });
     p.src = null;
@@ -2121,20 +2124,23 @@
       b.vy -= 9.8 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
       if (b.y < 0.12) { b.y = 0.12; b.vy = Math.abs(b.vy) * 0.55; b.vx *= 0.82; b.vz *= 0.82; if (b.vy < 0.6) b.vy = 0; }
       if (b.st === 'dead') return;
-      // out of bounds
-      if (Math.abs(b.x) > BASE + 0.1 || Math.abs(b.z) > SIDE + 0.1) {
+      // out of bounds (v134 one that was swatted flies on into the seats before it is blown dead, and the clock stays where it was)
+      var sw = m._swatOf(), od = sw ? 1.3 : 0.1;
+      if (sw && m.phase === 'live' && !sw.out && (Math.abs(b.x) > BASE + 0.1 || Math.abs(b.z) > SIDE + 0.1)) { sw.out = true; if (!m.street) m.clockOn = m.shotOn = false; }
+      if (Math.abs(b.x) > BASE + od || Math.abs(b.z) > SIDE + od) {
         var lt = b.last ? b.last.team : m.off.team;
         m._feed('Out of bounds — ' + (1 - lt === 0 ? 'home' : 'visitors') + ' ball.', 1 - lt);
         b.x = clamp(b.x, -BASE + 1, BASE - 1); b.z = clamp(b.z, -SIDE, SIDE);
-        m._inbound(1 - lt, 'side'); return;
+        var left = m.shot; m._inbound(1 - lt, 'side'); if (sw) m.shot = clamp(left, 2, 24); return;
       }
+      if (sw && sw.out) return;
       // rebounders go up for it
       var L = m._landing();
       m.all.forEach(function (p) { if (!p.act && p.crash !== false && dist(p, L) < 4.5 && !(p.team === m.off.team && !p.big && dHoop(p, m.teams[m.off.team].s * HX) > 6)) setT(p, L.x, L.z, 'sprint'); });
       var cand = [];
       m.all.forEach(function (p) {
         var hd = hyp(p.x - b.x, p.z - b.z), reachY = p.h + 0.45 + p.y + 0.5;
-        if (hd < 0.95 && b.y < reachY) cand.push(p);
+        if (hd < 0.95 && b.y < reachY && !(sw && m._tooHot(p, b, sw, dt))) cand.push(p);
       });
       if (cand.length) {
         var tot = 0, w = cand.map(function (p) { var v = Math.pow(g(p.a, 'reb') / 60, 2) * (p.h / 2) * (0.7 + trait(p.pl, 'hustle') / 160) * (p.team === m.off.team ? 0.75 : 1) * (0.75 + (p.str || 50) / 200); tot += v; return v; });
@@ -2145,9 +2151,10 @@
         var offR = win.team === m.off.team;
         win.line.reb++; if (offR) win.line.oreb++;
         if (m.ftS) m.ftS = null;
-        if (offR) { m.shot = Math.max(m.shot, 14); m.shotOn = true; m.off.stage = 'action'; win.think = 0.4; m._feed(m.chase && m.chase.on && m.time - m.chase.id > 1.2 ? (win.isMe ? 'You beat ' : win.name + ' beats ') + 'everybody to the loose ball.' : (win.isMe ? 'You grab ' : win.name + ' grabs ') + 'the offensive board.', win.team); }
+        if (sw && !m.street) { m.shot = offR ? Math.max(m.shot, 2) : 24; m.shotOn = true; if (offR) { m.off.stage = 'action'; win.think = 0.25; } m._feed((win.isMe ? 'You come' : win.name + ' comes') + ' up with the loose ball.', win.team); }   // v134 it never touched the rim: no new clock
+        else if (offR) { m.shot = Math.max(m.shot, 14); m.shotOn = true; m.off.stage = 'action'; win.think = 0.4; m._feed(m.chase && m.chase.on && m.time - m.chase.id > 1.2 ? (win.isMe ? 'You beat ' : win.name + ' beats ') + 'everybody to the loose ball.' : (win.isMe ? 'You grab ' : win.name + ' grabs ') + 'the offensive board.', win.team); }
         else { m.shot = 24; m.shotOn = true; m._feed(m.chase && m.chase.on && m.time - m.chase.id > 1.2 ? (win.isMe ? 'You run ' : win.name + ' runs ') + 'down the loose ball.' : (win.isMe ? 'You pull ' : win.name + ' pulls ') + 'down the rebound.', win.team); }
-        m._ev('rebound', { team: win.team, who: win.name, off: offR, me: win.isMe });
+        m._ev('rebound', { team: win.team, who: win.name, off: offR, me: win.isMe, loose: !!sw });
         m.lastPass = null;
         if (b.st === 'held' && m.phase !== 'live') m.phase = 'live';
       }
@@ -4188,10 +4195,7 @@
     var co = null; m._opp(H).p.forEach(function (o) { var dd = dist(o, H); if (dd < 1 || dd > 5.5 || o.stun > 0) return;
       var vt = ((o.vx || 0) * (H.x - o.x) + (o.vz || 0) * (H.z - o.z)) / dd; if (vt > 2.2 && (!co || dd < co.dd)) co = { o: o, dd: dd }; });
     if (co && !again && m.R() < 0.7 + 0.25 * slash) {
-      var cd = co.o; if (!(cd.biteRec > 0)) cd.react += 0.2; cd.biteRec = 0.45;
-      setT(cd, cd.x + cd.vx * 0.3, cd.z + cd.vz * 0.3, 'run');
-      m._ev('move', { team: H.team, who: H.name, me: false, move: 'pumpfake', label: 'SHOT FAKE' });
-      if (m._aiCtl(H)) m._aiStart(H, true); else m._startDrive(T, H);
+      m._pump(H, { T: 0.36, co: co.o });   // v134 you see the fake; he goes past him out of it (_act)
       return true;
     }
     if (lane && (slash > 0.1 || g(H.a, 'layup') >= 70) && m.R() < 0.5 + 0.4 * slash) {
@@ -5347,7 +5351,7 @@
     });
     // coming down where somebody already is: that is a rebound, and the men under it have it covered. Nobody under it
     // (or it has been on the floor): it is a loose ball
-    if (!C.on && (late > LB_LATE || m.time - C.id > 1.6)) C.on = true;
+    if (!C.on && (late > LB_LATE || m.time - C.id > 1.6 || (m._swatOf() && m.time - C.id > 0.12))) C.on = true;   // v134 a blocked shot is anybody's, straight away
     if (!C.on) return;
     for (var t = 0; t < 2; t++) {
       var p = best[t]; C.by[t] = p;
@@ -7000,7 +7004,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     var m = this, A = p.act; if (!busy(p)) return ftvMove.call(m, p, dt);
     var sp = hyp(p.vx, p.vz), air = p.y > 0 || (A.type === 'down' && A.st === 0), dec = air ? 0.6 : A.type === 'down' ? (A.st === 2 ? 4 : A.st < 5 ? 6.5 : 12) : A.type === 'stagger' ? 5 : 14, k = sp > 0 ? Math.max(0, sp - dec * dt) / sp : 0;
     p.vx *= k; p.vz *= k; p.x += p.vx * dt; p.z += p.vz * dt;
-    var X = BASE + (A.type === 'down' ? 0.3 : -0.25), Z = SIDE + (A.type === 'down' ? 0.3 : -0.25);
+    var slip = A.type === 'down' ? (m.phase === 'live' ? 0 : 0.3) : -0.25, X = BASE + slip, Z = SIDE + slip;   // (he slides over the line once it is dead)
     if (Math.abs(p.x) > X) { p.x = p.x < 0 ? -X : X; p.vx = 0; } if (Math.abs(p.z) > Z) { p.z = p.z < 0 ? -Z : Z; p.vz = 0; }
     if (p.y > 0 || p.vy > 0) { p.vy -= 13 * dt; p.y = Math.max(0, p.y + p.vy * dt); if (p.y <= 0) p.vy = 0; }
     if ((A.type === 'down' && A.st >= 4) || A.type === 'hype') {   // up the floor, at everybody watching
@@ -7119,6 +7123,271 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     var tr = J.run > 0.3 && !J.sg, u = clamp(q.tl / (tr ? lerp(J_UP, 0.47, clamp(Math.abs(J.da) / 0.9, 0, 1)) : Math.abs(J.da) > 1.6 ? 0.38 : J_UP), 0, 1), an = J.a0 + da * (tr ? (u + Math.sin(u * Math.PI / 2)) / 2 : u * u * (3 - 2 * u)); q.face = [Math.cos(an), Math.sin(an)];
   };
   function angTo(a, f) { var d = Math.atan2(f[1], f[0]) - a; return Math.atan2(Math.sin(d), Math.cos(d)); }
+
+  // ------------------------------------------------------------------ v134 (Shine): PASSES YOU CAN SEE, SHOT FAKES, THE PASS OUT OF A JUMPER
+  // "make fancy passes ... for a pass or zip thats to an open man or cutter make their be flashier passes like no looks behind the backs
+  // and one hand passes like lamelo, they should make sense depending on where the person their passing to is, also add passing out of a
+  // jumpshot, pumpfakes". p.mq is the moment he is in, for whoever draws him (HR.Sprites.move): which move, how far into it, which hand,
+  // which way his chest points and how far round from there it is going.
+  // How a pass is thrown is only what you see: who it goes to, how long it takes and whether it is picked off are decided where they
+  // always were. The wind-up comes out of the time the pass already takes. One rule for everybody:
+  //   an ordinary pass         two hands from the chest, over the top when it is far, off the floor through traffic, one hand the length of it
+  //   an open man or a cutter  a passer with some flair in him shows it, and where the man is picks how: in front of him one hand whipped off
+  //                            the dribble, out to the side a no-look or round his back, behind him dropped off his hip without turning
+  // (none of the game's dice are used for that: vis)
+  var PASS = {   // at: when it leaves his hand in the drawing   w: the wind-up, seconds   h: where the ball leaves (his right, in front, up, in arm lengths)
+    chest: { at: 0.16, end: 0.62, w: 0.09, h: [0, 1, -0.12] }, bounce: { at: 0.17, end: 0.62, w: 0.1, h: [0.02, 0.92, -0.62], floor: 1 }, over: { at: 0.18, end: 0.66, w: 0.12, h: [0, 0.62, 0.86] },
+    long: { at: 0.2, end: 0.78, w: 0.17, h: [0.36, 0.62, 0.86], one: 1 }, whip: { at: 0.16, end: 0.66, w: 0.1, h: [0.42, 0.94, -0.14], one: 1, aim: 0.7 }, nolook: { at: 0.16, end: 0.8, w: 0.11, h: [0.86, 0.5, -0.2], one: 1, aim: 0.45, eye: 1 },
+    back: { at: 0.2, end: 0.72, w: 0.15, h: [-0.48, -0.42, -0.62], one: 1, eye: 1 }, drop: { at: 0.17, end: 0.66, w: 0.11, h: [0.52, -0.78, -0.5], one: 1, eye: 1 }, jpass: { at: 0.14, end: 0.8, w: 0.09, h: [0.26, 0.9, 0.36], one: 1, aim: 0.8 }
+  }, CATCH = { at: 0.24, end: 0.56 }, FANCY = { whip: 1, nolook: 1, back: 1, drop: 1 };
+  Match.PASS = PASS;
+  // a point in his own terms (arm lengths from between his shoulders) on the floor of the game
+  function handAt(p, f, h, mir) { var H = p.hIn || 78, A = (21 + (H - 78) * 0.45) * PXM, r = rightOf(f); return [p.x + r[0] * h[0] * mir * A + f[0] * h[1] * A, (p.y || 0) + Math.max(0.2, (H - 34) * PXM + h[2] * A), p.z + r[1] * h[0] * mir * A + f[1] * h[1] * A]; }
+  function rot(f, a) { var c = Math.cos(a), s = Math.sin(a), r = rightOf(f); return [f[0] * c + r[0] * s, f[1] * c + r[1] * s]; }   // a > 0 toward his right
+  function toward(p, q) { var u = unit2(q.x - p.x, q.z - p.z); return u[0] || u[1] ? u : [p.fx, p.fz]; }
+  function aimOf(f, d) { var r = rightOf(f); return Math.atan2(d[0] * r[0] + d[1] * r[1], d[0] * f[0] + d[1] * f[1]); }
+  // how he gives it to him. f: the way he is facing, hand: the one the ball is in (0 both)
+  MP._passStyle = function (a, b, kind, f, hand) {
+    var m = this, d = dist(a, b), aim = aimOf(f, toward(a, b)), aa = Math.abs(aim), side = aim > 0 ? 1 : -1, off = m.off, L = m._opp(a).p;
+    if (a.y > 0.05) return { k: 'jpass', hand: hand || 1 };
+    if (kind === 'check' || kind === 'feed') return { k: 'chest', hand: 1 };
+    if (kind === 'inbound') return { k: d > 8 ? 'over' : 'chest', hand: 1 };
+    if (kind === 'lob') return { k: 'over', hand: 1 };
+    var cut = b.cutT > 0 || (b.dumpT && m.time - b.dumpT < 0.05) || (off && off.rollTo === b && m.time < off.rollUntil), open = cut || kind === 'kick' || m._openness(b) > 2.2;
+    var flair = clamp(0.6 + (g(a.a, 'pass') - 72) / 55 + 0.22 * tk(a, 'flashy') + 0.25 * bw(a, 'dimer'), 0.12, 0.95);
+    if (open && kind !== 'outlet' && vis(m) < flair) {
+      if (aa < 0.75) return { k: 'whip', hand: hand || side };
+      if (aa < 2.3 && d < 8) return hand === -side || (!hand && vis(m) < 0.5) ? { k: vis(m) < 0.8 && d < 7 ? 'back' : 'nolook', hand: 0, side: side } : { k: 'nolook', hand: 0, side: side };
+      if (aa >= 2.3 && d < 6) return { k: 'drop', hand: hand || side };
+      return { k: 'whip', hand: side };
+    }
+    if (d > 12) return { k: 'long', hand: hand || 1 };
+    if (d > 7.5) return { k: 'over', hand: 1 };
+    // somebody's hands are in the way of a flat one: off the floor, under them
+    var low = d > 2.4 && (b.post || L.some(function (o) { var t = segT(o.x, o.z, a.x, a.z, b.x, b.z); return t.d < 1 && t.t > 0.12 && t.t < 0.9; }));
+    return { k: low ? 'bounce' : 'chest', hand: 1 };
+  };
+  var psPass = MP._passTo;
+  MP._passTo = function (a, b, kind) {
+    var m = this, f = a ? [a.fx, a.fz] : null, hand = a && (a.dribT || a.drive || a.ai) ? ((a.out || a.hand || 1) < 0 ? -1 : 1) : 0, st = a && b && kind !== 'tip' ? m._passStyle(a, b, kind, f, hand) : null, r = psPass.apply(m, arguments), P = m.ball.pass;
+    if (!st || !P || P.from !== a) return r;
+    var S = PASS[st.k], aim = aimOf(f, toward(a, b)); if (!st.hand) st.hand = st.k === 'back' ? -st.side : st.side;
+    a.pz = P.z = { k: st.k, hand: st.hand, t: 0, w: 0, P: P, to: b, f0: f, f: f, fancy: !!FANCY[st.k], eye: S.eye ? (st.k === 'nolook' ? rot(f, -st.hand * 0.9) : f) : null };
+    // how far round he turns for it: square to an ordinary one; a no-look, one behind him or behind his back he throws from where he stands
+    var keep = st.k === 'nolook' ? st.hand * 1.25 : st.k === 'back' ? -st.hand * 1.45 : st.k === 'drop' ? st.hand * 2.75 : st.k === 'whip' ? clamp(aim, -0.5, 0.5) : st.k === 'jpass' ? clamp(aim, -0.9, 0.9) : 0;
+    a.pz.keep = keep; a.pz.d0 = aim - keep; return r;
+  };
+  // the ball between his hand and the other man's: { x, y, z, hid } (hid: it is drawn in somebody's hands)
+  MP.passView = function (back) {
+    var m = this, P = m.ball.pass, z = P && P.z; if (!z || m.ball.st !== 'pass' || !z.s) return null;
+    var t = P.t - (back || 0); if (t < z.w) return { x: z.s[0], y: z.s[1], z: z.s[2], hid: true };
+    var u = clamp((t - z.w) / Math.max(0.01, P.T - z.w), 0, 1), q = P.to, f = toward(q, P.from), C = P.pick ? [m.ball.x, 1.2, m.ball.z] : handAt(q, f, [0, 0.94, -0.18], 1), e = u, y;
+    var x = lerp(z.s[0], C[0], e), Z = lerp(z.s[2], C[2], e), d = hyp(C[0] - z.s[0], C[2] - z.s[2]);
+    if (PASS[z.k].floor) { var n = 0.6; y = e < n ? lerp(z.s[1], 0.13, Math.pow(e / n, 1.15)) : 0.13 + (C[1] - 0.13) * (1 - Math.pow(1 - (e - n) / (1 - n), 1.6)); }
+    else y = lerp(z.s[1], C[1], e) + 4 * e * (1 - e) * (P.lob ? Math.max(0.4, P.apex - (z.s[1] + C[1]) / 2) : clamp((d - 3) * 0.055, 0.04, z.k === 'long' ? 1.1 : 0.5) * clamp(P.apex / 1.4, 0.7, 1.6));
+    return { x: x, y: y, z: Z, hid: false };
+  };
+  // ---- the shot fake. He brings it up like he means it and pulls it back down. The man on him goes for it or he doesn't: how good a
+  // shooter it is from there, whether his man is close enough to be bothered, against P DEF and Basketball IQ, and less every time he sees it
+  var PUMP_T = 0.44;
+  MP._bitePump = function (p) {
+    var m = this, any = null, e = m._shotEV(p, 0), thr = clamp(((e.three ? g(p.a, 'three') : e.d > 2.6 ? g(p.a, 'mid') : g(p.a, 'layup')) - 68) / 30, -0.8, 1);
+    m._opp(p).p.slice().sort(function (a, b) { return dist(a, p) - dist(b, p); }).forEach(function (o, i) {
+      var d = dist(o, p), A = o.act, mine = A && A.type === 'contest' && !A.jumped; if (d > 3.2 || o.y > 0 || o.stun > 0 || (A && !mine)) return;
+      if (o.isMe && !m.autoMe) return;   // you decide that for yourself
+      var vt = (o.vx * (p.x - o.x) + o.vz * (p.z - o.z)) / (d || 1), seen = o.pumpBy === p && m.time - o.pumpAt < 6 ? 0.45 : 1; o.pumpBy = p; o.pumpAt = m.time;
+      var pr = clamp((0.4 + 0.26 * thr + 0.09 * clamp(vt, 0, 4) - (g(o.a, 'perD') - 70) / 90 - 0.28 * o.mind + 0.14 * tk(o, 'block')) * seen * (d > 2.3 ? 0.6 : 1) * (any ? 0.25 : i ? 0.6 : 1), 0.02, 0.85);   // one man leaves his feet for it, hardly ever two
+      if (m.R() < pr) { o.act = { type: 'contest', pose: 'reach', t: 0, T: 0.66, frame: 0, jumpAt: 0.05 + 0.3 * o.react, bit: true }; if (!(o.biteRec > 0)) o.react += 0.2; o.biteRec = Math.max(o.biteRec || 0, 0.75); any = any || o; }
+      else if (mine) o.act = null;
+    });
+    return any;
+  };
+  MP._pump = function (p, o) {
+    var m = this; p.act = Object.assign({ type: 'pump', pose: 'triple', frame: 0, t: 0, T: PUMP_T, seen: false }, o || {}); p.pumpT = m.time;
+    m._ev('move', { team: p.team, who: p.name, me: p.isMe && !m.autoMe, move: 'pumpfake', label: 'SHOT FAKE' });
+  };
+  // you: a tap of SHOOT (up and let go before he has left the floor) is the fake; holding it is the shot
+  MP.pumpFake = function () {
+    var m = this, me = m.me, A = me && me.act; if (!A || m.autoMe || m.warm || m.contest || A.type !== 'shot' || A.kind !== 'jumper' || !A.user || A.rel || A.jumped || A.hook || A.fade || A.t > 0.19 || m.ball.holder !== me) return false;
+    m._pump(me, { t: Math.min(A.t, 0.12), user: true, js: A.js }); return true;
+  };
+  var psAct = MP._act;
+  MP._act = function (p, dt) {
+    var m = this, A = p.act;
+    if (A && A.type === 'pump') {
+      A.t += dt; setT(p, p.x, p.z, 'walk'); p.lookAt = { x: m.teams[p.team].s * HX, z: 0 }; p.faceLook = true;
+      if (!A.seen && A.t >= 0.15) { A.seen = true; A.got = m._bitePump(p); }
+      if (A.t < A.T) return; p.act = null; p.hold = Math.max(p.hold, 0.3); if (A.user || m.ball.holder !== p || m.phase !== 'live') return;
+      var T = m.teams[p.team], hx = T.s * HX;
+      if (A.co && !A.got && A.co.act == null) { if (!(A.co.biteRec > 0)) A.co.react += 0.2; A.co.biteRec = 0.45; setT(A.co, A.co.x + A.co.vx * 0.3, A.co.z + A.co.vz * 0.3, 'run'); }   // he was flying at him: even a man who stays down has to stop
+      if ((A.got || A.co) && m._driveLane(p, hx) && (A.co || m.R() < 0.6)) { if (m._aiCtl(p)) m._aiStart(p, true); else m._startDrive(T, p); }
+      else if (A.got) { p.pumpT = m.time; m._shoot(p, m._shotEV(p, 0), 'jumper'); }
+      else p.think = Math.max(p.think || 0, 0.05);
+      return;
+    }
+    // up there with a hand in his face and somebody open: a man who sees it gives it up instead (you do it yourself: PASS while he is up)
+    if (A && A.type === 'shot' && A.kind === 'jumper' && !A.hook && !A.rel && !A.jpC && A.jumped && A.t > (A.relT || 0.52) - 0.14 && !(p.isMe && !m.autoMe) && !m.warm && !m.street && !m.contest && m.phase === 'live' && m.shot > 1 && m.clock > 1.5) {
+      A.jpC = 1; var ev = m._shotEV(p, 0, 'jumper');
+      if (ev.c > 0.5) { var bp = m._bestPass(m.teams[p.team], p); if (bp.p && bp.p !== p && m._openness(bp.p) > 2 && bp.ev > ev.ev + 0.12 && m.R() < clamp(0.35 + 0.4 * p.mind + (g(p.a, 'pass') - 70) / 90 + 0.15 * tk(p, 'share'), 0.05, 0.85)) { m._jumpPass(p, bp.p); return; } }
+    }
+    return psAct.call(m, p, dt);
+  };
+  MP._jumpPass = function (p, to) {
+    var m = this; p.act = null; p.jq = null; p.src = null; m._passTo(p, to, 'kick'); m._ev('jumppass', { who: p.name, to: to.name, team: p.team, me: p.isMe && !m.autoMe });
+  };
+  var psCmd = MP.command;
+  MP.command = function (cmd, arg) {
+    var m = this, me = m.me, A = me && me.act, to;
+    if (cmd === 'pass' && A && A.type === 'shot' && A.kind === 'jumper' && !A.rel && A.user && !m.autoMe && !m.warm && m.ball.holder === me) { to = m.teams[me.team].p[arg]; if (!to || to === me) return false; m._jumpPass(me, to); return true; }
+    return psCmd.apply(m, arguments);
+  };
+  // the computer uses the fake too: a hand near him, or somebody flying at him, and a second to do it in
+  var psShoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this;
+    if (!(p.isMe && !m.autoMe) && !m.warm && !m.contest && m.ball.holder === p && m.phase === 'live' && !p.act && e && e.d > 2.7 && (kind || 'jumper') === 'jumper' && !p.post && !p.postUp && !p.finishNow && hyp(p.vx, p.vz) < 1.5 && m.shot > 3 && m.clock > 4 && m.time - (p.pumpT || -99) > 9 && !(p.src === 'heave' || p.src === 'logo')) {
+      var near = false; m._opp(p).p.forEach(function (o) { var d = dist(o, p), vt = (o.vx * (p.x - o.x) + o.vz * (p.z - o.z)) / (d || 1); if (d < 2.1 || (d < 4 && vt > 1.8)) near = true; });
+      if (near && m.R() < clamp(0.13 + 0.12 * p.mind + (g(p.a, 'dribble') - 72) / 250, 0.03, 0.3)) { p.drive = null; m._pump(p); return; }
+    }
+    return psShoot.apply(m, arguments);
+  };
+  var psAnim = MP._anim;
+  MP._anim = function (p, dt) {
+    var m = this, A = p.act, b = m.ball, z = p.pz; psAnim.call(m, p, dt); p.mq = null;
+    if (A && A.type === 'pump' && p.act === A) {
+      var J = A.js || (A.js = { drib: p.dribT ? ((p.out || p.hand || 1) < 0 ? -1 : 1) : 0, first: 1 }), t = A.t, up = t < 0.17 ? t / 0.17 : t < 0.23 ? 1 : 1 - (t - 0.23) / (A.T - 0.23); up = clamp(up, 0, 1); up = up * up * (3 - 2 * up);
+      var a0 = J.a0 != null ? J.a0 : (J.a0 = Math.atan2(p.fz, p.fx)), u = clamp(t / 0.16, 0, 1); a0 += angTo(a0, m._toRim(p)) * u * u * (3 - 2 * u);
+      p.jq = { tl: 0.19 * up + 0.02 * (1 - up), ta: 0.37 * up, run: 0, go: null, back: 0, ft: 0, drib: t < 0.17 ? J.drib : 0, first: J.first || 0, ball: 1, face: [Math.cos(a0), Math.sin(a0)] }; return;
+    }
+    if (z) {
+      var S = PASS[z.k]; z.t += dt; if (!z.w) z.w = Math.min(S.w, 0.42 * z.P.T);
+      var over = p.tq || p.jq || p.fq || p.stun > 0 || (A && A.type !== 'pose') || (z.t > z.w && b.holder === p), tt = z.t < z.w ? z.t / z.w * S.at : S.at + z.t - z.w;
+      if (over || tt >= S.end) p.pz = null;
+      else {
+        var u2 = clamp(z.t / Math.max(z.w * 1.25, 0.08), 0, 1), f = rot(z.f0, z.d0 * u2 * u2 * (3 - 2 * u2)), un = clamp((tt - S.at - 0.16) / (S.end - S.at - 0.16), 0, 1); if (un > 0) f = rot(f, aimOf(f, [p.fx, p.fz]) * un);   // and then he is back to playing
+        z.f = f; if (z.t < z.w || !z.s) z.s = handAt(p, f, S.aim ? turned(S.h, z.keep * z.hand * S.aim) : S.h, z.hand);
+        p.mq = { k: z.k, t: tt, hand: z.hand, aim: S.aim ? z.keep : 0, face: f, eye: tt < S.at + 0.36 ? z.eye : null, air: z.k === 'jpass' && p.y > 0 ? 1 : 0, ball: z.t < z.w ? 1 : 0 }; return;
+      }
+    }
+    // it is coming to him: his hands go out for it, and he pulls it in
+    var P = b.st === 'pass' ? b.pass : null;
+    if (P && P.to === p && !P.lob && P.kind !== 'tip' && !A && !p.tq && !(p.y > 0) && P.T - P.t < CATCH.at) p.cz = { t: CATCH.at - (P.T - P.t), P: P, f: toward(p, b) };
+    else if (p.cz) {
+      p.cz.t += dt; var C = p.cz; if (b.holder !== p && C.t > CATCH.at + 0.05 || A || p.tq || p.jq || p.fq || p.stun > 0 || C.t >= CATCH.end || (C.t > CATCH.at + 0.12 && (p.dribT || p.drive || hyp(p.vx, p.vz) > 2.6))) p.cz = null;
+    }
+    if (p.cz) { var c = p.cz, w = clamp((c.t - CATCH.at) / 0.25, 0, 1), rn = hyp(p.vx, p.vz) > 1.6, ff = rn ? toward(p, { x: p.x + p.vx, z: p.z + p.vz }) : [p.fx, p.fz], am = clamp(aimOf(ff, c.f), -1.2, 1.2); if (!rn && Math.abs(aimOf(ff, c.f)) > 1.2) { ff = rot(c.f, -am); }
+      p.mq = { k: 'catch', t: c.t, hand: am < 0 ? -1 : 1, aim: am * (1 - w), face: ff, eye: null, air: 0, ball: b.holder === p ? 1 : 0 }; }
+  };
+  function turned(h, w) { var c = Math.cos(w), s = Math.sin(w); return [h[0] * c + h[1] * s, h[1] * c - h[0] * s, h[2]]; }
+  // the ball is in the drawing of a man in the middle of one of these
+  var psIn = MP.ballInSprite;
+  MP.ballInSprite = function (p) { return p.mq ? !!p.mq.ball : p.jq ? !!p.jq.ball : psIn.call(this, p); };
+
+  // ------------------------------------------------------------------ v134 (Shine): BLOCKS, LOOSE BALLS, BOARDS
+  // "make a better blocking animation but also like effect, right now when they block it it just turns into a rebound, make it into a
+  // actual loose ball or spike it, chase down blocks too!" Where a blocked ball goes comes from the men in it: which way the arm was
+  // swinging, how much of a shot blocker he is (Block, his tendency for it) and whether it was at the rim.
+  //   swat    out over the shooter's head, a live ball both teams run after        spike   straight down, and it bounces high and long
+  //   stands  out of play: the shooting team keeps it with what is left on the clock   chase / pin  run down from behind, off the glass
+  MP._swatOf = function () { var s = this.ball.swat; return s && this.ball.st === 'loose' && s.id === this.ballFreeAt ? s : null; };
+  // nobody gets a hand on it as it leaves the block, and one coming at him that hard he has to catch cleanly
+  MP._tooHot = function (p, b, s, dt) { var t = this.time - s.id, v = hyp(b.vx, b.vz); return t < (p === s.by || p === s.on ? 0.6 : 0.38) || (v > 3.4 && this.R() > dt * 5 * clamp(g(p.a, 'reb') / 80, 0.5, 1.3)); };
+  MP._swatted = function (p, d, A) {
+    var m = this, b = m.ball, s = m.teams[p.team].s, hx = s * HX, rim = A.kind !== 'jumper', pow = clamp((g(d.a, 'block') - 66) / 30, 0, 1), show = 0.08 * tk(d, 'block'), q = m.R();
+    var out = unit2(p.x - hx - s * 1.2, p.z), sw = unit2(p.x - d.x, p.z - d.z), side = (m.R() < 0.5 ? -1 : 1) * (0.25 + 0.75 * m.R()), v, vy, how, u;
+    if (A.chaser === d || (d.act && d.act.chase)) {
+      if (rim && dHoop(p, hx) < 2 && q < 0.72) { how = 'pin'; b.x = hx + s * 0.22; b.y = Math.max(b.y, RIM + 0.15); b.z = clamp(p.z * 0.6, -0.7, 0.7); u = unit2(-s, 0.75 * side); v = 3.4 + 2 * m.R(); vy = -0.6 + 1.6 * m.R(); }
+      else { how = 'chase'; u = unit2(sw[0] * 0.5 - s * 0.4, sw[1] * 0.5 + side); v = 5 + 2.5 * m.R(); vy = 1 + 1.4 * m.R(); }
+    } else {
+      how = rim && q < 0.08 + 0.13 * pow + show ? 'stands' : q < (rim ? 0.36 : 0.1) + 0.2 * pow + show ? 'spike' : 'swat';
+      if (how === 'stands') { u = unit2(s * 0.5, (p.z || side) > 0 ? 1 : -1); v = 9 + 2 * m.R(); vy = 2.6 + m.R(); }
+      else { u = unit2(out[0] * 0.8 + sw[0] * 0.5 - s * 0.2, out[1] * 0.8 + sw[1] * 0.5 + side * 0.9); v = how === 'spike' ? 4.6 + 2.2 * m.R() : 4.4 + 3 * m.R(); vy = how === 'spike' ? -7.5 : 1.2 + 1.8 * m.R(); }
+    }
+    b.vx = u[0] * v; b.vz = u[1] * v; b.vy = vy; if (!m.street) b.last = d;   // (in the park a block is the other man's ball)
+    b.swat = { id: m.ballFreeAt, by: d, on: p, how: how }; d.swT = { t: 0, how: how }; return how;
+  };
+  // ---- the chase-down. A man beaten to the rim but still running with him goes up after it: how close he is and how fast he is coming,
+  // his Block rating and how much he looks for it
+  MP._chaseWho = function (p, A) {
+    var m = this, sp = hyp(p.vx, p.vz), tr = (A.relT || 0.5) - A.t, best = null, bv = 0; if (sp < 2.8 || tr < 0.16 || m.warm || m.contest) return null;
+    var f = unit2(p.vx, p.vz), X = p.x + p.vx * tr * 0.85, Z = p.z + p.vz * tr * 0.85;
+    m._opp(p).p.forEach(function (o) {
+      if (o.act || o.y > 0 || o.stun > 0 || (o.isMe && !m.autoMe)) return;
+      var rx = o.x - p.x, rz = o.z - p.z, d = hyp(rx, rz), ah = rx * f[0] + rz * f[1], on = o.vx * f[0] + o.vz * f[1]; if (d > 3.4 || ah > 0.25 || on < 2) return;
+      if (hyp(X - o.x, Z - o.z) - 0.9 > (on + 2.2) * tr) return;
+      var v = 0.35 + (g(o.a, 'block') - 62) / 60 + 0.22 * tk(o, 'block') + 0.2 * (o.gift ? o.gift.ath : 0) + 0.12 * (o.h - 1.98) * 4 - (g(p.a, 'dunk') > 88 ? 0.05 : 0); if (v > bv) { bv = v; best = o; }
+    });
+    return best && m.R() < clamp(bv, 0.06, 0.92) ? best : null;
+  };
+  MP._chaseSwat = function (p, d) {
+    var m = this; if (d.y < 0.16 || dist(d, p) > 1.55 || !(d.act && d.act.chase)) return null;
+    var k = g(d.a, 'block') / 80, dunk = p.act && p.act.kind === 'dunk';
+    return m.R() < clamp(0.17 * k * k * (1 + (d.h - p.h) * 1.4) * tm(d, 'block', 0.6, 1.4) * (dunk ? 0.6 : 1) * (d.isMe && !m.autoMe ? 1.5 : 1), 0.01, 0.55) ? d : null;
+  };
+  var bkShoot = MP._shoot;
+  MP._shoot = function (p, e, kind) {
+    var m = this, was = p.act, r = bkShoot.apply(m, arguments), A = p.act, o;
+    if (A && A !== was && A.type === 'shot' && A.kind !== 'jumper' && !A.hook && !A.chaser && (o = m._chaseWho(p, A))) { var tr = A.relT - A.t; o.act = { type: 'contest', pose: 'reach', t: 0, T: tr + 0.4, frame: 0, jumpAt: Math.max(0.04, tr - 0.24), chase: p }; A.chaser = o; }
+    return r;
+  };
+  var bkCmd = MP.command;
+  MP.command = function (cmd, arg) {   // you, a step behind a man on his way in
+    var m = this, me = m.me, had = me && me.act, r = bkCmd.apply(m, arguments), A = me && me.act, H = m.ball.holder, S = H && H.act;
+    if (r && A && A !== had && A.type === 'contest' && !m.autoMe && S && S.type === 'shot' && S.kind !== 'jumper' && !S.rel && dist(H, me) < 2.8) { var t = m._toRim(H); if ((me.x - H.x) * t[0] + (me.z - H.z) * t[1] < 0.1) { A.chase = H; S.chaser = me; } }
+    return r;
+  };
+  // ---- the board: he goes up to meet it with both hands instead of waiting for it to land on him
+  MP._boards = function () {
+    var m = this, b = m.ball; if (b.st !== 'loose' || b.vy > 1.5 || b.y < 2 || m.phase !== 'live' || m.warm || m.street || m.contest) return;
+    var up = [0, 0]; m.all.forEach(function (p) { if (p.act && p.act.type === 'board') up[p.team]++; });
+    m.all.slice().sort(function (p, q) { return hyp(p.x - b.x, p.z - b.z) - hyp(q.x - b.x, q.z - b.z); }).forEach(function (p) {
+      if (p.act || p.stun > 0 || p.y > 0 || up[p.team] > 1) return;
+      var top = p.h + 1.3, v = b.vy, t = b.y <= top ? 0 : (v + Math.sqrt(Math.max(0, v * v + 19.6 * (b.y - top)))) / 9.8; if (t > 0.24) return;
+      if (hyp(b.x + b.vx * t - p.x, b.z + b.vz * t - p.z) > 0.9 || b.y < p.h + 0.55) return;
+      up[p.team]++; p.act = { type: 'board', pose: 'reach', frame: 1, t: 0, T: 0.62 }; p.vy = 4.1 + 0.5 * (p.gift ? clamp(p.gift.ath, -1, 1) : 0); p.vx *= 0.7; p.vz *= 0.7;
+    });
+  };
+  var bkBall = MP._ballTick;
+  MP._ballTick = function (dt) {
+    var m = this, b = m.ball, was = b.st === 'loose', y = b.y; if (was) m._boards();
+    var up = was ? m.all.map(function (p) { return p.act; }) : null, vy = was ? m.all.map(function (p) { return p.vy; }) : null; bkBall.call(m, dt);
+    var H = b.holder; if (!was || !H || m.warm) return; b.swat = null; var i = m.all.indexOf(H);
+    if (y > 1.4) { var A = up[i] && up[i].type === 'board' ? up[i] : { type: 'board', pose: 'reach', frame: 1, t: 0, T: 0.5 }; if (up[i] === A) H.vy = vy[i]; H.act = A; A.got = 0; A.T = A.t + 0.46; }
+    else if (y < 0.95) H.oz = { k: 'scoop', t: 0.1, hand: 1 };
+  };
+  var bkAct = MP._act;
+  MP._act = function (p, dt) {
+    var m = this, A = p.act;
+    if (A && A.type === 'board') { A.t += dt; if (A.got != null) A.got += dt; p.lookAt = m.ball; if (A.t >= A.T && p.y <= 0) p.act = null; return; }
+    if (A && A.type === 'contest' && A.chase) {
+      var H = A.chase, S = H.act, tr = S && S.type === 'shot' && !S.rel ? Math.max(0.05, S.relT - S.t) : 0; A.t += dt; A.frame = A.t < A.jumpAt ? 0 : 1; p.lookAt = H; p.faceLook = true;
+      var X = H.x + H.vx * tr, Z = H.z + H.vz * tr, u = unit2(X - p.x, Z - p.z), d = hyp(X - p.x, Z - p.z);
+      if (!A.jumped) { setT(p, X, Z, 'sprint'); p.burst = 0.1; if (A.t >= A.jumpAt) { A.jumped = true; p.vy = 4.3 + g(p.a, 'block') / 55; if (tr) { var v = clamp((d - 0.55) / Math.max(0.12, tr), 0, Math.max(5, hyp(p.vx, p.vz) + 1.2)); A.v = [u[0] * v, u[1] * v]; } } }
+      if (A.jumped && p.y > 0 && A.v) { p.vx = A.v[0]; p.vz = A.v[1]; A.v[0] *= 0.985; A.v[1] *= 0.985; }
+      if (A.t >= A.T && p.y <= 0) p.act = null; return;
+    }
+    return bkAct.call(m, p, dt);
+  };
+  // the moment he is in. a: 0.16 he leaves the floor .. 0.62 he is back on it, whatever the jump
+  function airT(A, p, dt, at) {
+    if (A.up == null) { if (!(p.y > 0 || p.vy > 0)) return 0.16 * clamp(A.t / Math.max(0.03, at), 0, 1); A.up = 0; A.fly = Math.max(0.2, 2 * Math.max(p.vy, 2) / 20); }
+    if (A.dn == null) { A.up += dt; if (p.y <= 0 && A.up > 0.06) A.dn = 0; else return 0.16 + 0.46 * Math.min(1, A.up / A.fly); }
+    A.dn += dt; return 0.62 + A.dn;
+  }
+  var bkAnim = MP._anim;
+  MP._anim = function (p, dt) {
+    var m = this, A = p.act; bkAnim.call(m, p, dt); if (p.tq || p.jq || p.fq || p.stun > 0) { p.oz = p.swT = null; return; }
+    var z = p.swT;   // his hand is on it: the arm goes on through
+    if (z) { z.t += dt; var E = { swat: 0.7, stands: 0.76, spike: 0.76, chase: 0.7, pin: 0.8 }[z.how], L = z.how === 'swat' || z.how === 'chase' ? 0.3 : z.how === 'pin' ? 0.36 : 0.3; if (z.t > L && p.y > 0) z.t = L; if (z.t >= E || (A && A.type !== 'contest')) p.swT = null; else { p.mq = { k: z.how === 'stands' ? 'spike' : z.how === 'chase' ? 'swat' : z.how, t: z.t, hand: z.hand || (z.hand = m._sideOf(p, unit2(m.ball.vx, m.ball.vz)) > 0 ? -1 : 1), aim: 0, face: null, eye: null, air: p.y > 0 ? 1 : 0, ball: 0 }; return; } }
+    if (A && A.type === 'contest') {
+      if (!A.dk) { var h = m.ball.holder, q = h && h.act; A.dk = A.chase ? 'leap' : q && q.type === 'shot' && q.kind !== 'jumper' && !q.hook ? 'wall' : 'contest'; A.hd = h && m._sideOf(p, toward(p, h)) < -0.15 ? -1 : 1; }
+      p.mq = { k: A.dk, t: Math.min(0.86, airT(A, p, dt, A.jumpAt)), hand: A.hd, aim: 0, face: null, eye: null, air: p.y > 0 || A.dk !== 'leap' && A.jumped ? 1 : 0, ball: 0 }; return;
+    }
+    if (A && A.type === 'board') { var t = airT(A, p, dt, 0.02); if (A.got != null) A.sn = Math.min(p.y > 0 ? Math.min(A.got, 0.26) : 0.72, Math.max(A.sn || 0, 0) + dt * (A.sn < A.got ? 2 : 1));   // (held up there until he is down, then it catches up)
+      p.mq = A.got != null ? { k: 'snag', t: A.sn, hand: 1, aim: 0, face: null, eye: null, air: 1, ball: 1 } : { k: 'board', t: Math.min(t, 0.86), hand: 1, aim: 0, face: null, eye: null, air: 1, ball: 0 }; return; }
+    // a move of the hands alone, on top of whatever his feet are doing
+    var o = p.oz; if (o) { o.t += dt; if (A || p.mq || o.t > (o.k === 'scoop' ? 0.52 : 0.6) || (o.k === 'scoop' && (m.ball.holder !== p || (o.t > 0.3 && (p.dribT || p.drive))))) p.oz = null; else p.mq = { k: o.k, t: o.t, hand: o.hand, aim: 0, face: null, eye: null, air: 0, ball: o.k === 'scoop' ? 1 : 0 }; }
+  };
 
   Match.NF = NF; Match.HX = HX; Match.COURT = { HX: HX, BASE: BASE, SIDE: SIDE, R3: R3, C3Z: C3Z, FTD: FTD, LANE_L: LANE_L, LANE_W: LANE_W }; Match.contestLabel = contestLabel;
   HR.Match = Match;

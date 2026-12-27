@@ -3752,7 +3752,7 @@ window.HR = window.HR || {};
       if (fb && fb.classList.contains('on') !== V.on) { fb.classList.toggle('on', V.on); const t = $('#mc-tg', ui); if (t) t.classList.toggle('fire', V.on); }
       if (V.letter !== g.tgL) mcGrade(g, V.letter);
     }
-    mcBubbles(g, (st === 'ball' || st === 'drive') && M.ball.holder === me);
+    mcBubbles(g, (st === 'ball' || st === 'drive' || (st === 'shot' && me.act && me.act.kind === 'jumper' && !me.act.rel)) && M.ball.holder === me);   // v134 he can still give it up on the way up
     // v54 the play: the arrow and the circle are on the floor (scene); the call says what your job is
     const PG = M.playGuide ? M.playGuide() : null, P = M.mc && M.mc.play;
     if (PG && P && g.pgAt !== P.at) { g.pgAt = P.at; mcCue(g, (PG.name ? String(PG.name).toUpperCase() + ' · ' : '') + (PG_JOB[PG.job] || 'YOUR SPOT'), false); }
@@ -3808,16 +3808,22 @@ window.HR = window.HR || {};
     if (!bub && !btn) return;
     e.preventDefault();
     const M = g.M;
-    if (bub) { if (M.command('pass', +bub.dataset.bub)) { Snd.play('tap'); retrigger(bub, 'hit'); } return; }
+    if (bub) { if (livePass(g, +bub.dataset.bub)) { Snd.play('tap'); retrigger(bub, 'hit'); } return; }
     const a = btn.dataset.mc;
     let ok = false;
-    if (a === 'pass') { const i = M.bestPass(); ok = i >= 0 && M.command('pass', i); }
+    if (a === 'pass') { const i = M.bestPass(); ok = i >= 0 && livePass(g, i); }
     else ok = M.command(a);
     retrigger(btn, ok ? 'hit' : 'no');
     if (!ok && a === 'post' && M.me && M.ball.holder === M.me) mcCue(g, 'GET CLOSER TO POST UP', true);
     if (ok) { Snd.play('tap'); if (a === 'call') { g.callAt = performance.now(); mcCue(g, 'CALLING FOR IT', false); } else if (a === 'cut') mcCue(g, 'CUTTING', false); }
     if (a === 'steal' && !g.v56Used) { g.v56Used = true; store.set('hr_v56tip', String((+store.get('hr_v56tip') || 0) + 1)); }
     if (!g.mcUsed) { g.mcUsed = true; store.set('hr_mctip', String((+store.get('hr_mctip') || 0) + 1)); }
+  }
+  // v134 out of the dribble, or out of a jumpshot he is already up on: the meter goes away with the shot
+  function livePass(g, i) {
+    const up = g.M.userState() === 'shot', ok = g.M.command('pass', i);
+    if (ok && up) { if (g.meter) closeLiveMeter(g); if (g.sh) { g.sh.down = false; if (g.sh.b) g.sh.b.classList.remove('held'); g.sh.b = null; } g.M.shotHold(false); }
+    return ok;
   }
   function mcCue(g, text, def) {
     const el = $('#cue', ui); if (!el) return;
@@ -4173,7 +4179,7 @@ window.HR = window.HR || {};
     if (g.live && !g.ended) dzSend(g, 'up');
   }
   const V55_TIPS = ['NEW: DRAW A CIRCLE INSIDE = SPIN MOVE', 'NEW: PULL BACK + SHOOT = FADEAWAY'];   // v55.1 for players past the first tips
-  const DZ_TIPS = ['DRAG INSIDE THE CIRCLE TO DRIBBLE', 'CHANGE DIRECTION TO CROSS OVER', 'DRAG OUT OF THE CIRCLE TO DRIVE', 'LIFT YOUR FINGER TO HOLD', 'HOLD SHOOT, LET GO AT THE TOP', 'PULL BACK + SHOOT = FADEAWAY', 'DRAW A CIRCLE INSIDE = SPIN MOVE'];
+  const DZ_TIPS = ['DRAG INSIDE THE CIRCLE TO DRIBBLE', 'CHANGE DIRECTION TO CROSS OVER', 'DRAG OUT OF THE CIRCLE TO DRIVE', 'LIFT YOUR FINGER TO HOLD', 'HOLD SHOOT, LET GO AT THE TOP', 'TAP SHOOT FOR A SHOT FAKE', 'PASS WHILE YOU ARE UP: HE GIVES IT AWAY IN THE AIR', 'PULL BACK + SHOOT = FADEAWAY', 'DRAW A CIRCLE INSIDE = SPIN MOVE'];
   function dzDraw(g, st) {
     const M = g.M, P = M.padState && M.padState(), c = $('#dcirc', ui), kn = $('#dc-knob', ui); if (!P || !c || !kn) return;
     const dp = g.dp, R = c.clientWidth / 2 || 70, now = performance.now();
@@ -4375,6 +4381,7 @@ window.HR = window.HR || {};
     if (!g.sh || !g.sh.down || (e && e.pointerId !== g.sh.id)) return;
     g.sh.down = false; g.sh.id = null; if (g.sh.b) g.sh.b.classList.remove('held'); g.sh.b = null;
     if (g.M && g.M.shotHold) g.M.shotHold(false);
+    if (e && g.live && !g.ended && !g.tut && !g.prac && g.M && g.M.pumpFake && g.M.pumpFake()) { if (g.meter) closeLiveMeter(g); bigText('SHOT FAKE', 'judge', 500); return; }   // v134 a tap is the fake, a hold is the shot
     if (g.live && !g.ended && g.meter && g.meter.kind === 'shot' && !g.meter.done) g.meter.stop();
   }
   const MOVE_TXT = { cross: 'CROSSOVER', hesi: 'HESI', step: 'STEP-BACK' };
@@ -4403,8 +4410,8 @@ window.HR = window.HR || {};
     else if (t === 'score' && o.kind !== 'ft') playFlash(g, 'made', (o.poster ? 'POSTERIZED' : o.kind === 'dunk' ? dunkName(o) || 'SLAM' : o.three ? 'SPLASH' : 'GOOD') + ' +' + o.pts, nm(o.who) + (o.poster ? ' ON ' + nm(o.poster) : '') + (o.and1 ? ' · AND ONE' : ''), o.team);
     else if (t === 'score') playFlash(g, 'made', 'FREE THROW +1', nm(o.who), o.team);
     else if (t === 'miss') playFlash(g, 'miss', 'MISS', 'NO GOOD', o.team);
-    else if (t === 'rebound') playFlash(g, 'reb', o.off ? 'OFFENSIVE BOARD' : 'REBOUND', nm(o.who), o.team);
-    else if (t === 'block') playFlash(g, 'stop', 'BLOCKED!', 'BY ' + nm(o.by), o.team);
+    else if (t === 'rebound') playFlash(g, 'reb', o.loose ? 'LOOSE BALL' : o.off ? 'OFFENSIVE BOARD' : 'REBOUND', nm(o.who), o.team);
+    else if (t === 'block') playFlash(g, 'stop', o.how === 'pin' || o.how === 'chase' ? 'CHASE-DOWN BLOCK!' : o.how === 'stands' ? 'INTO THE SEATS!' : o.how === 'spike' ? 'SPIKED!' : 'BLOCKED!', 'BY ' + nm(o.by), o.team);
     else if (t === 'steal') playFlash(g, 'stop', 'STOLEN!', nm(o.by), o.team);
     else if (t === 'charge') playFlash(g, 'stop', 'CHARGE!', 'DRAWN BY ' + nm(o.by), o.team);
     else if (t === 'foul') playFlash(g, 'foul', o.shots ? `FOUL · ${o.shots} FT${o.shots > 1 ? 'S' : ''}` : 'FOUL', 'ON ' + nm(o.by), null);
@@ -4597,6 +4604,7 @@ window.HR = window.HR || {};
   function liveCmd(a) {
     const g = G; if (!g || !g.live || g.ended) return;
     const M = g.M;
+    if (a === 'passm' && M.userState() === 'shot') { const i = M.bestPass(); if (i >= 0) livePass(g, i); return; }   // v134 up in the air there is no time for a list: the open man
     if (a === 'passm') { g.passing = true; g.padKey = null; return; }
     if (a === 'back') { g.passing = false; g.padKey = null; return; }
     if (a.startsWith('pass:')) { g.passing = false; M.command('pass', +a.slice(5)); g.padKey = null; return; }
