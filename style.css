@@ -3695,6 +3695,19 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .cm-pos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 12px; }
 .cm-pos .btn { padding: 0; font-size: 9px; min-width: 0; }
 .cm-pos .btn.on { background: var(--teal); color: var(--night); }
+/* v141 find a player: search and sort */
+.cm-find { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.cm-q, .cm-sort { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 0 0 12px; background: var(--deep); border: 2px solid var(--line); color: var(--dim); }
+.cm-q:focus-within, .cm-sort:focus-within { border-color: var(--gold); }
+.cm-q input, .cm-sort select { flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 0; outline: 0; background-color: transparent; color: var(--ink); font: 600 16px var(--bd); -webkit-appearance: none; appearance: none; }
+.cm-q input::placeholder { color: var(--dim); opacity: 1; }
+.cm-q input::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
+.cm-qx { visibility: hidden; width: 44px; height: 40px; flex: none; padding: 0; border: 0; background: none; color: var(--dim); font: 700 16px/1 Arial, sans-serif; cursor: pointer; }
+.cm-q.has .cm-qx { visibility: visible; }
+.cm-sort small { flex: none; font: 600 13px var(--bd); }
+.cm-sort select { padding-right: 32px; color: var(--gold); background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%); background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.cm-sort option, .cm-sort optgroup { color: var(--ink); background: var(--deep); }
+.ovrb.rt { width: 50px; }
 .cm-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cm-form .full { grid-column: 1 / -1; }
 .cm-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
