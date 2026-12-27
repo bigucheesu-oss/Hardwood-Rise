@@ -956,7 +956,7 @@
       if (p === H || p.act) return;
       if (!m._laneClear(H, p)) return;
       var pe = m._shotEV(p, 0.25), e = pe.ev * 0.9 - (pe.three ? Math.max(0, 72 - g(p.a, 'three')) * 0.012 : 0) +
-        (p === off.target && off.touches < 2 ? 0.12 : 0) + DUE_PASS * (p.due || 0) * (p === off.target ? 2.2 : 1) + (p.cutT > 0 ? 0.12 : 0) + (p.isMe && m.user.call > 0 ? 0.25 : 0) +
+        (p === off.target && off.touches < 2 ? 0.12 : 0) + DUE_PASS * (p.due || 0) * (p === off.target ? 2.2 : 1) + (p.cutT > 0 ? 0.12 : 0) + (p.isMe && m.user.call > 0 ? 0.25 : 0) + (p.ask && (p.ask.yes || m._yours(H)) ? 0.06 + 0.16 * p.ask.w : 0) +
         (off.rollTo === p && m.time < off.rollUntil && !(m._beaten(H, m._defOf(H), T.s * HX) && m._driveLane(H, T.s * HX)) ? 0.22 : 0);
       if (p.post) e = Math.max(e, (p.sealT ? 1.1 : 0.95) + (g(p.a, 'inside') - 70) / 100);   // v123 he only holds it a moment: now is when to give it to him
       if (pe.three && pe.c < 0.1 && g(p.a, 'three') >= 74) e += 0.1 + (pe.c < 0.05 ? 0.06 : 0);   // v58 the open shooter gets it
@@ -2249,7 +2249,7 @@
     return m.teams[me.team].p.map(function (p, i) {
       if (p === me) return null;
       var od = 9; m._opp(p).p.forEach(function (o) { od = Math.min(od, dist(o, p)); });
-      return { i: i, name: p.name, open: od, lane: m._laneClear(me, p), pos: p.pos };
+      return { i: i, name: p.name, open: od, lane: m._laneClear(me, p), pos: p.pos, call: !!p.ask };
     }).filter(Boolean);
   };
 
@@ -4708,7 +4708,7 @@
     H.think = 0.3;
   };
   // the clear-out: his four teammates go to the far side, away from the man on the iso
-  SPOTS.ldeep = [2.8, 6.9]; SPOTS.rdeep = [2.8, -6.9];   // the deep wing, between the wing and the corner
+  SPOTS.ldeep = [3.3, 6.9]; SPOTS.rdeep = [3.3, -6.9];   // the deep wing, between the wing and the corner
   // v123 (Shine: "make isos so the centers also get more out of the paint"): five out. All four are on the arc, the big too, and up high if he
   // can: that is where his man is furthest from the rim. Nobody waits by the basket
   var CLEAR = { top: ['lcorner', 'lwing', 'rwing', 'rcorner'], l: ['lcorner', 'rslot', 'rwing', 'rcorner'], r: ['rcorner', 'lslot', 'lwing', 'lcorner'] };
@@ -6056,7 +6056,7 @@
   //   the early pass    once he knows and the help is not in front of him yet, he waits for the moment the helper can't get back to
   //                     his man, and throws it hard (`_helpRead`). It is only on if it beats his own finish.
   //   a cut             the passer sees it after his own delay, and leads the man to the rim (`_cutRead`)
-  //   without the ball  a smart man slides to where he can be passed to, and cuts behind the defender who left him
+  //   without the ball  a smart man cuts behind the defender who left him, and an open one calls for it (_askTick)
   // The other end (who leaves when, who tags, who is caught watching the ball) is in _defense and _tagDump.
   MP._lag = function (p, mid, swing) { return clamp(mid - swing * p.mind - (g(p.a, 'pass') - 70) * 0.001 + (this.R() - 0.5) * 0.16, 0.02, 1.1); };
   // is a help defender on his way to this drive: he has left his man and is closing on the ball
@@ -6176,14 +6176,14 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     if (!(p.cutT > 0)) p.cutOn = null; else if (p.cutOn == null) p.cutOn = m.time;
     if (m.street || !off || !H || H.team !== T.t || H === p || (p.isMe && !m.autoMe) || p.cutT > 0 || p.act || p.post || p.finishNow || m.phase !== 'live' || off.stage !== 'action' || off.screen && off.screen.by === p) return;
     if (!H.drive) return;
-    // his man has gone to help: a smart man who is no shooter goes to the rim behind him, a shooter steps to where the ball can reach him
+    // his man has gone to help: a smart man who is no shooter goes to the rim behind him, a man calling for it steps to where the ball can reach him
     var hx = T.s * HX, q = m._helpComing(H), left = q && m._manOf(q) === p, dh = dHoop(p, hx);
     if (left && !p.big && g(p.a, 'three') < 74 && dh > 3 && dh < 8.5 && m._insideFree(T, p) && m.R() < dt * 3 * clamp(p.mind + 0.25, 0, 1.25)) { p.cutT = 1.1; p.cutOn = m.time; return; }
-    if (dh > 4) m._angle(T, p, H);
+    if (p.ask) m._askGo(T, p, H);
   };
   // a cut belongs to the trip it was made on
   var c116NP = MP._newPoss;
-  MP._newPoss = function () { this.all.forEach(function (p) { p.cutT = 0; p.cutOn = null; p.ang = null; }); return c116NP.apply(this, arguments); };
+  MP._newPoss = function () { this.all.forEach(function (p) { p.cutT = 0; p.cutOn = null; }); return c116NP.apply(this, arguments); };
   // your own drives: how early he shows you the man the help is about to leave (the HUD lights him up, and PASS / KICK OUT finds him)
   MP.readMan = function () {
     var m = this, me = m.me; if (!me || m.street || m.ball.holder !== me || m.phase !== 'live') return -1;
@@ -6218,9 +6218,9 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   // arc move like around the arc a bit to get like an actual passing angle"). Everything here happens on the arc:
   //   fill      the ball has a place on the arc, and the spots around it belong to that place (FILL). When the ball moves, the men out
   //             there shift around the arc in the order they stand in. Nobody runs through or under the basket to get to a spot
-  //   angle     a man on his spot slides along the arc to where the ball can get to him, past whoever is in the way (`_angle`)
+  //   a call    he holds his spot. When he wants it he calls for it, and shifts a step or two to where the ball can get to him (`_askTick`, v144)
   //   the drive the man behind the ball fills in behind it, the wing in its way slides down to the corner, a big waiting on that side
-  //             steps out along the baseline, and everybody else finds the passing angle
+  //             steps out along the baseline, and everybody else holds his spot
   //   inside    a post man seals for a moment and gets out if it doesn't come (`_seal`). A cut to the rim needs an empty inside (`_insideFree`)
   //   screens   in a floppy or motion set, a man screens for a shooter off the ball (`mo.pin`). His defender gets caught on it, or fights over
   //             it (Perimeter D, strength, IQ), and the passer finds the shooter as soon as he has seen him (`_offRead`, the IQ rule)
@@ -6230,7 +6230,8 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   var FILL = { top: ['lwing', 'rwing', 'lcorner', 'rcorner'], lslot: ['rslot', 'lcorner', 'rwing', 'rcorner'], lwing: ['top', 'lcorner', 'rwing', 'rcorner'], lcorner: ['lwing', 'top', 'rwing', 'rcorner'],
     lin: ['lwing', 'top', 'rwing', 'rcorner'] };
   function flip(n) { return n === 'top' ? n : (n.charAt(0) === 'l' ? 'r' : 'l') + n.slice(1); }
-  function onRing(n) { return RING.indexOf(n) >= 0; }
+  function onRing(n) { return RING.indexOf(n) >= 0 || /deep/.test(n); }
+  function ringI(n) { return n === 'ldeep' ? 0.5 : n === 'rdeep' ? 5.5 : RING.indexOf(n); }
   MP._yours = function (p) { return p.isMe && !this.autoMe; };
   // the place on the arc this man is at ('lin' / 'rin': inside it). It takes a real step toward the next one to change it
   MP._ringAt = function (T, p, was) {
@@ -6262,7 +6263,9 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
       if (P && P.by === p && !P.big) return;
       if (onRing(goal(p)) && !p.post && !(off.screen && off.screen.by === p) && !(p.cutT > 0)) men.push(p);
     });
-    want = want.filter(function (n) { return taken.indexOf(n) < 0; }).slice(0, men.length).sort(function (a, b) { return RING.indexOf(b) - RING.indexOf(a); });
+    // v144 the corner on the side where the big waits is the last one to be filled, and then a step higher up: two men there are in each other's way
+    var by = M.low ? M.low + 'corner' : '', far = by && want.indexOf(by) >= 0; if (far) { want.splice(want.indexOf(by), 1); want.push(by); }
+    want = want.filter(function (n) { return taken.indexOf(n) < 0; }).slice(0, men.length).map(function (n) { return n === by ? M.low + 'deep' : n; }).sort(function (a, b) { return ringI(b) - ringI(a); });
     men.sort(function (a, b) { return m._bearing(T, a.x, a.z) - m._bearing(T, b.x, b.z); });   // v123 in the order they stand in: nobody passes anybody, nobody goes through the lane
     men.forEach(function (p, i) { if (want[i] && goal(p) !== want[i] && m._moFree(p)) m._moGo(p, want[i]); });
   };
@@ -6289,7 +6292,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     var m = this, M = m.off.mo, hx = T.s * HX; if (M.pin || m.off.screen || m.shot < 6) return false;
     var best = null, bw = 0;
     T.p.forEach(function (s) {
-      var v = Math.max(g(s.a, 'three'), g(s.a, 'mid') - 6), n = goal(s); if (s === by || v < 70 || !onRing(n) || !m._moFree(s) || dist(s, H) < 4) return;
+      var v = Math.max(g(s.a, 'three'), g(s.a, 'mid') - 6), n = goal(s); if (s === by || v < 70 || RING.indexOf(n) < 0 || !m._moFree(s) || dist(s, H) < 4) return;
       // where he comes to: a step along the arc toward the ball, if nobody is there
       var i = RING.indexOf(n), h = RING.indexOf(at); if (h < 0) h = H.z >= 0 ? 1 : 5;
       [1, 2].forEach(function (k) {
@@ -6349,35 +6352,78 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     if (onRing(at) && !/corner/.test(at)) { var f = null, fd = 7.5, s = spotXY(T, at); arc.forEach(function (p) { if (/corner|deep/.test(goal(p))) return; var d = hyp(p.x - s.x, p.z - s.z); if (d < fd) { fd = d; f = p; } }); if (f) go(f, at); }
     // and the far corner is worth the most to a driver: it should have somebody in it
     if (used.indexOf(o + 'corner') < 0) { var w = arc.filter(function (p) { return goal(p) === o + 'wing'; })[0]; if (w && arc.length > 2) go(w, o + 'corner'); }
-    men.forEach(function (p) { var n = goal(p); if (n === side + 'dunk' || n === side + 'block') go(p, side + 'short'); });   // v123 out along the baseline, not across in front of the ball
+    men.forEach(function (p) { var n = goal(p); if (n === side + 'dunk' || n === side + 'block') { go(p, side + 'short'); n = side + 'short'; }   // v123 out along the baseline, not across in front of the ball
+      if (/short|dunk/.test(n)) arc.forEach(function (o) { if (goal(o) === n.charAt(0) + 'corner') go(o, n.charAt(0) + 'deep'); }); });   // v144 and the man in that corner a step up, out of his way
   };
   // where on the arc: 0 is straight out from the rim, plus is the left corner, minus the right one
   MP._bearing = function (T, x, z) { return Math.atan2(z, Math.max(-1.2, (T.s * HX - x) * T.s)); };
   // a step behind the line at that bearing (it runs straight down the sideline to the corner)
   MP._arcAt = function (T, th) { var r = Math.min(8, 7.12 / Math.max(0.01, Math.abs(Math.sin(th)))); return { x: T.s * HX - T.s * Math.cos(th) * r, z: Math.sin(th) * r }; };
   // how far the nearest defender is from the line of a pass from H to q (as he will be in a moment)
-  MP._passGap = function (H, q) {
-    var b = 9; this._opp(H).p.forEach(function (d) { if (d.stun > 0) return; var t = segT(d.x + d.vx * 0.12, d.z + d.vz * 0.12, H.x, H.z, q.x, q.z); if (t.t > 0.1 && t.t < 0.93) b = Math.min(b, t.d); });
+  MP._passGap = function (H, q, skip) {
+    var b = 9; this._opp(H).p.forEach(function (d) { if (d.stun > 0 || d === skip) return; var t = segT(d.x + d.vx * 0.12, d.z + d.vz * 0.12, H.x, H.z, q.x, q.z); if (t.t > 0.1 && t.t < 0.93) b = Math.min(b, t.d); });
     return b;
   };
-  // v123 the passing angle. He is on the arc and the ball is somewhere else: every so often (sooner the smarter he is, and sooner on a drive)
-  // he looks at the arc on both sides of him and slides to where the ball can reach him with the most room, not on top of a teammate
-  MP._angle = function (T, p, H) {
-    var m = this, A = p.ang, th0 = m._bearing(T, p.tx, p.tz), iso = m._isoLead(H) && !H.drive;
-    if (!A || m.time > A.t || Math.abs(A.home - th0) > 0.12) {
-      var had = A && Math.abs(A.home - th0) <= 0.12 ? A.off : 0, best = 0, bv = -1e9, wide = iso ? 1 : H.drive ? 4 : 3;
-      for (var i = -wide; i <= wide; i++) {
-        var off = i * 0.105, th = th0 + off; if (Math.abs(th) > 1.52) continue;
-        var q = m._arcAt(T, th), gap = Math.min(1.5, m._passGap(H, q)), room = 9, v;
-        m._opp(p).p.forEach(function (d) { room = Math.min(room, hyp(d.x - q.x, d.z - q.z)); });
-        v = 1.6 * gap + 0.25 * Math.min(4, room) - 0.09 * hyp(q.x - p.x, q.z - p.z) - 0.1 * Math.abs(i) + (Math.abs(off - had) < 0.06 ? 0.3 : 0) + 0.3 * m.R();
-        T.p.forEach(function (o) { if (o === p) return; var on = o.tx != null && o !== H && !m._yours(o) ? hyp(o.tx - q.x, o.tz - q.z) : 9; v -= 1.2 * Math.max(0, 3.9 - Math.min(on, hyp(o.x - q.x, o.z - q.z))); });
-        if (v > bv) { bv = v; best = off; }
-      }
-      A = p.ang = { home: th0, off: best, t: m.time + (H.drive ? 0.28 : 0.8) - 0.12 * p.mind + (H.drive ? 0.15 : 0.7) * m.R() };
-    }
-    if (!A.off && Math.abs(th0) > 1.3) return;
-    var g0 = m._arcAt(T, th0 + A.off), d = hyp(g0.x - p.x, g0.z - p.z); setT(p, g0.x, g0.z, H.drive || d > 1.6 ? 'run' : 'jog');
+  // v144 (Shine: "theres like no space to go because there trying to get in a lane ... when a player wants a ball ... they should call for the
+  // ball ... then they should shift a bit to a position where they can get a pass better"; "regular players call for the ball when there open").
+  // Everybody holds his spot. A man who wants it calls for it (p.ask), one at a time on a team, and only he moves:
+  //   who       anybody who is open, now and then. How much he wants it (_wants, 0..1) is what he can do next to the other four, his role, being the
+  //             engine or the man the play is for, and Score vs pass. The ones who want it most call with a man near them too
+  //   the shift a step or two from his spot to where the ball can reach him with the most room, never on top of a teammate; then back to his spot
+  //   the ball  a computer ballhandler hears it after his own delay (IQ), and looks at him sooner and with more trust, the more so the better he is.
+  //             Never a covered man. When it is your ball, his bubble says so, and it is your call
+  var ASK_R = { star: 0.3, costar: 0.22, scorer: 0.22, sixth: 0.18, creator: 0.12, postb: 0.12, slasher: 0.08 };
+  MP._wants = function (T, p) {
+    var m = this, off = m.off, hx = T.s * HX, R = T.plan && T.plan.roles ? T.plan.roles[p.id] : null, top = 0;
+    var can = function (q) { return Math.max(m._createOf(q), dHoop(q, hx) > 5.5 ? g(q.a, 'three') - 4 : g(q.a, 'inside') - 2); };
+    T.p.forEach(function (q) { top = Math.max(top, can(q)); });
+    return clamp(0.6 * clamp(1 - (top - can(p)) / 22, 0, 1) + (ASK_R[R] || 0) + (p === off.engine ? 0.2 : 0) + (p === off.target ? 0.12 : 0) - 0.15 * tk(p, 'share'), 0.03, 1);
+  };
+  // the step or two he takes while he calls: along the arc, or a little further out; a big inside, along the baseline
+  MP._askSpot = function (T, p, H) {
+    var m = this, hx = T.s * HX, x0 = p.tx, z0 = p.tz, arc = hyp(hx - x0, z0) > 6, th0 = m._bearing(T, x0, z0), L = [], own = m._defOf(p), best = null, bv = -1e9;
+    var mate = function (q) { var b = 9; T.p.forEach(function (o) { if (o !== p) b = Math.min(b, hyp(o.x - q.x, o.z - q.z), o !== H && !m._yours(o) && o.tx != null ? hyp(o.tx - q.x, o.tz - q.z) : 9); }); return b; };
+    if (arc) [-3, -2, -1, 1, 2, 3].forEach(function (i) { [0, 0.7].forEach(function (r) {
+      var th = th0 + i * 0.105; if (Math.abs(th) > 1.52 || r && Math.abs(th) > 1) return; var q = m._arcAt(T, th); q.x -= T.s * Math.cos(th) * r; q.z += Math.sin(th) * r; L.push(q);
+    }); });
+    else [[0.9, 0], [-0.7, 0], [0, 0.8], [0, -0.8]].forEach(function (d) { L.push({ x: x0 - T.s * d[0], z: z0 + d[1] }); });
+    var home = { x: x0, z: z0 }, near = Math.min(3.9, mate(home)); L.push(home); best = home;
+    L.forEach(function (q) {
+      if (q !== home && (Math.abs(q.z) > SIDE - 0.35 || Math.abs(q.x) > BASE - 0.4 || !arc && Math.abs(q.z) < LANE_W + 0.3 && Math.abs(z0) >= LANE_W || mate(q) < near)) return;
+      var room = 9; m._opp(p).p.forEach(function (d) { room = Math.min(room, hyp(d.x - q.x, d.z - q.z)); });
+      var gap = m._passGap(H, q), rest = m._passGap(H, q, own);   // (his own man comes along: what counts most is that nobody else is in the way)
+      var v = 0.8 * Math.min(1.3, gap) + 1.4 * Math.min(1.3, rest) - (gap < 0.85 ? 0.3 : 0) - (rest < 0.95 ? 0.6 : 0) + 0.25 * Math.min(4, room) - 0.14 * hyp(q.x - x0, q.z - z0); if (v > bv) { bv = v; best = q; }
+    });
+    return { x: best.x - x0, z: best.z - z0, fx: x0, fz: z0 };
+  };
+  MP._askEnd = function (p) { if (p.ask) { p.ask = null; p.askT = this.time; } };
+  MP._askTick = function (T, dt) {
+    var m = this, off = m.off, H = m.ball.holder, hx = T.s * HX, on = null;
+    T.p.forEach(function (p) {
+      var A = p.ask; if (!A) return;
+      if (!H || p === H || H !== A.of || m.time > A.end || !m._moFree(p) || m._openness(p) < 0.7) { m._askEnd(p); return; }
+      on = p;
+      // the man with the ball hears him
+      if (!A.heard && m.time > A.hear && !m._yours(H)) { A.heard = true; if (m.R() < 0.3 + 0.45 * A.w + 0.15 * tk(H, 'share')) { A.yes = true; if (H.think > 0.05) H.think = 0.05; } }
+    });
+    if (on || !H || H.team !== T.t || H.act || H.postUp || off.screen && !H.drive || m.time < (off.mo.ask || 0) || m.shot < 1.5) return;
+    var lead = m._isoLead(H) && !H.drive && !m._yours(H), left = H.drive ? m._helpComing(H) : null; if (left) left = m._manOf(left);
+    T.p.forEach(function (p) {
+      if (on || p === H || !m._moFree(p) || m.time - (p.askT || -9) < 3.5 || H.from === p && m.time - H.fromT < 1.2) return;
+      var arc = dHoop(p, hx) > 5.5, near = m._openness(p), open = near > (arc ? 1.9 : 1.3) && m._roomAt(p, H) > (arc ? 1.5 : 0.9), w = m._wants(T, p);
+      var r = open ? 0.07 + 0.4 * w : w > 0.45 && near > 0.9 && !H.drive ? 0.4 * (w - 0.4) : 0;
+      if (arc && g(p.a, 'three') < 62) r *= 0.4;                                     // nobody is looking for him out there, and he knows it
+      if (H.drive) r *= p === left ? 5 : 1.5; else if (lead) r *= open ? 0.3 : 0;     // the help has left him: now. An iso is left alone, unless nobody is on him
+      if (!r || m.R() > r * dt) return;
+      on = p; off.mo.ask = m.time + 1.2 + m.R();
+      p.ask = { of: H, w: w, open: open, t: m.time, end: m.time + (H.drive ? 1.2 : 1.9 + 0.8 * m.R()), hear: m.time + m._lag(H, 0.4, 0.3), heard: false, yes: false, to: null };
+      m._ev('offball', { k: 'call', who: p.name, id: p.id, w: w, open: open, role: T.plan && T.plan.roles ? T.plan.roles[p.id] || null : null, drive: !!H.drive, me: m._yours(H), team: T.t });
+    });
+  };
+  MP._askGo = function (T, p, H) {
+    var m = this, A = p.ask, B = A.to;
+    if (!B || Math.abs(B.fx - p.tx) + Math.abs(B.fz - p.tz) > 0.8 || m.time - B.t > 0.7 && !m._laneClear(H, p)) { A.to = m._askSpot(T, p, H); A.to.t = m.time; }   // still shut: he tries the next place
+    setT(p, p.tx + A.to.x, p.tz + A.to.z, 'run');
   };
   // is there anybody in the way of a cut to the rim: a teammate in there, or more than one of theirs
   MP._insideFree = function (T, p) {
@@ -6437,7 +6483,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     if (m._pinSet() && m.R() < 0.14) m._pin(T, H, M.at);
   };
   var cOBOff = MP._offense;
-  MP._offense = function (T, D, dt) { if (this._moOn(T)) this._motionTick(T, dt); return cOBOff.call(this, T, D, dt); };
+  MP._offense = function (T, D, dt) { if (this._moOn(T)) { this._motionTick(T, dt); if (this.off.mo) this._askTick(T, dt); } else T.p.forEach(function (p) { p.ask = null; }); return cOBOff.call(this, T, D, dt); };
   var cOBOB = MP._offBall;
   MP._offBall = function (T, p, dt) {
     var m = this, off = m.off, M = off && off.mo; cOBOB.call(m, T, p, dt);
@@ -6445,7 +6491,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     var P = M.pin, H = m.ball.holder, hx = T.s * HX;
     if (P && (P.by === p || P.to === p) && !p.act && !(m.ball.pass && m.ball.pass.to === p)) { m._pinTick(T, p, P); return; }
     if (!H || H.team !== T.t || H.drive || !m._moFree(p)) return;
-    if (hyp(hx - p.tx, p.tz) > 6) m._angle(T, p, H);
+    if (p.ask) m._askGo(T, p, H);
   };
   // the passer sees the shooter come off the screen after his own delay
   MP._offRead = function (T, H) {
@@ -6460,7 +6506,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   var cOBMe = MP._meant;
   MP._meant = function (p, q) { var P = this.off && this.off.mo && this.off.mo.pin; return !!(P && P.by === p && P.st === 0 && q === this._defOf(P.to)) || cOBMe.call(this, p, q); };
   var cOBNP = MP._newPoss;
-  MP._newPoss = function () { this.all.forEach(function (p) { p.next = null; p.moCut = false; p.sealT = 0; }); return cOBNP.apply(this, arguments); };
+  MP._newPoss = function () { this.all.forEach(function (p) { p.next = null; p.moCut = false; p.sealT = 0; p.ask = null; p.askT = -9; }); return cOBNP.apply(this, arguments); };
 
   // the other side of it: a man who runs has to be run with, and a shooter coming off a screen is chased, not watched. How soon
   // the defender knows it is coming is his IQ
@@ -7497,7 +7543,9 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     else if (A && A.type === 'stepb' && mine) { k = 'stepb'; t = Math.min(0.46, A.t / A.T * 0.46); hand = (p.hand || p.out || 1) < 0 ? -1 : 1; ball = 1; }
     else if (A && A.type === 'dropstep' && mine) { k = 'dropst'; t = Math.min(0.44, A.t); hand = A.side > 0 ? 1 : -1; ball = 1; }
     else if (!A && P && mine && p.pose === 'post') { hand = (p.hand || p.out || 1) < 0 ? -1 : 1; ball = 1; if (P.bt > 0.02) { k = 'bump'; t = 0.62 - P.bt; P.lt = 0; } else { k = 'backin'; P.lt = (P.lt || 0) + dt; t = P.lt; lazy = 1; } }
+    else if (!A && !mine && p.pose === 'ready' && (p.ask || p.post && p.sealT)) { k = 'scall'; p.askAt = p.askAt || m.time; t = m.time - p.askAt; hand = m.ball.holder && m._sideOf(p, m.ball.holder) < 0 ? 1 : -1; lazy = 1; }   // v144 a hand up for the ball
     else if (!A && !mine && STAND_K[p.pose]) { k = STAND_K[p.pose]; t = p.t; lazy = 1; }
+    if (k !== 'scall') p.askAt = 0;
     if (k) p.mq = { k: k, t: t, hand: hand, aim: aim, face: null, eye: null, air: 0, ball: ball, lazy: lazy, watch: k !== 'swipe' };
   };
 

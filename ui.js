@@ -3831,11 +3831,11 @@ window.HR = window.HR || {};
     tgs.forEach(t => {
       const p = T.p[t.i], el = $(`[data-bub="${t.i}"]`, box); if (!p || !el) return;
       const q = scene('project', p.x, p.h + 0.5 + (p.y || 0), p.z);
-      if (!q || q.x < -0.05 || q.x > 1.05 || q.y < -0.05 || q.y > 1.05) { el.style.visibility = 'hidden'; return; }
+      if (!q || !t.call && (q.x < -0.05 || q.x > 1.05 || q.y < -0.05 || q.y > 1.05)) { el.style.visibility = 'hidden'; return; }   // v144 a man calling for it out of the picture: his bubble waits at the edge
       el.style.visibility = '';
       const x = clamp(cr.left - ar.left + q.x * cr.width, 24, ar.width - 24), y = clamp(cr.top - ar.top + q.y * cr.height, 96, ar.height - 40);
       el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-      const cls = 'mcbub ' + (t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'lane') + (t.i === best ? ' best' : '') + (t.i === read ? ' read' : '');
+      const cls = 'mcbub ' + (t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'lane') + (t.i === best ? ' best' : '') + (t.i === read ? ' read' : '') + (t.call ? ' call' : '');   // call (v144): he is calling for it
       if (el.className !== cls) el.className = cls;
     });
   }
