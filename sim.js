@@ -418,8 +418,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var k = clamp(240 / tot, 0.5, 8);
     lines.forEach(function (L) {
       var p = L.pl.isMe ? st.player : L.pl; if (!(L.min > 0)) return;
-      ImpactMod().log(p, st.season, { line: L, k: k, pm: L.pm || 0, win: win, po: po, less: L.freed || 0 }); impactSet(st, p);
+      ImpactMod().log(p, st.season, { line: L, k: k, pm: L.pm || 0, win: win, po: po, less: L.freed || 0, fit: st.league.imf && st.league.imf.f, pos: posOf(p) }); impactSet(st, p);
     });
+  }
+  // v142: how often an average team would beat another with him on it, from his results alone (impact.js `winning`)
+  function winChance(st, p) {
+    if (p && p.isMe) p = st.player;
+    if (!p || !p.attrs || p.hof || (p === st.player && st.commish)) return null;
+    return ImpactMod().winning(p, st.season, st.league.imf && st.league.imf.f, p === st.player ? mySkill(st) : skill(p), posOf(p));
   }
   // the rating with everything behind it, for the player card
   function intangibles(st, id) {
@@ -2426,17 +2432,19 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     starFlags(list);
     return list;
   }
+  // the best players in the league. v142: by what they do for winning, not by overall
   function leagueLeaders(st) {
     var all = [];
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { all.push({ player: p, team: t }); }); });
     var me = st.commish ? null : meEntry(st), mt = myTeam(st);
     if (me) { me.superstar = me.ovr >= superCut(st); all.push({ player: me, team: mt }); }
-    all.sort(function (a, b) { return b.player.ovr - a.player.ovr || (b.player.isMe ? 1 : 0) - (a.player.isMe ? 1 : 0); });
+    all.forEach(function (x) { x.win = winChance(st, x.player); });
+    all.sort(function (a, b) { return b.win.v - a.win.v || b.player.ovr - a.player.ovr || (b.player.isMe ? 1 : 0) - (a.player.isMe ? 1 : 0); });
     var out = [], myRank = 0;
     all.forEach(function (x, i) { if (x.player.isMe) myRank = i + 1; });
     var view = function (x) { if (x.player.isMe) return x.player; var c = copy(x.player); c.teamId = x.team.id; c.nickWhy = nickWhy(x.player); return c; };
-    for (var i = 0; i < all.length && out.length < 25; i++) out.push({ player: view(all[i]), team: all[i].team, rank: i + 1 });
-    if (myRank > 25) out.push({ player: me, team: mt, rank: myRank });
+    for (var i = 0; i < all.length && out.length < 25; i++) out.push({ player: view(all[i]), team: all[i].team, rank: i + 1, win: all[i].win });
+    if (myRank > 25) out.push({ player: me, team: mt, rank: myRank, win: all[myRank - 1].win });
     return out;
   }
   function findPlayer(st, id) {
@@ -6452,7 +6460,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     restDay: restDay, buy: buy, startGame: startGame, seasonOver: seasonOver, seasonSummary: seasonSummary,
     mvpLadder: mvpLadder, seasonReady: seasonReady, endRegularSeason: endRegularSeason, releasePlayoffs: releasePlayoffs,
     offers: offers, signOffer: signOffer, startNextSeason: startNextSeason,
-    archetypeOf: archetypeOf, potentialOf: potentialOf, exhibition: exhibition, simRestOfGame: simRestOfGame, setMyTend: setMyTend, attrCap: attrCap, previewAttrs: previewAttrs, teamRoster: teamRoster, leagueLeaders: leagueLeaders,
+    archetypeOf: archetypeOf, potentialOf: potentialOf, exhibition: exhibition, simRestOfGame: simRestOfGame, setMyTend: setMyTend, attrCap: attrCap, previewAttrs: previewAttrs, teamRoster: teamRoster, winChance: winChance, _teamRating: computeRating, leagueLeaders: leagueLeaders,
     // extras (not in contract, optional for UI)
     kit: kit, timingFor: timingFor, GameSession: GameSession, ovrFor: ovrFor, jobsOf: jobsOf, roundOut: roundOut, shapeOvr: shapeOvr, physicals: physicals, buildOf: buildOf, weightForBuild: weightForBuild, fmtHeight: fmtHeight, fmtWeight: fmtWeight,
     findPlayer: findPlayer, groupOf: groupOf, capFor: capFor,

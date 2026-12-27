@@ -19,7 +19,7 @@ const AHEAD = +process.argv[2] || 0, OUT = process.argv[3], TYPES = { '.js': 'te
   const fits = async n => { const o = await p.evaluate(() => { const B = document.querySelector('#hub-body'); return { x: B.scrollWidth - B.clientWidth, wide: [...B.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).length, box: [...B.querySelectorAll('.ovrb small')].filter(e => e.offsetWidth > e.parentElement.clientWidth).map(e => e.textContent)[0], bad: (/undefined|NaN|\[object|\bnull\b/.exec(B.innerText) || [''])[0] }; }); assert(o.x <= 0 && !o.wide && !o.box && !o.bad, n + ' ' + JSON.stringify(o)); };
   const shot = async n => { if (OUT) { await p.waitForTimeout(350); await p.screenshot({ path: path.join(OUT, n + '.png') }); } };
   const all = await p.evaluate(() => HR.Sim.cmList(HR.UI.state).map(x => ({ id: x.p.id, name: x.p.name, me: !!x.p.isMe, where: x.where }))), pros = all.filter(x => x.where === 'team').length;
-  assert(!all.some(x => x.me)); await shot('players');
+  assert(!all.some(x => x.me)); assert.equal(await p.inputValue('#cm-sort'), 'win'); await shot('players');
 
   // ---- every rating, the whole league, best first; the number is the one the sim holds
   const keys = await p.evaluate(() => [...document.querySelectorAll('#cm-sort option')].map(o => o.value)), attrs = await p.evaluate(() => HR.Sim.ATTR_KEYS);
@@ -30,6 +30,7 @@ const AHEAD = +process.argv[2] || 0, OUT = process.argv[3], TYPES = { '.js': 'te
     if (k === 'three') await shot('three');
     while (await p.$('[data-act=cmMore]')) await p.evaluate(() => document.querySelector('[data-act=cmMore]').click());
     const R = await rows(); assert.equal(R.length, pros, k + ' lists everybody'); R.forEach((r, i) => { assert.equal(+r.rank, i + 1); assert(+r.v > 0 && +r.v <= 99, k + ' ' + JSON.stringify(r)); if (i) assert(+r.v <= +R[i - 1].v, k + ' goes down: ' + R[i - 1].v + ' > ' + r.v); });
+    if (k === 'win') { const want = await p.evaluate(() => HR.Sim.leagueLeaders(HR.UI.state).map(x => x.player.name)); assert.deepEqual(R.slice(0, 25).map(r => r.name), want, 'the same best players as in the league tab'); assert(R.some(r => /% wins · [+−]?[\d.]+$/.test(r.sub))); }
     if (attrs.includes(k)) { const want = await p.evaluate(k => HR.Sim.cmList(HR.UI.state, 'team').map(x => Math.round(x.p.attrs[k])).sort((a, b) => b - a), k); assert.deepEqual(R.map(r => +r.v), want, k); }
   }
   // the number in the list is the number on the card
@@ -39,6 +40,8 @@ const AHEAD = +process.argv[2] || 0, OUT = process.argv[3], TYPES = { '.js': 'te
     const card = await p.evaluate(([sel, k]) => { const m = document.querySelector('.pcm'), lab = { three: /Three/i, speed: /Speed/i, iq: /IQ/ }[k]; if (k === 'itg') return m.querySelector('.itg-v b').textContent; const r = [...m.querySelectorAll(k === 'iq' ? '.tl-r' : '.ab-row')].find(e => lab.test(e.textContent)); return r.querySelector(k === 'iq' ? '.tl-g i' : 'b').textContent; }, [sel, k]);
     assert.equal(card, top.v, k + ' on his card'); await p.evaluate(() => [...document.querySelectorAll('.pcm .btn')].find(x => /CLOSE/.test(x.textContent)).click()); await p.waitForTimeout(350);
   }
+  // v142 the list opens on the best players by winning; what that means is one tap away
+  await setSort('win'); await p.click('.wn-h .qbtn'); await p.waitForSelector('.modal .ti-list'); await shot('win-info'); await p.evaluate(() => [...document.querySelectorAll('.modal .btn')].find(x => /GOT IT/.test(x.textContent)).click()); await p.waitForTimeout(350);
   // position and rating together
   await setSort('block'); await p.click('.cm-pos [data-arg=PG]'); assert((await rows()).every(r => / · PG · /.test(r.sub))); assert.equal(await p.inputValue('#cm-sort'), 'block');
 
