@@ -177,9 +177,12 @@
     if (!pl) return neutral();
     var key = idOf(pl) + '#' + sig(pl);
     if (CACHE[key]) return CACHE[key];
-    var B0 = base(pl);
     if (++CN > 900) { CACHE = {}; CN = 1; }
-    var out = {}, ov = pl.tendOv || null;
+    return (CACHE[key] = calc(pl));
+  }
+  // the same without the cache (v145: a thousand college players at once would push the league out of it)
+  function calc(pl) {
+    var B0 = base(pl), out = {}, ov = pl.tendOv || null;
     KEYS.forEach(function (K) {
       var v = B0.o[K.id] * 100;
       if (K.id !== 'side') v += TWIST * bell(B0.id + ':' + K.id);
@@ -187,7 +190,6 @@
       if (ov && ov[K.id] != null && isFinite(+ov[K.id])) v = Math.round(clamp(+ov[K.id], 0, 100));
       out[K.id] = v;
     });
-    CACHE[key] = out;
     return out;
   }
   // what his game says, without the hand-set ones (for your "reset to my game" button)
@@ -227,7 +229,7 @@
     return list.slice(0, 4).map(function (x) { return x[1]; });
   }
 
-  var Tend = { KEYS: KEYS, GROUPS: GROUPS, BY_ID: BY_ID, of: of, natural: natural, neutral: neutral, mul: mul, k: k, lean: lean, mulk: mulk, describe: describe, base: base };
+  var Tend = { KEYS: KEYS, GROUPS: GROUPS, BY_ID: BY_ID, of: of, calc: calc, natural: natural, neutral: neutral, mul: mul, k: k, lean: lean, mulk: mulk, describe: describe, base: base };
   HR.Tend = Tend;
   if (typeof module !== 'undefined' && module.exports) module.exports = Tend;
 })();

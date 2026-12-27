@@ -4432,6 +4432,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (!st || !st.player || !st.league) return;
     try { var TW = TwMod(); if (TW && TW.sync) TW.sync(st); } catch (e) { if (typeof console !== 'undefined') console.warn('tweeter', e); }
   }
+  // v145: what everybody's line will about look like, before there are games to go by (compare.js, a new league's first
+  // nights). A few games between neighbours on a copy with its own dice: nothing in the league changes. { id: per-game line }
+  function sketchLines(st) {
+    var s2 = Object.create(st), T = st.league.teams, acc = {}; s2.rng = 20260145;
+    for (var r = 1; r <= 3; r++) for (var i = 0; i < T.length; i++) {
+      var a = T[i], b = T[(i + r) % T.length], pa = Math.round(108 + gauss(s2) * 8), pb = Math.round(107 + gauss(s2) * 8), B = gameBox(s2, { t: a, pts: pa }, { t: b, pts: pb === pa ? pb - 1 : pb }, 0);
+      B.a.concat(B.b).forEach(function (L) { if (L.min > 0 && !L.pl.isMe) addLine(acc[L.pl.id] = acc[L.pl.id] || zline(), lineArr(L)); });
+    }
+    Object.keys(acc).forEach(function (id) { acc[id] = avgOf(acc[id]); });
+    return acc;
+  }
   function seasonAvg(st, p) {   // this season's per-game line of a league player or of you (null before a first game)
     if (p && p.isMe) p = st.player;
     var x = p && p.sx && p.sx.s === st.season ? p.sx.r : null;
@@ -6508,7 +6519,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     TRAIT_KEYS: TRAIT_KEYS, capWithOrigin: capWithOrigin, setMyOrigin: setMyOrigin, originView: originView, traitGrade: traitGrade,
     trait: trait, makeTraits: makeTraits,
     // contract v9: box scores, season + career stats
-    STAT_KEYS: STAT_KEYS, playerStats: playerStats, boxScore: boxScore, statLeaders: statLeaders, yearOf: yearOf, HIST_TOP: HIST_TOP,
+    STAT_KEYS: STAT_KEYS, playerStats: playerStats, sketchLines: sketchLines, boxScore: boxScore, statLeaders: statLeaders, yearOf: yearOf, HIST_TOP: HIST_TOP,
     // v21 (Dynamite): the night's slate, fixed ahead of time, and a few read-only helpers for the studio show
     weekSlate: weekSlate, playSlateGame: playSlateGame,
     // v64: NBA playoffs: conferences, the play-in, best-of-7 series

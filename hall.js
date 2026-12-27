@@ -22,6 +22,12 @@
     if (nodeCo === undefined) { try { nodeCo = require('./college.js'); } catch (e) { nodeCo = null; } }
     return nodeCo;
   }
+  var nodeCm;
+  function CMP() {
+    if (isBrowser) return (window.HR && window.HR.Compare) || null;
+    if (nodeCm === undefined) { try { nodeCm = require('./compare.js'); } catch (e) { nodeCm = null; } }
+    return nodeCm;
+  }
   function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { var x = (seed >>> 0) || 1; return function () { x = (x + 0x6D2B79F5) >>> 0; var t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function copy(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
@@ -123,6 +129,7 @@
     if (!keep) return null;
     var r = slim(st, p, t, why);
     r.pts = pts;
+    var Cm = CMP(), sg = pts >= 5 && Cm ? Cm.sign(p) : null; if (sg) r.cmp = sg;   // v145: how he played, for the kids who get compared to him
     if (why !== 'overseas' && pts >= BAR) {
       r.hof = st.season;
       // Keep the box-score history and final ratings only for inductees.

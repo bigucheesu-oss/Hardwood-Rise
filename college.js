@@ -44,6 +44,7 @@
   // v107: Athleticism, IQ and Build (tools.js). A college player the way that file reads anybody
   var TL = isBrowser ? window.HR.Tools : require('./tools.js');
   var LY = isBrowser ? window.HR.Loyalty : require('./loyalty.js');
+  function CM() { return isBrowser ? window.HR.Compare : require('./compare.js'); }   // v145: who he reminds people of
   function asP(k) { return { kid: 1, id: k.id, seed: k.sd, pos: k.p, age: k.a, look: decLook(k.lk), ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq }; }
   function gift(k) { if (k.ath == null || k.iq == null) { var p = asP(k); p.attrs = dec(k.A); p.peak = dec(k.K); p.traits = { composure: k.tr[0] }; TL.set(p); k.ath = p.ath; k.iq = p.iq; } return k; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -69,7 +70,7 @@
   function town(ct) { return !ct ? '' : ct[0] < 0 ? D.ABROAD[ct[1]][0] + ', ' + D.ABROAD[ct[1]][1] : D.STATES[ct[0]][5][ct[1]] === D.STATES[ct[0]][1] ? D.STATES[ct[0]][1] : D.STATES[ct[0]][5][ct[1]] + ', ' + D.STATES[ct[0]][1]; }
 
   // the save keeps every player as a plain list in this order (no field names a thousand times over)
-  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq', 'gw', 'o0', 'sp'];   // saved by position: add to the end
+  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq', 'gw', 'o0', 'sp', 'cp'];   // saved by position: add to the end
   function pack(k) { var a = FLD.map(function (n) { var v = k[n]; return v === undefined ? null : n === 'S' && !v[0] ? 0 : v; }); while (a.length && a[a.length - 1] === null) a.pop(); return a; }
   function unpack(a) { var k = {}; for (var i = 0; i < a.length; i++) if (a[i] !== null) k[FLD[i]] = a[i]; if (k.S === 0) k.S = blank(); return k; }
   function packed() { var o = {}; for (var n in this) if (n !== 'toJSON' && n !== '_quiet') o[n] = n === 'pl' || n === 'hs' ? this[n].map(pack) : this[n]; o.pk = 1; return o; }
@@ -1040,6 +1041,7 @@
     p.ath = k.ath; p.iq = k.iq; p.pc = Math.round(clamp(x.c, k.o, 97)); p.now = Math.round(x.now); p.tl = r1(x.t); p.pf = x.form ? r1(x.form.v) : 0; p.eff = Math.round(x.eff * 1000) / 10; p.tov = Math.round(x.tov * 1000) / 10;
     p.flag = k.a <= 19 && p.pc - k.o >= 19 ? 'raw' : k.tr[0] <= 34 ? 'question' : k.a >= 22 ? 'polished' : null;
     p.col = colOf(C, k, true); H.setArch(p, p.pos);
+    if (k.cp) p.col.cp = k.cp; var cc = CM() && CM().line(k, 'col') ? CM().freeze(st, k, 'col') : null; if (cc) p.col.cc = cc;   // v145
     return p;
   }
   // four years, one year, a title run, a miss that never leaves him: some stories are earned in college
@@ -1064,6 +1066,7 @@
     var C = tick(st); if (!C) return [];
     if (C.wait || C.ph === 'season' && C.s === st.season) { if (C.wait) return []; while (C.w < STEPS) step(st, C); close(st, C); }
     if (C.ph !== 'closed') return [];
+    if (CM()) CM().fresh();
     var B = board(C), early = B.filter(function (k) { return k.lv === 'D'; }), sen = B.filter(function (k) { return k.lv === 'S'; }).slice(0, Math.max(n - early.length, 34));
     var cls = early.concat(sen), out = [];
     cls.forEach(function (k) {   // the months between his last game and draft night, in a gym with pro trainers
@@ -1208,6 +1211,7 @@
     if (C.s >= st.season) return C;
     if (C.ph === 'season') { while (C.w < STEPS) step(st, C); close(st, C); }
     if (C.ph === 'closed') { C.cls = []; drafted(st, []); }
+    if (CM()) { CM().fresh(); C.hs.forEach(function (k) { var c = k.cm != null && CM().freeze(st, k, 'hs'); if (c) k.cp = c; }); }   // v145: his comparison out of high school stays his
     var ix = index(C), out = [];
     C.pl.forEach(function (k) {
       if (k.lv === 'X') { out.push(k); return; }
