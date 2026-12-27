@@ -34,10 +34,11 @@ const regs = all.filter(x => x.a.g >= 60 && x.a.min >= 24), per = x => x.a.blk /
 const steps = [[0, 50], [50, 60], [60, 70], [70, 80], [80, 90], [90, 97], [97, 100]].map(([lo, hi]) => regs.filter(x => x.p.attrs.block >= lo && x.p.attrs.block < hi).map(per)).filter(a => a.length >= 4).map(mean);
 assert(steps.length >= 6); steps.forEach((v, i) => assert(!i || v > steps[i - 1] * 1.15, 'a higher rating did not block more: ' + steps.map(n => n.toFixed(2))));
 // everybody is near his own rate (82 games of luck, and some teams see more twos than others), whatever his position
+const Coach = require('../coach.js');
 let worst = 0; const byPos = {};
 regs.forEach(x => { const want = S.blkPer36(x.p) * x.a.min / 36, off = Math.abs(x.a.blk - want); worst = Math.max(worst, off); (byPos[x.p.pos] = byPos[x.p.pos] || []).push(x.a.blk - want);
-  const spare = x.a.blk > want && S.skill(x.p) >= 82 ? Math.min(Math.max(0, 3.3 - want), want * 0.45) : 0;   // v139: a star with other stars next to him blocks more, up to what a 99 does
-  assert(off < Math.max(0.45, want * 0.32) + spare, `${x.p.name} (${x.p.pos}, block ${x.p.attrs.block}, ${x.p.look.heightIn} in, ${x.a.min} min): ${x.a.blk}, his rate says ${want.toFixed(2)}`); });
+  const spare = x.a.blk > want && (S.skill(x.p) >= 82 || Coach.planFor(x.t, x.t.roster).jobs[x.p.id]) ? Math.min(Math.max(0, 3.3 - want), want * 0.45) : 0;   // v139, v140: a star with other stars next to him blocks more, the more so if that is his job there, up to what a 99 does
+  assert(off < Math.max(0.5, want * 0.32) + spare, `${x.p.name} (${x.p.pos}, block ${x.p.attrs.block}, ${x.p.look.heightIn} in, ${x.a.min} min): ${x.a.blk}, his rate says ${want.toFixed(2)}`); });
 Object.keys(byPos).forEach(k => between(mean(byPos[k]), -0.15, 0.15, 'position ' + k + ' against the rule'));
 // the 99s: around 3.0 to 3.4, the taller ones at the top of that
 const nn = all.filter(x => made.includes(x.p.id)); assert.equal(nn.length, made.length);

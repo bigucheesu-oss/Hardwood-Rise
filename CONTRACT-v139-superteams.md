@@ -4,7 +4,7 @@
 worse. Think about LeBron, Bosh and Wade: LeBron stayed around the same, Wade went from 26 to 24, Bosh went from 20+ to a good bit
 lower but was defensively way better. Super teams should be super, they shouldn't make players suck to assimilate."
 
-## Stars together (sim.js `shareOut`)
+## Stars together (sim.js `shareOut`; replaced by v140, see CONTRACT-v140-star-roles.md)
 Every place that shares out a team's shots (box scores, play by play, the rotation screen) goes through `shareOut(list, cap)`.
 - `starPow`: 0 for a good starter, about 1 for one of the best scorers. `crowd`: the star scorers next to the first one.
 - The bigger the crowd, the steeper the shares (`DEFER_K`): the men around the stars give up shots first, then the last star option.

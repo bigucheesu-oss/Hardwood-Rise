@@ -185,6 +185,34 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     board: { label: 'Glass Cleaner', spot: 'paint', use: 0.75, note: 'crashes the offensive glass for second chances' },
     glue: { label: 'Glue Guy', spot: 'arc', use: 0.8, note: 'makes the extra pass and does the little things' }
   };
+  // v140 (Shine: "bosh got better defensively because he knew his new role ... a super team retains the super with the ball
+  // being distributed accordingly"): stars who share a team each take a job next to their scoring: the thing they do best that
+  // the others don't already do. The shots a star gives up go into it (sim.js shareOut and JOB_DOES, match.js jobAttrs).
+  // STOPS: with several scorers on one team the stops are what's missing, so between equals a star takes the defensive job
+  var JOBS = {
+    rim: { label: 'Rim Protector', does: 'protects the rim', stops: 1, of: function (a) { return 0.5 * g(a, 'intD') + 0.5 * g(a, 'block'); } },
+    lock: { label: 'Lockdown Defender', does: 'takes the toughest man on defence', stops: 1, of: function (a) { return 0.6 * g(a, 'perD') + 0.4 * g(a, 'steal'); } },
+    glass: { label: 'Glass Cleaner', does: 'owns the boards', stops: 1, of: function (a) { return g(a, 'reb'); } },
+    lead: { label: 'Playmaker', does: 'sets the others up', of: function (a) { return 0.65 * g(a, 'pass') + 0.35 * g(a, 'dribble'); } },
+    space: { label: 'Floor Spacer', does: 'stretches the floor', of: function (a) { return g(a, 'three'); } }
+  };
+  var STOPS = 3, TAKEN = 10, STAR_POW = 0.45, STAR_OVR = 86;
+  // how much of a star scorer he is: 0 for a good starter, about 1 for one of the best in the league
+  function starPow(score) { return clamp((score - 82) / 10, 0, 1.2); }
+  // list: the stars. Returns { id: { job, grade, lean } }; lean (-1..1): more of a scorer (+) or more of a specialist (-)
+  function starJobs(list, info) {
+    var out = {}, taken = {}, left = list.slice(), ids = Object.keys(JOBS);
+    while (left.length) {
+      var best = null;
+      left.forEach(function (p) { ids.forEach(function (j) {
+        var gr = JOBS[j].of(p.attrs), v = gr + (JOBS[j].stops ? STOPS : 0) - TAKEN * (taken[j] || 0);
+        if (!best || v > best.v) best = { p: p, j: j, gr: gr, v: v };
+      }); });
+      taken[best.j] = (taken[best.j] || 0) + 1; left.splice(left.indexOf(best.p), 1);
+      out[best.p.id] = { job: best.j, grade: Math.round(best.gr), lean: clamp((info[best.p.id].s.score - best.gr) / 10, -1, 1) };
+    }
+    return out;
+  }
   var SPOT_LABEL = { ball: 'With the ball', arc: 'Spaces the floor', paint: 'Stays in the paint', cuts: 'Cuts to the rim' };
 
   // ------------------------------------------------------------------ analysis
@@ -211,13 +239,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var room = c.superstar && A.superstar ? 6 : 3.5;   // two superstars always share it
       if (info[c.id].ov >= info[A.id].ov - room && (c.star || c.superstar) && info[c.id].ov >= 72 && cands[1].v >= cands[0].v - room - 0.5) B = c;
     }
+    // v140: everybody who would carry a team of his own is a star here too, however many of them there are
+    var stars = cands.map(function (x) { return x.p; }).concat(rot.slice(4, 8)).filter(function (p) { var w = starPow(info[p.id].s.score); return w >= STAR_POW || (w > 0.15 && (p.ovr || 0) - (p.ib || 0) >= STAR_OVR); });
+    if (stars.length < 2) stars = [];
+    if (!B && stars.length) B = stars.filter(function (p) { return p !== A; })[0];
     var offs = rot.slice(0, 8).map(function (p) { return info[p.id].ov; }), med = median(offs);
     var noStar = !A || (info[A.id].ov - med < 4 && !A.superstar && !A.star);
 
     // 2. scheme
     var sid, tA = A ? info[A.id].ty.type : 'iso', tB = B ? info[B.id].ty.type : null;
     var bigT = { post: 1, roller: 1, stretch: 1, hub: 1 };
-    if (noStar) { sid = 'motion'; B = null; }
+    if (noStar && !stars.length) { sid = 'motion'; B = null; }
     else if (B) {
       var aBig = !!bigT[tA], bBig = !!bigT[tB];
       if (aBig !== bBig) { sid = 'twoman'; if (aBig) { var tmp = A; A = B; B = tmp; } }   // A = the guard/wing, B = the big
@@ -236,11 +268,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var DUO = { 'guard+guard': 'Stellar Backcourt', 'wing+wing': 'Twin Wings', 'guard+wing': 'Dynamic Duo',
         'big+guard': 'Inside-Outside Duo', 'big+wing': 'Inside-Outside Duo', 'big+big': 'Twin Towers' };
       if (DUO[pair]) S = Object.assign({}, S, { name: DUO[pair] });
+      stars = [A, B].concat(stars.filter(function (p) { return p !== A && p !== B; }));
+      if (stars.length >= 3) S = Object.assign({}, S, { name: stars.length === 3 ? 'Big Three' : 'Superteam',
+        desc: '{all} share the ball: whoever has the best matchup takes it. Each of them has a job on top of the scoring, so nobody has to do it all.' });
     }
     var styleId = opts.style || null, flav = STYLE_FLAVOR[styleId] || null;
 
     // 3. roles for everyone in the rotation
-    var roles = {}, focal = [A, B].filter(Boolean);
+    var roles = {}, focal = B && stars.length ? stars : [A, B].filter(Boolean), jobs = focal.length >= 2 ? starJobs(focal, info) : {};
     focal.forEach(function (p, i) { roles[p.id] = i === 0 ? 'star' : 'costar'; });
     var others = rot.filter(function (p) { return !roles[p.id]; });
     var starPlays = focal.some(function (p) { var t = info[p.id].ty.type; return t === 'playmaker' || t === 'playshooter' || t === 'hub'; });
@@ -267,32 +302,32 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
 
     // 4. shot shares: who gets the touches
-    var use = {}, fs = flav && flav.star ? flav.star : 1;
+    var use = {}, fs = flav && flav.star ? flav.star : 1, two = focal.length >= 2 ? (S.use[0] + (S.use[1] || 1.2)) / 2 : 0;   // v140: stars together all get the same call. Who shoots more is up to how good a scorer each one is
     rot.forEach(function (p) {
       var r = roles[p.id];
-      use[p.id] = r === 'star' ? S.use[0] * fs * 0.95 : r === 'costar' ? (S.use[1] || 1.2) * fs * 0.95 : (ROLES[r].use || 1);
+      use[p.id] = r === 'star' || r === 'costar' ? (two || S.use[0]) * fs * 0.95 : (ROLES[r].use || 1);
       // v9.2: a defence-first player who can score still gets his share (a stopper with 80+ finishing is no zero)
-      // v139: the same for everybody who isn't one of the two stars: a third star who passes well is no mere floor general,
-      // and a well-rounded wing who doesn't fit a box is still one of the best scorers they have
+      // v139: the same for everybody who isn't one of the stars: a well-rounded wing who doesn't fit a box is still one of
+      // the best scorers they have
       var defFirst = r === 'stopper' || r === 'anchor' || r === 'board';
       if (r !== 'star' && r !== 'costar') use[p.id] = Math.max(use[p.id], defFirst ? Math.min(1.05, 0.65 + (info[p.id].s.score - 70) * 0.028) : Math.min(1.25, 0.65 + (info[p.id].s.score - 70) * 0.033));
     });
     rest.forEach(function (p) { use[p.id] = 0.9; });
 
     // 5. fit: does the cast suit the plan?
-    var fit = fitOf(sid, A, B, rot, roles, info);
+    var fit = fitOf(sid, A, B, rot, roles, info, focal.length);
 
     var plan = {
       schemeId: sid, scheme: S, style: styleId, flavor: flav, crash: (S.crash || 0) + (styleId === 'grit' || styleId === 'towers' ? 0.5 : 0),
       pace: S.pace * (flav && styleId === 'run' ? 1.01 : 1),
-      cap: S.cap, goTo: A ? A.id : null, coStar: B ? B.id : null, roles: roles, use: use, info: info, rotation: rot, fit: fit
+      cap: S.cap, goTo: A ? A.id : null, coStar: B ? B.id : null, stars: focal.length >= 2 ? focal.map(function (p) { return p.id; }) : [], jobs: jobs, roles: roles, use: use, info: info, rotation: rot, fit: fit
     };
     plan.playMix = playMix(plan);
     plan.view = viewOf(plan, opts);
     return plan;
   }
 
-  function fitOf(sid, A, B, rot, roles, info) {
+  function fitOf(sid, A, B, rot, roles, info, n) {
     var top = rot.slice(0, 8), score = 70, notes = [];
     var shooters = top.filter(function (p) { return roles[p.id] !== 'star' && roles[p.id] !== 'costar' && info[p.id].s.spot >= 74; }).length;
     var handler = top.some(function (p) { return info[p.id].s.play >= 74; });
@@ -319,7 +354,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var passers = top.filter(function (p) { return info[p.id].s.pass >= 70; }).length;
       score += (passers - 2) * 3; notes.push(passers >= 3 ? passers + ' good passers keep the ball moving' : 'Not many passers, so the motion can stall');
     }
-    if (B) { score += 5; notes.unshift('Two stars to share the load'); }
+    if (B) { score += 5; notes.unshift((n >= 3 ? n >= 4 ? 'A whole team of stars' : 'Three stars' : 'Two stars') + ' to share the load'); }
     if (sid === 'iso' && A && info[A.id].s.create >= 88) score += 3;
     score = clamp(Math.round(score), 40, 98);
     return { score: score, label: score >= 85 ? 'Great fit' : score >= 74 ? 'Good fit' : score >= 62 ? 'Decent fit' : 'Awkward fit', notes: notes.slice(0, 3) };
@@ -350,10 +385,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
   }
   function playWeights(plan, pid) {
-    var base = SCHEME_PLAYS[plan.schemeId] || SCHEME_PLAYS.motion, fl = plan.flavor ? plan.flavor.plays : {}, out = [];
+    var base = SCHEME_PLAYS[plan.schemeId] || SCHEME_PLAYS.motion, own = null, fl = plan.flavor ? plan.flavor.plays : {}, out = [];
+    // v140: a star next to other stars still gets his own plays (the ones a team built around him would run), not only the
+    // sets that suit the other two: a post scorer gets it on the block, a rim runner on the roll
+    if (plan.stars && plan.stars.indexOf(pid) >= 0 && plan.info[pid]) own = SCHEME_PLAYS[SOLO_SCHEME[plan.info[pid].ty.type]];
     Object.keys(PLAYS).forEach(function (id) {
       if (id === 'late') return;
-      var w = (base[id] || 0.35) * (fl[id] || 1) * elig(plan, pid, id);
+      var w = (own ? 0.3 * (base[id] || 0.35) + 0.7 * (own[id] || 0.35) : base[id] || 0.35) * (fl[id] || 1) * elig(plan, pid, id);
       if (id === 'putback') w *= 1 + plan.crash;
       if (id === 'kick') w *= 0.75;
       if (w > 0) out.push({ id: id, w: w });
@@ -499,16 +537,19 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function viewOf(plan, opts) {
     var info = plan.info, A = plan.goTo && info[plan.goTo] ? info[plan.goTo].p : null, B = plan.coStar && info[plan.coStar] ? info[plan.coStar].p : null;
     var nm = function (p) { return p ? (p.isMe ? 'you' : lastOf(p)) : ''; };
-    var desc = fill(plan.scheme.desc, { A: nm(A), B: nm(B), As: poss(nm(A)) });
+    var S_ = (plan.stars && plan.stars.length ? plan.stars.map(function (id) { return info[id].p; }) : [A, B]).filter(Boolean), names = S_.map(nm);
+    var desc = fill(plan.scheme.desc, { A: nm(A), B: nm(B), As: poss(nm(A)), all: names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] });
     desc = desc.charAt(0).toUpperCase() + desc.slice(1);
-    var builtAround = [A, B].filter(Boolean).map(function (p) {
+    var builtAround = S_.map(function (p) {
       var t = info[p.id].ty.type; return { id: p.id, name: p.isMe ? 'You' : p.name, isMe: !!p.isMe, type: t, typeLabel: TYPES[t].label, what: TYPES[t].what };
     });
     var roles = plan.rotation.map(function (p) {
       var r = plan.roles[p.id], R = ROLES[r] || ROLES.glue, t = info[p.id].ty.type;
-      var label = r === 'star' || r === 'costar' ? R.label + ' · ' + TYPES[t].label : R.label;
+      var J = plan.jobs && plan.jobs[p.id] ? JOBS[plan.jobs[p.id].job] : null;   // a star next to other stars: his job
+      var label = r === 'star' || r === 'costar' ? R.label + ' · ' + (J && r === 'costar' ? J.label : TYPES[t].label) : R.label;
       var note = r === 'star' ? 'the offense runs through ' + (p.isMe ? 'you' : 'this player') + ': ' + TYPES[t].what
         : r === 'costar' ? 'shares the load: ' + TYPES[t].what : R.note;
+      if (J) note = r === 'costar' ? 'shares the scoring and ' + J.does : note + ', and ' + J.does;
       return { id: p.id, name: p.isMe ? 'You' : p.name, isMe: !!p.isMe, pos: p.pos || p.position, role: r, label: label, note: note,
         spot: R.spot, spotLabel: SPOT_LABEL[R.spot] };
     });
@@ -517,7 +558,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       plays: plan.playMix.slice(0, 4).map(function (x) { return { id: x.id, name: x.name, pct: Math.round(x.share * 100) }; }),
       roles: roles, fit: plan.fit,
       coachTwist: coach && twist ? { style: coach.style, text: 'Coach ' + (coach.last || sur(coach.name)) + ' (' + coach.style + ') ' + twist + '.' } : null,
-      line: plan.scheme.name + (builtAround.length ? ' built around ' + builtAround.map(function (b) { return b.name; }).join(' & ') : '') };
+      line: plan.scheme.name + (builtAround.length ? ' built around ' + builtAround.map(function (b) { return b.name; }).join(builtAround.length > 2 ? ', ' : ' & ') : '') };
   }
 
   // ------------------------------------------------------------------ the user's own moments
@@ -694,7 +735,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   var Coach = { analyze: analyze, planFor: planFor, call: call, phrase: phrase, fitBonus: fitBonus, profile: profile, typeOf: typeOf,
     mySitMult: mySitMult, myCallText: myCallText, oppSitMult: oppSitMult, bringUp: bringUp, engineOf: engineOf, isoKeep: isoKeep,
-    TYPES: TYPES, SCHEMES: SCHEMES, PLAYS: PLAYS, ROLES: ROLES, STYLE_FLAVOR: STYLE_FLAVOR };
+    JOBS: JOBS, starPow: starPow, TYPES: TYPES, SCHEMES: SCHEMES, PLAYS: PLAYS, ROLES: ROLES, STYLE_FLAVOR: STYLE_FLAVOR };
   if (typeof window !== 'undefined') window.HR.Coach = Coach;
   if (typeof module !== 'undefined' && module.exports) module.exports = Coach;
 })();

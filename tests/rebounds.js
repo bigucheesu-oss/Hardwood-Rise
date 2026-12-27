@@ -16,12 +16,14 @@ const regs = all.filter(x => x.a.g >= 40 && x.a.min >= 20), per = x => x.a.reb /
 const steps = [[0, 45], [45, 55], [55, 65], [65, 75], [75, 85], [85, 100]].map(([lo, hi]) => regs.filter(x => x.p.attrs.reb >= lo && x.p.attrs.reb < hi).map(per)).filter(a => a.length >= 4).map(mean);
 steps.forEach((v, i) => assert(!i || v > steps[i - 1] * 1.12, 'a higher rating did not rebound more: ' + steps.map(n => n.toFixed(1))));
 // nothing but rating and minutes: everybody gets his share of his team's boards, whatever his position or OVR
+// (v140: a star whose job next to another star is the glass gets up to a quarter more, and that comes out of the others' share)
 // (only teams that kept the same players all year, so the share is the one he really had)
+const Coach = require('../coach.js'), onGlass = x => { const j = Coach.planFor(x.t, x.t.roster).jobs[x.p.id]; return !!j && (j.job === 'glass' || j.job === 'rim'); };
 const pull = x => S.rebPer36(x.p) * x.a.min * x.a.g; let worst = 0, n = 0;
 new Set(all.map(x => x.t.id)).forEach(id => {
   const T = all.filter(x => x.t.id === id), tp = T.reduce((s, x) => s + pull(x), 0), tr = T.reduce((s, x) => s + x.a.reb * x.a.g, 0);
   if (Math.abs(T.reduce((s, x) => s + x.a.min * x.a.g, 0) / 82 / 240 - 1) > 0.03) return;
-  T.filter(x => x.a.g >= 60 && x.a.min >= 20).forEach(x => { const want = pull(x) / tp * tr / x.a.g, off = Math.abs(x.a.reb - want); n++; worst = Math.max(worst, off); assert(off < Math.max(1, want * 0.15), `${x.p.name} (${x.p.pos} ${x.p.ovr}, rebound ${x.p.attrs.reb}): ${x.a.reb}, his share is ${want.toFixed(1)}`); });
+  T.filter(x => x.a.g >= 60 && x.a.min >= 20).forEach(x => { const want = pull(x) / tp * tr / x.a.g, off = Math.abs(x.a.reb - want); n++; worst = Math.max(worst, off); assert(off < Math.max(1, want * 0.15) + (x.a.reb > want ? onGlass(x) ? want * 0.12 : 0 : !onGlass(x) && T.some(onGlass) ? want * 0.06 : 0), `${x.p.name} (${x.p.pos} ${x.p.ovr}, rebound ${x.p.attrs.reb}): ${x.a.reb}, his share is ${want.toFixed(1)}`); });
 });
 assert(n > 60, 'only ' + n + ' players checked');
 between(Math.max(...regs.map(x => x.a.reb)), 11, 19, 'league leader');

@@ -3002,34 +3002,43 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     return list;
   }
-  // ---- v139 stars together (Shine: "super teams should be super, they shouldn't make players suck to assimilate ... LeBron
-  // stayed around the same, Wade went from 26 to 24, Bosh went from 20+ to a good bit lower but was defensively way better").
-  // One ball and three men who could each carry a team. Who gives up shots? First the men around them, then the stars, the
-  // last option the most. And a star who is asked for less isn't a worse player: what he saves goes into better shots and
-  // into the other end of the floor.
-  //  starPow   how much of a star scorer he is: 0 for a good starter, about 1 for one of the best in the league
-  //  crowd     star scorers next to the first one, by the minutes they play
-  //  defer     the more of a crowd, the steeper the shares: a scorer's rate is raised to 1 + DEFER_K x crowd
-  //  freed     the part of the offence he would have on a team of his own that he doesn't have here (0 to FREE_HI)
-  //  help      star scorers on the floor with him beyond what a team usually has (HELP_PAR): the defence can't leave them
-  // list: [{ pl, min, w: his minutes x shotRate }], everybody who plays, you too. Sets w (the new weight), freed and help.
-  var STAR_AT = 82, STAR_SPAN = 10, DEFER_K = 0.52, CROWD_CAP = 0.01, FREE_HI = 0.4, ALONE_CAP = 0.27, LOOKS = 0.36, HELP_PAR = 0.8;
-  function starPow(p) { return clamp((scoringRating(p) - STAR_AT) / STAR_SPAN, 0, 1.2); }
-  function shareOut(list, cap) {
-    var top = 0, all = 0, tot = 0, min = 0;
+  // ---- v139 stars together (Shine: "super teams should be super, they shouldn't make players suck to assimilate"), v140
+  // ("a super team retains the super with the ball being distributed accordingly ... if you're a star you star"). There is no
+  // first, second and third option: every star comes in with the shots he would take on a team of his own (want), the men
+  // around them with the ones they get here, and the ball is split by that. Three equal scorers get the same; a better one,
+  // or one who lives for the iso, gets more; one who does more for the team at the other end gets a little less.
+  // What a star gives up isn't lost: it goes into his job on this team (coach.js starJobs, JOB_DOES) and into better shots.
+  //  sp      how much of a star scorer he is, times the part of the game he plays
+  //  crowd   star scorers next to the first one, 0 to 1: how much of all this applies
+  //  freed   the part of his own offence he doesn't have here (0 to FREE_HI)
+  //  help    star scorers on the floor with him beyond what a team usually has (HELP_PAR): the defence can't leave them
+  // list: [{ pl, min, w: his minutes x shotRate }], everybody who plays, you too. Sets w (the new weight), freed, help and job.
+  var CAST_K = 1.05, CAST_GIVE = 0.27, JOB_LEAN = 0.1, FREE_HI = 0.4, ALONE_CAP = 0.27, LOOKS = 0.36, HELP_PAR = 0.8;
+  function starPow(p) { return clamp((scoringRating(p) - 82) / 10, 0, 1.2); }   // (coach.js reads it the same way)
+  function shareOut(list, cap, plan) {
+    var top = 0, all = 0, tot = 0, min = 0, sum = 0;
     list.forEach(function (x) { min += x.min; });
-    list.forEach(function (x) { x.on = Math.min(1.1, x.min / 35 * 240 / Math.max(1, min)); x.sp = starPow(x.pl) * x.on; all += x.sp; top = Math.max(top, x.sp); });   // on: his part of the game, 1 for a starter's 35 of 48
-    var k = 1 + DEFER_K * (all - top);
-    list.forEach(function (x) { if (x.w > x.min) x.w = x.min * Math.pow(x.w / x.min, k); });   // (who is under an ordinary rate of 1 keeps it: nobody in a rotation is a passenger)
-    capShares(list, Math.max(Math.min(cap, 0.235), cap - CROWD_CAP * (all - top)));   // and nobody gets more of the ball here than he would without them
+    list.forEach(function (x) {
+      x.on = Math.min(1.1, x.min / 35 * 240 / Math.max(1, min)); x.sp = starPow(x.pl) * x.on; all += x.sp; top = Math.max(top, x.sp);   // on: his part of the game, 1 for a starter's 35 of 48
+      x.job = plan && plan.jobs && plan.jobs[x.pl.id] || null;
+    });
+    capShares(list, cap);
+    var crowd = clamp(all - top, 0, 1), cast = clamp(CAST_K - CAST_GIVE * (all - top), 0.5, 1);   // cast: the more stars, the more the others leave the shooting to them
+    if (crowd > 0) {
+      list.forEach(function (x) { tot += x.w; });
+      list.forEach(function (x) {
+        var taste = Math.sqrt(tMul(x.pl, 'iso', 0.88, 1.15) * tMul(x.pl, 'share', 1.06, 0.9)) * Math.exp(JOB_LEAN * (x.job ? x.job.lean : 0)), s = Math.max(x.job ? 0.85 : 0, Math.min(1, starPow(x.pl) * 1.6));
+        x.want = cast * x.w / tot * (1 - s) + shareCap(x, ALONE_CAP) * x.on * taste * s; sum += x.want;
+      });
+      list.forEach(function (x) { x.w = tot * (x.w / tot * (1 - crowd) + x.want / sum * crowd); });
+    }
     for (var i = 0; i < 2; i++) {   // however many stars there are, a man on the floor gets a look now and then (LOOKS: this part of an even share)
       tot = 0; list.forEach(function (x) { tot += x.w; });
       list.forEach(function (x) { x.w = Math.max(x.w, LOOKS * x.min / Math.max(1, min) * tot); });
     }
     tot = 0; list.forEach(function (x) { tot += x.w; });
     list.forEach(function (x) {
-      var alone = shareCap(x, ALONE_CAP) * x.on;
-      x.freed = tot > 0 && x.sp > 0 ? clamp(1 - x.w / tot / alone, 0, FREE_HI) * Math.min(1, x.sp * 1.5) : 0;
+      x.freed = tot > 0 && x.sp > 0 ? clamp(1 - x.w / tot / (shareCap(x, ALONE_CAP) * x.on), 0, FREE_HI) * Math.min(1, x.sp * 1.5) : 0;
       x.help = Math.max(0, all - x.sp - HELP_PAR);
     });
     return list;
@@ -3197,14 +3206,15 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var list = team.roster.slice(); if (mine && !self.sat) list.push(self.me);
       var R = rotation(null, list, start, 48, self.meMin, 0, null), cap = plan ? plan.cap : coachStyle(team).star ? SHARE_CAP_ISO : SHARE_CAP;
       var rate = function (x) { return plan ? shotRate(x, plan) : usage(x) * (x === team.roster[0] && coachStyle(team).star ? coachStyle(team).star : 1); };
-      var main = shareOut(list.filter(function (x) { return R.mins[x.id] > 0; }).map(function (x) { return { pl: x, min: R.mins[x.id], w: rate(x) * R.mins[x.id] }; }), cap).filter(function (x) { return !x.pl.isMe; });
+      var main = shareOut(list.filter(function (x) { return R.mins[x.id] > 0; }).map(function (x) { return { pl: x, min: R.mins[x.id], w: rate(x) * R.mins[x.id] }; }), cap, plan), freed = {}, share = {}; main.forEach(function (x) { if (x.freed > 0) freed[x.pl.id] = x.freed; share[x.pl.id] = x.w / x.min; }); main = main.filter(function (x) { return !x.pl.isMe; });
       // a blowout's last minutes belong to the reserves (the box score sits the starters then, too)
       var mop = R.chart.back.concat(R.chart.third).filter(function (x) { return x && !x.isMe; }).map(function (x) { return { pl: x, w: rate(x) }; });
       // the same plan for a game played live (match.js line changes): each starter, his backup, his minutes of the 48
       var rows = R.chart.start.map(function (x, i) { return x ? { start: x, back: R.chart.back[i], min: R.mins[x.id] } : null; });
-      return { main: main, mop: mop, rows: rows };
+      return { main: main, mop: mop, rows: rows, plan: plan && Object.assign({}, plan, { freed: freed, share: share }) };   // (for a game played live. freed: what the stars put into their jobs, share: how often each man should shoot)
     };
     var rU = rot(this.my, usStart, this.gplan.us, true), rT = rot(this.opp, themStart, this.gplan.them, false);
+    this.gplan = { us: rU.plan, them: rT.plan };
     this.rot = { us: rU.main, them: rT.main }; this.mop = { us: rU.mop, them: rT.mop }; this.liveRot = { us: rU.rows, them: rT.rows };
     this.paceStep = 1.85 * (coachStyle(this.my).pace * planPace(state, this.my) + coachStyle(this.opp).pace * planPace(state, this.opp)) / 2;
     this.plan = buildPlan(state, this.sat);
@@ -4001,16 +4011,20 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var HIST_TOP = 25, GAME_LOG_N = 5, YEAR0 = 2026;
   var REB_K = 2.2, REB_36 = 4.8;   // how steep the rating is, and what a 60 pulls down in 36 minutes
   // Rebounds (Shine): "high rebound = more rebounds". A man's pull on the glass is his Rebound rating, times his minutes. Nothing else.
-  // v139: what a star who gives up shots does with it. Each is per unit of `freed` (see shareOut): a third option who has a
-  // quarter less of the ball than on his own team steals and blocks about a third more, and rebounds a tenth more
-  var LOOK_FREED = 0.2, LOOK_HELP = 0.012, DEF_FREED = 1.6, STL_FREED = 1.5, REB_FREED = 0.45;
-  function energy(L, k) { return 1 + k * (L.freed || 0); }
-  function moreBlocks(L) { var r = blkRate(L.pl); return Math.max(r, Math.min(BLK_99, r * energy(L, DEF_FREED))); }   // up to what a 99 Block does, never past it
+  // v139, v140: what a star does with the shots he gives up (`freed`, see shareOut), per unit of it: a little of everything
+  // (any), and most of it in his job on this team. A quarter less of the ball for a rim protector is half again the blocks
+  var LOOK_FREED = 0.2, LOOK_HELP = 0.012, JOB_DOES = {
+    any: { stl: 0.7, blk: 0.7, reb: 0.25, ast: 0.25, look: 0 }, rim: { blk: 2.8, reb: 1.2 }, lock: { stl: 2.8, blk: 0.8 },
+    glass: { reb: 1.4, blk: 0.8 }, lead: { ast: 2.2 }, space: { look: 0.2, three: 0.4 } };
+  function jobK(L, k) { var J = L.job && JOB_DOES[L.job.job]; return (JOB_DOES.any[k] || 0) + (J && J[k] || 0); }
+  function energy(L, k) { return 1 + jobK(L, k) * (L.freed || 0); }
+  function moreBlocks(L) { var r = blkRate(L.pl); return Math.max(r, Math.min(BLK_99, r * energy(L, 'blk'))); }   // up to what a 99 Block does, never past it
+  function moreSteals(L) { var r = stealPull(L.pl); return Math.max(r, Math.min(STL_99, r * energy(L, 'stl'))); }   // the same for steals
   // and thieves together don't share one pile of steals: a team of them takes the ball away more (PRESS_PAR: the usual team)
-  var PRESS_PAR = 1.27, PRESS_TOV = 2.8, PRESS_STL = 0.4;
+  var STL_99 = Math.pow(99 / 60, 2.7), PRESS_PAR = 1.27, PRESS_TOV = 2.8, PRESS_STL = 0.4;
   function stealPull(x) { return Math.pow(Math.max(25, x.attrs.steal || 50) / 60, 1.9) * Math.pow(Math.max(25, x.attrs.perD || 50) / 60, 0.8); }
   function pressure(lines) {
-    var s = 0, m = 0; lines.forEach(function (L) { if (L.min > 0) { s += L.min * stealPull(L.pl) * energy(L, STL_FREED); m += L.min; } });
+    var s = 0, m = 0; lines.forEach(function (L) { if (L.min > 0) { s += L.min * moreSteals(L); m += L.min; } });
     return m ? clamp(s / m / PRESS_PAR - 1, -0.6, 1) : 0;
   }
   function rebPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.reb) || 50) / 60, REB_K); }
@@ -4047,7 +4061,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var p2 = rimP * clamp(0.55 * (1 + (rimA - 70) * 0.004) + T.ath * 0.03 + T.build * 0.012 + T.iq * 0.012 + badgeShot(x, tLean(x, 'post') > 0.4 ? 'post' : 'rim', W), 0.4, 0.73) + (1 - rimP) * clamp(0.48 * (1 + (mid - 70) * 0.004) + T.iq * 0.02 + badgeShot(x, 'mid', W), 0.34, 0.61);
     var ftr = clamp(0.2 + (Math.max(a.layup || 40, a.dunk || 40) - 65) * 0.003 + rimP * 0.08 - r3 * 0.15 + 0.04 * tLean(x, 'finish') + T.ath * 0.025 + T.build * 0.04, 0.08, 0.47);
     var pft = clamp(0.56 + ((a.ft || 50) - 50) * 0.007, 0.45, 0.95);
-    if (L) { var easy = 1 + LOOK_FREED * (L.freed || 0) + LOOK_HELP * (L.help || 0); p3 *= easy; p2 *= easy; }
+    if (L) { var easy = 1 + (LOOK_FREED + jobK(L, 'look')) * (L.freed || 0) + LOOK_HELP * (L.help || 0); p3 *= easy; p2 *= easy; r3 = Math.min(0.66, r3 + jobK(L, 'three') * (L.freed || 0)); }
     return { r3: r3, p3: p3, p2: p2, ftr: ftr, pft: pft, ppa: (1 - r3) * 2 * p2 + r3 * 3 * p3 + ftr * pft };
   }
   // turn a point total into makes and attempts that add up exactly
@@ -4105,8 +4119,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       else if (known[L.id]) { L.pts = known[L.id]; pool -= L.pts; }
     });
     // minutes first, then role and scoring, then who else is out there (shareOut)
-    var fed = shareOut(lines.filter(function (L) { return L.min > 0; }).map(function (L) { return { L: L, pl: L.pl, min: L.min, w: L.min * shotRate(L.pl, plan) }; }), plan ? plan.cap : SHARE_CAP);
-    fed.forEach(function (o) { o.L.freed = o.freed; o.L.help = o.help; o.L.rate = o.w / o.min; });
+    var fed = shareOut(lines.filter(function (L) { return L.min > 0; }).map(function (L) { return { L: L, pl: L.pl, min: L.min, w: L.min * shotRate(L.pl, plan) }; }), plan ? plan.cap : SHARE_CAP, plan);
+    fed.forEach(function (o) { o.L.freed = o.freed; o.L.help = o.help; o.L.job = o.job; o.L.rate = o.w / o.min; });
     var sh = fed.filter(function (o) { return !o.pl.isMe; });
     if (pool > 0 && sh.length) {
       var W = 0; sh.forEach(function (o) { o.w *= Math.exp(gauss(st) * 0.28); W += o.w; });
@@ -4146,7 +4160,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       orebN -= mo; drebN -= my.dreb; astN -= my.ast; stlN -= my.stl; tovN -= my.tov;
     }
     var pw = function (v, k) { return Math.pow(Math.max(25, v || 50) / 60, k); };
-    var glass = function (L) { return L.min * rebPull(L.pl) * energy(L, REB_FREED); };
+    var glass = function (L) { return L.min * rebPull(L.pl) * energy(L, 'reb'); };
     scatter(st, others, orebN, glass, 'oreb');
     scatter(st, others, drebN, glass, 'dreb');
     var ballN = 0, ballM = 0; others.forEach(function (L) { ballN += L.rate * L.min; ballM += L.min; });
@@ -4154,11 +4168,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     scatter(st, others, astN, function (L) {
       var x = L.pl, r = plan && plan.roles ? plan.roles[x.id] : null, ty = plan && plan.info && plan.info[x.id] ? plan.info[x.id].ty.type : '';
       var rm = r === 'creator' ? 1.4 : (r === 'star' || r === 'costar') && /playmaker|playshooter|hub/.test(ty) ? 1.35 : r === 'star' ? 1.1 : 1;
-      return L.min * astPull(x) * rm * Math.pow(clamp(L.rate / ball, 0.5, 2.5), AST_USE) * tMul(x, 'share', 0.7, 1.35);
+      return L.min * astPull(x) * energy(L, 'ast') * rm * Math.pow(clamp(L.rate / ball, 0.5, 2.5), AST_USE) * tMul(x, 'share', 0.7, 1.35);
     }, 'ast');
     var role = function (x) { return plan && plan.roles ? plan.roles[x.id] : null; };
     // v9.2: ball hawks are the steal (steal + perimeter D) and block (block + interior D) leaders; stoppers and anchors more so
-    scatter(st, others, stlN, function (L) { var x = L.pl; return mm(L) * stealPull(x) * energy(L, STL_FREED) * (role(x) === 'stopper' ? 1.3 : 1) * (hust(x) / 50) * tMul(x, 'steal', 0.6, 1.45) * tMul(x, 'lanes', 0.8, 1.2) * (1 + 0.12 * (badgeW(x).glove || 0) + 0.12 * (badgeW(x).lanes || 0)); }, 'stl');
+    scatter(st, others, stlN, function (L) { var x = L.pl; return mm(L) * moreSteals(L) * (role(x) === 'stopper' ? 1.3 : 1) * (hust(x) / 50) * tMul(x, 'steal', 0.6, 1.45) * tMul(x, 'lanes', 0.8, 1.2) * (1 + 0.12 * (badgeW(x).glove || 0) + 0.12 * (badgeW(x).lanes || 0)); }, 'stl');
     // blocks: every man against the twos taken while he was out there (see blkRate); never more than the twos they missed
     var twos = O.sum.fga - O.sum.tpa, floorMin = 0, miss2 = twos, blkN = my ? my.blk : 0;
     lines.forEach(function (L) { floorMin += L.min / 5; });
@@ -4304,7 +4318,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var list = t.roster.slice(), starters = startersOf(t.roster, me ? me.pos : null);
     if (me) { list.push(me); starters[POSITIONS.indexOf(me.pos)] = me; }
     var R = rotation(null, list, starters, 48, me ? clamp(Math.round(myMinutesPlan(st)), 16, 44) : 0, 0, null), tot = 0, share = {};
-    var sh = shareOut(list.filter(function (x) { return R.mins[x.id] > 0; }).map(function (x) { return { pl: x, min: R.mins[x.id], w: R.mins[x.id] * shotRate(x, plan) }; }), plan ? plan.cap : SHARE_CAP).filter(function (o) { return !o.pl.isMe; });
+    var sh = shareOut(list.filter(function (x) { return R.mins[x.id] > 0; }).map(function (x) { return { pl: x, min: R.mins[x.id], w: R.mins[x.id] * shotRate(x, plan) }; }), plan ? plan.cap : SHARE_CAP, plan).filter(function (o) { return !o.pl.isMe; });
     sh.forEach(function (o) { tot += o.w; });
     sh.forEach(function (o) { share[o.pl.id] = tot > 0 ? o.w / tot : 0; });
     var man = function (x) { return x ? { id: x.id, name: x.name, pos: apos(x), ovr: x.ovr, isMe: !!x.isMe, min: R.mins[x.id] || 0, share: share[x.id] || 0 } : null; };
