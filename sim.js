@@ -2151,7 +2151,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var g = nextGame(st); if (!g) return null;
     var key = st.season + ':' + st.phase + ':' + g.week, games = [], me = st.player.teamId;
     if (st.slate && st.slate.key === key && Array.isArray(st.slate.games)) return st.slate;
-    if (st.phase === 'regular') {
+    var cal = st.phase === 'regular' && cmOn(st) ? cmCal(st) : null, row = cal && cal.g[g.week - 1];
+    if (row && row.length > 2) {   // v137: a commissioner's league plays the night its calendar set (home side first)
+      for (var q = 0; q + 1 < row.length; q += 2) if (cal.t[row[q]] !== me && cal.t[row[q + 1]] !== me) games.push([cal.t[row[q]], cal.t[row[q + 1]], 1]);
+    } else if (st.phase === 'regular') {
       var x = (strHash(key) ^ (st.rng >>> 0)) >>> 0, r = function () { x = (x + 0x6D2B79F5) >>> 0; var t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
       var free = st.league.teams.filter(function (t) { return t.id !== me && t.id !== g.opp.id; }).map(function (t) { return t.id; });
       for (var i = free.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), tmp = free[i]; free[i] = free[j]; free[j] = tmp; }
@@ -5673,6 +5676,207 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var best = st.league.teams.slice().sort(function (a, b) { return b.rating - a.rating; })[0];
     addNews(st, 'Season ' + st.season + ' tips off! The ' + teamName(best) + ' (' + best.rating + ') are the team to beat');
   }
+  // v137 (Shine: "let me pick two teams and it will tell me what dates they play each other and I can sim to it"): the
+  // commissioner's league has a calendar. Until now only the placeholder's team had a schedule and the other games of a
+  // night were drawn that night, so nobody could say when two teams would meet. Now every night left in the season is
+  // set ahead: st.commish.cal = { s: season, n: nights, from: the first night it covers, t: [team ids],
+  // g: [night -> [home, away, home, away, ...] as indexes into t], r: [night -> [home pts, away pts, ...] once played] }.
+  // It is built around the placeholder's schedule (which still drives the nights) and around a night whose games are
+  // already drawn, from the league as it is: the other conference about twice, your own three or four times (the same
+  // shares as buildSchedule), rematches kept apart, hosts taking turns, half of everybody's games at home. The dice are
+  // its own, so the save's are not advanced.
+  var CAL_ITERS = 50;   // trades tried for every game on the calendar
+  var CAL_NEAR = 13 / 7;   // a team of your conference comes up this many times as often as one of the other (52 in 14 against 30 in 15)
+  function calDice(seed) { var x = seed >>> 0; return function () { x = (x + 0x6D2B79F5) >>> 0; var t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function calGap(g) { return g <= 1 ? 6 : g === 2 ? 4 : g === 3 ? 2.5 : g < 8 ? (8 - g) * 0.3 : 0; }
+  function calBuild(st, k0, old) {
+    var ids = st.league.teams.map(function (t) { return t.id; }), R = ids.length, N = R + R % 2, n = st.schedule.length, me = ids.indexOf(st.player.teamId);
+    var cal = { s: st.season, n: n, from: old ? Math.min(old.from || 0, k0) : k0, t: ids, g: [], r: [] }, i, j, k, p, t;
+    for (k = 0; k < n; k++) { cal.g[k] = (old && k < k0 && old.g[k]) || null; cal.r[k] = (old && k < k0 && old.r[k]) || null; }
+    if (me < 0 || k0 >= n) return cal;
+    var rnd = calDice(strHash('cal:' + ((st.commish && st.commish.fate) || 0) + ':' + st.season + ':' + k0 + ':' + n));
+    var P = function (a, b) { return a < b ? a * N + b : b * N + a; };
+    var opp = [], oh = [], left = n - k0;
+    for (k = k0; k < n; k++) { var sg = st.schedule[k], oi = ids.indexOf(sg.opp && sg.opp.id ? sg.opp.id : sg.opp); if (oi < 0 || oi === me) return cal; opp[k] = oi; oh[k] = sg.home ? 1 : 0; }
+    // how often two teams should meet in what is left of the season
+    var conf = ids.map(function (id) { return confOf(id); }), W = function (a, b) { return a >= R || b >= R ? 1 : conf[a] === conf[b] ? CAL_NEAR : 1; }, sumW = [], tgt = new Float64Array(N * N);
+    for (i = 0; i < N; i++) { sumW[i] = 0; for (j = 0; j < N; j++) if (i !== j) sumW[i] += W(i, j); }
+    for (i = 0; i < N; i++) for (j = i + 1; j < N; j++) tgt[i * N + j] = left * W(i, j) * 0.5 * (1 / sumW[i] + 1 / sumW[j]);
+    var cnt = new Int16Array(N * N), met = [], lock = new Int8Array(N * N), first = new Int8Array(N * N), nights = [], rows = [];
+    for (i = 0; i < N * N; i++) met.push([]);
+    // a night whose games are drawn already (some may have been watched) stays as it is
+    var kf = k0, sl = st.slate, fixed = null;
+    if (sl && sl.key === st.season + ':regular:' + (k0 + 1) && Array.isArray(sl.games) && sl.games.length * 2 === R - 2 - R % 2) {
+      var seen = {}; seen[me] = seen[opp[k0]] = 1; fixed = [];
+      sl.games.forEach(function (gm) {
+        var a = ids.indexOf(gm[0]), b = ids.indexOf(gm[1]); if (!fixed || a < 0 || b < 0 || a === b || seen[a] || seen[b]) { fixed = null; return; }
+        seen[a] = seen[b] = 1; fixed.push(gm[2] ? a : b, gm[2] ? b : a);
+      });
+    }
+    if (fixed) {
+      for (i = 0; i < fixed.length; i += 2) { p = P(fixed[i], fixed[i + 1]); cnt[p]++; met[p].push(k0); lock[p] = 1; first[p] = fixed[i] < fixed[i + 1] ? 0 : 1; }
+      rows[k0] = fixed; kf = k0 + 1;
+    }
+    // a first draft, night by night: everybody plays, and each team takes the opponent it is furthest behind on
+    for (k = kf; k < n; k++) {
+      var free = [], prog = (k - k0 + 1) / left;
+      for (i = 0; i < N; i++) if (i !== me && i !== opp[k]) free.push(i);
+      for (i = free.length - 1; i > 0; i--) { j = Math.floor(rnd() * (i + 1)); t = free[i]; free[i] = free[j]; free[j] = t; }
+      for (i = 0; i + 1 < free.length; i += 2) {
+        var bj = i + 1, bv = -1e9;
+        for (j = i + 1; j < free.length; j++) { p = P(free[i], free[j]); var L0 = met[p], v = tgt[p] * prog - cnt[p] + rnd() * 0.3 - (L0.length && k - L0[L0.length - 1] < 6 ? 2 : 0); if (v > bv) { bv = v; bj = j; } }
+        t = free[i + 1]; free[i + 1] = free[bj]; free[bj] = t;
+        p = P(free[i], free[i + 1]); cnt[p]++; met[p].push(k);
+      }
+      nights.push(free);
+    }
+    // then two games of one night trade partners, over and over, while that brings the counts closer and the rematches apart
+    // (3.7 games against a team of your conference is three or four, and either is as good: what a team has left over decides)
+    var lo = new Int16Array(N * N), hi = new Int16Array(N * N); for (p = 0; p < N * N; p++) { lo[p] = Math.floor(tgt[p] + 1e-6); hi[p] = Math.ceil(tgt[p] - 1e-6); }
+    var cost = function (q) {
+      var d = cnt[q] < lo[q] ? lo[q] - cnt[q] : cnt[q] > hi[q] ? cnt[q] - hi[q] : 0, c = 10 * d * d, L = met[q], m = L.length, x, y, g;
+      for (x = 0; x < m; x++) for (y = x + 1; y < m; y++) { g = L[x] - L[y]; if (g < 0) g = -g; if (g < 8) c += calGap(g); }
+      return c;
+    };
+    var take = function (q, kk) { var L = met[q], x = L.indexOf(kk); L[x] = L[L.length - 1]; L.pop(); cnt[q]--; }, put = function (q, kk) { met[q].push(kk); cnt[q]++; };
+    // two games of night kk (F) trade partners: what that costs, with the change made
+    var trade = function (F, kk, g1, g2, flip) {
+      var a = F[2 * g1], b = F[2 * g1 + 1], c = F[2 * g2 + (flip ? 1 : 0)], d = F[2 * g2 + (flip ? 0 : 1)], p1 = P(a, b), p2 = P(c, d), q1 = P(a, c), q2 = P(b, d);
+      var was = cost(p1) + cost(p2) + cost(q1) + cost(q2);
+      take(p1, kk); take(p2, kk); put(q1, kk); put(q2, kk);
+      F[2 * g1 + 1] = c; F[2 * g2] = b; F[2 * g2 + 1] = d;
+      return cost(p1) + cost(p2) + cost(q1) + cost(q2) - was;
+    };
+    var back = function (F, kk, g1, g2, flip) {   // (a, c) and (b, d) are (a, b) and (c, d) again
+      var a = F[2 * g1], c = F[2 * g1 + 1], b = F[2 * g2], d = F[2 * g2 + 1];
+      take(P(a, c), kk); take(P(b, d), kk); put(P(a, b), kk); put(P(c, d), kk);
+      F[2 * g1 + 1] = b; F[2 * g2] = flip ? d : c; F[2 * g2 + 1] = flip ? c : d;
+    };
+    var G = nights.length ? nights[0].length >> 1 : 0, iters = G > 1 ? nights.length * G * CAL_ITERS : 0, heat = 0.7, F, ni, g1, g2, fl;
+    for (var it = 0; it < iters; it++) {
+      if (it % 512 === 0) heat = 0.7 * Math.pow(0.07, it / iters);
+      ni = Math.floor(rnd() * nights.length); F = nights[ni]; g1 = Math.floor(rnd() * G); g2 = Math.floor(rnd() * (G - 1)); if (g2 >= g1) g2++; fl = rnd() < 0.5;
+      var dl = trade(F, kf + ni, g1, g2, fl);
+      if (dl > 0 && rnd() >= Math.exp(-dl / heat)) back(F, kf + ni, g1, g2, fl);
+    }
+    // what is still off (a pair one game over or under) is walked around the calendar until it meets its opposite number
+    var where = function (F, x) { for (var z = 0; z < F.length; z++) if (F[z] === x) return z; return -1; };
+    for (var step = 0, miss = 0; step < 900 && miss < 40 && G > 1; step++) {
+      var bad = []; for (i = 0; i < N; i++) for (j = i + 1; j < N; j++) { p = i * N + j; if (i !== me && j !== me && (cnt[p] < lo[p] || cnt[p] > hi[p]) && !(lock[p] && cnt[p] === 1)) bad.push(p); }
+      if (!bad.length) break;
+      var q = bad[Math.floor(rnd() * bad.length)], qa = Math.floor(q / N), qb = q % N, moves = [], low = 1e9;
+      var tryIt = function (ni, g1, g2, fl) {
+        var dl = trade(nights[ni], kf + ni, g1, g2, fl); back(nights[ni], kf + ni, g1, g2, fl);
+        if (dl < low) low = dl; moves.push([dl, ni, g1, g2, fl]);
+      };
+      if (cnt[q] > hi[q]) met[q].forEach(function (kk) {
+        if (kk < kf) return; var F = nights[kk - kf], g1 = where(F, qa) >> 1;
+        for (var g2 = 0; g2 < G; g2++) if (g2 !== g1) { tryIt(kk - kf, g1, g2, false); tryIt(kk - kf, g1, g2, true); }
+      });
+      else for (ni = 0; ni < nights.length; ni++) {
+        var za = where(nights[ni], qa), zb = where(nights[ni], qb); if (za < 0 || zb < 0 || za >> 1 === zb >> 1) continue;
+        // a's game first, with a in front, so that a takes b
+        F = nights[ni]; if (za % 2) { t = F[za]; F[za] = F[za - 1]; F[za - 1] = t; }
+        tryIt(ni, za >> 1, zb >> 1, zb % 2 === 1);
+      }
+      // a trade that settles it is taken at once; else one that only moves it along (for no more than a rematch a little sooner)
+      moves = moves.filter(function (m) { return m[0] <= (low < -5 ? low + 1e-9 : Math.min(4, low + 1.5)); });
+      if (!moves.length) { miss++; continue; }
+      var mv = moves[Math.floor(rnd() * moves.length)]; trade(nights[mv[1]], kf + mv[1], mv[2], mv[3], mv[4]);
+    }
+    // who hosts: the two take turns. The odd game of a series goes to whoever is short of home games, then is handed
+    // down a chain of such series until everybody has half of his games at home
+    var home = new Float64Array(N), half = new Float64Array(N), odd = [], even = [];
+    for (k = k0; k < n; k++) { if (!oh[k]) home[opp[k]]++; half[opp[k]] += 0.5; }
+    for (i = 0; i < N; i++) for (j = i + 1; j < N; j++) {
+      p = i * N + j; var m = cnt[p]; if (!m || i === me || j === me) continue;
+      met[p].sort(function (x, y) { return x - y; });
+      half[i] += m / 2; half[j] += m / 2; home[i] += m >> 1; home[j] += m >> 1;
+      if (!lock[p]) first[p] = rnd() < 0.5 ? 0 : 1;
+      if (m % 2) { if (lock[p]) home[first[p] ? j : i]++; else odd.push(p); } else if (!lock[p]) even.push(p);
+    }
+    for (i = odd.length - 1; i > 0; i--) { j = Math.floor(rnd() * (i + 1)); t = odd[i]; odd[i] = odd[j]; odd[j] = t; }
+    odd.forEach(function (q) { var x = Math.floor(q / N), y = q % N, nx = half[x] - home[x], ny = half[y] - home[y]; first[q] = nx > ny || (nx === ny && rnd() < 0.5) ? 0 : 1; home[first[q] ? y : x]++; });
+    var over = function (x) { return home[x] - half[x]; };
+    for (var fix = 0; fix < 4 * N; fix++) {
+      var s = -1; for (i = 0; i < N; i++) if (s < 0 || over(i) > over(s)) s = i;
+      var from = {}, queue = [s], end = -1; from[s] = -1;
+      while (queue.length && end < 0) {
+        var u = queue.shift();
+        for (i = 0; i < odd.length && end < 0; i++) {
+          var q = odd[i], x = Math.floor(q / N), y = q % N, holder = first[q] ? y : x, other = first[q] ? x : y;
+          if (holder !== u || from[other] !== undefined) continue;
+          from[other] = q; if (over(s) - over(other) > 1) end = other; else queue.push(other);
+        }
+      }
+      if (end < 0) break;
+      for (var w = end; from[w] !== -1;) { var e = from[w], ex = Math.floor(e / N), ey = e % N, prev = first[e] ? ey : ex; first[e] = first[e] ? 0 : 1; home[prev]--; home[w]++; w = prev; }
+    }
+    // home stands and road trips: a series with an even number of games can swap its hosts if that shortens them
+    var H = new Int8Array(N * n), paint = function (q) { var x = Math.floor(q / N), y = q % N, L = met[q]; for (var z = 0; z < L.length; z++) { var xh = (z % 2 === 0) === !first[q]; H[x * n + L[z]] = xh ? 1 : 0; H[y * n + L[z]] = xh ? 0 : 1; } };
+    var runs = function (x) { var c = 0, run = 0, last = -1; for (var z = k0; z < n; z++) { var h = H[x * n + z]; if (h === 2) continue; if (h === last) run++; else { if (run > 3) c += (run - 3) * (run - 3); run = 1; last = h; } } return c + (run > 3 ? (run - 3) * (run - 3) : 0); };
+    for (i = 0; i < N * n; i++) H[i] = 2;
+    for (k = k0; k < n; k++) H[opp[k] * n + k] = oh[k] ? 0 : 1;
+    for (p = 0; p < N * N; p++) if (cnt[p]) paint(p);
+    for (var pass = 0; pass < 3; pass++) even.forEach(function (q) {
+      var x = Math.floor(q / N), y = q % N, was = runs(x) + runs(y);
+      first[q] = first[q] ? 0 : 1; paint(q);
+      if (runs(x) + runs(y) >= was) { first[q] = first[q] ? 0 : 1; paint(q); }
+    });
+    // the nights, as the calendar keeps them: the home side first, the placeholder's team's game at the top
+    for (k = k0; k < n; k++) cal.g[k] = oh[k] ? [me, opp[k]] : [opp[k], me];
+    for (ni = 0; ni < nights.length; ni++) for (F = nights[ni], k = kf + ni, i = 0; i + 1 < F.length; i += 2) {
+      var ta = F[i], tb = F[i + 1]; if (ta >= R || tb >= R) continue;
+      if (H[ta * n + k] === 1) cal.g[k].push(ta, tb); else cal.g[k].push(tb, ta);
+    }
+    if (fixed) cal.g[k0] = cal.g[k0].concat(fixed);
+    return cal;
+  }
+  // the calendar of the season being played (made, or made again from tonight on, when it does not fit the league any more)
+  function cmCal(st) {
+    if (!cmOn(st)) return null;
+    var c = st.commish.cal, ok = c && c.s === st.season && Array.isArray(c.g) && Array.isArray(c.t);
+    if (st.phase !== 'regular' || !st.schedule || !st.schedule.length) return ok ? c : null;
+    var k = asPlayed(st), n = st.schedule.length, T = st.league.teams;
+    if (ok) ok = c.n === n && c.t.length === T.length && T.every(function (t, i) { return c.t[i] === t.id; });
+    if (ok && k < n) {
+      var g = st.schedule[k], row = c.g[k], o = g.opp && g.opp.id ? g.opp.id : g.opp;
+      if (!row || c.t[row[g.home ? 0 : 1]] !== st.player.teamId || c.t[row[g.home ? 1 : 0]] !== o) c = calBuild(st, k, c);
+    } else if (!ok) c = calBuild(st, k, null);
+    st.commish.cal = c;
+    return c;
+  }
+  // a night that was played: its scores go on the calendar (and its games, if they were not the ones planned)
+  function calNight(st, k, caps) {
+    var c = st.commish && st.commish.cal; if (!c || c.s !== st.season || !caps || !caps.length) return;
+    var out = [], sc = [];
+    caps.forEach(function (x) {
+      var h = c.t.indexOf(x.home ? x.a : x.b), a = c.t.indexOf(x.home ? x.b : x.a);
+      out.push(h, a); sc.push(x.home ? x.sa : x.sb, x.home ? x.sb : x.sa);
+    });
+    c.g[k] = out; c.r[k] = sc;
+  }
+  // the day a night of the regular season is played: Tweeter's calendar (opening night is October 21, the last one in April)
+  var CAL_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], CAL_WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function cmDate(st, week) {
+    var n = regGames(st), d = new Date(Date.UTC(yearOf(st.season), 9, 21) + Math.round((week - 1) * (170 / Math.max(1, n - 1))) * 864e5);
+    return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), wd: d.getUTCDay(), mon: CAL_MON[d.getUTCMonth()], day: CAL_WD[d.getUTCDay()] };
+  }
+  // every game two teams play each other this season, in order: { week, date, home, away, played, hs, as, tonight }.
+  // `from` > 0: the calendar began that many nights into the season (a league from before v137), earlier games are not on it
+  function cmMeet(st, aId, bId) {
+    var c = cmCal(st), out = { ok: !!c, games: [], from: c ? c.from : 0, nights: c ? c.n : 0, next: st.phase === 'regular' ? asPlayed(st) : -1 };
+    if (!c) return out;
+    var a = c.t.indexOf(aId), b = c.t.indexOf(bId); if (a < 0 || b < 0 || a === b) return out;
+    for (var k = 0; k < c.g.length; k++) {
+      var row = c.g[k]; if (!row) continue;
+      for (var i = 0; i < row.length; i += 2) if ((row[i] === a && row[i + 1] === b) || (row[i] === b && row[i + 1] === a)) {
+        var r = c.r[k], done = !!r || k < out.next || out.next < 0;
+        out.games.push({ week: k + 1, date: cmDate(st, k + 1), home: c.t[row[i]], away: c.t[row[i + 1]], played: done, hs: r ? r[i] : null, as: r ? r[i + 1] : null, tonight: !done && k === out.next });
+      }
+    }
+    return out;
+  }
   // one night of the league. Regular season: every team plays once (as many nights as the season has games). The All-Star weekend is a night
   // of its own at the break. Playoffs: one game of every matchup still going; a finished stage opens the next one.
   function cmNight(st, o) {
@@ -5699,6 +5903,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       simWeek(st, [me.id, op.id], slk);
       st.slate = null;
       out.games = st._cap; delete st._cap;
+      calNight(st, g.week - 1, out.games);
       if (F && st.fo) { try { F.afterWeek(st, g.week); } catch (e1) { if (typeof console !== 'undefined') console.warn('trade deadline', e1); } }
       deskUpdate(st);
       if (seasonReady(st)) { if (o && o.autoEnd) endRegularSeason(st); out.regularDone = true; }
@@ -6093,7 +6298,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v66 commissioner mode
     OVR_MODEL: OVR_MODEL,
     declineOdds: declineOdds, declining: declining, declineAge: declineAge, CM_DECL: CM_DECL, driveOf: driveOf, heart: heart, HEART: HEART, finalsMVP: finalsMVP, AWARD_VOTE: AWARD_VOTE,
-    CM_KEY: CM_KEY, cmNew: cmNew, cmTonight: cmTonight, cmWatched: cmWatched, cmLoad: cmLoad, cmReset: cmReset, cmNight: cmNight, cmOffseason: cmOffseason, cmFind: cmFind, cmList: cmList,
+    CM_KEY: CM_KEY, cmNew: cmNew, cmTonight: cmTonight, cmCal: cmCal, cmMeet: cmMeet, cmDate: cmDate, cmWatched: cmWatched, cmLoad: cmLoad, cmReset: cmReset, cmNight: cmNight, cmOffseason: cmOffseason, cmFind: cmFind, cmList: cmList,
     cmEdit: cmEdit, cmPlace: cmPlace, cmCreate: cmCreate, cmRetire: cmRetire, cmStatus: cmStatus, cmSetOvr: cmSetOvr, refreshSuperstars: refreshSuperstars
   };
   if (typeof window !== 'undefined') window.HR.Sim = Sim;

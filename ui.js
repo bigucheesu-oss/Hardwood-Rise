@@ -5695,7 +5695,7 @@ window.HR = window.HR || {};
     cmGo: () => goCommish(), cmExit: () => exitCm(), cmSim: a => cmSim(a), cmStop: () => { if (cmRun) cmRun.stop = true; },
     cmTab: a => { if (a === cmTab) { const b = $('#hub-body', ui); if (b) b.scrollTop = 0; return; } cmTab = a; cmBody(); },
     cmSub: a => { cmSub = a; cmN = 40; cmBody(); }, cmPos: a => { cmPos = a; cmN = 40; cmBody(true); }, cmMore: () => { cmN += 60; cmBody(true); },
-    cmSched: () => cmSchedule(), cmCreate: () => cmCreateAct(), cmSkills: (a, b) => cmSkills(a, b), cmNew: () => cmNewAsk(), cmEdit: a => cmEditor(a),
+    cmSched: () => cmSchedule(), cmMeet: () => cmMatchups(), cmMfSlot: a => { cmMf.slot = +a ? 1 : 0; cmMfDraw(); }, cmMfPick: a => cmMfPick(a), cmCreate: () => cmCreateAct(), cmSkills: (a, b) => cmSkills(a, b), cmNew: () => cmNewAsk(), cmEdit: a => cmEditor(a),
     exhSlot: a => { if (!exhPick) return; exhPick.slot = a === 'b' ? 'b' : 'a'; renderExh(); },
     exhTeam: a => {
       if (!exhPick) return; const k = exhPick.slot, o = k === 'a' ? 'b' : 'a';
@@ -6040,6 +6040,7 @@ window.HR = window.HR || {};
     if (ready) main = '<button class="btn big gold wide" data-act="endSeason">END SEASON?</button>';
     const tn = S.phase !== 'offseason' ? (simQ('cmTonight', state) || []) : [], tl = tn.filter(g => !g.done).length;
     if (tn.length) main = `<button class="btn big coral od-sched cm-sched" data-act="cmSched"><span>SCHEDULE</span><small>${tn.length} GAME${tn.length === 1 ? '' : 'S'} TONIGHT${tl ? ' · WATCH ONE' : ''}${tn.length - tl ? ' · ' + (tn.length - tl) + ' FINAL' : ''}</small></button>` + main;
+    if (!ready && (S.phase === 'regular' || S.phase === 'playoffs')) main += `<button class="btn teal wide cm-mf-open" data-act="cmMeet"><span>MATCHUPS</span><small>PICK TWO TEAMS · SEE WHEN THEY PLAY${S.phase === 'regular' ? ' · SIM TO IT' : ''}</small></button>`;
     if (S.allStarDue) main = asCard() + main;
     const draft = state.fo && state.fo.lastDraft;
     if (draft && draft.picks && draft.picks.length) main += `<button class="btn teal wide cm-draft-open" data-act="cmDraft">${yr(draft.s + 1)} DRAFT · ${draft.picks.length} PICKS</button>`;
@@ -6097,18 +6098,71 @@ window.HR = window.HR || {};
     box.parentElement.scrollTop = 0;
   }
   // ---- tonight's games (the off day's SCHEDULE): tap one to watch it live on the 3D court; the score you see counts
-  function cmSchedule() {
-    const gs = simQ('cmTonight', state) || [], R = records();
+  function cmSchedule(focus) {
+    let gs = simQ('cmTonight', state) || []; const R = records();
     if (!gs.length) { toast('No games tonight', ''); return; }
-    const row = g => `<button class="od-g ${g.done ? 'done' : ''}" ${g.done ? '' : `data-pick="${esc(String(g.idx))}"`}>
+    // v137: reached with SIM TO IT, the game that was asked for is at the top
+    const hot = g => !!focus && ((g.home.id === focus.a && g.away.id === focus.b) || (g.home.id === focus.b && g.away.id === focus.a)), top = gs.find(hot);
+    if (top) gs = [top].concat(gs.filter(g => g !== top));
+    const row = g => `<button class="od-g ${g.done ? 'done' : ''} ${hot(g) ? 'mine' : ''}" ${g.done ? '' : `data-pick="${esc(String(g.idx))}"`}>
         <span class="tip">${g.done ? 'FINAL' : Math.round(g.odds * 100) + '%<br>HOME'}</span>
         <span class="mu">${logo(g.away)}<span>${esc(g.away.abbr)}<small> ${rec(R, g.away)}</small></span><small>@</small>${logo(g.home)}<span>${esc(g.home.abbr)}<small> ${rec(R, g.home)}</small></span></span>
         <span class="st">${g.done && g.res ? `FINAL<br><b style="color:#fff">${g.res.away}-${g.res.home}</b>` : 'TAP TO<br>WATCH'}</span>
         <span class="od-bar"><i style="width:${Math.round((1 - g.odds) * 100)}%;background:${g.away.primary}"></i><i style="left:${Math.round((1 - g.odds) * 100)}%;right:0;width:auto;background:${g.home.primary}"></i></span></button>`;
     const S = CMS();
     modal({ title: "TONIGHT'S GAMES", cls: 'picker', buttons: [{ label: 'CLOSE', value: null }],
-      html: `<div class="m-body" style="font-size:15px">${esc(S.phase === 'playoffs' ? String(S.roundName || 'Playoffs') : 'Night ' + (S.night + 1) + ' of ' + S.nights)}. Tap a game to watch it live. The score you see is the real result; SIM NIGHT plays the rest.</div><div class="od-sc">${gs.map(row).join('')}</div>` })
+      html: `<div class="m-body" style="font-size:15px">${top ? `<b style="color:var(--gold)">${esc(top.away.abbr)} @ ${esc(top.home.abbr)} is tonight.</b> ` : ''}${esc(S.phase === 'playoffs' ? String(S.roundName || 'Playoffs') : 'Night ' + (S.night + 1) + ' of ' + S.nights)}. Tap a game to watch it live. The score you see is the real result; SIM NIGHT plays the rest.</div><div class="od-sc">${gs.map(row).join('')}</div>` })
       .then(idx => { if (idx == null) return; cmWatch(idx); });
+  }
+  // ---- v137 MATCHUPS (Shine: "let me pick two teams and it will tell me what dates they play each other and I can sim to it"):
+  // two teams, every game they play each other this season off the league's calendar (Sim.cmMeet), and SIM TO IT:
+  // the league plays every night before that game and stops on it, with tonight's schedule open so it can be watched
+  let cmMf = { a: null, b: null, slot: 0 };
+  function cmMatchups() {
+    if (!isCm() || cmRun) return;
+    if ((cmMf.a && !teamById(cmMf.a)) || (cmMf.b && !teamById(cmMf.b))) cmMf = { a: null, b: null, slot: 0 };
+    if (cmMf.a && cmMf.b) cmMf.slot = null;
+    modal({ title: 'MATCHUPS', cls: 'cm-mf', html: '<div class="cm-mf-box"></div>', buttons: [{ label: 'CLOSE', value: null }] })
+      .then(v => { const m = String(v || '').split(':'); if (m[0] === 'to') cmSim('to:' + m[1]); else if (m[0] === 'watch') cmWatch(m[1]); });
+    cmMfDraw();
+  }
+  function cmMfDraw() {
+    const box = $('.modal-bg:not(.out) .cm-mf-box', app); if (!box) return;
+    const A = cmMf.a && teamById(cmMf.a), B = cmMf.b && teamById(cmMf.b), at = cmMf.slot != null ? cmMf.slot : !A ? 0 : !B ? 1 : null, S = CMS();
+    const slot = (t, i) => `<button class="cm-mf-slot ${at === i ? 'on' : ''}" data-act="cmMfSlot" data-arg="${i}" style="--tc:${t ? t.primary : 'var(--line)'}">${t ? `${logo(t)}<b>${esc(t.abbr)}</b><small>${esc(t.name)}</small>` : `<i>?</i><b>TEAM ${i + 1}</b><small>TAP TO PICK</small>`}</button>`;
+    let body = '';
+    if (at != null) {
+      const taken = at === 0 ? cmMf.b : cmMf.a, mine = at === 0 ? cmMf.a : cmMf.b, T = (state.league.teams || []).slice().sort((x, y) => String(x.abbr).localeCompare(String(y.abbr)));
+      const confs = (Sim().CONFS || []).filter(c => T.some(t => simQ('confOf', t.id) === c)), groups = confs.length > 1 ? confs.map(c => [c, T.filter(t => simQ('confOf', t.id) === c)]) : [['', T]];
+      body = `<p class="cm-mf-ask">PICK ${at === 0 ? 'THE FIRST' : 'THE SECOND'} TEAM</p>` + groups.map(([c, L]) => `${c ? `<div class="sec">${esc(String(c).toUpperCase())}</div>` : ''}<div class="cm-mf-grid">${L.map(t =>
+        `<button class="cm-mf-t ${t.id === mine ? 'on' : ''}" ${t.id === taken ? 'disabled' : `data-act="cmMfPick" data-arg="${esc(t.id)}"`} style="--tc:${t.primary}">${logo(t)}<b>${esc(t.abbr)}</b></button>`).join('')}</div>`).join('');
+    } else {
+      const M = simQ('cmMeet', state, A.id, B.id) || { games: [], from: 0 }, tn = S.phase === 'regular' ? (simQ('cmTonight', state) || []) : [];
+      const res = g => { if (g.hs != null) return { h: g.hs, a: g.as }; const x = g.tonight && tn.find(q => q.done && q.res && q.home.id === g.home && q.away.id === g.away); return x ? { h: x.res.home, a: x.res.away } : null; };
+      let wa = 0, wb = 0; M.games.forEach(g => { const r = res(g); if (r) { if ((g.home === A.id) === (r.h > r.a)) wa++; else wb++; } });
+      const left = M.games.filter(g => !g.played && !res(g)).length;
+      const lead = wa === wb ? (left ? 'TIED ' : 'SPLIT ') : esc((wa > wb ? A : B).abbr) + (left ? ' UP ' : ' WON ');
+      const head = `${M.games.length} GAME${M.games.length === 1 ? '' : 'S'}${M.from ? ' ON THE CALENDAR' : ' THIS SEASON'}${wa + wb ? ' · ' + lead + Math.max(wa, wb) + '-' + Math.min(wa, wb) : ''}`;
+      const rows = M.games.map(g => {
+        const H = teamById(g.home), V = teamById(g.away), d = g.date, r = res(g), live = g.tonight && tn.find(q => !q.done && q.home.id === g.home && q.away.id === g.away);
+        const right = r ? `<span class="fin">FINAL<b>${r.a}-${r.h}</b></span>` : g.played ? '<span class="fin">PLAYED</span>'
+          : live ? `<button class="btn sm gold" data-pick="watch:${esc(String(live.idx))}">WATCH</button>` : S.phase === 'regular' ? `<button class="btn sm gold" data-pick="to:${g.week - 1}">SIM TO IT</button>` : '';
+        return `<div class="cm-mf-g ${r || g.played ? 'done' : g.tonight ? 'now' : ''}"><span class="when"><b>${esc(d.mon.toUpperCase())} ${d.d}</b><small>${g.tonight && !r ? 'TONIGHT' : esc(d.day.toUpperCase())} · NIGHT ${g.week}</small></span>
+          <span class="mu">${logo(V)}<b class="${r && r.a > r.h ? 'w' : ''}">${esc(V.abbr)}</b><small>@</small>${logo(H)}<b class="${r && r.h > r.a ? 'w' : ''}">${esc(H.abbr)}</b></span>${right}</div>`;
+      }).join('');
+      const note = S.phase !== 'regular' ? 'The regular season is over. These are the games they played.' : !left ? (M.games.length ? 'They have played all their games this season.' : '')
+        : `SIM TO IT plays every night before the game and stops there, so you can watch it.${S.allStarDue ? ' The All-Star weekend is simmed on the way.' : ''}`;
+      body = `<div class="sec">${head}</div><div class="cm-mf-list">${rows || `<div class="card dim center">They do not play each other in what is left of this season.</div>`}</div>
+        ${note ? `<p class="dim sm center">${note}</p>` : ''}${M.from ? `<p class="dim sm center">This league's calendar starts at night ${M.from + 1}: games before it are not listed.</p>` : ''}`;
+    }
+    box.innerHTML = `<div class="cm-mf-top">${slot(A, 0)}<em>VS</em>${slot(B, 1)}</div>${body}`;
+    box.parentElement.scrollTop = 0;
+  }
+  function cmMfPick(id) {
+    const at = cmMf.slot != null ? cmMf.slot : !cmMf.a ? 0 : 1;
+    if (at === 0) cmMf.a = id; else cmMf.b = id;
+    cmMf.slot = !cmMf.a ? 0 : !cmMf.b ? 1 : null;
+    cmMfDraw();
   }
   function cmWatch(idx) {
     const x = (simQ('cmTonight', state) || []).find(q => String(q.idx) === String(idx)); if (!x || x.done) return;
@@ -6127,12 +6181,14 @@ window.HR = window.HR || {};
   function cmSim(kind) {
     if (cmRun || !isCm() || pendingShow()) return;
     const S0 = CMS(), target = kind === 's1' ? S0.season + 1 : kind === 's5' ? S0.season + 5 : null;
+    const to = /^to:\d+$/.test(String(kind)) ? +String(kind).slice(3) : null;   // v137: to the night of one game (nights played before it)
     let nights = 0, stuck = 0, champ = null, err = null;
     const key = () => { const S = CMS(); return S.season + ':' + S.phase + ':' + S.n + ':' + S.round + ':' + (state.playoff && state.playoff.pis); };
     const done = () => {
       const S = CMS();
       if (!target && kind !== 'season' && Sim().seasonReady(state)) return true;
       if (target) return S.season >= target && S.phase === 'regular';
+      if (to != null) return S.season !== S0.season || S.phase !== 'regular' || (S.night >= to && !S.allStarDue);
       if (kind === 'night') return nights >= 1;
       if (kind === 'week') return nights >= 7 || S.phase !== S0.phase;
       if (kind === 'allstar') return S.allStarDue || S.phase !== 'regular';
@@ -6152,11 +6208,13 @@ window.HR = window.HR || {};
     const finish = async () => {
       if (!Sim().save(state) || !await HR.Saves.flush()) err = new Error('League not saved. Check device storage.');
       const ov = $('#cm-run', app); if (ov) ov.remove();
+      const stopped = cmRun && cmRun.stop;
       cmRun = null;
       if (err) toast('The sim stopped: ' + err.message, 'bad');
       else if (champ) { const c = teamById(champ); if (c) toast(`${c.city} ${c.name} win the title!`, 'good'); }
       if (kind !== 'night') cmScene();
       cmRefresh();
+      if (to != null && !err && !stopped) { const S = CMS(); if (S.phase === 'regular' && S.night === to && !S.allStarDue && cmMf.a && cmMf.b) cmSchedule({ a: cmMf.a, b: cmMf.b }); }
       if (!err && (kind === 'next' || kind === 's1') && state.season > S0.season) { const V = simQ('foLottery', state, true); if (V && !V.seen && V.season === state.season - 1) await lotteryShow(true, 'TO THE DRAFT'); cmDraft(); }
     };
     const step = () => {
@@ -6172,7 +6230,7 @@ window.HR = window.HR || {};
       } catch (e) { console.error('commissioner sim', e); err = e; return finish(); }
       const S = CMS(), t = $('#cm-run-t', app), bar = $('#cm-run-i', app);
       if (t) t.textContent = `SEASON ${S.season} · ${cmPhase(S)}${S.phase === 'regular' ? ` · NIGHT ${S.night}/${S.nights}` : ''}`;
-      if (bar) { const f = target ? (S.season - S0.season + (S.phase === 'regular' ? S.night / Math.max(1, S.nights) * 0.6 : S.phase === 'playoffs' ? 0.8 : 0.95)) / (target - S0.season) : S.phase === 'regular' ? S.night / Math.max(1, S.nights) : 0.9; bar.style.width = clamp(f * 100, 3, 100) + '%'; }
+      if (bar) { const f = to != null ? (S.night - S0.night) / Math.max(1, to - S0.night) : target ? (S.season - S0.season + (S.phase === 'regular' ? S.night / Math.max(1, S.nights) * 0.6 : S.phase === 'playoffs' ? 0.8 : 0.95)) / (target - S0.season) : S.phase === 'regular' ? S.night / Math.max(1, S.nights) : 0.9; bar.style.width = clamp(f * 100, 3, 100) + '%'; }
       setTimeout(step, 0);
     };
     setTimeout(step, long ? 40 : 0);
