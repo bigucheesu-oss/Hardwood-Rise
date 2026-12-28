@@ -625,12 +625,14 @@
   // score), who it came against, how the team did, how steady he was, and what he did to ranked opponents. His reputation
   // then moves part of the way there, seven times a season: about half the distance over a full year
   // (a little more when he outplays his name), never after one night.
+  // v: in stars, which stop at five. u: the same season with no upper limit, for the scouts (v154): a season for the ages is
+  // worth more to them than a very good one.
   function form(C, k) {
     var S = k.S; if (!S || S[0] < 4) return null;
     var gp = S[0], g = S[15] / gp, mp = S[2] / gp, z = level(C, k.u), s = C.sc[k.u], w = s.w + s.l ? s.w / (s.w + s.l) : 0.5, sd = Math.sqrt(Math.max(0, S[16] / gp - g * g));
     var v = 1.22 + (g - 7.5) * 0.32 + z * (z > 0 ? 0.68 : 0.48) + (rate(C, k).d - 53) * 0.028 * clamp(mp / 30, 0, 1.1) + (w - 0.5) * 0.7 + (sd > 7 ? -0.12 : sd < 4.5 && g > 9 ? 0.12 : 0) + (S[17] >= 3 ? clamp(S[18] / S[17] - g, -4, 4) * 0.05 : 0) + (k.y === 1 ? 0.2 : k.y === 4 ? -0.08 : 0);
     if (mp >= 26 && z > 0.6) v += 0.15;   // a starter in a real league
-    return { v: clamp(v, 0, 5.3), w: clamp(mp / 20, 0.6, 1) * clamp(gp / 12, 0.4, 1), g: g, z: z };
+    return { v: clamp(v, 0, 5.3), u: Math.max(0, v), w: clamp(mp / 20, 0.6, 1) * clamp(gp / 12, 0.4, 1), g: g, z: z };
   }
   function moveStars(st, C) {
     var x = rt(C); x.stock = null;
@@ -693,7 +695,7 @@
       var us = S.fga / Math.max(1, S.min) * 40; if (us > 17 && f.z < -0.4) adj -= 0.9;   // big numbers because somebody has to shoot
     }
     // how good he is: the season he is having (before that, the player he has shown himself to be), his name, his film
-    var shown = y === 1 ? (f ? f.v : 0) : (f ? f.v * rel : 0) + k.r * (1 - rel); shown += POS_V[PI[k.p]]; var hold = y === 1 ? 1 + (nameHolds(k, shown) - 1) * rel : nameHolds(k, shown);
+    var shown = y === 1 ? (f ? f.u : 0) : (f ? f.u * rel : 0) + k.r * (1 - rel); shown += POS_V[PI[k.p]]; var hold = y === 1 ? 1 + (nameHolds(k, shown) - 1) * rel : nameHolds(k, shown);
     var wP = y === 1 ? 0.44 * rel : 0.44, wN = [0, 0.36, 0.34, 0.24, 0.1][y] * hold;
     var now = wP * starO(shown) + wN * nameO(k) + (1 - wP - wN) * (k.o + n * 0.6) + adj * 0.45;
     // how good he can get: what players this good at this age usually become, his name, his body, and whether he is improving
