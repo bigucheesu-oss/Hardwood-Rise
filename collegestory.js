@@ -57,8 +57,8 @@
     T.push(who + ' known for his ' + list(kn) + '.');
     if (ho.length && /^his/.test(ho[0])) T.push('He leaves high school as ' + ho[0] + '.'); else if (k.ha && k.ha.late) T.push('He only took up the game a few years ago and is still catching up to his own body.');
     if (b.length) T.push(b[0] === 'undersized' ? 'He is undersized for the position' + (b[1] && b[1] !== 'thin' ? ', though ' + b[1] + ' helps him play bigger' : '') + '.' : b[0] === 'thin' ? 'He needs to add strength to a thin frame.' : 'Scouts love ' + list(b.filter(function (x) { return x !== 'thin'; })) + '.');
-    var m = X.mates(C, k).filter(function (q) { return q.k.h >= 7 && k.h >= 7 && q.d <= 1; }).sort(function (a, c) { return c.k.h - a.k.h; })[0];
-    if (m) { var g = 'PGSG'.indexOf(k.p) >= 0 && 'PGSG'.indexOf(m.k.p) >= 0, f = 'PFC'.indexOf(k.p) >= 0 && 'PFC'.indexOf(m.k.p) >= 0; T.push('Played alongside another nationally ranked prospect, ' + X.name(m.k) + ', at ' + D.HIGH[k.hs][0] + (m.d === 0 ? ', forming one of the country’s most ' + (g ? 'dominant backcourts' : f ? 'imposing frontcourts' : 'talented duos') : '') + '.'); }
+    var m = k.past ? k.past.m : X.mates(C, k).filter(function (q) { return q.k.h >= 7 && k.h >= 7 && q.d <= 1; }).sort(function (a, c) { return c.k.h - a.k.h; })[0];
+    if (m) { var g = 'PGSG'.indexOf(k.p) >= 0 && 'PGSG'.indexOf(m.k.p) >= 0, f = 'PFC'.indexOf(k.p) >= 0 && 'PFC'.indexOf(m.k.p) >= 0; T.push('Played alongside another nationally ranked prospect, ' + (m.n || X.name(m.k)) + ', at ' + D.HIGH[k.hs][0] + (m.d === 0 ? ', forming one of the country’s most ' + (g ? 'dominant backcourts' : f ? 'imposing frontcourts' : 'talented duos') : '') + '.'); }
     if (k.y && k.S && k.S[0] >= 5) T.push(season(st, k));
     var T3 = X.TL.of(X.asP(k));   // v107: the three traits, when they are the story
     if (T3.ath >= 70) T.push(of(['He is ' + (T3.ath >= 85 ? 'a freak' : T3.ath >= 77 ? 'an elite' : 'a great') + ' athlete, so there is a lot more in him before he tops out.'], k.id));
@@ -71,6 +71,7 @@
   }
   // what this season has shown, in one sentence
   function season(st, k) {
+    if (k.past) return pastSeason(k);
     var C = st.col, S = X.tot(k.S), g = S.gp, p = S.pts / g, f = X.form(C, k), eff = S.pts / Math.max(1, 2 * (S.fga + 0.44 * S.fta)), rk = X.rankOf(C, k.u), d = k.s2 - k.h, sc = L_(k.u).short;
     if (S.min / g < 12) return 'He is still fighting for minutes at ' + sc + '.';
     if (!f) return 'It is early in his season at ' + sc + '.';
@@ -81,6 +82,21 @@
     if (S.tov / g >= 3.2) return 'He turns it over ' + r1(S.tov / g) + ' times a game, and the pros have noticed.';
     if (f.v >= 3.6) return 'He is a proven producer against real competition at ' + sc + '.';
     return 'He gives ' + sc + ' ' + r1(p) + ' points in ' + Math.round(S.min / g) + ' minutes a night.';
+  }
+  // v146: the report on a pro who left college before reports were kept (college.js freezes everybody's on draft night). His skills,
+  // size, high school years and last college line are still on file; what the years did to his legs and his feel for the game comes out
+  function pastReport(st, p) {
+    var c = p.col, l = X.lineObj(c.L[c.L.length - 1]), T = X.TL, o = p.ovr - (p.ib || 0), a = 18 + l.y;
+    var S = [l.gp, 0, l.min, l.pts, l.reb, l.ast, l.stl, l.blk, l.tov, l.fgm, l.fga, l.tpm, l.tpa, l.ftm, l.fta], m = (c.m || []).filter(function (q) { return q[3] >= 7 && c.h >= 7; })[0];
+    return report(st, { id: p.id, p: p.pos, a: a, y: l.y, u: l.u, A: X.enc(p.attrs), o: o, T: p.pot || o, lk: X.encLook(p.look), sd: p.seed, tr: [p.traits && p.traits.composure != null ? p.traits.composure : 50, p.traits && p.traits.hustle != null ? p.traits.hustle : 50],
+      h: c.h, hr: c.hr, hs: c.hs, ha: c.ha, gen: c.gen, S: S, ath: T.ath(p) + T.wear(p), iq: T.iq(p) - Math.round(T.iqPar(o, p.age) - T.iqPar(o, a)), past: { m: m ? { k: { p: m[2] }, d: 1, n: m[1] } : null } });
+  }
+  function pastSeason(k) {   // his last college line, without the league around him
+    var g = k.S[0], p = k.S[3] / g, sc = L_(k.u).short;
+    if (k.S[2] / g < 12) return 'He is still fighting for minutes at ' + sc + '.';
+    if (p >= 17) return 'He is one of the leading scorers in the country at ' + sc + '.';
+    if (k.S[8] / g >= 3.2) return 'He turns it over ' + r1(k.S[8] / g) + ' times a game, and the pros have noticed.';
+    return 'He gives ' + sc + ' ' + r1(p) + ' points in ' + Math.round(k.S[2] / g) + ' minutes a night.';
   }
   // the report the pro teams read before the draft
   function draftReport(st, k) {
@@ -213,7 +229,7 @@
     return o.map(function (x, i) { return { u: x[0], nil: x[1], pct: Math.round(w[i] / t * 100) }; });
   }
 
-  var St = { year: year, yr: yr, ord: ord, list: list, stars: stars, report: report, draftReport: draftReport, progress: progress, season: season, person: person, lines: lines, honours: honours, honoursHS: honoursHS, timeline: timeline, ties: ties, status: status, row: row, leaders: leaders, race: race,
+  var St = { year: year, yr: yr, ord: ord, list: list, stars: stars, report: report, pastReport: pastReport, draftReport: draftReport, progress: progress, season: season, person: person, lines: lines, honours: honours, honoursHS: honoursHS, timeline: timeline, ties: ties, status: status, row: row, leaders: leaders, race: race,
     results: results, nextGame: nextGame, alumni: alumni, oldTitles: oldTitles, mock: mock, leaning: leaning, place: place, feet: feet, skills: skills };
   if (isBrowser) window.HR.CollegeStory = St;
   if (typeof module !== 'undefined' && module.exports) module.exports = St;

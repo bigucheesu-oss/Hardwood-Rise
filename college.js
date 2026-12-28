@@ -45,6 +45,7 @@
   var TL = isBrowser ? window.HR.Tools : require('./tools.js');
   var LY = isBrowser ? window.HR.Loyalty : require('./loyalty.js');
   function CM() { return isBrowser ? window.HR.Compare : require('./compare.js'); }   // v145: who he reminds people of
+  function CS() { return isBrowser ? window.HR.CollegeStory : require('./collegestory.js'); }   // v146: what the scouts wrote about him
   function asP(k) { return { kid: 1, id: k.id, seed: k.sd, pos: k.p, age: k.a, look: decLook(k.lk), ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq }; }
   function gift(k) { if (k.ath == null || k.iq == null) { var p = asP(k); p.attrs = dec(k.A); p.peak = dec(k.K); p.traits = { composure: k.tr[0] }; TL.set(p); k.ath = p.ath; k.iq = p.iq; } return k; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -339,7 +340,7 @@
   function ensure(st) {
     if (!H || !st || !st.league) return null;
     var C = st.col;
-    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); return C; }
+    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); if (!C.rp) reports(st, C); return C; }
     var S = st.season || 1, done = st.phase === 'offseason' && st.fo && st.fo.lastDraft && st.fo.lastDraft.s === S;   // an older save past its draft gets next season's world
     C = st.col = { v: MODEL, rng: hash('college:' + (st.player && st.player.name || '') + ':' + (st.rng >>> 0) + ':' + S), nid: 1, s: done ? S + 1 : S, s0: done ? S + 1 : S, w: 0, ph: 'season',
       sc: [], pl: [], hs: [], out: [], news: [], hist: [], rec: {}, ar: {}, sch: [], gm: [], por: [], mock: [], tr: null };
@@ -356,9 +357,15 @@
     if (done) C.wait = 1;            // it tips off with the next pro season
     genWatch(st, C);
     delete C._quiet;
-    catchUp(st, C); opening(C);
+    catchUp(st, C); opening(C); reports(st, C);
     return C;
   }
+  // v146: the pros who left college before their scouting report was kept get one, once: a new league's, and an older save's
+  function reports(st, C) {
+    if (!CS()) return; C.rp = 1;
+    st.league.teams.map(function (t) { return t.roster; }).concat([(st.fo && st.fo.pool) || [], (st.fo && st.fo.adds) || [], C.ov || []]).forEach(function (L) { L.forEach(function (p) { if (p) report(st, p); }); });
+  }
+  function report(st, p) { if (p.attrs && p.col && !p.col.rp && p.col.L && p.col.L.length) p.col.rp = CS().pastReport(st, p); return p.col; }
   // four years of classes that have already chosen: the best of the older ones are gone to the pros
   function firstRosters(st, C) {
     var need = C.sc.map(function () { return ROSTER; }), have = C.sc.map(function () { return [0, 0, 0, 0, 0]; });
@@ -1070,8 +1077,8 @@
     var B = board(C), early = B.filter(function (k) { return k.lv === 'D'; }), sen = B.filter(function (k) { return k.lv === 'S'; }).slice(0, Math.max(n - early.length, 34));
     var cls = early.concat(sen), out = [];
     cls.forEach(function (k) {   // the months between his last game and draft night, in a gym with pro trainers
-      scout(C, k); var x = rt(C).stock[k.id]; grow(C, k, 0.55 + C.sc[k.u].co.d / 400, k.S[0] ? k.S[2] / k.S[0] : 10, left(C)); rt(C).stock[k.id] = x;
-      out.push(toPro(st, C, k));
+      scout(C, k); var x = rt(C).stock[k.id], rp = CS().report(st, k); grow(C, k, 0.55 + C.sc[k.u].co.d / 400, k.S[0] ? k.S[2] / k.S[0] : 10, left(C)); rt(C).stock[k.id] = x;
+      var p = toPro(st, C, k); p.col.rp = rp; out.push(p);   // v146: the report as it read before the draft stays on his college page
     });
     C.cls = cls.map(function (k) { return k.id; });
     return out;
@@ -1090,7 +1097,7 @@
   function summer(st, C) {
     C.out = [];
     var gone = C.pl.filter(function (k) { return k.lv === 'S' || k.lv === 'D'; });
-    gone.forEach(function (k) { jersey(st, C, k); if ((C.cls || []).indexOf(k.id) < 0) keepLegend(C, k); });
+    gone.forEach(function (k) { jersey(st, C, k); if ((C.cls || []).indexOf(k.id) < 0) keepLegend(st, C, k); });
     C.pl = C.pl.filter(function (k) { return k.lv !== 'S' && k.lv !== 'D'; }); delete C.cls;
     C.ph = 'summer'; dirty(C); C.w = STEPS;
     renew(st, C);
@@ -1141,9 +1148,9 @@
     news(st, C, 'RETIRED NUMBER: ' + L_(k.u).name + ' will never hand out No. ' + k.no + ' again. It belongs to ' + name(k) + '.', { k: 'legacy', id: k.id, u: k.u });
   }
   // college greats who never play pro ball still have a page
-  function keepLegend(C, k) {
+  function keepLegend(st, C, k) {
     var w = fame(k); if (w < 2) return;
-    C.ar[k.id] = { n: name(k), p: k.p, c: colOf(C, k, true), w: w, no: k.no, lk: k.lk }; trim(C);
+    C.ar[k.id] = { n: name(k), p: k.p, c: colOf(C, k, true), w: w, no: k.no, lk: k.lk }; C.ar[k.id].c.rp = CS().report(st, k); trim(C);
   }
   function fame(k) { var n = 0; (k.aw || []).forEach(function (a) { n += { POY: 5, AA1: 3, AA2: 2, TMVP: 4, DPOY: 2.5, FOY: 2.5, NC: 0.5, FF: 0.2 }[a[1]] || 0; }); return n; }
   function trim(C) { var ids = Object.keys(C.ar); if (ids.length <= 700) return; ids.sort(function (a, b) { return C.ar[a].w - C.ar[b].w; }).slice(0, ids.length - 660).forEach(function (id) { delete C.ar[id]; }); }
@@ -1287,10 +1294,10 @@
     P.forEach(function (p) { p.col.L.forEach(function (l) { var s2 = C.sc[l[1]]; REC.forEach(function (R) { var v = r1(l[R[2]] / l[3]); [s2.rec, C.rec].forEach(function (T, i) { if (!T[R[0]] || v > T[R[0]][0]) T[R[0]] = [v, p.name, p.id, l[0]].concat(i ? [l[1]] : []); }); }); }); });
   }
 
-  var College = { D: D, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, drafted: drafted, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; return C ? past(st, C, p) : null; },
+  var College = { D: D, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, drafted: drafted, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; if (!C) return null; p.col = past(st, C, p); return report(st, p); },
     STEPS: STEPS, REG: REG, CT: CT, CLS: CLS, CLS_S: CLS_S, NT_NAMES: NT_NAMES, REGIONS: REGIONS, AWARD: AWARD, WHY_TR: WHY_TR, REC: REC, STYLES: STYLES, KEYS: KEYS, PI: PI, LN: LN,
     GAME_MIN: GAME_MIN, OT_MIN: OT_MIN,
-    _: { rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
+    _: { rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, encLook: encLook, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
       rt: rt, genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, carry: carry, trend: trend, asP: asP, TL: TL, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.College = College; }
   if (typeof module !== 'undefined' && module.exports) module.exports = College;
