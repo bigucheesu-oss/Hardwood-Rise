@@ -508,7 +508,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (p.cr == null) p.cr = clamp(Math.round((u01('c0' + p.id) - 0.5) * 30 + Math.min(p.yrs || 0, 8) * 2 + (p.ovr - 65) * 0.4), -40, 60);
         if (p.ct) return;
         if (p.exp <= 2) {
-          var pk = clamp(Math.round(32 - (p.ovr - 58) * 1.5 + (u01('pk' + p.id) - 0.5) * 10), 1, 30);
+          var pk = clamp(Math.round(32 - (p.ovr - 58) * 1.5 + (u01('pk' + p.id) - 0.5) * 10 + (p.ovr >= 78 && u01('under' + p.id + p.name) < 0.35 ? 10 + u01('far' + p.id) * 20 : 0)), 1, 30);   // v155: not every good young player was a high pick
           p.ct = { amt: rookieScale(pk), start: S - p.exp, end: S + 3 - p.exp, signed: st.season - p.exp, team: t.id, rookie: 1 };
           p.draft = p.draft || { s: st.season - p.exp - 1, pick: pk, team: t.id };
         } else {

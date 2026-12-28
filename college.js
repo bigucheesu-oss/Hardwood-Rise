@@ -71,7 +71,7 @@
   function town(ct) { return !ct ? '' : ct[0] < 0 ? D.ABROAD[ct[1]][0] + ', ' + D.ABROAD[ct[1]][1] : D.STATES[ct[0]][5][ct[1]] === D.STATES[ct[0]][1] ? D.STATES[ct[0]][1] : D.STATES[ct[0]][5][ct[1]] + ', ' + D.STATES[ct[0]][1]; }
 
   // the save keeps every player as a plain list in this order (no field names a thousand times over)
-  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq', 'gw', 'o0', 'sp', 'cp', 'wy'];   // saved by position: add to the end
+  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq', 'gw', 'o0', 'sp', 'cp', 'wy', 'lt'];   // saved by position: add to the end
   function pack(k) { var a = FLD.map(function (n) { var v = k[n]; return v === undefined ? null : n === 'S' && !v[0] ? 0 : v; }); while (a.length && a[a.length - 1] === null) a.pop(); return a; }
   function unpack(a) { var k = {}; for (var i = 0; i < a.length; i++) if (a[i] !== null) k[FLD[i]] = a[i]; if (k.S === 0) k.S = blank(); return k; }
   function packed() { var o = {}; for (var n in this) if (n !== 'toJSON' && n !== '_quiet') o[n] = n === 'pl' || n === 'hs' ? this[n].map(pack) : this[n]; o.pk = 1; return o; }
@@ -127,7 +127,7 @@
   // one year older: he closes part of the gap to his own ceiling. Minutes, coaching, work ethic and luck decide how much.
   // A few are slow: their bodies or their heads catch up in the pros, years later. Nobody can see it, and it is why a star is
   // sometimes picked fortieth. (Read from his id, so it is the same all his life.)
-  function slow(k) { if (k.gen) return 1; var u = u01(k.id + 'slow'); return u < 0.13 ? 0.12 + u * 3 : u < 0.2 ? 0.7 : 1; }
+  function slow(k) { if (k.gen || k.lt === 1) return 1; if (k.lt === 2) return 0.4 + u01(k.id + 'slow') * 0.4; var u = u01(k.id + 'slow'); return u < 0.13 ? 0.12 + u * 3 : u < 0.2 ? 0.7 : 1; }
   // v111 (Shine: "instead of in the summer getting it, gradually throughout the season"): the same year of growth, in twelve
   // small steps while the season is played, one after every third round. Between seasons he only gets older (and sometimes
   // taller). C.gd is how much of this year's growth has been handed out: a save from the middle of an older season gets the
@@ -185,7 +185,7 @@
   }
   // the ceilings of a nationwide class: some years none, most years one or two franchise talents, sometimes three
   function classPots(C, n) {
-    var u = rnd(C), stars = u < 0.09 ? 0 : u < 0.5 ? 1 : u < 0.89 ? 2 : 3, out = [], i;
+    var u = rnd(C), stars = u < 0.2 ? 0 : u < 0.7 ? 1 : u < 0.96 ? 2 : 3, out = [], i;
     for (i = 0; i < stars; i++) out.push(Math.min(99, 90 + Math.abs(gauss(C)) * 1.6 + rnd(C) * 1.5 + (chance(C, 0.06) ? 3 : 0)));
     for (i = 0; out.length < n; i++) {
       var b = i < 74 ? 87 - 30 * Math.pow(i / 74, 0.56) : 57 - 6 * Math.pow((i - 74) / (n - 74), 0.9);
@@ -209,7 +209,7 @@
   // what the recruiting services see: ability today, a nose for upside (not a good one), the platform he plays on, and luck
   function hsPerceived(C, k) {
     var big = k.ct[0] >= 0 ? D.STATES[k.ct[0]][4] : 5;
-    return k.o + (k.T - potFrom(k.o, 17)) * 0.13 + tools(k) * 0.35 + (D.HIGH[k.hs][3] ? 1.3 : 0) + (big >= 6 ? 0.5 : big <= 1 ? -1.6 : 0) + gauss(C) * 3 + (k.gen ? 30 : 0);
+    return k.o + (seenT(k) - potFrom(k.o, 17)) * 0.13 + tools(k) * 0.35 + (D.HIGH[k.hs][3] ? 1.3 : 0) + (big >= 6 ? 0.5 : big <= 1 ? -1.6 : 0) + gauss(C) * 3 + (k.gen ? 30 : 0);
   }
   // half stars by standing in the class, nudged by how strong the class is
   var HS_CUT = [[10, 0.055], [9, 0.135], [8, 0.29], [7, 0.465], [6, 0.61], [5, 0.735], [4, 0.84], [3, 0.905], [2, 0.955]];
@@ -258,6 +258,13 @@
     r *= tot; for (i = 0; i < 4; i++) { r -= w[i]; if (r <= 0) break; }
     Q[i] += (pot - H.POS_AT) * 0.8; return POS[i];
   }
+  // v155 (Shine: "All of these superstars and hof are number 1 out of hs and drafted top three, i want Jokic and Shai type players"): a star's
+  // ceiling does not always show at seventeen. OVERLOOKED of the kids who have one (84 and up) are far behind it: k.lt 2 is years away and grows
+  // slowly in school too, so nobody ranks him and he goes late in the draft or not at all; k.lt 1 is a year or two behind, the mid-ranked recruit
+  // who is suddenly a lottery pick. The recruiting services, the scouts and the front offices are not told, and neither is the player of the game.
+  var OVERLOOKED = [0.24, 0.24];
+  function seenT(k) { return k.lt ? Math.min(k.T, potFrom(clamp(k.o, 38, 80), k.a) + 3) : k.T; }   // the part of the truth that gets through to people who watch players for a living
+  function hidden(C) { var u = rnd(C); return u < OVERLOOKED[0] ? 2 : u < OVERLOOKED[0] + OVERLOOKED[1] ? 1 : 0; }
   function makeClass(st, C, n, older) {
     var G = !older && !C.pl.concat(C.hs).some(genOn) && chance(C, GEN_ODDS), pots = classPots(C, n);
     if (G) { pots.sort(function (a, b) { return b - a; }); pots[0] = chance(C, 0.8) ? 96 + rnd(C) * 3 : 86 + rnd(C) * 6; }
@@ -270,8 +277,9 @@
       }
       var pos = pot > H.POS_AT ? starPos(C, Q, pot) : POS[ri(C, 0, 4)], early = gauss(C), late0 = 0, late = chance(C, 0.055) ? 14 + rnd(C) * 9 : chance(C, 0.08) ? 5 + rnd(C) * 7 : chance(C, 0.1) ? -5 - rnd(C) * 5 : 0;   // a few nobody has noticed yet, some bloom late, some early
       if (slow({ id: 'k' + C.nid }) < 0.6) late0 = 6 + rnd(C) * 7;
-      var o = clamp(pot - gapAt(17, pot) - early * 4 - late - late0, 34, Math.min(pot - 4, 71));
-      return makeKid(st, C, pos, pot, 17, o);
+      var lt = pot > H.POS_AT ? hidden(C) : 0; if (lt) { early = Math.min(early, 0.5); late = lt === 2 ? 20 + rnd(C) * 11 : 8 + rnd(C) * 7; late0 = 0; }   // v155
+      var o = clamp(pot - gapAt(17, pot) - early * 4 - late - late0, 34, Math.min(pot - 4, 71)), k = makeKid(st, C, pos, pot, 17, o);
+      if (lt) k.lt = lt; return k;
     });
     var by = cls.slice().sort(function (a, b) { return b.o - a.o; });
     cls.forEach(function (k) { k.ct = pickHome(C); k.a = chance(C, 0.12) ? 18 : 17; });
@@ -700,7 +708,7 @@
     var now = wP * starO(shown) + wN * nameO(k) + (1 - wP - wN) * (k.o + n * 0.6) + adj * 0.45;
     // how good he can get: what players this good at this age usually become, his name, his body, and whether he is improving
     var base = potFrom(clamp(now, 38, 80), a), t = tools(k), wC = [0, 0.42, 0.42, 0.32, 0.14][y] * hold, wT = 0.12;
-    var c = base * (1 - wC - wT) + nameT(k) * wC + (k.T + k.X * 0.3) * wT + t * 0.85 + tr.v * 0.8 + adj * 0.25 + n * 0.5;
+    var c = base * (1 - wC - wT) + nameT(k) * wC + (seenT(k) + k.X * 0.3) * wT + t * 0.85 + tr.v * 0.8 + adj * 0.25 + n * 0.5;
     if (a >= 23) c -= 0.8;
     if (genOn(k)) c = Math.max(c, 94.5);   // everybody has seen it, and everybody says it
     c = clamp(c, 45, 96.5);
@@ -1317,7 +1325,7 @@
     var o = { h: 0, hr: 0, hs: 0, ct: null, L: [], aw: [], ev: [], e: e, syn: 1 };
     if (og === 'liga') { o.ct = [-1, [2, 5, 7, 8, 13][Math.floor(rnd(g) * 5)]]; o.hs = -1; o.pro = 1; return o; }   // a professional at sixteen
     o.ct = chance(g, 0.07) ? [-1, ri(g, 0, D.ABROAD.length - 1)] : pickHome(g); if (og === 'smalltown' && o.ct[0] >= 0) o.ct = [wpick(g, D.STATES.map(function (s, i) { return i; }), function (i) { return 1 / (1 + D.STATES[i][4]); }), 0];
-    var hv = q * 0.36 + (og === 'prodigy' || og === 'chosen' || og === 'prep' || og === 'mixtape' ? 0.3 : og === 'latebloomer' || og === 'undrafted' || og === 'dirtcourt' || og === 'juco' ? -0.4 : 0) + gauss(g) * 0.23 + 0.62;
+    var hv = q * 0.36 + (og === 'prodigy' || og === 'chosen' || og === 'prep' || og === 'mixtape' ? 0.3 : og === 'latebloomer' || og === 'undrafted' || og === 'dirtcourt' || og === 'juco' ? -0.4 : best >= 84 && u01(p.id + ':' + p.name + 'under') < 0.35 ? -0.4 : 0) + gauss(g) * 0.23 + 0.62;   // v155: and some of the best were nobody's idea of a star at seventeen
     o.h = clamp(Math.round(hv * 10), 0, 10); o.hr = o.h >= 10 ? ri(g, 1, 18) : o.h ? Math.round(250 * Math.pow(1 - o.h / 10.5, 1.15)) + ri(g, 1, 14) : 0;
     o.hs = pickSchoolHS(g, { ct: o.ct }, og === 'prep' ? 3 : o.h / 10);
     var yrs = og === 'oneanddone' || og === 'prodigy' || og === 'chosen' ? 1 : og === 'college4' || og === 'undrafted' ? 4 : og === 'latebloomer' || og === 'tournament' ? ri(g, 3, 4) : clamp(ageIn - 18, 1, 4);

@@ -1906,7 +1906,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (isSpecialist(x.p, tops) && giveNickname(x, used, tops, true) && announce)
           addNews(st, 'SPECIALIST: ' + x.p.name + ' (' + x.t.abbr + ') is now known as \'' + x.p.nickname + '\' for elite ' + nickWhy(x.p).replace(/^Earned for elite /, ''));
       }
-      if (announce && x.p.superstar && !was) addNews(st, 'RISING STAR: ' + x.p.name + (x.p.nickname ? " '" + x.p.nickname + "'" : '') + ' (' + x.t.abbr + ', OVR ' + x.p.ovr + ') joins the league\'s elite');
+      if (announce && x.p.superstar && !was) addNews(st, humble(x.p) ? 'NOBODY SAW IT COMING: ' + x.p.name + (x.p.nickname ? " '" + x.p.nickname + "'" : '') + ' (' + x.t.abbr + ', OVR ' + x.p.ovr + '), ' + humble(x.p) + ', joins the league\'s elite' : 'RISING STAR: ' + x.p.name + (x.p.nickname ? " '" + x.p.nickname + "'" : '') + ' (' + x.t.abbr + ', OVR ' + x.p.ovr + ') joins the league\'s elite');
     });
     checkMyNickname(st, announce);
   }
@@ -5439,6 +5439,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         if (p.declSet && down && p.age < 30) {   // the commissioner ended his prime early: no more growing, whatever his age
           tgt = clamp(ob + vetStep(st, p), 38, 99);
         } else if (p.pot) {   // v63: drafted players grow toward their potential (see potGrowth); the prime and the decline follow the same rules for everybody
+          leap(st, t, p);
           var dp = potGrowth(st, p, ob); d = down ? dp : lackGrowth(st, p, ob, dp);
           tgt = clamp(ob + d, 38, Math.max(ob + Math.max(0, d - dp), Math.min(99, Math.round(trueTop(p)) + 1)));
         } else {
@@ -5488,6 +5489,34 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // measured from the projection he came with (potB), so outgrowing it does not raise it again, and the growing does not stop at
   // 28: whatever his Athleticism still has in him keeps coming, slower, until the year his decline starts.
   function trueTop(p) { return ToolsMod().room(p) + 1.3 + (p.potX || 0) * 0.4 + ToolsMod().upside(p); }   // (1.3: what the league as a whole used to gain by outgrowing projections over and over)
+  // v155 (Shine: overlooked players who "could potentially have good potential"): THE LEAP. A projection is a guess, and now and then it is far
+  // too low: after one of his first five seasons a young pro turns out to have a much higher ceiling than anybody thought. Who, when and how much is
+  // read from the player himself (no dice), so nobody can know before it happens; hard workers, quick learners and athletes a little more often. Never
+  // the ones who were promised everything already, and never against a potential the commissioner set by hand. p.lp = [season, POT before, POT after].
+  var LEAP = 0.07, LEAP_TOP = 86;
+  function seed01(p, s) { var k = s + p.id + ':' + p.seed, h = 2166136261; for (var i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; }
+  function leap(st, t, p) {
+    if (!p.pot || p.lp || p.potSet || p.cmCaps || p.declSet || p.age > 26 || p.exp == null || p.exp !== Math.floor(Math.pow(seed01(p, 'when'), 1.2) * 5) || p.col && p.col.gen === 1) return;
+    var T = ToolsMod(), r = Math.max(T.room(p), skill(p)); if (r >= LEAP_TOP) return;
+    var odds = LEAP * clamp(1 + (trait(p, 'hustle') - 50) * 0.02 + (T.learn(p) - 1) * 0.35 + (T.ath(p) - T.athPar(r)) * 0.01, 0.4, 2); if (seed01(p, 'leap') >= odds) return;
+    var to = r + 5 + 15 * Math.pow(seed01(p, 'much'), 2); if (to > 91) to = 91 + (to - 91) * 0.35;
+    var pk = copy(p.peak || p.attrs); ATTR_KEYS.forEach(function (k) { pk[k] = Math.max(pk[k], p.attrs[k]); }); developAttrs(pk, p.look, p.pos, Math.round(to), 22, p.origin, T.pull(p, true));
+    var n = Math.min(Math.round(to), ovrFor(pk, p.pos)); if (n < r + 3) return;   // a body that cannot carry more has no leap in it
+    p.lp = [st.season, p.pot, n]; if (p.col) p.col.lp = p.lp; p.peak = pk; p.pot = n; delete p.potB;
+    p.ath = clamp(Math.round(p.ath + T.athPar(n) - T.athPar(r)), 25, 99); p.iq = clamp(Math.round(p.iq + T.iqPar(n, p.age) - T.iqPar(r, p.age)), 25, 99);   // his body and his head caught up: that is what the leap was
+  }
+  function leapNews(st) {   // opening night: the ones worth talking about
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) {
+      var L = p.lp; if (!L || L[0] !== st.season - 1 || L[2] < 84 && L[2] - L[1] < 12) return; var h = humble(p);
+      addNews(st, 'THE LEAP: ' + p.name + ' (' + t.abbr + ')' + (h ? ', ' + h + ',' : '') + ' came back a different player this summer. The scouts got him wrong: his potential goes from ' + L[1] + ' to ' + L[2]);
+    }); });
+  }
+  // where an overlooked player came from, in words; nothing for the ones everybody knew
+  function humble(p) {
+    var d = p.draft, c = p.col, pk = d && d.s != null ? d.pick : null, late = pk === 0 || pk > 14, h = c && !c.pro && c.h != null && c.h <= 6 ? (c.h ? (c.h % 2 ? (c.h - 1) / 2 + '.5' : c.h / 2) + '-star' : 'unranked') + ' recruit' : '';
+    if (!late && !(h && pk > 3)) return '';
+    var w = late && pk === 0 ? 'went undrafted' : pk ? 'was the No. ' + pk + ' pick' : ''; return h ? (/^u/.test(h) ? 'an ' : 'a ') + h + ' who ' + w : pk ? 'the No. ' + pk + ' pick' : 'undrafted';
+  }
   function lateGrowth(st, p, ob) {
     if (declining(st, p, p.age)) return vetStep(st, p);
     var gap = trueTop(p) - ob; if (gap < 1) return p.age <= 29 && gap > -2 ? primeStep(st, ob) : 0;
@@ -5496,7 +5525,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function potGrowth(st, p, ob) {
     var a = p.age;
     if (a >= 28) return lateGrowth(st, p, ob);
-    var gap = trueTop(p) - ob, f = Math.min(0.9, POT_STEP[clamp(a, 20, 27)] * ToolsMod().learn(p));
+    var gap = trueTop(p) - ob, f = Math.min(0.9, POT_STEP[clamp(a, 20, 27)] * ToolsMod().learn(p) * (p.lp && p.lp[0] === st.season ? 1.5 : 1));   // v155: the summer of his leap
     if (gap <= 0) return gap > -2 ? primeStep(st, ob) : 0;
     var d = Math.round(gap * f + gauss(st) * 1.1);
     return clamp(d, 0, Math.ceil(gap));
@@ -5566,6 +5595,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       st.league.teams.forEach(function (t) { assignNumbers(st, t, t.id === p.teamId ? p.number : null); refreshTeam(t); });
       refreshSuperstars(st, true);
     } else evolveLeague(st);
+    leapNews(st);   // v155
     fixNumberClash(st, myTeam(st), p.number);
     if (!(FOx && st.fo) && (!p.contract || p.contract.years <= 0)) p.contract = { salary: (p.contract && p.contract.salary) || 800, years: 1, role: (p.contract && p.contract.role) || 'Starter' };
     st.schedule = makeSchedule(st);
@@ -6412,6 +6442,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (ch.pot === null) { delete p.pot; delete p.potX; }
     cmTouch(st, p, t);
     if (ch.pot != null) {
+      if (+ch.pot !== p.pot) p.potSet = 1;   // v155: his word, not the scouts'
       p.pot = clamp(Math.round(+ch.pot) || skill(p), skill(p), 99);
       if (p.potX == null) p.potX = 0;
     }

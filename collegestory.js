@@ -172,6 +172,7 @@
     });
     honours(c).forEach(function (h) { h.years.forEach(function (y) { add(y - 2026, h.c === 'NC' ? 'Won the national championship.' : h.c === 'FF' ? 'Reached the Final Four.' : h.name + '.'); }); });
     night();
+    if (c.lp) add(c.lp[0] + 0.7, 'Made the leap. The scouts had him wrong: his potential went from ' + c.lp[1] + ' to ' + c.lp[2] + '.');   // v155
     if (P.pro) add(P.pro[4] + 0.6, 'Left the pros after ' + P.pro[0] + ' seasons' + (P.pro[1] ? ', ' + P.pro[1] + '× All-Star' : '') + (P.pro[2] ? ', ' + P.pro[2] + '× MVP' : '') + (P.pro[3] ? ', ' + P.pro[3] + ' title' + (P.pro[3] > 1 ? 's' : '') : '') + '.');
     return o.map(function (x, i) { x.i = i; return x; }).sort(function (a, b) { return (a.s == null ? -99 : a.s) - (b.s == null ? -99 : b.s) || a.i - b.i; });
   }
