@@ -1488,6 +1488,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (o.superstar) p.superstar = true;
     p.traits = makeTraits(origin, leagueTraitBase(st, p));
     p.attrs = roundOut(a, pos, look, origin, target, p.id + ':' + p.seed);   // v109: no dice, so the same league comes out of the same seed
+    var gap = o.name ? null : gapOf(p.id + ':' + p.seed, pos, fl, target), ga = gap && roundOut(a, pos, look, origin, target, p.id + ':' + p.seed, 0, gap);   // v151
+    if (ga && ovrFor(ga, pos) >= target) p.attrs = ga;
     p.ovr = ovrFor(p.attrs, pos);
     setTools(p);
     setArch(p, pos);
@@ -1511,14 +1513,29 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var h = strHash(key) >>> 0, r = function () { h = (h + 0x6D2B79F5) >>> 0; var t = Math.imul(h ^ (h >>> 15), h | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     return (r() + r() + r() - 1.5) * 2;
   }
-  // keep (optional): a rating this far past his body's ceiling is not touched
-  function roundOut(attrs, pos, look, origin, target, key, keep) {
+  // v151 (Shine: "there's players like Luka who suck at defence but is still clearly a superstar ... add a couple stragglers like that into the
+  // generation pool"): a few of the players who can get good keep a real hole in their game, and are that much better at the rest. Same overall.
+  // Which hole goes by the family he was drawn from: a defender can't score much, a passer isn't a scorer or doesn't defend, a scorer doesn't defend.
+  // Only for new players, dice-free, and nobody is marked: from then on he is his ratings, like everybody
+  var GAP_AT = 80, GAP_ODDS = 0.2, GAPS = {
+    noD: { perD: -30, steal: -20, intD: -16, block: -10 }, noDbig: { perD: -14, steal: -10, intD: -27, block: -24 },
+    noShot: { mid: -24, three: -24, ft: -14, inside: -6, layup: -4, dribble: -4 }, noScore: { layup: -13, dunk: -14, inside: -14, mid: -9, three: -9, perD: -4 } };
+  function gapOf(key, pos, fl, target) {
+    var u = (strHash(key + ':gap') >>> 0) % 1000 / 1000, C = (ARCH_BY_ID[fl] || {}).core || [], has = function (l) { return l.some(function (k) { return C.indexOf(k) >= 0; }); };
+    if (target < GAP_AT || u >= GAP_ODDS) return null;
+    if (has(['perD', 'intD', 'steal', 'block'])) return GAPS.noShot;
+    if (C.indexOf('pass') >= 0 && u < GAP_ODDS * 0.4) return GAPS.noScore;
+    return pos === 'PF' || pos === 'C' ? GAPS.noDbig : GAPS.noD;
+  }
+  // keep (optional): a rating this far past his body's ceiling is not touched. gap (optional): see above
+  function roundOut(attrs, pos, look, origin, target, key, keep, gap) {
     pos = normPos(pos);
     var A = ALLROUND[pos], dh = clamp(normLook(look, pos).h - POS_H[pos], -5, 5), much = clamp(0.22 + 0.53 * clamp((target - 64) / 26, 0, 1) + 0.16 * fixedBell(key + 'much'), 0.05, 0.9);
     var b = {}, cap = {}, fixed = {}, job = JOB_KEYS.map(function (L, i) { return fixedBell(key + 'job' + i) * 6; });
     ATTR_KEYS.forEach(function (k, i) {
       var want = target + A[i] + dh * (TALL_FX[k] || 0) + job[JOB_OF[k]] + fixedBell(key + k) * 3, d = want - attrs[k];
       b[k] = attrs[k] + d * (d > 0 ? much : much * 0.5);
+      if (gap && gap[k]) b[k] = Math.min(attrs[k], want) + gap[k];
       var body = capWithOrigin(look, k, pos, origin);
       cap[k] = Math.max(attrs[k], Math.min(97, body));
       if (keep && attrs[k] >= body + keep) fixed[k] = attrs[k];
