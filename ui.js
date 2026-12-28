@@ -381,8 +381,6 @@ window.HR = window.HR || {};
     if (x.yrs) bits.push(`<span class="hn yr"><b>${x.yrs}</b> ${x.yrs === 1 ? 'SEASON' : 'SEASONS'}${team ? ' W/ ' + esc(team.abbr) : ''}</span>`);
     return bits.length ? `<div class="honors">${bits.join('')}</div>` : '';
   }
-  // v149 a star who isn't there to score: what kind he is
-  const wayTag = p => { const w = !p.isMe && simQ('starWay', p); return w ? `<span class="tag teal">${w === 'pass' ? 'PASS-FIRST STAR' : 'DEFENSIVE STAR'}</span>` : ''; };
   const legendTag = () => `<span class="tag legend">${glyph('crown', '#14122b')}FRANCHISE LEGEND</span>`;
   function rosterOf(teamId) {
     let list = simQ('teamRoster', state, teamId);
@@ -547,7 +545,7 @@ window.HR = window.HR || {};
       html: `<div class="pc-head">${pfImg(x.look, kit, 'big')}
           <div class="pc-id"><div class="pc-name">${esc(x.name)}</div>
             ${x.nick ? `<div class="pc-nick ${x.legend ? 'lg' : ''}">“${esc(x.nick)}”</div>${x.nickWhy ? `<div class="pc-why">${esc(x.nickWhy)}</div>` : ''}` : ''}
-            <div class="pc-bdg">${x.legend ? legendTag() : ''}${x.superstar ? `<span class="tag gold">${glyph('crown', '#14122b')}SUPERSTAR</span>` : ''}${x.star && !x.superstar ? `<span class="tag gold">${glyph('star', '#14122b')}TEAM STAR</span>` : ''}${wayTag(x.raw)}${x.isMe ? '<span class="tag teal">YOU</span>' : ''}</div>
+            <div class="pc-bdg">${x.legend ? legendTag() : ''}${x.superstar ? `<span class="tag gold">${glyph('crown', '#14122b')}SUPERSTAR</span>` : ''}${x.star && !x.superstar ? `<span class="tag gold">${glyph('star', '#14122b')}TEAM STAR</span>` : ''}${x.isMe ? '<span class="tag teal">YOU</span>' : ''}</div>
             <div class="pc-team">${t ? `<img class="logo xs" src="${logoURL(t)}" alt="">` : ''}<span>${t ? esc(t.abbr) + ' · ' : ''}#${esc(x.number)} · ${esc(x.pos)}${x.age ? ' · AGE ' + x.age : ''}</span></div></div>
           ${ovrBox(x.ovr, 'lg')}</div>
         ${retired ? `<div class="pst"><div class="sec">HALL OF FAME · CLASS OF S${retired}</div>

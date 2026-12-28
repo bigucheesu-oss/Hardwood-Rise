@@ -6,9 +6,8 @@ const D = require('../dynamite');
 const db = new Map();
 global.localStorage = { getItem: k => db.get(k), setItem: (k,v) => db.set(k,v) };
 const shapes = new Set();
-for (const seed of [1, 2, 6]) {   // 6: a runaway race. The votes are close these days (v149), so one man there is made better than everybody
+for (const seed of [1, 2, 6]) {   // 6: a runaway race (seeds are re-picked when the sim's numbers move)
   let st = S.cmNew({seed});
-  if (seed === 6) { const p = S.cmList(st, 'team').map(x => x.p).sort((a, b) => b.ovr - a.ovr).find(q => !q.way); S.cmEdit(st, p.id, { attrs: Object.fromEntries(S.ATTR_KEYS.map(k => [k, 99])) }); }
   const weeks = [];
   let last;
   for (let i=0; i<100 && !S.seasonReady(st); i++) {

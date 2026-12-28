@@ -163,10 +163,6 @@
       block: 0.02 + 0.6 * blk + 0.18 * tall + 0.1 * agg,
       help: 0.14 + 0.42 * idf + 0.18 * blk * tall + 0.12 * hus + (big ? 0.1 : 0)
     };
-    // v149 (sim.js, `way`): a star who passes first, and a star who wins it at the other end
-    var way = pl.way === 'pass' ? { share: 0.3, iso: -0.2, contested: -0.14, finish: -0.18, pullup: -0.05, push: 0.08 }
-      : pl.way === 'stop' ? { iso: -0.16, contested: -0.12, pullup: -0.05, steal: big ? 0 : 0.1, lanes: big ? 0 : 0.12, block: big ? 0.12 : 0.04, help: 0.14 } : null;
-    if (way) for (var wk in way) o[wk] += way[wk];
     return { o: o, id: id };
   }
 
@@ -174,7 +170,7 @@
   function sig(pl) {
     var a = pl.attrs || {}, s = '', t = pl.traits || {}, ov = pl.tendOv || null;
     for (var k in a) s += a[k] + ',';
-    return s + '|' + ((pl.look && pl.look.heightIn) || '') + '|' + ((pl.look && pl.look.weightLb) || '') + '|' + (pl.pos || pl.position) + '|' + t.composure + t.hustle + t.compassion + '|' + ((pl.ovr || 0) - (pl.ib || 0)) + (pl.star ? 's' : '') + (pl.superstar ? 'S' : '') + (pl.way || '') + '|' + (ov ? JSON.stringify(ov) : '');
+    return s + '|' + ((pl.look && pl.look.heightIn) || '') + '|' + ((pl.look && pl.look.weightLb) || '') + '|' + (pl.pos || pl.position) + '|' + t.composure + t.hustle + t.compassion + '|' + ((pl.ovr || 0) - (pl.ib || 0)) + (pl.star ? 's' : '') + (pl.superstar ? 'S' : '') + '|' + (ov ? JSON.stringify(ov) : '');
   }
   // the tendencies of one player (0..100 each). Cheap to call again: cached on his id + ratings.
   function of(pl) {

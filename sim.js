@@ -412,15 +412,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     p.itg = r.itg; p.eye = r.eye;
     if (me) p.ib = ImpactMod().bonus(p.itg); else setOvr(p, sk);
   }
-  // a finished game goes into the season of everybody who played in it. v149: his defence and the baskets he makes for others count like they
-  // do in the votes (film, dimes), and a star who isn't there to score isn't asked for a scorer's numbers (WAY_LESS, like `freed` in v140)
-  var WAY_LESS = { pass: 0.12, stop: 0.18 };
+  // a finished game goes into the season of everybody who played in it
   function impactGame(st, t, lines, win, po) {
     var tot = 0; lines.forEach(function (L) { tot += L.min; }); if (!tot) return;
     var k = clamp(240 / tot, 0.5, 8);
     lines.forEach(function (L) {
       var p = L.pl.isMe ? st.player : L.pl; if (!(L.min > 0)) return;
-      ImpactMod().log(p, st.season, { line: L, k: k, pm: L.pm || 0, win: win, po: po, more: film(p, L) * 0.7 + dimes(L), less: Math.max(L.freed || 0, WAY_LESS[L.pl.way] || 0) }); impactSet(st, p);
+      ImpactMod().log(p, st.season, { line: L, k: k, pm: L.pm || 0, win: win, po: po, less: L.freed || 0 }); impactSet(st, p);
     });
   }
   // the rating with everything behind it, for the player card
@@ -1489,9 +1487,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       superstar: false, seed: ri(st, 1, 999999), flavor: fl, yrs: 0, as: 0, rings: 0, origin: origin };
     if (o.superstar) p.superstar = true;
     p.traits = makeTraits(origin, leagueTraitBase(st, p));
-    var way = wayFor(p, target);   // v149
-    p.attrs = roundOut(a, pos, look, origin, target, p.id + ':' + p.seed, 0, way);
-    if (way && wayHolds(p.attrs, pos, target, way) && ovrFor(p.attrs, pos) >= target) p.way = way; else p.attrs = roundOut(a, pos, look, origin, target, p.id + ':' + p.seed);   // v109: no dice, so the same league comes out of the same seed
+    p.attrs = roundOut(a, pos, look, origin, target, p.id + ':' + p.seed);   // v109: no dice, so the same league comes out of the same seed
     p.ovr = ovrFor(p.attrs, pos);
     setTools(p);
     setArch(p, pos);
@@ -1515,45 +1511,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var h = strHash(key) >>> 0, r = function () { h = (h + 0x6D2B79F5) >>> 0; var t = Math.imul(h ^ (h >>> 15), h | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     return (r() + r() + r() - 1.5) * 2;
   }
-  // ---- v149 (Shine: "I know I said players are supposed to be well rounded, but there should be like Steve Nash and young Scottie
-  // Barnes type stars that average like 15-5-13 and have a big impact on their team, or average 18 but are great defensively and are seen
-  // as a star"). Most stars score. Some don't have to: `p.way` is how a man is great, and he comes with it.
-  //   pass   he runs the show: Passing and Dribbling above everything else, and he looks for the others first (tendencies.js)
-  //   stop   he wins it at the other end: on the ball if he is a guard or a wing, at the rim if he is a big man
-  // The family he was drawn from says how likely it is (WAY_ODDS: a Floor General nearly always, a Bucket Getter never), a number that
-  // belongs to him decides, and roundOut shapes him. His overall is the same as it would have been. What he does with it isn't: see
-  // coach.js (his role), shareOut (his shots), boxPhase2 (assists) and voteLine (what the voters see).
-  var WAY_AT = 78, WAY_ODDS = {
-    pass: { general: 0.95, jumbo: 0.9, pointfwd: 0.9, fulcrum: 0.9, dual: 0.55, swiss: 0.3, glue: 0.25 },
-    stop: { lockdown: 0.95, menace: 0.9, curtain: 0.95, anchor: 0.8, fortress: 0.75, reaper: 0.65, pickpocket: 0.65, hustle: 0.6, enforcer: 0.45, sentinel: 0.55, glass: 0.3, twoway: 0.5, glue: 0.45, lob: 0.15, unicorn: 0.15 } };
-  // rating points next to a complete player of his overall and position (ALLROUND). `at`: next to his overall, whatever his position
-  var WAY_SHAPE = {
-    pass: { at: { pass: 9, dribble: 2 }, dribble: 4, ft: 2, dunk: -6, inside: -3, block: -3 },
-    lock: { at: { perD: 7, steal: 3 }, intD: 8, block: 6, reb: 3, mid: -7, three: -5, dribble: -6, pass: -3, layup: -2, inside: -2 },
-    rim: { at: { intD: 7, block: 6 }, reb: 4, perD: 8, steal: 3, mid: -6, three: -6, inside: -5, layup: -3, dribble: -2 } };
-  function wayFor(p, target) {
-    var f = p.flavor, a = WAY_ODDS.pass[f] || 0, b = WAY_ODDS.stop[f] || 0, u = Math.imul(strHash(p.id + ':' + p.seed + 'way') ^ 0x5bd1e995, 0x2c1b3c6d) >>> 8 & 1023;
-    return target < WAY_AT ? null : u < a * 1024 ? 'pass' : u < (a + b) * 1024 ? 'stop' : null;
-  }
-  // not everybody has the body for it: he is only one if the thing he is great at really is as good as he is
-  function wayHolds(attrs, pos, target, way) {
-    var j = jobsOf(attrs); return way === 'pass' ? (pos === 'PF' || pos === 'C' ? attrs.pass >= target - 8 : j[2] >= target) : Math.max(j[3], j[4]) >= target;
-  }
-  function starWay(p) { return p && p.way && !p.hof && skill(p) >= (CoachMod() ? CoachMod().WAY_STAR : 80) ? p.way : null; }   // for his card
-  function wayShape(way, pos) { return way === 'pass' ? WAY_SHAPE.pass : way === 'stop' ? (pos === 'PF' || pos === 'C' ? WAY_SHAPE.rim : WAY_SHAPE.lock) : null; }
-  // keep (optional): a rating this far past his body's ceiling is not touched. way (optional): see above
-  function roundOut(attrs, pos, look, origin, target, key, keep, way) {
+  // keep (optional): a rating this far past his body's ceiling is not touched
+  function roundOut(attrs, pos, look, origin, target, key, keep) {
     pos = normPos(pos);
-    var W = wayShape(way, pos);
     var A = ALLROUND[pos], dh = clamp(normLook(look, pos).h - POS_H[pos], -5, 5), much = clamp(0.22 + 0.53 * clamp((target - 64) / 26, 0, 1) + 0.16 * fixedBell(key + 'much'), 0.05, 0.9);
     var b = {}, cap = {}, fixed = {}, job = JOB_KEYS.map(function (L, i) { return fixedBell(key + 'job' + i) * 6; });
     ATTR_KEYS.forEach(function (k, i) {
-      var want = target + A[i] + dh * (TALL_FX[k] || 0) + job[JOB_OF[k]] + fixedBell(key + k) * 3, up = much, dn = much * 0.5;
-      if (W) {   // what he is great at is there for sure, and what he isn't comes down to where it belongs
-        want += W[k] || 0; if (W.at[k] != null) { want = Math.max(want, target + W.at[k] + fixedBell(key + k) * 2); up = 0.95; } else if (W[k] < 0) dn = 0.7;
-      }
-      var d = want - attrs[k];
-      b[k] = attrs[k] + d * (d > 0 ? up : dn);
+      var want = target + A[i] + dh * (TALL_FX[k] || 0) + job[JOB_OF[k]] + fixedBell(key + k) * 3, d = want - attrs[k];
+      b[k] = attrs[k] + d * (d > 0 ? much : much * 0.5);
       var body = capWithOrigin(look, k, pos, origin);
       cap[k] = Math.max(attrs[k], Math.min(97, body));
       if (keep && attrs[k] >= body + keep) fixed[k] = attrs[k];
@@ -1761,7 +1726,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var FOm = FOMod();
     if (FOm) FOm.ensure(st);   // v24: GMs, budgets and contracts, still on the official seed (after every roster draw)
     applyHighFlyers(st);       // v61.4: after every draw, so the league is otherwise exactly the one it always was
-    levelStars(st); refreshSuperstars(st, false); st.wayModel = WAY_MODEL;
+    levelStars(st); refreshSuperstars(st, false);
     delete st._officialBuild;
     if (st.player) claimName(st, st.player.name);
     st.rng = careerRng;
@@ -1893,33 +1858,22 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (k) { levelStars(st, k); refreshSuperstars(st, false); addNews(st, 'AROUND THE LEAGUE: Most of the best players were ' + k + 's. The stars at the other positions have closed the gap'); }
     st.starModel = STAR_MODEL;
   }
-  // v149: a league that is under way gets its pass-first and defensive stars once, when it is opened. The same rule as for new players
-  // says who; where it leaves too few of them (WAY_MIN, among the players of WAY_TOP and up) the ones whose game is closest to it already
-  // are next. Everybody keeps his overall and his ceiling. Whoever is known as a scorer (WAY_PTS a game, this season or the last one)
-  // stays one, and so does a player somebody made or edited
-  var WAY_MODEL = 1, WAY_MIN = { pass: 2, stop: 4 }, WAY_TOP = 84, WAY_PTS = 21;
-  function upgradeWayModel(st) {
-    var all = [], F = st.fo || {}, hit = {}, n = { pass: 0, stop: 0 }, names = [];
-    var scorer = function (p) { return (p.cx || []).concat(p.sx || []).some(function (x) { return x && x.r && !x.g && x.s >= st.season - 1 && x.r[0] >= 8 && x.r[SI.pts] / x.r[0] >= WAY_PTS; }); };
-    var level = function (p) { return Math.max(skill(p), p.age <= 25 && p.pot || 0); };
-    var turn = function (x, way) {
-      var p = x.p, sk = skill(p), key = p.id + ':' + p.seed, a = roundOut(p.attrs, p.pos, p.look, p.origin, sk, key, 4, way), pk = p.peak && roundOut(p.peak, p.pos, p.look, p.origin, p.potB || p.pot || sk, key, 0, way);
-      if (ovrFor(a, p.pos) !== sk || !wayHolds(pk || a, p.pos, pk ? p.potB || p.pot : sk, way) || (pk && ovrFor(pk, p.pos) < ovrFor(p.peak, p.pos))) return;
-      p.way = way; p.attrs = a; if (pk) p.peak = pk; setOvr(p, sk); setArch(p, p.pos, null); if (x.t) hit[x.t.id] = x.t;
-      if (sk >= WAY_TOP) { n[way]++; names.push([sk, p.name]); }
-    };
-    st.league.teams.forEach(function (t) { (t.roster || []).forEach(function (p) { all.push({ p: p, t: t }); }); });
-    (F.pool || []).concat(F.adds || []).forEach(function (p) { all.push({ p: p, t: null }); });
-    all = all.filter(function (x) { var p = x.p; return p && p.attrs && !p.isMe && !p._cm && !p.cmCaps && !p.way && level(p) >= WAY_AT && !scorer(p); });
-    all.forEach(function (x) { var w = wayFor(x.p, level(x.p)); if (w) turn(x, w); });
-    ['pass', 'stop'].forEach(function (w) {
-      var lean = function (p) { var j = jobsOf(p.attrs); return (w === 'pass' ? j[2] : Math.max(j[3], j[4])) - scoringRating(p); };
-      all.filter(function (x) { return !x.p.way && x.t && skill(x.p) >= WAY_TOP; }).sort(function (a, b) { return lean(b.p) - lean(a.p) || (String(a.p.id) < String(b.p.id) ? -1 : 1); })
-        .forEach(function (x) { if (n[w] < WAY_MIN[w] && lean(x.p) > -8) turn(x, w); });
+  // v150 (Shine: "revert it"): v149 made some players pass-first or defensive stars. Whoever it touched is a rounded player again, at
+  // the same overall and the same potential; one the commissioner has shaped by hand keeps his ratings
+  function dropWays(st) {
+    var F = st.fo || {}, hit = {}, list = (F.pool || []).concat(F.adds || []).map(function (p) { return { p: p }; });
+    st.league.teams.forEach(function (t) { (t.roster || []).forEach(function (p) { list.push({ p: p, t: t }); }); });
+    list.forEach(function (x) {
+      var p = x.p; if (!p || !p.way) return;
+      delete p.way; if (p.isMe || p._cm || p.cmCaps || !p.attrs) return;
+      var sk = skill(p), key = p.id + ':' + p.seed, top = p.potB || p.pot || sk, a = roundOut(p.attrs, p.pos, p.look, p.origin, sk, key), pk = p.peak && roundOut(p.peak, p.pos, p.look, p.origin, top, key);
+      if (ovrFor(a, p.pos) !== sk) return;
+      p.attrs = a; if (pk && ovrFor(pk, p.pos) >= ovrFor(p.peak, p.pos)) p.peak = pk;
+      setOvr(p, sk); setArch(p, p.pos, null); if (x.t) hit[x.t.id] = x.t;
     });
     Object.keys(hit).forEach(function (id) { refreshTeam(hit[id]); });
-    if (names.length) addNews(st, 'AROUND THE LEAGUE: Not every star has to score. ' + names.sort(function (a, b) { return b[0] - a[0]; }).slice(0, 3).map(function (x) { return x[1]; }).join(', ') + ' and others are making their name with the pass or on defence');
-    st.wayModel = WAY_MODEL;
+    if (st.news) st.news = st.news.filter(function (n) { return !/Not every star has to score/.test(n && n.text || ''); });
+    delete st.wayModel;
   }
   function refreshSuperstars(st, announce) {
     var all = [];
@@ -2313,17 +2267,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // v119: the same for its badges (next to what a team of its overalls usually has), and how much of the gene closes its games
   function teamBadges(t) { var B = BadgeMod(), s = 0, w = 0; if (!B) return 0; t.roster.slice(0, RATE_W.length).forEach(function (p, i) { s += B.edge(p) * RATE_W[i]; w += RATE_W[i]; }); return w ? s / w : 0; }
   function teamGene(t) { var B = BadgeMod(), n = 0; if (B) t.roster.slice(0, 6).forEach(function (p, i) { if (B.of(p).gene) n += i < 3 ? 1 : 0.5; }); return Math.min(2, n); }
-  // v149: what a pass-first star and a defensive star do for the men next to them that no overall shows. The better he is at it the more,
-  // and the more there is to work with: a passer needs men who finish, a stopper needs men who score
-  var WAY_LIFT = 1;
-  function teamWays(t) {
-    var best = { pass: 0, stop: 0 }, top = t.roster.slice(0, 8), sc = top.filter(function (p) { return !p.way; }).map(scoringRating).sort(function (a, b) { return b - a; }).slice(0, 4), help = clamp((mean(sc) - 68) / 14, 0.3, 1);
-    top.slice(0, 6).forEach(function (p) { if (!p.way || skill(p) < 80) return; var j = jobsOf(p.attrs), v = p.way === 'pass' ? Math.max(j[2], p.attrs.pass) : Math.max(j[3], j[4]); best[p.way] = Math.max(best[p.way], clamp((v - 78) / 15, 0, 1)); });
-    return WAY_LIFT * help * (best.pass + best.stop * 0.8);
-  }
   function teamTraits(t) {
     var r = t.roster.slice(0, 8);
-    return { tools: teamTools(t) + teamBadges(t) + teamWays(t), clutch: teamGene(t), hustle: avgTrait(r, 'hustle'), mind: r.length ? r.reduce(function (s, x) { return s + clutchMind(x); }, 0) / r.length : 50 };
+    return { tools: teamTools(t) + teamBadges(t), clutch: teamGene(t), hustle: avgTrait(r, 'hustle'), mind: r.length ? r.reduce(function (s, x) { return s + clutchMind(x); }, 0) / r.length : 50 };
   }
   var WIN_W = 7.8;   // how many rating points of difference make the better team about a 73% favourite (v109: 8.5 before)
   function simGame(st, a, b, aHome, big) {
@@ -2731,8 +2677,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (FOl) FOl.ensure(st);                                       // v24: GMs, contracts and the cap for old saves
       stretchSeason(st);                                             // v74: 82 games
       if (st.starModel !== STAR_MODEL) upgradeStarModel(st);   // v139: the best players are not all at one position
-      if (st.wayModel !== WAY_MODEL) upgradeWayModel(st);      // v149: pass-first and defensive stars
       if (st.impactModel !== IMPACT_MODEL) upgradeImpactModel(st);   // v138: Intangibles from the season so far
+      if (st.wayModel) dropWays(st);                                 // v150
       upgradePlayoffs(st);                                           // v64: an old 8-team bracket restarts as NBA playoffs
       return st;
     } catch (e) { return null; }
@@ -3087,12 +3033,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   //  freed   the part of his own offence he doesn't have here (0 to FREE_HI)
   //  help    star scorers on the floor with him beyond what a team usually has (HELP_PAR): the defence can't leave them
   // list: [{ pl, min, w: his minutes x shotRate }], everybody who plays, you too. Sets w (the new weight), freed, help and job.
-  var CAST_K = 1.05, CAST_GIVE = 0.27, JOB_LEAN = 0.1, FREE_HI = 0.4, ALONE_CAP = 0.27, LOOKS = 0.36, HELP_PAR = 0.8, FEED = 2;
-  function starPow(p) { return p.way ? 0 : clamp((scoringRating(p) - 82) / 10, 0, 1.2); }   // (coach.js reads it the same way. v149: a star who isn't a scorer leaves the shots to those who are)
+  var CAST_K = 1.05, CAST_GIVE = 0.27, JOB_LEAN = 0.1, FREE_HI = 0.4, ALONE_CAP = 0.27, LOOKS = 0.36, HELP_PAR = 0.8;
+  function starPow(p) { return clamp((scoringRating(p) - 82) / 10, 0, 1.2); }   // (coach.js reads it the same way)
   function shareOut(list, cap, plan) {
     var top = 0, all = 0, tot = 0, min = 0, sum = 0;
     list.forEach(function (x) { min += x.min; });
-    var feed = 0; list.forEach(function (x) { if (x.pl.way === 'pass') feed += clamp(((x.pl.attrs.pass || 50) - 82) / 15, 0, 1) * Math.min(1, x.min / 35 * 240 / Math.max(1, min)); });   // v149: a great passer gets everybody better shots
     list.forEach(function (x) {
       x.on = Math.min(1.1, x.min / 35 * 240 / Math.max(1, min)); x.sp = starPow(x.pl) * x.on; all += x.sp; top = Math.max(top, x.sp);   // on: his part of the game, 1 for a starter's 35 of 48
       x.job = plan && plan.jobs && plan.jobs[x.pl.id] || null;
@@ -3114,7 +3059,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     tot = 0; list.forEach(function (x) { tot += x.w; });
     list.forEach(function (x) {
       x.freed = tot > 0 && x.sp > 0 ? clamp(1 - x.w / tot / (shareCap(x, ALONE_CAP) * x.on), 0, FREE_HI) * Math.min(1, x.sp * 1.5) : 0;
-      x.help = Math.max(0, all - x.sp - HELP_PAR) + (x.pl.way === 'pass' ? 0 : FEED * Math.min(1, feed));
+      x.help = Math.max(0, all - x.sp - HELP_PAR);
     });
     return list;
   }
@@ -4108,7 +4053,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // comes second: its floor general (or a star who runs the offense) has the ball more.
   // v109 (Shine: "kobe is one of the biggest ball hogs in nba history and he averaged like 4 assists a game"): whoever has the
   // ball finds people. AST_USE: how much a man's part of the offense, next to his teammates', adds to his Passing
-  var AST_K = 2.6, AST_USE = 0.32, MAESTRO = 2.15;   // v149 MAESTRO: the ball is in his hands every trip (coach.js), next to a man without a role in it
+  var AST_K = 2.6, AST_USE = 0.32;
   function astPull(p) { return Math.pow(Math.max(25, (p.attrs && p.attrs.pass) || 50) / 60, AST_K) * (1 + 0.2 * ToolsMod().mind(p)); }   // v116: and he sees the open man in time
   // Blocks (v106, Shine: "a 99 block should be around the 3's, 3.4's, with height having a slight role"). A man's blocks
   // are his own, not a cut of a fixed team total: of the two-pointers the other team takes while he is on the floor, a 99
@@ -4242,12 +4187,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var ball = ballN / Math.max(1, ballM) || 1;
     scatter(st, others, astN, function (L) {
       var x = L.pl, r = plan && plan.roles ? plan.roles[x.id] : null, ty = plan && plan.info && plan.info[x.id] ? plan.info[x.id].ty.type : '';
-      var rm = r === 'maestro' ? MAESTRO : r === 'creator' ? 1.4 : (r === 'star' || r === 'costar') && /playmaker|playshooter|hub/.test(ty) ? 1.35 : r === 'star' ? 1.1 : 1;
+      var rm = r === 'creator' ? 1.4 : (r === 'star' || r === 'costar') && /playmaker|playshooter|hub/.test(ty) ? 1.35 : r === 'star' ? 1.1 : 1;
       return L.min * astPull(x) * energy(L, 'ast') * rm * Math.pow(clamp(L.rate / ball, 0.5, 2.5), AST_USE) * tMul(x, 'share', 0.7, 1.35);
     }, 'ast');
     var role = function (x) { return plan && plan.roles ? plan.roles[x.id] : null; };
     // v9.2: ball hawks are the steal (steal + perimeter D) and block (block + interior D) leaders; stoppers and anchors more so
-    scatter(st, others, stlN, function (L) { var x = L.pl; return mm(L) * moreSteals(L) * (role(x) === 'stopper' ? 1.3 : role(x) === 'wall' && !isBig(x.pos) ? 1.25 : 1) * (hust(x) / 50) * tMul(x, 'steal', 0.6, 1.45) * tMul(x, 'lanes', 0.8, 1.2) * (1 + 0.12 * (badgeW(x).glove || 0) + 0.12 * (badgeW(x).lanes || 0)); }, 'stl');
+    scatter(st, others, stlN, function (L) { var x = L.pl; return mm(L) * moreSteals(L) * (role(x) === 'stopper' ? 1.3 : 1) * (hust(x) / 50) * tMul(x, 'steal', 0.6, 1.45) * tMul(x, 'lanes', 0.8, 1.2) * (1 + 0.12 * (badgeW(x).glove || 0) + 0.12 * (badgeW(x).lanes || 0)); }, 'stl');
     // blocks: every man against the twos taken while he was out there (see blkRate); never more than the twos they missed
     var twos = O.sum.fga - O.sum.tpa, floorMin = 0, miss2 = twos, blkN = my ? my.blk : 0;
     lines.forEach(function (L) { floorMin += L.min / 5; });
@@ -4989,7 +4934,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (!now[0]) return;
       var a = avgOf(now), pct = t.w / Math.max(1, t.w + t.l), id = me ? 'me' : p.id;
       var row = { id: id, player: p, team: t, a: a, rookie: me ? st.season === 1 : p.exp === 0 && !prev[0],
-        imp: voteLine(p, a), pct: pct, defense: 2.8 * a.blk + 3 * a.stl + 0.45 * a.dreb + pct * 2 + film(p, a) * FILM_DPOY };
+        imp: impact(a), pct: pct, defense: 2.8 * a.blk + 3 * a.stl + 0.45 * a.dreb + pct * 2 };
       if (ladderOnly) { rows.push(row); return; }
       if (prev[0] >= 8) {
         row.from = avgOf(prev); row.to = a;
@@ -5034,15 +4979,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // is the whole share, the worst is none of it) and the rest is his own box score, measured against the best box score on
   // the ballot: 30% of the MVP vote and 10% of the All-League vote. And the MVP plays for a team that is in the playoffs
   // when the votes are counted: one of the top `seeds` of its conference, the places the play-in can't take away.
-  var FILM_DPOY = 0.9, AWARD_VOTE = { mvp: 0.3, alg: 0.1, seeds: 6 };
+  var AWARD_VOTE = { mvp: 0.3, alg: 0.1, seeds: 6 };
   function statImpact(a) { return ImpactMod().impact(a); }
-  // v149: what the voters see in a season (All-League, MVP, the All-Star Game). His line, and the two things a line sells short: a man
-  // who makes ten baskets a night for other people, and the stops that aren't a steal or a block. The film of those is his defence
-  // itself, for the minutes he plays it. The same rule for everybody: a scorer who defends gets it too
-  var FILM_AT = 80, FILM_K = 0.45, FILM_HI = 7, DIMES_AT = 8, DIMES_K = 0.6;
-  function film(p, a) { var j = jobsOf(p.attrs || {}); return clamp((Math.max(j[3], j[4]) - FILM_AT) * FILM_K, 0, FILM_HI) * clamp((a.min || 0) / 33, 0, 1); }
-  function dimes(a) { return Math.max(0, (a.ast || 0) - DIMES_AT) * DIMES_K; }
-  function voteLine(p, a) { return statImpact(a) + film(p, a) + dimes(a); }
   function rankAward(list, key) {
     return list.slice().sort(function (a, b) { return b[key] - a[key] || b.a.g - a.a.g || (a.id < b.id ? -1 : 1); });
   }
@@ -5065,7 +5003,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     R.rows.forEach(function (x) { by[x.id] = x; });
     function before(p) {
       var r = zline(), me = p === st.player; (p.cx || []).concat(p.sx || []).forEach(function (x) { if (x && x.r && !x.g && x.s === st.season - 1) addLine(r, x.r); });
-      if (r[0] >= 20) return voteLine(p, avgOf(r));
+      if (r[0] >= 20) return statImpact(avgOf(r));
       F = F || impactFit(st); var x = ((me ? mySkill(st) : skill(p)) - 75) / 10; return Math.max(3, F.ng[0] + F.ng[1] * x + F.ng[2] * x * x);
     }
     function add(p, t) { var id = p === st.player ? 'me' : p.id, r = by[id]; all.push({ id: id, p: p, t: t, r: r, was: k < 1 ? before(p) : 0, in: r ? Math.min(1, r.a.g / Math.max(1, R.min)) : 0 }); }
@@ -5696,7 +5634,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       seasonAvg: seasonAvg, myHonors: myHonors, legendChase: legendChase, makeCoach: makeCoach, POSITIONS: POSITIONS, ageLeague: ageLeague,
       findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genFringe: genFringe, leaveLeague: leaveLeague });
     var Co = ColMod();   // v103
-    if (Co) Co.bind({ wayFor: wayFor, wayHolds: wayHolds, posStars: posStars, posLack: posLack, POS_AT: POS_AT, genProspect: genProspect, roundOut: roundOut, growTo: growTo, ovrFor: ovrFor, setArch: setArch, makeTraits: makeTraits, addNews: addNews, yearOf: yearOf, fmtHeight: fmtHeight, LAST: LAST,
+    if (Co) Co.bind({ posStars: posStars, posLack: posLack, POS_AT: POS_AT, genProspect: genProspect, roundOut: roundOut, growTo: growTo, ovrFor: ovrFor, setArch: setArch, makeTraits: makeTraits, addNews: addNews, yearOf: yearOf, fmtHeight: fmtHeight, LAST: LAST,
       names: function (st) { return (st.league._names = st.league._names || buildNameSet(st)); },
       agePro: function (st, p) { agePlayer(st, { name: '', roster: [] }, p, null); } });
   })();
@@ -5737,11 +5675,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function asLineOf(st, q) {
     var a = seasonAvg(st, q); if (!a || !a.g) return null;
-    return { g: a.g, min: a.min || 0, pts: a.pts || 0, reb: a.reb || 0, ast: a.ast || 0, stl: a.stl || 0, blk: a.blk || 0, tpm: (a.tpm || 0) * a.g, tpa: (a.tpa || 0) * a.g };
+    return { g: a.g, pts: a.pts || 0, reb: a.reb || 0, ast: a.ast || 0, stl: a.stl || 0, blk: a.blk || 0, tpm: (a.tpm || 0) * a.g, tpa: (a.tpa || 0) * a.g };
   }
-  function asForm(L, q) {
+  function asForm(L) {
     if (!L || !L.g) return 0;
-    return clamp((L.pts - 14) * 0.22 + (L.reb - 6) * 0.12 + (L.ast - 4) * 0.16 + (L.stl + L.blk - 1.5) * 0.3 + Math.max(0, L.ast - DIMES_AT) * 0.2 + (q ? film(q, L) * 0.25 : 0), -3, 5);
+    return clamp((L.pts - 14) * 0.22 + (L.reb - 6) * 0.12 + (L.ast - 4) * 0.16 + (L.stl + L.blk - 1.5) * 0.3, -3, 5);
   }
   function isGuard(pos) { return pos === 'PG' || pos === 'SG'; }
   function isBig(pos) { return pos === 'PF' || pos === 'C'; }
@@ -5767,7 +5705,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var me = myTeam(st), pool = [], my = asMyLine(st), played = asPlayed(st);
     st.league.teams.forEach(function (t) {
       var tp = (t.w + t.l) ? t.w / (t.w + t.l) : 0.5;
-      t.roster.forEach(function (q) { pool.push({ id: q.id, pos: q.pos, tid: t.id, conf: t.conf || null, s: q.ovr + (tp - 0.5) * 8 + asForm(asLineOf(st, q), q) + gauss(st) * 1.0 }); });
+      t.roster.forEach(function (q) { pool.push({ id: q.id, pos: q.pos, tid: t.id, conf: t.conf || null, s: q.ovr + (tp - 0.5) * 8 + asForm(asLineOf(st, q)) + gauss(st) * 1.0 }); });
     });
     if (!st.commish && my.g >= Math.max(1, Math.ceil(played * 0.5))) {
       var mp = (me.w + me.l) ? me.w / (me.w + me.l) : 0.5;
@@ -6455,7 +6393,6 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (ch.pot === null || (ch.pot != null && +ch.pot !== p.pot)) delete p.peak;
     if (ch.pot === null || (ch.pot != null && +ch.pot !== p.pot)) delete p.potB;
     if (ch.pot === null) { delete p.pot; delete p.potX; }
-    if (p.way && (ch.attrs || ch.ovr != null || ch.pos) && !wayHolds(p.attrs, p.pos, skill(p), p.way)) delete p.way;   // v149: his ratings don't make him that kind of star any more
     cmTouch(st, p, t);
     if (ch.pot != null) {
       p.pot = clamp(Math.round(+ch.pot) || skill(p), skill(p), 99);
@@ -6565,7 +6502,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     COACH_STYLES: COACH_STYLES.map(function (c) { return { id: c.id, name: c.name, desc: c.desc }; }),
     SHOP: SHOP, SAVE_KEY: SAVE_KEY, REG_GAMES: REG_GAMES, RULES: { games: RULE_GAMES, qlen: RULE_QLEN, play: RULE_PLAY }, rules: rules, setRules: setRules, seasonGames: seasonGames, regGames: regGames, seasonPace: seasonPace, payShare: payShare, xpAmt: xpAmt,
     HEIGHT_MIN: HEIGHT_MIN, HEIGHT_MAX: HEIGHT_MAX, WEIGHT_MIN: WEIGHT_MIN, WEIGHT_MAX: WEIGHT_MAX,
-    newCareer: newCareer, load: load, save: save, reset: reset, ovr: ovr, skill: skill, starWay: starWay, mySkill: mySkill, eyeOvr: eyeOvr, myEye: myEye, intangibles: intangibles, level: level, upgradeCost: upgradeCost,
+    newCareer: newCareer, load: load, save: save, reset: reset, ovr: ovr, skill: skill, mySkill: mySkill, eyeOvr: eyeOvr, myEye: myEye, intangibles: intangibles, level: level, upgradeCost: upgradeCost,
     upgrade: upgrade, myTeam: myTeam, team: team, nextGame: nextGame, standings: standings, train: train,
     restDay: restDay, buy: buy, startGame: startGame, seasonOver: seasonOver, seasonSummary: seasonSummary,
     mvpLadder: mvpLadder, mvpBoard: mvpBoard, seasonReady: seasonReady, endRegularSeason: endRegularSeason, releasePlayoffs: releasePlayoffs,

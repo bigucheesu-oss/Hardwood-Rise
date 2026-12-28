@@ -78,6 +78,6 @@ for (let n = 0; n < GAMES; n++) {
 }
 assert(longest < 6, 'a ball stayed loose for ' + longest.toFixed(1) + ' s');
 const share = oreb / Math.max(1, reb);
-assert(share > 0.12 && share < 0.37,   // (12 short games: give or take 3 points. 33.7% over 16 games in v148, 32.2% in v149)
+assert(share > 0.12 && share < 0.34,   // (12 short games: give or take 3 points. 27% over 30 games before v134, 29% after)
   'offensive rebound share moved: ' + (share * 100).toFixed(1) + '%');
 console.log('loose ball ok', JSON.stringify({ season: L.season, drops, chases, slowest: +slowest.toFixed(2), stick: mine, games: GAMES, loose: eps, longest: +longest.toFixed(2), runDowns: runs, orebShare: +(share * 100).toFixed(1) }));

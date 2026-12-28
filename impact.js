@@ -35,9 +35,9 @@
   function impact(a) { return a.pts + 0.7 * a.reb + 1.25 * a.ast + 2 * (a.stl + a.blk) - a.tov - 0.35 * (a.fga - a.fgm); }
   function fresh(p, season) { return [season, 0, 0, 0, 0, 0, 0, p.itg == null ? PAR : p.itg, p.eye || 0, 0]; }
   function mine(p, season) { if (!p.im || p.im[S] !== season) p.im = fresh(p, season); return p.im; }
-  // book one game. g: { more (v149): what his line doesn't show, line, k (48 minutes over the length it was played at), pm, win, po }
+  // book one game. g: { line, k (48 minutes over the length it was played at), pm, win, po }
   function log(p, season, g) {
-    var c = mine(p, season), w = g.po ? PO_W : 1, x = (impact(g.line) + (g.more || 0)) * g.k, d = x - c[M];
+    var c = mine(p, season), w = g.po ? PO_W : 1, x = impact(g.line) * g.k, d = x - c[M];
     c[N] = r2(c[N] + w); c[M] = r2(c[M] + d * w / c[N]);
     c[V] = r2(c[V] + w * d * (x - c[M]) / Math.max(1, g.k));   // a short game swings more by itself: that is not on him
     c[T] = Math.round(c[T] + w * g.line.min * g.k); c[D] = r2(c[D] + w * g.pm * Math.sqrt(g.k)); if (g.win) c[W] = r2(c[W] + w);

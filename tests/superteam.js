@@ -6,7 +6,6 @@
 //   what each one gives up goes into his job on this team: stops, boards or assists go up although he has the ball less
 //   they shoot better, the team wins, and none of their overalls goes down for it
 //   nobody on a team, stacked or not, plays without getting the ball
-// (v149: a pass-first or a defensive star isn't there to score, alone or not: tests/star-ways.js)
 // And over the seasons in between: the five best players of the league are rarely three or more of the same position.
 'use strict';
 const assert = require('node:assert/strict'), { spawn } = require('node:child_process'), cp = o => JSON.parse(JSON.stringify(o));
@@ -23,7 +22,7 @@ if (process.argv[2] === 'league') {
     until(st, () => st.phase === 'offseason'); S.cmOffseason(st);
   }
   const A = cp(st), B = cp(st), at = id => B.league.teams.find(t => t.id === id), sk = S.skill, groups = [], used = {};
-  const stars = A.league.teams.map(t => { const r = t.roster.filter(p => !p.way).sort((a, b) => sk(b) - sk(a)); return { id: r[0].id, t: t.id, pos: r[0].pos, s: sk(r[0]), next: sk(r[1]) }; }).filter(x => x.s >= 87 && x.next <= x.s - 3).sort((a, b) => b.s - a.s);
+  const stars = A.league.teams.map(t => { const r = t.roster.slice().sort((a, b) => sk(b) - sk(a)); return { id: r[0].id, t: t.id, pos: r[0].pos, s: sk(r[0]), next: sk(r[1]) }; }).filter(x => x.s >= 87 && x.next <= x.s - 3).sort((a, b) => b.s - a.s);
   stars.forEach(x => { if (used[x.id]) return; const g = [x]; stars.forEach(y => { if (g.length < 3 && !used[y.id] && !g.some(q => q.pos === y.pos)) g.push(y); }); if (g.length === 3) { g.forEach(q => { used[q.id] = 1; }); groups.push(g); } });
   groups.forEach(g => g.slice(1).forEach(y => {   // he changes places with their man at his position
     const h = at(g[0].t), f = at(y.t), p = f.roster.find(q => q.id === y.id), back = h.roster.filter(q => q.pos === y.pos).sort((a, b) => sk(b) - sk(a))[0] || h.roster.slice().sort((a, b) => sk(a) - sk(b))[0];
@@ -60,7 +59,7 @@ if (process.argv[2] === 'league') {
   {
     const L = S.cmNew({ seed: 5, noSave: true }), t = L.league.teams[0], by = {}; S.teamRotation(L, t.id).forEach(r => { by[r.pos] = t.roster.find(p => p.id === r.starter.id); });
     const set = (pos, o) => S.cmEdit(L, by[pos].id, { ovr: o }), parts = l => { const r = S.teamRotation(L, t.id); return l.map(pos => { const m = r.find(x => x.pos === pos).starter; return m.share / m.min * 36; }); };
-    ['SG', 'SF', 'PF'].forEach(pos => { set(pos, 92); }); ['SF', 'PF'].forEach(pos => { by[pos].attrs = cp(by.SG.attrs); by[pos].tendOv = by.SG.tendOv; }); ['SG', 'SF', 'PF'].forEach(pos => { delete by[pos].way; });
+    ['SG', 'SF', 'PF'].forEach(pos => { set(pos, 92); }); ['SF', 'PF'].forEach(pos => { by[pos].attrs = cp(by.SG.attrs); by[pos].tendOv = by.SG.tendOv; });
     const same = parts(['SG', 'SF', 'PF']); assert(Math.max(...same) / Math.min(...same) < 1.3, 'equal stars, unequal shots: ' + same.map(v => v.toFixed(3)));
     console.log('  three alike: ' + same.map(v => (v * 100).toFixed(0) + '%').join(' ')); assert(same.reduce((x, y) => x + y, 0) > 0.5, 'and most of the shots between them');
   }

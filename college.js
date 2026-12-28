@@ -46,7 +46,7 @@
   var LY = isBrowser ? window.HR.Loyalty : require('./loyalty.js');
   function CM() { return isBrowser ? window.HR.Compare : require('./compare.js'); }   // v145: who he reminds people of
   function CS() { return isBrowser ? window.HR.CollegeStory : require('./collegestory.js'); }   // v146: what the scouts wrote about him
-  function asP(k) { return { kid: 1, id: k.id, seed: k.sd, pos: k.p, age: k.a, look: decLook(k.lk), ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq, way: k.wy || undefined }; }
+  function asP(k) { return { kid: 1, id: k.id, seed: k.sd, pos: k.p, age: k.a, look: decLook(k.lk), ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq }; }
   function gift(k) { if (k.ath == null || k.iq == null) { var p = asP(k); p.attrs = dec(k.A); p.peak = dec(k.K); p.traits = { composure: k.tr[0] }; TL.set(p); k.ath = p.ath; k.iq = p.iq; } return k; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   var hash = D.hash;
@@ -79,8 +79,8 @@
     if (C.pk) { C.pl = C.pl.map(unpack); C.hs = C.hs.map(unpack); delete C.pk; }
     C.pl.concat(C.hs).forEach(function (k) { if (k.lk.length < 10) style(k); });   // v115
     C.pl.concat(C.hs).forEach(gift);   // v107: a class from before Athleticism and IQ
+    C.pl.concat(C.hs).forEach(function (k) { if (k.wy) { delete k.wy; rounded(k); } });   // v150: v149's star types are gone
     if (C.jobs !== 1) { C.pl.concat(C.hs).forEach(rounded); C.jobs = 1; }   // v109
-    if (C.ways !== 1) { C.pl.concat(C.hs).forEach(ways); C.ways = 1; }   // v149
     if (!C.toJSON) C.toJSON = packed;
     return C;
   }
@@ -90,13 +90,6 @@
     var key = 'p' + k.id.slice(1) + ':' + k.sd, lk = decLook(k.lk);
     k.A = enc(H.roundOut(dec(k.A), k.p, lk, k.og, k.o, key)); k.K = enc(H.roundOut(dec(k.K), k.p, lk, k.og, k.T, key));
     k.o = Math.min(H.ovrFor(dec(k.A), k.p), k.T);
-  }
-  // v149: a class from before there were pass-first and defensive stars (sim.js, `way`). Whoever the same rule makes one gets the game
-  // that goes with it, at the overall and the ceiling he had
-  function ways(k) {
-    if (k.wy) return; var w = H.wayFor({ id: 'p' + k.id.slice(1), seed: k.sd, flavor: k.fl }, k.T); if (!w) return;
-    var key = 'p' + k.id.slice(1) + ':' + k.sd, lk = decLook(k.lk), K = H.roundOut(dec(k.K), k.p, lk, k.og, k.T, key, 0, w); if (H.ovrFor(K, k.p) < k.T || !H.wayHolds(K, k.p, k.T, w)) return;
-    k.wy = w; k.K = enc(K); k.A = enc(H.roundOut(dec(k.A), k.p, lk, k.og, k.o, key, 0, w)); k.o = Math.min(H.ovrFor(dec(k.A), k.p), k.T);
   }
   // runtime-only tables, never saved
   var RT = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
@@ -188,7 +181,7 @@
     var tr = H.makeTraits(p.origin, { composure: 47 + gauss(C) * 8, hustle: 50 + gauss(C) * 8, compassion: 51 + gauss(C) * 8 });
     var s = ''; for (var i = 0; i < 10; i++) s += clamp(Math.round(4.5 + gauss(C) * 2.3), 0, 9);
     return { id: 'k' + p.id.slice(1), f: p.first, l: p.last, p: p.pos, a: age, y: 0, u: -1, no: 0, A: enc(p.attrs), K: enc(p.peak), o: p.ovr, T: p.pot, X: p.potX,
-      lk: encLook(p.look), og: p.origin, fl: p.flavor, sd: p.seed, tr: [tr.composure, tr.hustle, tr.compassion], pe: s, r: 0, s2: 0, aw: [], ev: [], ath: p.ath, iq: p.iq, wy: p.way };
+      lk: encLook(p.look), og: p.origin, fl: p.flavor, sd: p.seed, tr: [tr.composure, tr.hustle, tr.compassion], pe: s, r: 0, s2: 0, aw: [], ev: [], ath: p.ath, iq: p.iq };
   }
   // the ceilings of a nationwide class: some years none, most years one or two franchise talents, sometimes three
   function classPots(C, n) {
@@ -238,7 +231,6 @@
     var pts = clamp(9 + lv * 12 + clamp(sc, 0, 1) * 7 + gauss(C) * 2.2 - (mates > 1 ? 2 : 0), 6, 36);
     var reb = clamp([3.5, 4.2, 6, 8, 9.5][pi] * (0.55 + a.reb / 90) + gauss(C) * 0.9 + (ht(k) - 78) * 0.15, 1.5, 17);
     var ast = clamp([6, 3.4, 2.7, 1.9, 1.5][pi] * (0.35 + a.pass / 75) + gauss(C) * 0.6, 0.4, 12);
-    if (k.wy) { pts = Math.max(6, pts * (k.wy === 'pass' ? 0.75 : 0.85)); if (k.wy === 'pass') ast = Math.min(14, ast * 1.35 + 0.8); }   // v149
     k.hl = [r1(pts), r1(reb), r1(ast), r1(clamp(a.steal / 40 + gauss(C) * 0.3, 0.3, 4)), r1(clamp([0.2, 0.3, 0.7, 1.4, 2.3][pi] * a.block / 50 + gauss(C) * 0.2, 0, 5.5)), Math.round(clamp(44 + (k.o - 50) * 0.4 + pi * 1.8 + gauss(C) * 3, 34, 68))];
     var q = lv * 0.7 + (D.HIGH[k.hs][3] ? 0.3 : 0), ha = {};
     var t = (chance(C, q * 0.55) ? 1 : 0) + (chance(C, q * 0.35) ? 1 : 0) + (chance(C, q * 0.12) ? 1 : 0); if (t) ha.t = t;   // state titles
@@ -477,7 +469,6 @@
   // rebounds"): the position decides less and the player more. Guards get to more of the long rebounds, and the man with the
   // ball finds people: assists follow his Passing and how much of the offense runs through him (AST_USE), whatever he is listed as
   var AST_USE = 0.75, W_REB = [0.82, 0.9, 1.06, 1.27, 1.4], W_AST = [2.0, 1.3, 1.08, 0.86, 0.66], W_STL = [1.25, 1.1, 0.95, 0.7, 0.55], W_BLK = [0.22, 0.32, 0.6, 1.25, 2.3], P3_POS = [0.05, 0.09, 0.03, -0.08, -0.24];
-  var WAY_USE = { pass: 0.7, stop: 0.82 }, WAY_AST = 1.6;
   function rate(C, k) {
     var m = rt(C).rate, x = m.get(k); if (x) return x;
     var a = dec(k.A), i = PI[k.p], fin = i <= 1 ? a.layup * 0.6 + a.dunk * 0.15 + a.inside * 0.05 + a.mid * 0.2 : i === 2 ? a.layup * 0.4 + a.dunk * 0.25 + a.inside * 0.15 + a.mid * 0.2 : a.layup * 0.15 + a.dunk * 0.3 + a.inside * 0.45 + a.mid * 0.1;
@@ -487,8 +478,7 @@
       p2: clamp(0.492 + (fin - 55) * 0.0029 + T.ath * 0.03 + T.iq * 0.012 + T.build * 0.012 + (i >= 3 ? 0.03 : 0), 0.33, 0.68), ft: clamp(0.725 + (a.ft - 56) * 0.0055, 0.42, 0.94), fr: clamp(0.25 + (fin - 55) * 0.005 + T.build * 0.05 + T.ath * 0.03 + (i >= 3 ? 0.03 : 0), 0.12, 0.5),
       to: clamp(0.15 - (a.dribble - 52) * 0.0016 - (k.tr[0] - 50) * 0.0006 + (k.y === 1 ? 0.012 : 0) - T.iq * 0.03, 0.05, 0.25), ast: Math.exp((a.pass - 55) * 0.036) * W_AST[i] * (1 + 0.2 * TL.mind(asP(k))), reb: Math.exp((a.reb - 55) * 0.021) * W_REB[i], stl: Math.exp((a.steal - 52) * 0.03) * W_STL[i],
       blk: Math.exp((a.block - 50) * 0.038) * W_BLK[i], d: i <= 1 ? a.perD * 0.72 + a.steal * 0.18 + a.intD * 0.1 : i === 2 ? a.perD * 0.5 + a.intD * 0.3 + a.steal * 0.1 + a.block * 0.1 : a.intD * 0.6 + a.block * 0.22 + a.perD * 0.18, pass: a.pass, ps: a.reb, val: k.o };
-    if (k.wy) x.use *= WAY_USE[k.wy];   // v149: he is that kind of player here too
-    x.ast *= Math.pow(clamp(x.use, 0.4, 3), AST_USE) * (k.wy === 'pass' ? WAY_AST : 1);
+    x.ast *= Math.pow(clamp(x.use, 0.4, 3), AST_USE);
     m.set(k, x); return x;
   }
   // the rotation: the coach trusts ability first, then experience and reputation; five positions, then the best of the bench
@@ -1052,7 +1042,7 @@
   // scouts agree on; the front offices draft on that (frontoffice.js), and the real one only shows once he is a pro.
   function toPro(st, C, k) {
     var x = scout(C, k), p = { id: k.id, name: name(k), first: k.f, last: k.l, nickname: null, pos: k.p, number: k.no, age: k.a, look: decLook(k.lk), attrs: dec(k.A), ovr: k.o, archetype: null, potential: null, star: false, superstar: false,
-      seed: k.sd, flavor: k.fl, yrs: 0, as: 0, rings: 0, origin: proOrigin(C, k), traits: { composure: k.tr[0], hustle: k.tr[1], compassion: k.tr[2] }, pot: k.T, peak: dec(k.K), potX: k.X, exp: 0 }; if (k.wy) p.way = k.wy;
+      seed: k.sd, flavor: k.fl, yrs: 0, as: 0, rings: 0, origin: proOrigin(C, k), traits: { composure: k.tr[0], hustle: k.tr[1], compassion: k.tr[2] }, pot: k.T, peak: dec(k.K), potX: k.X, exp: 0 };
     if (k.o >= k.T) delete p.peak;
     if (p.origin !== k.og) { var t = H.makeTraits(p.origin, p.traits); p.traits = t; }
     LY.fromCollege(p, pe(k, 'loyal'));   // v117
