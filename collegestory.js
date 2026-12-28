@@ -140,7 +140,8 @@
     if (pro) return { id: id, kind: 'pro', name: pro.name, pos: pro.pos, no: pro.number, look: pro.look, age: pro.age, p: pro, team: T, col: pro.col || null, u: X.lastSchool(pro.col), draft: pro.draft || null, origin: pro.origin };
     if (k) return { id: id, kind: k.y ? 'col' : 'hs', name: X.name(k), pos: k.p, no: k.no, look: X.decLook(k.lk), age: k.a, k: k, col: X.colOf(C, k, true), u: k.y ? k.u : k.cm != null ? k.cm : -1, origin: k.og };
     var A = C.ar[id], R = (st.league.ret || []).filter(function (r) { return r.id === id; })[0];
-    if (A) return { id: id, kind: 'old', name: A.n, pos: A.p, no: A.no, look: R ? R.look : A.lk ? X.decLook(A.lk) : null, col: A.c, u: X.lastSchool(A.c), pro: A.pro || null, ret: R || null };
+    var B = A && X.bookFind(C, id);
+    if (A) return { id: id, kind: 'old', draft: B ? { s: B.s, pick: B.e[0], team: B.e[4] } : null, name: A.n, pos: A.p, no: A.no, look: R ? R.look : A.lk ? X.decLook(A.lk) : null, col: A.c, u: X.lastSchool(A.c), pro: A.pro || null, ret: R || null };
     return null;
   }
   function lines(col) {
@@ -155,7 +156,11 @@
   function timeline(st, P) {
     var C = st.col, c = P.col, o = []; if (!c) return o;
     var add = function (s, t, id, u) { o.push({ s: s, t: t, id: id || null, u: u == null ? null : u }); };
-    if (c.pro) { add(null, 'Turned professional in ' + (c.ct ? X.town(c.ct) : 'Europe') + ' at sixteen. No college.'); return o; }
+    var night = function () {   // the draft, with the way to the rest of his class (v152)
+      var d = P.draft; if (!d || d.s == null || P.k) return; var t = teamName(st, d.team);
+      add(d.s + 0.5, d.pick ? 'Drafted No. ' + d.pick + (t ? ' by the ' + t : '') + '.' : 'Went undrafted.'); if (C.dc && C.dc[d.s]) o[o.length - 1].cls = d.s;
+    };
+    if (c.pro) { add(null, 'Turned professional in ' + (c.ct ? X.town(c.ct) : 'Europe') + ' at sixteen. No college.'); night(); return o; }
     var hs = c.hs >= 0 ? D.HIGH[c.hs] : null, first = (c.L[0] || [])[0], e0 = c.ev && c.ev[0], s0 = e0 ? e0[0] : first != null ? first - 1 : C.s;
     if (hs) add(s0, (c.h ? cap(stars(c.h)) + ' recruit' : 'Unranked recruit') + (c.hr ? ' (No. ' + c.hr + ' in the country)' : '') + ' out of ' + hs[0] + ' in ' + place(hs) + '.');
     (c.ev || []).forEach(function (e) {
@@ -166,9 +171,20 @@
       else if (e[1] === 'D') add(e[0], 'Declared for the draft' + (e[2] <= 60 ? ', projected No. ' + e[2] : '') + '.');
     });
     honours(c).forEach(function (h) { h.years.forEach(function (y) { add(y - 2026, h.c === 'NC' ? 'Won the national championship.' : h.c === 'FF' ? 'Reached the Final Four.' : h.name + '.'); }); });
-    var d = P.draft; if (d && d.s != null && P.kind === 'pro') { var t = teamName(st, d.team); add(d.s + 0.5, d.pick ? 'Drafted No. ' + d.pick + (t ? ' by the ' + t : '') + '.' : 'Went undrafted.'); }
+    night();
     if (P.pro) add(P.pro[4] + 0.6, 'Left the pros after ' + P.pro[0] + ' seasons' + (P.pro[1] ? ', ' + P.pro[1] + '× All-Star' : '') + (P.pro[2] ? ', ' + P.pro[2] + '× MVP' : '') + (P.pro[3] ? ', ' + P.pro[3] + ' title' + (P.pro[3] > 1 ? 's' : '') : '') + '.');
     return o.map(function (x, i) { x.i = i; return x; }).sort(function (a, b) { return (a.s == null ? -99 : a.s) - (b.s == null ? -99 : b.s) || a.i - b.i; });
+  }
+  // v152: one draft class, years later: who was called where, and what became of them. und = still in the league without being picked
+  function draftClass(st, s) {
+    var C = st.col, live = {}, mine = X.myPick(st, s), und = [];
+    X.everyPro(st, C).forEach(function (p) { live[p.id] = { p: p, team: null }; if (p.draft && p.draft.s === s && !p.draft.pick) und.push(p); });
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { if (live[p.id]) live[p.id].team = t; }); });
+    var picks = (C.dc && C.dc[s] || []).map(function (e) { var x = live[e[1]]; return { pick: e[0], id: e[1], name: x ? x.p.name : e[2], pos: x ? x.p.pos : e[3], tid: e[4], u: e[5], s2: e[6], p: x ? x.p : null, team: x ? x.team : null, end: x ? null : e[7] || [] }; });
+    if (mine) picks.push({ pick: mine, id: 'me', me: 1, name: st.player.name, pos: st.player.position, tid: st.player.draft.teamId, u: -1, s2: null });
+    picks.sort(function (a, b) { return a.pick - b.pick; });
+    return { s: s, picks: picks, part: picks.some(function (x, i) { return x.pick !== i + 1; }) || picks.length < 31,
+      und: und.map(function (p) { return { pick: 0, id: p.id, name: p.name, pos: p.pos, tid: null, u: X.lastSchool(p.col), s2: p.col && p.col.s2 != null ? p.col.s2 : null, p: p, team: live[p.id].team }; }).sort(function (a, b) { return b.p.ovr - a.p.ovr; }) };
   }
   function teamName(st, id) { var t = st.league.teams.filter(function (x) { return x.id === id; })[0]; return t ? t.city + ' ' + t.name : null; }
   function place(hs) { return hs[1] === D.STATES[hs[2]][1] ? hs[1] : hs[1] + ', ' + D.STATES[hs[2]][1]; }
@@ -229,7 +245,7 @@
     return o.map(function (x, i) { return { u: x[0], nil: x[1], pct: Math.round(w[i] / t * 100) }; });
   }
 
-  var St = { year: year, yr: yr, ord: ord, list: list, stars: stars, report: report, pastReport: pastReport, draftReport: draftReport, progress: progress, season: season, person: person, lines: lines, honours: honours, honoursHS: honoursHS, timeline: timeline, ties: ties, status: status, row: row, leaders: leaders, race: race,
+  var St = { year: year, yr: yr, ord: ord, list: list, stars: stars, report: report, pastReport: pastReport, draftReport: draftReport, progress: progress, season: season, person: person, draftClass: draftClass, lines: lines, honours: honours, honoursHS: honoursHS, timeline: timeline, ties: ties, status: status, row: row, leaders: leaders, race: race,
     results: results, nextGame: nextGame, alumni: alumni, oldTitles: oldTitles, mock: mock, leaning: leaning, place: place, feet: feet, skills: skills };
   if (isBrowser) window.HR.CollegeStory = St;
   if (typeof module !== 'undefined' && module.exports) module.exports = St;

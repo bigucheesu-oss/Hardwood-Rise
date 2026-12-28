@@ -341,7 +341,7 @@
   function ensure(st) {
     if (!H || !st || !st.league) return null;
     var C = st.col;
-    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); if (!C.rp) reports(st, C); return C; }
+    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); if (!C.rp) reports(st, C); if (!C.dc) openBook(st, C); return C; }
     var S = st.season || 1, done = st.phase === 'offseason' && st.fo && st.fo.lastDraft && st.fo.lastDraft.s === S;   // an older save past its draft gets next season's world
     C = st.col = { v: MODEL, rng: hash('college:' + (st.player && st.player.name || '') + ':' + (st.rng >>> 0) + ':' + S), nid: 1, s: done ? S + 1 : S, s0: done ? S + 1 : S, w: 0, ph: 'season',
       sc: [], pl: [], hs: [], out: [], news: [], hist: [], rec: {}, ar: {}, sch: [], gm: [], por: [], mock: [], tr: null };
@@ -358,9 +358,41 @@
     if (done) C.wait = 1;            // it tips off with the next pro season
     genWatch(st, C);
     delete C._quiet;
-    catchUp(st, C); opening(C); reports(st, C);
+    catchUp(st, C); opening(C); reports(st, C); openBook(st, C);
     return C;
   }
+  // ------------------------------------------------------------------ v152: the draft book
+  // Every draft class stays on file, whatever happens to its players: C.dc[season] = [[pick, player id, name, position, team id,
+  // school (-1 none), stars x2 (null unknown), once he is gone: [seasons, All-Star picks, MVPs, titles]]], in the order they were called.
+  function everyPro(st, C) { var F = st.fo || {}, o = []; st.league.teams.map(function (t) { return t.roster; }).concat([F.pool || [], F.adds || [], C.ov || []]).forEach(function (L) { L.forEach(function (p) { if (p && p.id && !p.isMe) o.push(p); }); }); return o; }
+  function openBook(st, C) {   // once: a new league's young pros, or everything an older save still knows
+    var F = st.fo || {}, by = {}, seen = {}; C.dc = {};
+    var put = function (s, e) { if (seen[e[1]]) return; seen[e[1]] = 1; (by[s] = by[s] || []).push(e); };
+    if (F.lastDraft) F.lastDraft.picks.forEach(function (d) { put(F.lastDraft.s, bookLine(d)); });
+    var P = everyPro(st, C).filter(function (p) { return p.draft && p.draft.pick && p.draft.s != null; }), cls = {};
+    P.forEach(function (p) { (cls[p.draft.s] = cls[p.draft.s] || []).push(p); });
+    Object.keys(cls).forEach(function (s) { oneEach(st, +s, cls[s]); });
+    P.forEach(function (p) { if (p.draft.pick) put(p.draft.s, [p.draft.pick, p.id, p.name, p.pos, p.draft.team, lastSchool(p.col), p.col && p.col.s2 != null ? p.col.s2 : null]); });
+    (F.log || []).forEach(function (e) {   // picks who are out of the league already, as long as the transactions remember them
+      var m = e.k === 'draft' && e.pid && /^#(\d+) .*?: (.+) \(([A-Z]+), \d+ OVR/.exec(e.txt || ''); if (!m || seen[e.pid]) return;
+      var A = C.ar[e.pid]; put(e.s, [+m[1], e.pid, m[2], m[3], e.t[0], A ? lastSchool(A.c) : -1, A && A.c && A.c.s2 != null ? A.c.s2 : null]);
+    });
+    Object.keys(by).forEach(function (s) { C.dc[s] = by[s].sort(function (a, b) { return a[0] - b[0]; }); });
+  }
+  // The young pros a league starts with were each given a likely draft spot on their own, so several could share one. Nobody shares:
+  // the better player keeps the higher spot. Picks from a draft that was really held (they have a round), and yours, never move.
+  function oneEach(st, s, L) {
+    var used = {}, me = myPick(st, s), free = L.filter(function (p) { return !p.draft.round; }), best = function (p) { return Math.max(p.ovr || 0, p.pot || 0); }, at = 0, i;
+    if (me) used[me] = 1; L.forEach(function (p) { if (p.draft.round) used[p.draft.pick] = 1; });
+    free.sort(function (a, b) { return a.draft.pick - b.draft.pick || best(b) - best(a) || (a.id < b.id ? -1 : 1); });
+    var spots = free.map(function (p) { at = Math.max(at + 1, p.draft.pick); while (used[at]) at++; return at; });
+    for (i = spots.length - 1, at = 61; i >= 0; i--) { at = Math.min(at - 1, spots[i]); while (used[at]) at--; spots[i] = at; }   // a crowded class still ends at 60
+    free.forEach(function (p, j) { p.draft.pick = Math.max(0, spots[j]); if (!p.draft.pick) p.undrafted = 1; });
+  }
+  function myPick(st, s) { var d = !st.commish && st.player && st.player.draft; return s === 0 && d && d.pick ? d.pick : 0; }   // your class came in the summer before the first season
+  function bookLine(d) { return [d.pick, d.pid, d.name, d.pos, d.tid, d.u == null ? -1 : d.u, d.s2 == null ? null : d.s2]; }
+  function bookDraft(st, LD) { var C = st.col; if (C && C.dc) C.dc[LD.s] = LD.picks.map(bookLine); }
+  function bookFind(C, id) { for (var s in C.dc || {}) for (var i = 0; i < C.dc[s].length; i++) if (C.dc[s][i][1] === id) return { s: +s, e: C.dc[s][i] }; return null; }
   // v146: the pros who left college before their scouting report was kept get one, once: a new league's, and an older save's
   function reports(st, C) {
     if (!CS()) return; C.rp = 1;
@@ -1157,7 +1189,8 @@
   function trim(C) { var ids = Object.keys(C.ar); if (ids.length <= 700) return; ids.sort(function (a, b) { return C.ar[a].w - C.ar[b].w; }).slice(0, ids.length - 660).forEach(function (id) { delete C.ar[id]; }); }
   // called when a pro leaves the league (hall.js): his college story stays in the archive
   function proLeft(st, p, why) {
-    var C = st.col; if (!C || !p.col || why === 'overseas' && canReturn(p)) return;
+    var C = st.col, bk = C && bookFind(C, p.id); if (bk) bk.e[7] = [p.yrs || 0, p.as || 0, p.mvp || 0, p.rings || 0];
+    if (!C || !p.col || why === 'overseas' && canReturn(p)) return;
     var hon = (p.as || 0) + (p.mvp || 0) * 6 + (p.alg || 0) * 2 + (p.rings || 0) * 0.7, w = fame({ aw: p.col.aw }) + Math.min(12, hon) + (p.yrs || 0) * 0.15; if (w < 1.6) return;
     C.ar[p.id] = { n: p.name, p: p.pos, c: p.col, w: r1(w), no: p.number, pro: [p.yrs || 0, p.as || 0, p.mvp || 0, p.rings || 0, st.season] }; trim(C);
     var u = lastSchool(p.col); if (u >= 0 && hon >= 14 && C.sc[u].re.length < 30 && !C.sc[u].re.some(function (r) { return r[0] === p.id; })) { C.sc[u].re.push([p.id, p.name, p.number, st.season]); news(st, C, 'RETIRED NUMBER: ' + L_(u).name + ' honors ' + p.name + ' after a legendary pro career.', { k: 'legacy', id: p.id, u: u }); }
@@ -1295,11 +1328,11 @@
     P.forEach(function (p) { p.col.L.forEach(function (l) { var s2 = C.sc[l[1]]; REC.forEach(function (R) { var v = r1(l[R[2]] / l[3]); [s2.rec, C.rec].forEach(function (T, i) { if (!T[R[0]] || v > T[R[0]][0]) T[R[0]] = [v, p.name, p.id, l[0]].concat(i ? [l[1]] : []); }); }); }); });
   }
 
-  var College = { D: D, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, drafted: drafted, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; if (!C) return null; p.col = past(st, C, p); return report(st, p); },
+  var College = { D: D, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, drafted: drafted, bookDraft: bookDraft, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; if (!C) return null; p.col = past(st, C, p); return report(st, p); },
     STEPS: STEPS, REG: REG, CT: CT, CLS: CLS, CLS_S: CLS_S, NT_NAMES: NT_NAMES, REGIONS: REGIONS, AWARD: AWARD, WHY_TR: WHY_TR, REC: REC, STYLES: STYLES, KEYS: KEYS, PI: PI, LN: LN,
     GAME_MIN: GAME_MIN, OT_MIN: OT_MIN,
     _: { rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, encLook: encLook, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
-      rt: rt, genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, carry: carry, trend: trend, asP: asP, TL: TL, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
+      rt: rt, genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, carry: carry, trend: trend, asP: asP, TL: TL, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, everyPro: everyPro, myPick: myPick, bookFind: bookFind, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.College = College; }
   if (typeof module !== 'undefined' && module.exports) module.exports = College;
 })();

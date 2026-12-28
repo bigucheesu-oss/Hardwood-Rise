@@ -242,22 +242,38 @@
       ${pg.length ? sec('HIS PROGRESS', k.y === 1 && pg[0].c === 'hs' ? 'HIGH SCHOOL TO COLLEGE' : 'THIS SEASON') + `<div class="card flush"><table class="tbl cg-tbl cg-prg"><thead><tr><th class="l"></th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th></tr></thead><tbody>${pg.map(x => `<tr class="${x.c}"><td class="l">${x.l}</td>${x.v.map((v, i) => `<td class="n">${f1(v)}${i === 1 && x.d ? `<i class="${x.d > 0 ? 'up' : 'dn'}">${x.d > 0 ? '▲' : '▼'}${f1(Math.abs(x.d))}</i>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
       ${ho.length ? sec('HONORS') + `<div class="card cg-hon">${ho.map(h => `<div class="${h.c}"><b>${h.n > 1 ? h.n + '× ' : ''}${esc(h.name)}</b><small>${h.years.join(', ')}</small></div>`).join('')}</div>` : ''}
       ${col && col.L.length ? sec('COLLEGE STATISTICS') + `<div class="card flush">${lineTable(col, Q.kind === 'col' && c.ph === 'season' ? c.s : null)}</div>` : ''}
-      ${tl.length ? sec('HIS PATH') + `<div class="card cg-tl">${tl.map(x => `<div><i>${x.s == null ? '' : St.year(Math.floor(x.s))}</i><span>${esc(x.t)}</span></div>`).join('')}</div>` : ''}
+      ${tl.length ? sec('HIS PATH') + `<div class="card cg-tl">${tl.map(x => `<div><i>${x.s == null ? '' : St.year(Math.floor(x.s))}</i><span>${esc(x.t)}${x.cls != null ? btn('class:' + x.cls + '~' + esc(id), 'VIEW DRAFT', 'sm teal cg-vd') : ''}</span></div>`).join('')}</div>` : ''}
       ${hs ? sec('BACKGROUND') + `<div class="card cg-bg"><div><small>HOMETOWN</small><b>${esc(X.town(col.ct))}</b></div><div><small>HIGH SCHOOL</small><b>${esc(hs[0])}</b><em>${esc(St.place(hs))}</em></div>${hl ? `<div><small>SENIOR YEAR</small><b>${hl[0]} pts · ${hl[1]} reb · ${hl[2]} ast</b><em>${hl[3]} stl · ${hl[4]} blk · ${hl[5]}% FG</em></div>` : ''}${St.honoursHS(col.ha).length ? `<div><small>ACCOMPLISHMENTS</small><b>${esc(St.honoursHS(col.ha).join(', ').replace(/^./, m => m.toUpperCase()))}</b></div>` : ''}${k && k.y ? `<div><small>NIL THIS YEAR</small><b>${money(k.nl || 0)}</b></div>` : ''}</div>` : ''}
       ${tie.length ? sec('CONNECTIONS') + `<div class="card flush cg-al">${tie.map(t => `<button ${t.id && St.person(s, t.id) ? `data-cg="person:${esc(t.id)}"` : 'disabled'}><b>${esc(t.n)}</b><small>${esc(t.t)}${t.x ? ' · ' + esc(t.x) : ''}</small></button>`).join('')}</div>` : ''}
       ${Q.kind === 'pro' && Q.team ? btn('pro:' + id, 'PRO CARD', 'wide teal') : ''}`;
   }
 
+  // ------------------------------------------------------------------ v152: a draft class, years later. a = 'season~the player it was opened from'
+  const fame = v => [[v[2], '× MVP'], [v[1], '× All-Star'], [v[3], v[3] === 1 ? ' title' : ' titles']].filter(x => x[0]).slice(0, 2).map(x => x[0] + x[1]).join(' · ');
+  function draftClass(a) {
+    const i = a.indexOf('~'), s = +(i < 0 ? a : a.slice(0, i)), from = i < 0 ? '' : a.slice(i + 1), K = St.draftClass(st(), s); if (!K.picks.length && !K.und.length) return none('Nobody kept the books that year.');
+    const row = x => {
+      const by = U.teamById(x.tid), Q = x.me ? null : x.p ? { look: x.p.look } : St.person(st(), x.id), me = st().player, now = x.me ? U.teamById(me.teamId) : x.team, look = x.me ? me.look : Q && Q.look, no = x.me ? me.number : x.p ? x.p.number : Q && Q.no;
+      const h = x.p ? fame([0, x.p.as || 0, x.p.mvp || 0, x.p.rings || 0]) : x.end ? fame(x.end) : '', n = x.end && x.end[0];
+      const right = x.me ? `<b>YOU</b><small>${now ? esc(now.abbr) : ''}</small>` : x.p ? `<b>${x.p.ovr}</b><small>${x.team ? 'OVR · ' + esc(x.team.abbr) : 'FREE AGENT'}</small>` : `<small>OUT OF THE LEAGUE</small>${n ? `<small>${n} season${n === 1 ? '' : 's'}</small>` : ''}`;
+      return `<button class="cg-p cg-dcr ${x.id === from ? 'on' : ''}" ${x.me ? 'data-cg="me"' : Q ? `data-cg="person:${esc(x.id)}"` : 'disabled'}><span class="cg-n">${x.pick || '–'}</span>${by ? U.logo(by, 'sm') : ''}${look ? U.pfImg(look, U.kitOf(now || by || team(0), no), 'sm') : '<span class="pf sm"></span>'}
+        <span class="cg-pm"><b>${esc(x.name)}</b><small>${logo(x.u, 'xs')}${x.u >= 0 ? esc(L(x.u).short) + ' · ' : ''}${esc(x.pos)}</small>${h ? `<em>${h}</em>` : ''}</span><span class="cg-pv">${right}</span></button>`;
+    };
+    const list = p => `<div class="card flush cg-list">${p.map(row).join('')}</div>`, one = K.picks.filter(x => x.pick <= 30), two = K.picks.filter(x => x.pick > 30);
+    return sec(St.year(s) + ' DRAFT CLASS', 'WHERE THEY ARE NOW') + (one.length ? list(one) : '') + (two.length ? sec('SECOND ROUND') + list(two) : '') + (K.und.length ? sec('WENT UNDRAFTED', 'IN THE PROS NOW') + list(K.und) : '')
+      + (K.part ? '<p class="dim sm center">Some picks from this draft left the league before its records were kept.</p>' : '') + '<p class="dim sm center">The logo by the pick is the team that drafted him. Tap a player for his page.</p>';
+  }
+
   // ------------------------------------------------------------------ the screen
   function render(keep) {
     const p = stack[stack.length - 1], body = el.querySelector('.cg-body'), c = C(); if (!p) return;
-    let h; try { h = p.k === 'school' ? school(+p.a) : p.k === 'person' ? person(p.a) : p.k === 'comp' ? comp(p.a) : (P[p.k] || P.home)(); } catch (e) { console.error(e); h = none('Something went wrong here.'); }
+    let h; try { h = p.k === 'school' ? school(+p.a) : p.k === 'person' ? person(p.a) : p.k === 'comp' ? comp(p.a) : p.k === 'class' ? draftClass(p.a) : (P[p.k] || P.home)(); } catch (e) { console.error(e); h = none('Something went wrong here.'); }
     el.querySelector('.cg-st').textContent = St.year(c.s) + ' · ' + St.status(c);
     el.querySelectorAll('.cg-tabs button').forEach(b => b.classList.toggle('on', stack[0] && b.dataset.cg === 'go:' + stack[0].k));
     const on = el.querySelector('.cg-tabs .on'), tb = el.querySelector('.cg-tabs'); if (on && !keep) tb.scrollLeft = on.offsetLeft - tb.clientWidth / 2 + on.offsetWidth / 2;
-    const y = body.scrollTop, cx = body.querySelector('.cg-chips'), xs = cx ? cx.scrollLeft : 0; body.innerHTML = h; body.scrollTop = keep ? y : p.y || 0; const c2 = body.querySelector('.cg-chips'); if (c2 && keep) c2.scrollLeft = xs;
+    const y = body.scrollTop, cx = body.querySelector('.cg-chips'), xs = cx ? cx.scrollLeft : 0; body.innerHTML = h; body.scrollTop = keep ? y : p.y || 0; if (p.at) { p.at = 0; const on = body.querySelector('.cg-dcr.on'); if (on) body.scrollTop = Math.max(0, on.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.clientHeight - on.offsetHeight) / 2); } const c2 = body.querySelector('.cg-chips'); if (c2 && keep) c2.scrollLeft = xs;
   }
-  function push(k, a) { const b = el.querySelector('.cg-body'); if (stack.length) stack[stack.length - 1].y = b.scrollTop; stack.push({ k, a, y: 0 }); if (stack.length > 30) stack.splice(1, 1); render(); }
+  function push(k, a) { const b = el.querySelector('.cg-body'); if (stack.length) stack[stack.length - 1].y = b.scrollTop; stack.push({ k, a, y: 0, at: k === 'class' }); if (stack.length > 30) stack.splice(1, 1); render(); }
   function back() { if (stack.length > 1) { stack.pop(); render(); } else close(); }
   function act(a) {
     const i = a.indexOf(':'), k = i < 0 ? a : a.slice(0, i), v = i < 0 ? '' : a.slice(i + 1); U.tap();
@@ -266,7 +282,7 @@
     if (k === 'set') { const j = v.indexOf(':'), f = v.slice(0, j), x = v.slice(j + 1); F[f] = f === 'conf' ? (x === '' ? null : +x) : x; return render(true); }
     if (k === 'pro') return U.openCard(v); if (k === 'me') return U.openCard('me');
     if (k === 'comp' && stack.length && stack[stack.length - 1].k === 'comp') { stack[stack.length - 1] = { k, a: v, y: 0 }; return render(); }
-    if (k === 'school' || k === 'person' || k === 'comp') push(k, v);
+    if (k === 'school' || k === 'person' || k === 'comp' || k === 'class') push(k, v);
   }
   function open(page, arg) {
     if (!U || !st()) return false; if (!Co.tick(st())) return false; if (!el) Cm.fresh(); const n0 = el;

@@ -1402,6 +1402,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     cls.forEach(function (r) { r.undrafted = 1; r.draft = { s: S, pick: 0 }; F.pool.push(r); });   // nobody called their names: free agents, like every veteran on the market
     var Co = CO();
     if (Co) {
+      Co.bookDraft(st, F.lastDraft);                           // v152: the class stays on file for good
       Co.drafted(st, F.lastDraft.picks);                       // the college summer: transfers, the last recruits, coaches
       Co.comeBack(st).forEach(function (r) { F.pool.push(r); });   // undrafted in the last three years, better now, trying again
     }
