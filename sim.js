@@ -5002,8 +5002,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     rows.forEach(function (x) {
       x.wins = span > 0 ? clamp((x.pct - low) / span, 0, 1) : 0.5;
       x.score = (1 - AWARD_VOTE.alg) * x.imp + AWARD_VOTE.alg * x.wins * best;
-      x.mvp = (1 - AWARD_VOTE.mvp) * x.imp + AWARD_VOTE.mvp * x.wins * best;
     });
+    var more = mvpExtras(st, rows, pool);
+    rows.forEach(function (x) { x.mvp = mvpScore(x.imp, x.wins, more[x.id], best); });
     var race = rankAward(pool, 'mvp');
     if (AWARD_VOTE.seeds) {
       var clinched = {};
@@ -5013,13 +5014,35 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     // The MVP leads the All-League first team. The other fourteen places go by the All-League vote.
     var leaders = race.slice(0, 1).concat(rankAward(pool, 'score').filter(function (x) { return x !== race[0]; }));
-    return { rows: rows, min: min, leaders: leaders, race: race, best: best, low: low, span: span };
+    return { rows: rows, min: min, leaders: leaders, race: race, more: more, best: best, low: low, span: span };
   }
   // v92: team wins are part of the vote. A share of a player's score is his team's record (the best record in the league
   // is the whole share, the worst is none of it) and the rest is his own box score, measured against the best box score on
   // the ballot: 30% of the MVP vote and 10% of the All-League vote. And the MVP plays for a team that is in the playoffs
   // when the votes are counted: one of the top `seeds` of its conference, the places the play-in can't take away.
-  var AWARD_VOTE = { mvp: 0.3, alg: 0.1, seeds: 6 };
+  // v157 (Shine: "add plus minus, defence beyond stats"): `pm` and `def` are two more parts of the MVP vote (mvpExtras), and
+  // the box score is what is left: 50% box score, 30% team wins, 10% plus-minus, 10% defense.
+  var AWARD_VOTE = { mvp: 0.3, pm: 0.1, def: 0.1, alg: 0.1, seeds: 6 };
+  function mvpScore(imp, wins, more, best) {
+    var V = AWARD_VOTE; return (1 - V.mvp - V.pm - V.def) * imp + (V.mvp * wins + V.pm * more.pm + V.def * more.def) * best;
+  }
+  // how hard a man is to score on, steals and blocks left out (the box score has those): his better one of perimeter and
+  // interior defense, which is the job he gets, and some of the other one, for when he is switched off it
+  function guarding(a) { var p = +a.perD || 0, i = +a.intD || 0; return Math.max(p, i) * 0.7 + Math.min(p, i) * 0.3; }
+  // Plus-minus and defense for the MVP vote, by id, each -1 to 1: 1 is the best on the ballot, 0 is a man who changes nothing
+  // (an even plus-minus, the league's average defender), and below 0 costs him. Defense counts for the minutes he plays it.
+  function mvpExtras(st, rows, pool) {
+    var min = 0, sum = 0, topP = 0, topD = 0, out = {};
+    pool.forEach(function (x) { min += x.a.min || 0; sum += guarding(x.player.attrs) * (x.a.min || 0); });
+    var avg = min ? sum / min : 0;
+    function pm(x) {   // a season that began before there was plus-minus has it from the notes the Intangibles are read from
+      var c = x.player.im; return x.a.pm != null ? x.a.pm : c && c[0] === st.season && c[1] > 0 ? c[5] / c[1] : 0;
+    }
+    rows.forEach(function (x) { out[x.id] = { pm: pm(x), def: (guarding(x.player.attrs) - avg) * (x.a.min || 0) / 36 }; });
+    pool.forEach(function (x) { topP = Math.max(topP, out[x.id].pm); topD = Math.max(topD, out[x.id].def); });
+    rows.forEach(function (x) { var o = out[x.id]; o.pm = topP > 0 ? clamp(o.pm / topP, -1, 1) : 0; o.def = topD > 0 ? clamp(o.def / topD, -1, 1) : 0; });
+    return out;
+  }
   function statImpact(a) { return ImpactMod().impact(a); }
   function rankAward(list, key) {
     return list.slice().sort(function (a, b) { return b[key] - a[key] || b.a.g - a.a.g || (a.id < b.id ? -1 : 1); });
@@ -5033,7 +5056,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
   }
   // v143 (Shine: "just make it highest to lowest mvp ratings, like an actual best players list"): everybody's MVP rating, the
-  // number the MVP vote goes by (box score 70%, team wins 30%), best first. Two things the vote leaves to its rules are in
+  // number the MVP vote goes by (v157: box score, team wins, plus-minus and defense), best first. Two things the vote leaves to its rules are in
   // the number here, so that one list can hold everybody: a man short of the games minimum gets his share of it, and in the first EARLY
   // nights his last season fills in (his ratings, if he has none). After that it is the vote's own number.
   // The trophy also wants a top six team (AWARD_VOTE.seeds); a list of the best players doesn't.
@@ -5052,7 +5075,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var top = all.reduce(function (m, x) { return Math.max(m, x.was); }, 0), best = k * R.best + (1 - k) * top;
     return all.map(function (x) {
       var pct = x.t.w / Math.max(1, x.t.w + x.t.l), wins = 0.5 + ((R.span > 0 ? clamp((pct - R.low) / R.span, 0, 1) : 0.5) - 0.5) * k;
-      var v = (1 - AWARD_VOTE.mvp) * (k * x.in * (x.r ? x.r.imp : 0) + (1 - k) * x.was) + AWARD_VOTE.mvp * wins * best * (k * x.in + 1 - k);
+      var m = x.r ? R.more[x.id] : { pm: 0, def: 0 }, on = k * x.in, full = on + 1 - k;
+      var v = mvpScore(on * (x.r ? x.r.imp : 0) + (1 - k) * x.was, wins * full, { pm: m.pm * on, def: m.def * on }, best);
       return { id: x.id, v: Math.max(0, v), a: x.r ? x.r.a : null, w: x.t.w, l: x.t.l };
     }).sort(function (a, b) { return b.v - a.v; });
   }

@@ -394,7 +394,9 @@ window.HR = window.HR || {};
   function openMvpInfo() {
     modal({ title: 'MVP RATING', cls: 'om', buttons: [{ label: 'GOT IT', value: true, cls: 'gold' }],
       html: `<div class="ti-list">
-        <div class="ti"><b>WHAT IT IS</b><p>The number the MVP vote goes by: 70% his stats, 30% his team's wins. The best players are listed from the highest to the lowest.</p></div>
+        <div class="ti"><b>WHAT IT IS</b><p>The number the MVP vote goes by: 50% his stats, 30% his team's wins, 10% his plus-minus and 10% his defense. The best players are listed from the highest to the lowest.</p></div>
+        <div class="ti"><b>PLUS-MINUS</b><p>How his team does on the scoreboard while he is on the floor. Getting outscored with him out there costs him.</p></div>
+        <div class="ti"><b>DEFENSE</b><p>How hard he is to score on, inside and outside, over the minutes he plays. Steals and blocks are already in his stats. A below average defender loses points here.</p></div>
         <div class="ti"><b>GAMES MISSED</b><p>A player who has missed a lot of games gets less of it.</p></div>
         <div class="ti"><b>EARLY IN A SEASON</b><p>For the first 15 games, last season fills in. A player without one starts from his ratings.</p></div>
         <div class="ti"><b>THE TROPHY</b><p>The MVP also has to play for a top six team in his conference, so number 1 here doesn't always win it.</p></div></div>` });
