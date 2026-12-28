@@ -486,9 +486,10 @@
   // v140 stars together: the ball finds everybody who should have it. A star who hasn't had his part of the shots yet (the part
   // the plan gives him, sim.js shareOut) is due: more trips are drawn up for him, they look for him, and he looks for his own.
   // Without this the men who handle the ball kept it, and a great big man next to two of them hardly saw it. p.due: -0.7 to 0.9
-  var DUE_CALL = 1.6, DUE_PASS = 0.3, DUE_SHOT = 0.12, DUE_WAIT = 0.5;
+  var DUE_CALL = 1.6, DUE_PASS = 0.3, DUE_SHOT = 0.12, DUE_WAIT = 0.5, LEAD_GIVE = 0.24, LEAD_FEED = 0.16, LEAD_BACK = 0.1, LEAD_DRIVE = 0.3, LEAD_POST = 2.2, HUB_TRIPS = 0.6;
   MP._setDue = function (T) {
-    var m = this, plan = T.plan, on = plan && plan.stars && plan.stars.length >= 2 && plan.share, att = 0, sec = 0, rate = 0;
+    var m = this, plan = T.plan, on = plan && plan.share && (plan.stars && plan.stars.length >= 2 || T.p.some(function (p) { var r = plan.roles && plan.roles[p.id]; return r === 'maestro' || r === 'wall'; })),   // v149: and a team whose star isn't there to score
+      att = 0, sec = 0, rate = 0;
     var had = function (p) { return p.line.fga + 0.44 * p.line.fta; };
     T.fed = !!on; T.p.forEach(function (p) { p.due = 0; if (!on) return; att += had(p); sec += p.sec || 0; rate += (plan.share[p.id] || 0.1) / 5; });
     if (on) T.p.forEach(function (p) {
@@ -523,7 +524,12 @@
     } catch (e) { call = null; bring = null; }
     // v140 a star big man who hasn't had his part: a roll or a screen is only a chance at a touch, so they put him on the block
     if (T.fed && call && tgt.big && tgt.due > 0.15 && g(tgt.a, 'inside') >= 72 && !/post|elbow|pop|late/.test(call.id) && how !== 'push' && m.R() < tgt.due + 0.2) call = Object.assign({}, call, { id: 'post', name: 'Post-Up' });
-    var eng = m._engine(T);
+    // v149 the pass-first star isn't always the man with the best handle (a Point Forward, a Fulcrum, a wing next to a scoring point guard):
+    // if he can bring it up, he does on many trips, and the play starts with him
+    var hub = T.plan && T.plan.lead && T.p.filter(function (p) { return p.id === T.plan.lead && g(p.a, 'dribble') >= 64; })[0];
+    if (hub && (how === 'push' || m.R() >= HUB_TRIPS)) hub = null;
+    if (hub && bring) { bring = Object.assign({}, bring, { h: hub.id, to: null, how: 'call', iso: false }); }
+    var eng = hub || m._engine(T);
     m.off = { team: team, stage: how === 'push' ? 'push' : how === 'tip' ? 'advance' : 'advance', t: 0, call: call ? call.id : 'motion', callName: call ? call.name : 'Motion',
       target: tgt, engine: eng, bring: bring, iso: !!(bring && bring.how === 'iso'), signaled: false, screen: null, cutter: null, touches: 0 };
     m.teams[1 - team].p.forEach(function (d) { d.def = true; d.crash = false; d.post = false; }); T.p.forEach(function (p) { p.def = false; p.guardBall = false; p.crash = false; p.anchor = false; p.scr = false; p.post = false; });
@@ -878,12 +884,16 @@
     if (openLane) dev += 0.35 + 0.15 * slash;
     // v140 the trip is drawn up for another star who hasn't had his part yet: he runs it before he looks for his own (an open
     // lane is still an open lane, and with the clock running down it's anybody's)
+    // v149 a great passer puts it where he can shoot it right away: whoever catches it from him and has a look lets it go
+    if (m._ledBy(T, H)) mev += LEAD_FEED * clamp(1 - 1.4 * me.c, 0, 1);
     var tg = off.target, wait = T.fed && tg && tg !== H && sc > 7 ? clamp(DUE_WAIT * ((tg.due || 0) - Math.max(0, H.due || 0)), 0, 0.4) : 0;
     if (wait > 0) { mev -= wait * (wide ? 0.5 : 1); if (!openLane) dev -= wait; }
     // best pass
     var bp = m._bestPass(T, H), best = bp.p, bev = bp.ev;
     var passer = (g(H.a, 'pass') - 60) / 100 + clamp((trait(H.pl, 'compassion') - 55) / 200, -0.1, 0.15);
     bev += passer * 0.15 + 0.1 * tk(H, 'share');
+    // v149 a pass-first star looks for the others. His own shot is for when they're covered, or when he has hardly had one
+    if (m._leads(T, H)) { var give = clamp(LEAD_GIVE - 0.2 * (H.due || 0), 0.05, 0.4); mev -= give * (wide ? 0.6 : 1); if (!openLane) dev -= give * 0.7; bev += give * 0.4; }
     var nz = function () { return (m.R() - 0.5) * 0.14 * (1 - 0.6 * H.mind); };   // v107: how often he misreads what is there is his IQ
     // v58 work his man: a handle sizes him up for a better shot or a way to the rim (more against a weak defender)
     var wv = !lane && !beaten && !H.post && m._aiCtl(H) && m._aiMay(H) && slash > 0.15 ? 0.78 + 0.32 * slash + 0.22 * edgeM + 0.08 * tk(H, 'iso') + (sc > 10 ? 0.05 : -0.1) - wait : -1;
@@ -947,9 +957,12 @@
       if (w > bw) { bw = w; best = q; }
     });
     if (!best) return false;
-    if (m.R() > clamp(0.25 + (g(H.a, 'pass') - 55) / 80 + bw * 0.12 + (n - 1) * 0.15, 0.1, 0.9) * tm(H, 'finish', 1.4, 0.4) * tm(H, 'share', 0.8, 1.25)) return false;
+    if (m.R() > clamp(0.25 + (g(H.a, 'pass') - 55) / 80 + bw * 0.12 + (n - 1) * 0.15 + (m._leads(T, H) ? 0.2 : 0), 0.1, 0.9) * tm(H, 'finish', 1.4, 0.4) * tm(H, 'share', 0.8, 1.25)) return false;
     H.drive = null; m._passTo(H, best, 'kick'); return true;
   };
+  // v149 the pass-first star of this team (not when it's you with the ball: then it's your call), and a man who just got it from him
+  MP._leads = function (T, p) { return !!(T.plan && T.plan.lead === p.id && !(p.isMe && !this.autoMe)); };
+  MP._ledBy = function (T, p) { return !!(T.plan && T.plan.lead && p.from && p.from.id === T.plan.lead && this.time - p.fromT < 1.6 && !(p.isMe && !this.autoMe)); };
   MP._bestPass = function (T, H) {
     var m = this, off = m.off, best = null, bev = -1, raw = null, rev = -1;
     T.p.forEach(function (p) {
@@ -958,6 +971,7 @@
       var pe = m._shotEV(p, 0.25), e = pe.ev * 0.9 - (pe.three ? Math.max(0, 72 - g(p.a, 'three')) * 0.012 : 0) +
         (p === off.target && off.touches < 2 ? 0.12 : 0) + DUE_PASS * (p.due || 0) * (p === off.target ? 2.2 : 1) + (p.cutT > 0 ? 0.12 : 0) + (p.isMe && m.user.call > 0 ? 0.25 : 0) + (p.ask && (p.ask.yes || m._yours(H)) ? 0.06 + 0.16 * p.ask.w : 0) +
         (off.rollTo === p && m.time < off.rollUntil && !(m._beaten(H, m._defOf(H), T.s * HX) && m._driveLane(H, T.s * HX)) ? 0.22 : 0);
+      if (T.plan && T.plan.lead === p.id && m.shot > 8) e += LEAD_BACK;   // v149 with nothing there it goes back to the man who runs it
       if (p.post) e = Math.max(e, (p.sealT ? 1.1 : 0.95) + (g(p.a, 'inside') - 70) / 100);   // v123 he only holds it a moment: now is when to give it to him
       if (pe.three && pe.c < 0.1 && g(p.a, 'three') >= 74) e += 0.1 + (pe.c < 0.05 ? 0.06 : 0);   // v58 the open shooter gets it
       // v93 open is how much room he will have when it gets there, not that nobody is touching him now: the man with the most
@@ -989,7 +1003,7 @@
     if ((caught || lane) && m.R() < (caught && lane ? 0.95 : caught ? 0.75 : 0.55 + 0.3 * m._slashOf(H))) { m._startDrive(T, H); H.drive.pnr = S.by; return; }
     if (caught && lane) off.rollUntil = m.time;   // (and he didn't go: he still isn't looking to dump it off)
     var shooter = me.three ? g(H.a, 'three') >= 78 : g(H.a, 'mid') >= 66;
-    if (shooter && me.c < 0.35 && m.R() < 0.6) { H.src = 'pullup'; m._shoot(H, me, me.three ? undefined : 'jumper'); return; }
+    if (shooter && me.c < 0.35 && m.R() < (m._leads(T, H) ? 0.35 : 0.6)) { H.src = 'pullup'; m._shoot(H, me, me.three ? undefined : 'jumper'); return; }
     H.think = clamp(0.25 - 0.2 * H.mind, 0.05, 0.45);   // read it next: the pass to the roller is weighted up for a moment
   };
   // v11.10 the play failed. A role player swings it to the engine; a scorer/star (or a big handle) makes something happen
@@ -998,7 +1012,7 @@
     var m = this, off = m.off, C = m.coach, plan = T.plan, role = plan && plan.roles ? plan.roles[H.id] : null, eng = off.engine;
     var fixing = off.fix === H; off.fix = null;
     var maker = role === 'star' || role === 'costar' || role === 'scorer' || role === 'slasher' || g(H.a, 'dribble') >= 80 || (tv(H, 'iso') >= 72 && g(H.a, 'dribble') >= 70);   // v26: a player who loves the iso
-    var runner = H === eng || role === 'creator' || (plan && plan.info && plan.info[H.id] && /playmaker|playshooter/.test(plan.info[H.id].ty && plan.info[H.id].ty.type || ''));
+    var runner = H === eng || role === 'creator' || role === 'maestro' || (plan && plan.info && plan.info[H.id] && /playmaker|playshooter/.test(plan.info[H.id].ty && plan.info[H.id].ty.type || ''));
     off.resets = (off.resets || 0) + 1;
     // a role player gives it to the engine, or to the best playmaker he can reach; whoever gets it sorts the play out (off.fix)
     if (!runner && !maker && !fixing) {
@@ -1007,7 +1021,7 @@
         var pv = -1;
         T.p.forEach(function (q) {
           if (q === H || q.act || !m._laneClear(H, q) || dist(H, q) > 12) return;
-          var qr = plan && plan.roles ? plan.roles[q.id] : null, v = g(q.a, 'pass') * 0.5 + g(q.a, 'dribble') * 0.5 + (qr === 'creator' || qr === 'star' ? 12 : qr === 'costar' ? 6 : 0);
+          var qr = plan && plan.roles ? plan.roles[q.id] : null, v = g(q.a, 'pass') * 0.5 + g(q.a, 'dribble') * 0.5 + (qr === 'maestro' ? 18 : qr === 'creator' || qr === 'star' ? 12 : qr === 'costar' ? 6 : 0);
           if (v > pv && v >= 70) { pv = v; pm = q; }
         });
       }
@@ -1222,8 +1236,9 @@
       H.drive = null;
       // v11.8 a big standing right there at the rim: dump it off / kick it to whoever's open instead of forcing it
       var fe = m._shotEV(H, 0);
-      if (fe.c >= 0.75 && m.shot > 3 && !dr.atkHelp && m.R() < 0.6 * tm(H, 'finish', 1.4, 0.3)) {
-        var dump = null, dq = 0.2;
+      var ld = m._leads(T, H);
+      if (fe.c >= (ld ? 0.4 : 0.75) && m.shot > (ld ? 1.5 : 3) && !dr.atkHelp && m.R() < (ld ? 0.9 : 0.6 * tm(H, 'finish', 1.4, 0.3))) {
+        var dump = null, dq = ld ? 0.4 : 0.2;
         T.p.forEach(function (q) { if (!m._giveOk(T, H, q)) return; var qe = m._shotEV(q, 0.25); if (qe.c < dq) { dq = qe.c; dump = q; } });
         if (dump) { m._passTo(H, dump, 'kick'); return; }
       }
@@ -3788,7 +3803,7 @@
       face: 0.12 + 0.6 * dr + 0.4 * md, kick: 0.25 };
     if (d) { var em = m._muscle(H, d); w.drop += 0.45 * em; w.hook += 0.2 * em; if (em < 0) { w.face -= 0.35 * em; w.fade -= 0.25 * em; w.kick -= 0.3 * em; } }   // v90 over a weaker man he goes through him, against a stronger one he goes away from him or gives it up
     w.hook *= tm(H, 'hook', 0.2, 1.9); w.drop *= tm(H, 'dropstep', 0.2, 1.9); w.spin *= tm(H, 'postSpin', 0.2, 2);
-    w.fade *= tm(H, 'postFade', 0.2, 2.2); w.face *= tm(H, 'faceUp', 0.2, 2.2); w.kick *= tm(H, 'share', 0.6, 1.5);
+    w.fade *= tm(H, 'postFade', 0.2, 2.2); w.face *= tm(H, 'faceUp', 0.2, 2.2); w.kick *= tm(H, 'share', 0.6, 1.5); if (m._leads(T, H)) w.kick = (w.kick + 0.5) * LEAD_POST;   // v149 out of the post he finds people
     Object.keys(w).forEach(function (k) { w[k] = Math.max(0.02, w[k]); });
     if (dh > 4.4) { w.hook *= 0.3; w.fade *= 1.6; w.face *= 1.4; }
     if (m.shot < 2.5) { w.face *= 0.2; w.kick *= 0.4; }
@@ -6099,7 +6114,7 @@
       var a = m._manOf(d); if (a && a !== H && dist(d, a) > 1.8 && (way || dist(d, H) < 3.4) && t < bt) { bt = t; by = d; }
     });
     // (measured over a few thousand drives into help: what they are worth, in the same points as _passWorth, runs from about 0.8 to 1.3)
-    var v = 0.38 + 1.8 * clamp(0.6 + (fin - 60) * 0.0075, 0.3, 0.93) * (1 - 0.36 * Math.min(1.5, c)) + 0.08 * tk(H, 'finish') - 0.08 * tk(H, 'share');
+    var v = 0.38 + 1.8 * clamp(0.6 + (fin - 60) * 0.0075, 0.3, 0.93) * (1 - 0.36 * Math.min(1.5, c)) + 0.08 * tk(H, 'finish') - 0.08 * tk(H, 'share') - (m._leads(m.teams[H.team], H) ? LEAD_DRIVE : 0);   // v149: a pass-first star drives to find somebody
     return (H.drvR = { t: m.time, by: by, v: v, c: c, easy: !by || v > 1.1 || dist(by, H) > 1.5 && m._beaten(H, d0, hx) && m._driveLane(H, hx) });
   };
   // is q open, now and when it gets there: a shooter needs room to let it go, a man at the rim needs less
@@ -6372,7 +6387,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
   //   the shift a step or two from his spot to where the ball can reach him with the most room, never on top of a teammate; then back to his spot
   //   the ball  a computer ballhandler hears it after his own delay (IQ), and looks at him sooner and with more trust, the more so the better he is.
   //             Never a covered man. When it is your ball, his bubble says so, and it is your call
-  var ASK_R = { star: 0.3, costar: 0.22, scorer: 0.22, sixth: 0.18, creator: 0.12, postb: 0.12, slasher: 0.08 };
+  var ASK_R = { star: 0.3, costar: 0.22, scorer: 0.22, sixth: 0.18, creator: 0.12, postb: 0.12, slasher: 0.08, maestro: 0.08, wall: 0.1 };
   MP._wants = function (T, p) {
     var m = this, off = m.off, hx = T.s * HX, R = T.plan && T.plan.roles ? T.plan.roles[p.id] : null, top = 0;
     var can = function (q) { return Math.max(m._createOf(q), dHoop(q, hx) > 5.5 ? g(q.a, 'three') - 4 : g(q.a, 'inside') - 2); };

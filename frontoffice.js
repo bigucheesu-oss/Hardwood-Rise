@@ -440,7 +440,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // after each of your games (called by sim.applyResult)
   var ROLE_KEYS = {
     star: function (L) { return L.pts >= 18; }, costar: function (L) { return L.pts >= 15; }, scorer: function (L) { return L.pts >= 13; },
-    sixth: function (L) { return L.pts >= 11; }, creator: function (L) { return L.ast >= 6; }, sniper: function (L) { return L.tpm >= 2; },
+    sixth: function (L) { return L.pts >= 11; }, creator: function (L) { return L.ast >= 6; }, maestro: function (L) { return L.ast >= 8; }, wall: function (L) { return (L.stl || 0) + (L.blk || 0) >= 2; }, sniper: function (L) { return L.tpm >= 2; },
     spacer: function (L) { return L.tpa >= 3; }, slasher: function (L) { return L.fga >= 8 && L.pts >= 10; }, roller: function (L) { return L.reb >= 6; },
     postb: function (L) { return L.pts >= 10; }, popper: function (L) { return L.tpa >= 2; }, stopper: function (L) { return (L.stl || 0) + (L.blk || 0) >= 2; },
     anchor: function (L) { return (L.blk || 0) >= 2 || L.reb >= 8; }, board: function (L) { return L.reb >= 8; }, glue: function (L) { return L.ast + L.reb + (L.stl || 0) >= 9; }

@@ -183,6 +183,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     stopper: { label: 'Perimeter Stopper', spot: 'arc', use: 0.7, note: 'on the floor for defence; parks in the corner on offense' },
     anchor: { label: 'Rim Protector', spot: 'paint', use: 0.7, note: 'on the floor for defence; screens and crashes the glass' },
     board: { label: 'Glass Cleaner', spot: 'paint', use: 0.75, note: 'crashes the offensive glass for second chances' },
+    // v149: stars who don't have to score to run a game or to win it (sim.js, `way`)
+    maestro: { label: 'Pass-First Star', spot: 'ball', use: 0.85, note: 'runs the offense and makes everybody else better' },
+    wall: { label: 'Defensive Star', spot: 'arc', use: 1.15, note: "takes the other team's best away, and scores when it comes to him" },
     glue: { label: 'Glue Guy', spot: 'arc', use: 0.8, note: 'makes the extra pass and does the little things' }
   };
   // v140 (Shine: "bosh got better defensively because he knew his new role ... a super team retains the super with the ball
@@ -196,6 +199,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     lead: { label: 'Playmaker', does: 'sets the others up', of: function (a) { return 0.65 * g(a, 'pass') + 0.35 * g(a, 'dribble'); } },
     space: { label: 'Floor Spacer', does: 'stretches the floor', of: function (a) { return g(a, 'three'); } }
   };
+  var WAY_STAR = 80;   // from here on (his ratings) he is a star of his kind and not a role player with a specialty
   var STOPS = 3, TAKEN = 10, STAR_POW = 0.45, STAR_OVR = 86;
   // how much of a star scorer he is: 0 for a good starter, about 1 for one of the best in the league
   function starPow(score) { return clamp((score - 82) / 10, 0, 1.2); }
@@ -231,7 +235,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // 1. the star(s): best offensive players among the four best, star badges count
     // a star whose real value is defence is not the go-to scorer: the offense goes to the best scorer instead
     // v24: a coach leans toward a player he trusts (me.trust -1..1, league players' cr -100..100), a little
-    var cands = rot.slice(0, 4).map(function (p) { var x = info[p.id]; return { p: p, v: x.ov + (p.superstar ? 2 : 0) + (p.star ? 1.5 : 0) - Math.max(0, x.s.def - x.ty.best - 1) * 0.8 + (p.isMe ? (p.trust || 0) : p.cr != null ? Math.max(-1, Math.min(1, p.cr / 100)) : 0) * 2.5 }; })
+    // v149: a star who passes first or wins it on defence has a role of his own (maestro, wall). The shots go to the scorers next to him
+    var starts = function (p) { var q = p.pos || p.position; return !rot.slice(0, rot.indexOf(p)).some(function (x) { return (x.pos || x.position) === q; }); };
+    var special = rot.slice(0, 8).filter(function (p) { return p.way && !p.isMe && (p.ovr || 0) - (p.ib || 0) >= WAY_STAR && starts(p); });
+    var maker = special.filter(function (p) { return p.way === 'pass'; }).sort(function (a, b) { return info[b.id].s.play - info[a.id].s.play; })[0] || null;
+    var walls = special.filter(function (p) { return p.way === 'stop'; }), plain = rot.filter(function (p) { return p !== maker && walls.indexOf(p) < 0; });
+    var cands = plain.slice(0, maker || walls.length ? 3 : 4).map(function (p) { var x = info[p.id]; return { p: p, v: x.ov + (p.superstar ? 2 : 0) + (p.star ? 1.5 : 0) - Math.max(0, x.s.def - x.ty.best - 1) * 0.8 + (p.isMe ? (p.trust || 0) : p.cr != null ? Math.max(-1, Math.min(1, p.cr / 100)) : 0) * 2.5 }; })
       .sort(function (a, b) { return b.v - a.v; });
     var A = cands[0] && cands[0].p, B = null;
     if (cands[1]) {
@@ -240,7 +249,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (info[c.id].ov >= info[A.id].ov - room && (c.star || c.superstar) && info[c.id].ov >= 72 && cands[1].v >= cands[0].v - room - 0.5) B = c;
     }
     // v140: everybody who would carry a team of his own is a star here too, however many of them there are
-    var stars = cands.map(function (x) { return x.p; }).concat(rot.slice(4, 8)).filter(function (p) { var w = starPow(info[p.id].s.score); return w >= STAR_POW || (w > 0.15 && (p.ovr || 0) - (p.ib || 0) >= STAR_OVR); });
+    var stars = cands.map(function (x) { return x.p; }).concat(plain.slice(maker || walls.length ? 3 : 4, 8)).filter(function (p) { var w = starPow(info[p.id].s.score); return w >= STAR_POW || (w > 0.15 && (p.ovr || 0) - (p.ib || 0) >= STAR_OVR); });
     if (stars.length < 2) stars = [];
     if (!B && stars.length) B = stars.filter(function (p) { return p !== A; })[0];
     var offs = rot.slice(0, 8).map(function (p) { return info[p.id].ov; }), med = median(offs);
@@ -259,7 +268,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       } else sid = 'dual';
       if (sid === 'pop') { if (info[B.id].ty.type === 'stretch' && info[A.id].ty.type !== 'stretch') { /* keep */ } }
     } else sid = SOLO_SCHEME[tA] || 'iso';
-    var S = SCHEMES[sid];
+    var S0 = SCHEMES[sid], S = S0;
+    if (maker && stars.length < 3) {   // everything starts with him. The scorers keep the shots their own scheme gives them
+      sid = info[maker.id].s.big ? 'hub' : 'pointgod';
+      S = Object.assign({}, SCHEMES[sid], { cap: Math.max(SCHEMES[sid].cap, S0.cap), use: S0.use });
+    }
     // star duos are named by who the two stars are (the plays stay the same): two guards, two wings, guard + wing,
     // a guard or wing with a big, or two bigs
     if (B) {
@@ -267,7 +280,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var pair = [slot(A), slot(B)].sort().join('+');
       var DUO = { 'guard+guard': 'Stellar Backcourt', 'wing+wing': 'Twin Wings', 'guard+wing': 'Dynamic Duo',
         'big+guard': 'Inside-Outside Duo', 'big+wing': 'Inside-Outside Duo', 'big+big': 'Twin Towers' };
-      if (DUO[pair]) S = Object.assign({}, S, { name: DUO[pair] });
+      if (DUO[pair] && !(maker && stars.length < 3)) S = Object.assign({}, S, { name: DUO[pair] });
       stars = [A, B].concat(stars.filter(function (p) { return p !== A && p !== B; }));
       if (stars.length >= 3) S = Object.assign({}, S, { name: stars.length === 3 ? 'Big Three' : 'Superteam',
         desc: '{all} share the ball: whoever has the best matchup takes it. Each of them has a job on top of the scoring, so nobody has to do it all.' });
@@ -277,12 +290,14 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // 3. roles for everyone in the rotation
     var roles = {}, focal = B && stars.length ? stars : [A, B].filter(Boolean), jobs = focal.length >= 2 ? starJobs(focal, info) : {};
     focal.forEach(function (p, i) { roles[p.id] = i === 0 ? 'star' : 'costar'; });
+    special.forEach(function (p) { if (p.way === 'pass' && !roles[p.id]) roles[p.id] = 'creator'; });
+    if (maker) roles[maker.id] = 'maestro'; walls.forEach(function (p) { roles[p.id] = 'wall'; });
     var others = rot.filter(function (p) { return !roles[p.id]; });
     var starPlays = focal.some(function (p) { var t = info[p.id].ty.type; return t === 'playmaker' || t === 'playshooter' || t === 'hub'; });
     // the best passer runs the show if the stars don't
     var cr = others.filter(function (p) { return info[p.id].s.play >= 70 && !info[p.id].s.big; })
       .sort(function (a, b) { return info[b.id].s.play - info[a.id].s.play; })[0];
-    if (cr && (!starPlays || info[cr.id].s.play >= 80)) roles[cr.id] = 'creator';
+    if (cr && !maker && (!starPlays || info[cr.id].s.play >= 80)) roles[cr.id] = 'creator';
     // reliable non-star scorers
     var startIds = {}; rot.slice(0, 5).forEach(function (p) { startIds[p.id] = 1; });
     var scMed = median(rot.slice(0, 8).map(function (p) { return info[p.id].s.score; }));
@@ -310,24 +325,25 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       // v139: the same for everybody who isn't one of the stars: a well-rounded wing who doesn't fit a box is still one of
       // the best scorers they have
       var defFirst = r === 'stopper' || r === 'anchor' || r === 'board';
-      if (r !== 'star' && r !== 'costar') use[p.id] = Math.max(use[p.id], defFirst ? Math.min(1.05, 0.65 + (info[p.id].s.score - 70) * 0.028) : Math.min(1.25, 0.65 + (info[p.id].s.score - 70) * 0.033));
+      if (r === 'maestro' || r === 'wall') use[p.id] = clamp(ROLES[r].use + (info[p.id].s.score - 82) * 0.025, ROLES[r].use - 0.15, ROLES[r].use + (r === 'wall' ? 0.1 : 0.05));   // v149
+      else if (r !== 'star' && r !== 'costar') use[p.id] = Math.max(use[p.id], defFirst ? Math.min(1.05, 0.65 + (info[p.id].s.score - 70) * 0.028) : Math.min(1.25, 0.65 + (info[p.id].s.score - 70) * 0.033));
     });
     rest.forEach(function (p) { use[p.id] = 0.9; });
 
     // 5. fit: does the cast suit the plan?
-    var fit = fitOf(sid, A, B, rot, roles, info, focal.length);
+    var fit = fitOf(sid, maker || A, B, rot, roles, info, focal.length, maker, walls);
 
     var plan = {
       schemeId: sid, scheme: S, style: styleId, flavor: flav, crash: (S.crash || 0) + (styleId === 'grit' || styleId === 'towers' ? 0.5 : 0),
       pace: S.pace * (flav && styleId === 'run' ? 1.01 : 1),
-      cap: S.cap, goTo: A ? A.id : null, coStar: B ? B.id : null, stars: focal.length >= 2 ? focal.map(function (p) { return p.id; }) : [], jobs: jobs, roles: roles, use: use, info: info, rotation: rot, fit: fit
+      cap: S.cap, goTo: A ? A.id : null, lead: maker ? maker.id : null, coStar: B ? B.id : null, stars: focal.length >= 2 ? focal.map(function (p) { return p.id; }) : [], jobs: jobs, roles: roles, use: use, info: info, rotation: rot, fit: fit
     };
     plan.playMix = playMix(plan);
     plan.view = viewOf(plan, opts);
     return plan;
   }
 
-  function fitOf(sid, A, B, rot, roles, info, n) {
+  function fitOf(sid, A, B, rot, roles, info, n, maker, walls) {
     var top = rot.slice(0, 8), score = 70, notes = [];
     var shooters = top.filter(function (p) { return roles[p.id] !== 'star' && roles[p.id] !== 'costar' && info[p.id].s.spot >= 74; }).length;
     var handler = top.some(function (p) { return info[p.id].s.play >= 74; });
@@ -356,6 +372,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     if (B) { score += 5; notes.unshift((n >= 3 ? n >= 4 ? 'A whole team of stars' : 'Three stars' : 'Two stars') + ' to share the load'); }
     if (sid === 'iso' && A && info[A.id].s.create >= 88) score += 3;
+    // v149: they are worth the most next to people who can score
+    if (maker) { score += 6; notes.unshift(lastOf(maker) === 'you' ? 'You make everybody better' : lastOf(maker) + ' makes everybody better'); }
+    if (walls && walls.length) { score += 5; notes.unshift(lastOf(walls[0]) + (walls.length > 1 ? ' and ' + lastOf(walls[1]) + ' anchor' : ' anchors') + ' the defence'); }
     score = clamp(Math.round(score), 40, 98);
     return { score: score, label: score >= 85 ? 'Great fit' : score >= 74 ? 'Good fit' : score >= 62 ? 'Decent fit' : 'Awkward fit', notes: notes.slice(0, 3) };
   }
@@ -368,12 +387,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var f = function (v, lo, span) { return clamp((v - lo) / span, 0, 2.5); };
     switch (playId) {
       case 'iso': return (focal || r === 'scorer' || r === 'sixth') && canIso(plan, x.p) ? f(s.create, 66, 14) * (t === 'iso' ? 1.6 : 1) : 0.02;
-      case 'pnr': return s.big ? 0.05 : f(Math.max(s.play, s.drive, s.pull), 64, 14) * (r === 'creator' || (focal && t !== 'sniper') ? 1.6 : 0.6);
+      case 'pnr': return s.big ? 0.05 : f(Math.max(s.play, s.drive, s.pull), 64, 14) * (r === 'creator' || r === 'maestro' || (focal && t !== 'sniper') ? 1.6 : 0.6);
       case 'roll': return s.big ? f(s.roll, 60, 12) * (r === 'roller' || t === 'roller' ? 1.6 : 1) : 0;
       case 'pop': return s.big ? f(s.spot, 62, 10) * (t === 'stretch' || r === 'popper' ? 1.8 : 0.6) : 0;
       case 'floppy': return s.big ? 0 : f(s.spot, 64, 10) * (t === 'sniper' || t === 'playshooter' || r === 'sniper' ? 1.8 : 0.7);
       case 'dho': return s.big ? 0.05 : f(Math.max(s.spot, s.drive), 64, 12);
-      case 'kick': return focal && t !== 'sniper' ? 0.15 : f(s.spot, 56, 12) * (r === 'spacer' || r === 'sniper' || r === 'stopper' || r === 'glue' ? 1.5 : 1);
+      case 'kick': return focal && t !== 'sniper' ? 0.15 : f(s.spot, 56, 12) * (r === 'spacer' || r === 'sniper' || r === 'stopper' || r === 'wall' || r === 'glue' ? 1.5 : 1);
       case 'post': return f(s.post, 62, 10) * (s.big ? (t === 'post' || r === 'postb' ? 1.7 : 1) : 0.25);
       case 'cut': return f(Math.max(s.drive, s.roll), 58, 14) * (r === 'slasher' || r === 'roller' || r === 'glue' ? 1.4 : 0.8);
       case 'elbow': return s.big ? f(0.5 * s.pass + 0.5 * g(x.p.attrs, 'mid'), 58, 12) * (t === 'hub' ? 1.8 : 1) : f(g(x.p.attrs, 'mid'), 66, 14) * 0.5;
@@ -452,8 +471,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return wpick(R, c, function (p) {
       var x = plan.info[p.id], r = plan.roles[p.id]; if (!x) return 0.1;
       var s = x.s;
-      if (kind === 'handler') return Math.pow(Math.max(1, s.play - 45), 2) * (r === 'creator' ? 2 : (r === 'star' || r === 'costar') && (x.ty.type === 'playmaker' || x.ty.type === 'playshooter' || x.ty.type === 'hub') ? 2.5 : 1);
-      if (kind === 'driver') return Math.pow(Math.max(1, Math.max(s.drive, s.create, s.play) - 45), 2) * (r === 'star' || r === 'costar' ? 2.2 : r === 'creator' || r === 'slasher' ? 1.4 : 1);
+      if (kind === 'handler') return Math.pow(Math.max(1, s.play - 45), 2) * (r === 'maestro' ? 4 : r === 'creator' ? 2 : (r === 'star' || r === 'costar') && (x.ty.type === 'playmaker' || x.ty.type === 'playshooter' || x.ty.type === 'hub') ? 2.5 : 1);
+      if (kind === 'driver') return Math.pow(Math.max(1, Math.max(s.drive, s.create, s.play) - 45), 2) * (r === 'maestro' ? 3 : r === 'star' || r === 'costar' ? 2.2 : r === 'creator' || r === 'slasher' ? 1.4 : 1);
       if (kind === 'screener') return s.big ? Math.pow(Math.max(1, Math.max(s.roll, s.post, s.spot) - 40), 2) : 4;
       return 1;
     });
@@ -537,7 +556,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function viewOf(plan, opts) {
     var info = plan.info, A = plan.goTo && info[plan.goTo] ? info[plan.goTo].p : null, B = plan.coStar && info[plan.coStar] ? info[plan.coStar].p : null;
     var nm = function (p) { return p ? (p.isMe ? 'you' : lastOf(p)) : ''; };
+    var M = plan.lead && info[plan.lead] ? info[plan.lead].p : null;
     var S_ = (plan.stars && plan.stars.length ? plan.stars.map(function (id) { return info[id].p; }) : [A, B]).filter(Boolean), names = S_.map(nm);
+    if (M) { S_ = [M].concat(S_); if (plan.stars.length < 3) A = M; }
     var desc = fill(plan.scheme.desc, { A: nm(A), B: nm(B), As: poss(nm(A)), all: names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] });
     desc = desc.charAt(0).toUpperCase() + desc.slice(1);
     var builtAround = S_.map(function (p) {
@@ -608,7 +629,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // ------------------------------------------------------------------ cache
   var CACHE = {}, CN = 0;
   function sig(list, style) {
-    return (style || '') + '|' + list.map(function (p) { var a = p.attrs || {}; return p.id + ':' + ((p.ovr || 0) - (p.ib || 0)) + ':' + eye(p) + ':' + ((a.three || 0) + (a.pass || 0) + (a.layup || 0) + (a.inside || 0) + (a.dribble || 0) + (a.dunk || 0)) + (p.trust ? ':' + Math.round(p.trust * 8) : p.cr ? ':' + Math.round(p.cr / 12) : ''); }).join(',');
+    return (style || '') + '|' + list.map(function (p) { var a = p.attrs || {}; return p.id + ':' + (p.way || '') + ((p.ovr || 0) - (p.ib || 0)) + ':' + eye(p) + ':' + ((a.three || 0) + (a.pass || 0) + (a.layup || 0) + (a.inside || 0) + (a.dribble || 0) + (a.dunk || 0)) + (p.trust ? ':' + Math.round(p.trust * 8) : p.cr ? ':' + Math.round(p.cr / 12) : ''); }).join(',');
   }
   // team: league team object; roster: list to analyze (defaults to team.roster)
   function planFor(team, roster) {
@@ -646,7 +667,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function engineScore(plan, p) {
     var x = plan && plan.info[p.id], a = p.attrs || {}, s = x ? x.s : profile(p), r = plan ? plan.roles[p.id] : null, t = x ? x.ty.type : null;
     var dr = g(a, 'dribble'), v = 0.55 * dr + 0.45 * g(a, 'pass') + (POS_BRING[p.pos || p.position] || 0);
-    if (r === 'creator') v += 8;
+    if (r === 'creator') v += 8; else if (r === 'maestro') v += s.big ? 8 : 16;
     if ((r === 'star' || r === 'costar') && (t === 'playmaker' || t === 'playshooter' || t === 'iso')) v += 6;
     if (s.big) v -= 14;
     if (dr < 70) v -= (70 - dr) * 1.5 + 8;
@@ -735,7 +756,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   var Coach = { analyze: analyze, planFor: planFor, call: call, phrase: phrase, fitBonus: fitBonus, profile: profile, typeOf: typeOf,
     mySitMult: mySitMult, myCallText: myCallText, oppSitMult: oppSitMult, bringUp: bringUp, engineOf: engineOf, isoKeep: isoKeep,
-    JOBS: JOBS, starPow: starPow, TYPES: TYPES, SCHEMES: SCHEMES, PLAYS: PLAYS, ROLES: ROLES, STYLE_FLAVOR: STYLE_FLAVOR };
+    JOBS: JOBS, WAY_STAR: WAY_STAR, starPow: starPow, TYPES: TYPES, SCHEMES: SCHEMES, PLAYS: PLAYS, ROLES: ROLES, STYLE_FLAVOR: STYLE_FLAVOR };
   if (typeof window !== 'undefined') window.HR.Coach = Coach;
   if (typeof module !== 'undefined' && module.exports) module.exports = Coach;
 })();
