@@ -232,20 +232,20 @@ body.mode-hub #stage .dy-cv { position: absolute; inset: 0; width: 100%; height:
 
 /* ---- your card. Its window is a hole: your locker is behind it */
 .hub-body[data-at="player"] .tabpage { flex: 1 0 auto; } .scr.hub[data-at="player"][data-lv="place"]::before { display: none; }
-.pc { flex: 1 0 auto !important; display: flex; flex-direction: column; border: 3px solid var(--gold); box-shadow: 0 0 0 2000px rgba(14, 12, 32, .78); }
-.pc-win { position: relative; flex: 1 1 auto; min-height: 150px; border-bottom: 3px solid var(--gold); box-shadow: inset 0 0 0 2px var(--deep); }
-.pc-o { position: absolute; left: 12px; top: 12px; } .pc-o b { display: block; font: 34px/1 var(--hd); color: var(--gold); text-shadow: 3px 3px 0 var(--deep); } .pc-o small { font: 700 17px/1 var(--bd); text-shadow: 2px 2px 0 var(--deep); }
-.pc-win .logo { position: absolute; right: 10px; top: 10px; width: 50px; height: 50px; }
-.pc-in { display: flex; flex-direction: column; gap: 9px; padding: 11px 11px 12px; background: linear-gradient(#2c2859, #201d45); }
-.pc-n { display: flex; align-items: center; gap: 8px; } .pc-n b { flex: 0 1 auto; min-width: 0; font: 17px/1.15 var(--hd); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pc-n span:last-child { margin-left: auto; flex: none; font: 16px/1 var(--bd); color: #dcd8f8; }
-.pc-a { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 700 18px/1 var(--bd); } .pc-a b { color: var(--teal); } .pc-a span { font-weight: 400; font-size: 16px; color: #c9c4ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pc-x { display: flex; align-items: center; gap: 8px; } .pc-x .tag { margin: 0; } .pc-x .xpbar { flex: 1; margin: 0; } .pc-x small { font: 14px/1 var(--bd); color: #b9b3e2; white-space: nowrap; }
-.pc-s { display: grid; grid-template-columns: repeat(3, 1fr); padding: 9px 4px 8px; background: #0f0d24; border: 2px solid var(--line); text-align: center; } .pc-s b { display: block; font: 17px/1 var(--hd); } .pc-s small { display: block; margin-top: 6px; font: 15px/1 var(--bd); color: #c9c4ee; }
-.pc-g { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; padding: 0; background: none; border: 0; color: var(--ink); cursor: pointer; }
-.pc-g span { padding: 8px 0 7px; background: #1a1736; border: 2px solid var(--gc); text-align: center; } .pc-g b { display: block; font: 15px/1 var(--hd); } .pc-g small { display: block; margin-top: 6px; font: 14px/1 var(--bd); }
-@supports (color: color-mix(in srgb, red, blue)) { .pc-g span { background: color-mix(in srgb, var(--gc) 32%, #1a1736); } }
-.pc-b { display: flex; gap: 8px; } .pc-b .btn { margin: 0; min-height: 46px; font: 18px/1 var(--bd); padding: 0 12px; } .pc-b .btn:first-child { flex: 1; }
-.hub-body[data-at="player"]:is([data-fit="2"], [data-fit="3"]) .pc-in { gap: 7px; padding: 8px 9px 9px; } .hub-body[data-at="player"][data-fit="3"] .pc-x { display: none; }
+.lcd { flex: 1 0 auto !important; display: flex; flex-direction: column; border: 3px solid var(--gold); box-shadow: 0 0 0 2000px rgba(14, 12, 32, .78); }
+.lcd-win { position: relative; flex: 1 1 auto; min-height: 150px; border-bottom: 3px solid var(--gold); box-shadow: inset 0 0 0 2px var(--deep); }
+.lcd-o { position: absolute; left: 12px; top: 12px; } .lcd-o b { display: block; font: 34px/1 var(--hd); color: var(--gold); text-shadow: 3px 3px 0 var(--deep); } .lcd-o small { font: 700 17px/1 var(--bd); text-shadow: 2px 2px 0 var(--deep); }
+.lcd-win .logo { position: absolute; right: 10px; top: 10px; width: 50px; height: 50px; }
+.lcd-in { display: flex; flex-direction: column; gap: 9px; padding: 11px 11px 12px; background: linear-gradient(#2c2859, #201d45); }
+.lcd-n { display: flex; align-items: center; gap: 8px; } .lcd-n b { flex: 0 1 auto; min-width: 0; font: 17px/1.15 var(--hd); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lcd-n span:last-child { margin-left: auto; flex: none; font: 16px/1 var(--bd); color: #dcd8f8; }
+.lcd-a { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 700 18px/1 var(--bd); } .lcd-a b { color: var(--teal); } .lcd-a span { font-weight: 400; font-size: 16px; color: #c9c4ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lcd-x { display: flex; align-items: center; gap: 8px; } .lcd-x .tag { margin: 0; } .lcd-x .xpbar { flex: 1; margin: 0; } .lcd-x small { font: 14px/1 var(--bd); color: #b9b3e2; white-space: nowrap; }
+.lcd-s { display: grid; grid-template-columns: repeat(3, 1fr); padding: 9px 4px 8px; background: #0f0d24; border: 2px solid var(--line); text-align: center; } .lcd-s b { display: block; font: 17px/1 var(--hd); } .lcd-s small { display: block; margin-top: 6px; font: 15px/1 var(--bd); color: #c9c4ee; }
+.lcd-g { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; padding: 0; background: none; border: 0; color: var(--ink); cursor: pointer; }
+.lcd-g span { padding: 8px 0 7px; background: #1a1736; border: 2px solid var(--gc); text-align: center; } .lcd-g b { display: block; font: 15px/1 var(--hd); } .lcd-g small { display: block; margin-top: 6px; font: 14px/1 var(--bd); }
+@supports (color: color-mix(in srgb, red, blue)) { .lcd-g span { background: color-mix(in srgb, var(--gc) 32%, #1a1736); } }
+.lcd-b { display: flex; gap: 8px; } .lcd-b .btn { margin: 0; min-height: 46px; font: 18px/1 var(--bd); padding: 0 12px; } .lcd-b .btn:first-child { flex: 1; }
+.hub-body[data-at="player"]:is([data-fit="2"], [data-fit="3"]) .lcd-in { gap: 7px; padding: 8px 9px 9px; } .hub-body[data-at="player"][data-fit="3"] .lcd-x { display: none; }
 
 /* ---- the team on one line, over the roster */
 .tm-line { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; } .tm-line .logo { width: 26px; height: 26px; } .tm-line b { font: 12px/1 var(--hd); white-space: nowrap; } .tm-line .tag { margin: 0; } .tm-line > span:last-child { margin-left: auto; font: 16px/1 var(--bd); color: #dcd8f8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -266,7 +266,7 @@ body.mode-hub #stage .dy-cv { position: absolute; inset: 0; width: 100%; height:
   .ln-s { font-size: 14px; } .ln-t b { font-size: 12px; } .lane button { padding: 0 3px; } .dots { gap: 4px; } .dots i { width: 6px; } .dots i.on { width: 16px; }
   .card.leaders .ld-row { gap: 4px; } .card.leaders .ld-row span { font-size: 14px !important; letter-spacing: -.3px; } .cm .dk { font-size: 13px; }
   .dock { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px minmax(0, 1fr) minmax(0, 1fr); padding-left: 3px; padding-right: 3px; } .dk { font-size: 15px; } .dk-play { font-size: 12px; }
-  .pc-n b { font-size: 14px; } .pc-n span:last-child { font-size: 14px; } .pc-g { gap: 3px; } .pc-g b { font-size: 13px; } .pc-g small { font-size: 12px; } .pc-b .btn { font-size: 16px; }
+  .lcd-n b { font-size: 14px; } .lcd-n span:last-child { font-size: 14px; } .lcd-g { gap: 3px; } .lcd-g b { font-size: 13px; } .lcd-g small { font-size: 12px; } .lcd-b .btn { font-size: 16px; }
   .s2 button { grid-template-columns: 15px 20px minmax(0, 1fr) auto; gap: 3px; padding: 0 3px; font-size: 15px; } .s2 .logo { width: 20px; height: 20px; } .wk small { font-size: 12px; } .wk u { font-size: 12px; }
 }
 @media (max-height: 740px) { .rt { min-height: 41px; row-gap: 2px; } .rt .btn.plus { height: 20px; } .rz-top > * { min-height: 40px; } .rz-g { margin-top: 3px; height: 19px; } }
@@ -274,7 +274,7 @@ body.mode-hub #stage .dy-cv { position: absolute; inset: 0; width: 100%; height:
 @media (max-height: 620px) {
   .scr.hub { --dock: calc(58px + var(--sab)); --pop: 22px; } .lane, .lane button { height: 38px; } .lane { margin-top: 5px; } .ln-t { gap: 5px; } .dots i { height: 4px; }
   .dk { gap: 3px; } .dk .ico { width: 24px; height: 24px; } .dk-play { height: 70px; margin-top: -18px; gap: 5px; } .dk-play .ico { width: 26px; height: 26px; }
-  .pc-win { min-height: 110px; } .pc-o b { font-size: 26px; } .pc-win .logo { width: 38px; height: 38px; } .pc-s { padding: 6px 4px; } .pc-g span { padding: 5px 0; } .pc-s small, .pc-g small { margin-top: 4px; } .pc-b .btn { min-height: 40px; } .s2 button { min-height: 22px; } .s2 h4 { height: 22px; }
+  .lcd-win { min-height: 110px; } .lcd-o b { font-size: 26px; } .lcd-win .logo { width: 38px; height: 38px; } .lcd-s { padding: 6px 4px; } .lcd-g span { padding: 5px 0; } .lcd-s small, .lcd-g small { margin-top: 4px; } .lcd-b .btn { min-height: 40px; } .s2 button { min-height: 22px; } .s2 h4 { height: 22px; }
 }
 
 @media (max-width: 374px) {

@@ -417,7 +417,7 @@ window.HR = window.HR || {};
         <span class="pr-sub">${lead != null && team ? `<img class="logo xs" src="${logoURL(team)}" alt="">${esc(team.abbr)} · ` : o.from ? esc(o.from) + ' · ' : ''}${esc(sub)}</span>
         <span class="pr-arch t${x.arch.tier || 0}">${tierMark(x.arch)}<span>${esc(x.arch.name)}</span></span>
         ${role ? `<span class="pr-role r-${esc(role.role)}">${esc(role.label)}</span>` : ''}</span>
-      ${M ? `<span class="pr-mvp">${ovrBox(x.ovr)}<span><small>MVP</small><b>${M.v.toFixed(1)}</b></span></span>` : o.box ? ovrBox(o.box.v == null ? '–' : o.box.v, 'rt', o.box.lab) : ovrBox(x.ovr)}</button>`;
+      ${M ? `<span class="pr-mvp">${ovrBox(x.ovr)}<span><small>MVP</small><b>${M.v.toFixed(1)}</b></span></span>` : o.box ? ovrBox(o.box.v == null ? '–' : o.box.v, 'rtv', o.box.lab) : ovrBox(x.ovr)}</button>`;
   }
   function attrBars(x, compact) {
     const G = AGROUPS();
@@ -2647,7 +2647,7 @@ window.HR = window.HR || {};
   // middle is in the middle of what is left open. A stop that is only being swiped in (`peek`) leaves the room alone.
   function hubFit(peek) {
     const body = peek || $('#hub-body', ui), box = body && body.firstElementChild; if (!box) return;
-    const tb = $('#topbar', ui), top = tb ? tb.offsetHeight : 0, lv = body.dataset.lv, win = $('.pc-win', box);
+    const tb = $('#topbar', ui), top = tb ? tb.offsetHeight : 0, lv = body.dataset.lv, win = $('.lcd-win', box);
     if (top) document.body.style.setProperty('--hub-top', top + 'px');
     if (lv === 'page') return;
     const cs = getComputedStyle(body), room = body.clientHeight - parseFloat(cs.paddingBottom) - parseFloat(cs.paddingTop), want = clamp(room * (win ? 0.42 : lv === 'home' ? 0.34 : 0.4), 90, 420), left = () => win ? win.offsetHeight : room - box.offsetHeight;
@@ -3230,13 +3230,13 @@ window.HR = window.HR || {};
   function cardHTML() {
     const p = state.player, t = myTeam() || {}, lv = sim('level', state) || { level: 1, xp: 0, next: 1 }, o = Math.round(sim('ovr', p) || 0), arch = archOf(p), me = (rosterOf(p.teamId).find(x => x && x.isMe)) || {}, S = statsOf('me'), a = S && S.cur && S.cur.reg, G = AGROUPS();
     const n = (k, v) => `<span><b>${a && a.g ? f1(v) : '-'}</b><small>${k}</small></span>`;
-    return `<div class="pc"><div class="pc-win"><span class="pc-o"><b data-count="${o}">${o}</b><small>OVR</small></span>${logo(t)}</div>
-      <div class="pc-in"><div class="pc-n"><b>${esc(p.name)}</b>${me.star ? starB() : ''}<span>${esc(p.position)} · #${esc(p.number)} · age ${p.age}</span></div>
-        <div class="pc-a"><b class="t${arch.tier || 0}">${esc(String(arch.name || '').toUpperCase())}</b>${p.nickname ? `<span>“${esc(p.nickname)}”</span>` : ''}</div>
-        <div class="pc-x"><span class="tag gold">LV ${lv.level}</span><span class="xpbar"><i style="width:${clamp(lv.next ? lv.xp / lv.next : 0, 0, 1) * 100}%"></i></span><small>${lv.xp}/${lv.next} XP</small></div>
-        <div class="pc-s">${n('PPG', a && a.pts)}${n('RPG', a && a.reb)}${n('APG', a && a.ast)}</div>
-        <button class="pc-g" data-act="pg" data-arg="player:ratings" aria-label="Your ratings">${Object.keys(G).map(g => `<span style="--gc:${GCOL[g] || '#9d97c9'}"><b>${Math.round(G[g].reduce((s, k) => s + av(p, k), 0) / Math.max(1, G[g].length))}</b><small>${G5[g] || esc(g.slice(0, 6).toUpperCase())}</small></span>`).join('')}</button>
-        <div class="pc-b"><button class="btn teal" data-act="pg" data-arg="player:ratings">${p.skillPoints > 0 ? `SPEND ${Math.min(99, p.skillPoints)} SKILL POINT${p.skillPoints === 1 ? '' : 'S'}` : 'RATINGS'}</button>${LKS() ? '<button class="btn" data-act="barber">LOOK</button>' : ''}</div></div></div>`;
+    return `<div class="lcd"><div class="lcd-win"><span class="lcd-o"><b data-count="${o}">${o}</b><small>OVR</small></span>${logo(t)}</div>
+      <div class="lcd-in"><div class="lcd-n"><b>${esc(p.name)}</b>${me.star ? starB() : ''}<span>${esc(p.position)} · #${esc(p.number)} · age ${p.age}</span></div>
+        <div class="lcd-a"><b class="t${arch.tier || 0}">${esc(String(arch.name || '').toUpperCase())}</b>${p.nickname ? `<span>“${esc(p.nickname)}”</span>` : ''}</div>
+        <div class="lcd-x"><span class="tag gold">LV ${lv.level}</span><span class="xpbar"><i style="width:${clamp(lv.next ? lv.xp / lv.next : 0, 0, 1) * 100}%"></i></span><small>${lv.xp}/${lv.next} XP</small></div>
+        <div class="lcd-s">${n('PPG', a && a.pts)}${n('RPG', a && a.reb)}${n('APG', a && a.ast)}</div>
+        <button class="lcd-g" data-act="pg" data-arg="player:ratings" aria-label="Your ratings">${Object.keys(G).map(g => `<span style="--gc:${GCOL[g] || '#9d97c9'}"><b>${Math.round(G[g].reduce((s, k) => s + av(p, k), 0) / Math.max(1, G[g].length))}</b><small>${G5[g] || esc(g.slice(0, 6).toUpperCase())}</small></span>`).join('')}</button>
+        <div class="lcd-b"><button class="btn teal" data-act="pg" data-arg="player:ratings">${p.skillPoints > 0 ? `SPEND ${Math.min(99, p.skillPoints)} SKILL POINT${p.skillPoints === 1 ? '' : 'S'}` : 'RATINGS'}</button>${LKS() ? '<button class="btn" data-act="barber">LOOK</button>' : ''}</div></div></div>`;
   }
   function pgRatings() {
     const p = state.player, G = AGROUPS(), TM = totalMax(), tot = totalOf(attrsOf(p)), full = !!TM && tot >= TM, o = Math.round(sim('ovr', p) || 0);
@@ -4041,7 +4041,7 @@ window.HR = window.HR || {};
       el.style.visibility = '';
       const x = clamp(cr.left - ar.left + q.x * cr.width, 24, ar.width - 24), y = clamp(cr.top - ar.top + q.y * cr.height, 96, ar.height - 40);
       el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-      const cls = 'mcbub ' + (t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'lane') + (t.i === best ? ' best' : '') + (t.i === read ? ' read' : '') + (t.call ? ' call' : '');   // call (v144): he is calling for it
+      const cls = 'mcbub ' + (t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'nolane') + (t.i === best ? ' best' : '') + (t.i === read ? ' read' : '') + (t.call ? ' call' : '');   // call (v144): he is calling for it
       if (el.className !== cls) el.className = cls;
     });
   }
@@ -4371,7 +4371,7 @@ window.HR = window.HR || {};
     const M = g.M;
     if (st === 'passing') {
       const T = M.passTargets();
-      return `<div class="dz-pass">${T.map(t => `<button class="btn pbtn ${t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'lane'}" data-act="lv" data-arg="pass:${t.i}"><b>${esc(t.name)}</b><small>${esc(t.pos || '')}${t.lane ? (t.open > 2.2 ? ' · OPEN' : '') : ' · LANE'}</small></button>`).join('')}</div>
+      return `<div class="dz-pass">${T.map(t => `<button class="btn pbtn ${t.lane ? (t.open > 2.2 ? 'open' : t.open > 1.2 ? 'ok' : 'tight') : 'nolane'}" data-act="lv" data-arg="pass:${t.i}"><b>${esc(t.name)}</b><small>${esc(t.pos || '')}${t.lane ? (t.open > 2.2 ? ' · OPEN' : '') : ' · LANE'}</small></button>`).join('')}</div>
         <button class="btn pbtn back" data-act="lv" data-arg="back">BACK</button>`;
     }
     if (g.street) return `<button class="btn pbtn gold main" data-act="lv" data-arg="shoot">${st === 'drive' ? 'FINISH' : 'SHOOT'}</button>`;

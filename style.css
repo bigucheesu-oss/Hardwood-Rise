@@ -1466,7 +1466,7 @@ button.res:active { transform: translateY(2px); }
 .pbtn.open { background: var(--teal); color: var(--night); }
 .pbtn.ok { background: var(--panel2); }
 .pbtn.tight { background: #3a3352; color: var(--dim); }
-.pbtn.lane { background: #2a2540; color: var(--dim); opacity: .75; }
+.pbtn.nolane { background: #2a2540; color: var(--dim); opacity: .75; }
 .pbtn.back { background: var(--panel); }
 .pad-h { font: 14px var(--bd); color: var(--dim); }
 .pad-wait { text-align: center; font: 10px var(--hd); color: var(--dim); letter-spacing: 1px; }
@@ -3462,7 +3462,7 @@ body.mode-game.mc-on { --stage-h: 100%; }
 .mcbub.open { background: rgba(46, 196, 182, .92); color: var(--night); box-shadow: inset 0 0 0 2px #b8fff4, 0 3px 0 rgba(0, 0, 0, .45); }
 .mcbub.ok { background: rgba(60, 54, 92, .92); }
 .mcbub.tight { background: rgba(60, 40, 60, .85); color: var(--dim); }
-.mcbub.lane { opacity: .5; }
+.mcbub.nolane { opacity: .5; }
 .mcbub.best { outline: 2px solid var(--gold); outline-offset: 1px; }
 /* v116: your player's IQ sees him coming open: hit him now */
 .mcbub.read { opacity: 1; background: var(--gold); color: var(--night); outline: 3px solid #fff; animation: mcread .24s steps(2) infinite; }
@@ -3711,7 +3711,7 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .cm-sort small { flex: none; font: 600 13px var(--bd); }
 .cm-sort select { padding-right: 32px; color: var(--gold); background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%); background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 .cm-sort option, .cm-sort optgroup { color: var(--ink); background: var(--deep); }
-.ovrb.rt { width: 50px; }
+.ovrb.rtv { width: 50px; }
 .pr-mvp { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 56px; }
 .pr-mvp > span { display: flex; align-items: baseline; gap: 4px; }
 .pr-mvp > span small { font: 600 12px/1 var(--bd); color: var(--dim); }
