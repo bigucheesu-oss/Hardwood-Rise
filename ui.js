@@ -552,7 +552,7 @@ window.HR = window.HR || {};
           <p>${esc(window.HR.Hall.resume(x.raw))} · ${x.raw.pts ?? window.HR.Hall.points(x.raw)} PTS</p>
           ${history ? careerBlock(history, true) + (history.games.length ? gamesBlock(history, false) : '') :
             '<p class="dim sm">This save recorded honors only. Season statistics are unavailable.</p>'}</div>` : statsHTML(x.isMe ? 'me' : x.raw.id, x.isMe) + intBlock(x.isMe ? 'me' : x.raw.id)}
-        ${retired && !x.raw.attrs ? '' : `
+        ${retired && !x.raw.attrs ? collegeBlock(x) : `
         <div class="pc-body">
           <div class="pc-fig">${bodyImg(x.look, kit, 2)}<i class="floor"></i></div>
           <div class="pc-info">
@@ -671,8 +671,9 @@ window.HR = window.HR || {};
   }
   // v103: where he came from: high school, college, the years there. The button opens his whole story.
   function collegeBlock(x) {
-    if (x.isMe || !Cg() || !x.raw.col) return '';
-    const h = Cg().proCard(x.raw); return h + (x.raw.col.pro ? '' : `<button class="btn wide" data-act="collegeOf" data-arg="${esc(x.raw.id)}">HIS COLLEGE YEARS</button>`);
+    if (x.isMe || !Cg()) return ''; if (x.raw.hof) window.HR.College.tick(state);
+    const col = x.raw.col || Cg().colOf(x.raw.id); if (!col) return '';   // v153: a Hall of Famer's college years are in the archive
+    const h = Cg().proCard({ col }); return h + (col.pro ? '' : `<button class="btn wide" data-act="collegeOf" data-arg="${esc(x.raw.id)}">HIS COLLEGE YEARS</button>`);
   }
   function openCollege(page, arg) {
     if (!Cg()) return; $$('.modal-bg', app).forEach(m => m.remove());

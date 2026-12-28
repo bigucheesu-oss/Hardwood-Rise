@@ -27,5 +27,13 @@ const OUT = process.argv[2], TYPES = { '.js': 'text/javascript', '.html': 'text/
   // a league years from now, all of it generated
   await p.evaluate(() => { HR.CollegeUI.close(); const S = HR.Sim, st = S.cmNew({ seed: 9 }), n = () => S.cmNight(st, { noSave: true, autoEnd: true }); for (let y = 0; y < 8; y++) { for (let i = 0; i < 400 && st.phase !== 'offseason'; i++) n(); S.cmOffseason(st); } window._st = st; const o = HR.UI.state; Object.keys(o).forEach(k => delete o[k]); Object.assign(o, st); });
   await visit(await who(2), 'later'); await visit(await who(8), 'last'); { let u = null; for (let s = 8; s >= -2 && !u; s--) u = await who(s, true); assert(u, 'somebody nobody picked'); await visit(u, 'undrafted'); }
+  // v153: a Hall of Famer's profile has his college years, with or without his ratings on file, and leads to them and back
+  const H = await p.evaluate(() => { HR.CollegeUI.close(); const h = HR.UI.state.league.ret.filter(r => r.hof); if (h.length > 1) { delete h[1].attrs; delete h[1].cx; } return h.map(r => r.id); }); assert(H.length > 1, 'a Hall of Fame');
+  const card = id => p.evaluate(id => { const b = document.createElement('button'); b.dataset.act = 'pcid'; b.dataset.arg = id; document.querySelector('#ui').appendChild(b); b.click(); b.remove(); }, id);
+  for (const [i, id] of H.entries()) {
+    await card(id); const M = p.locator('.modal-bg:not(.out) .modal').last(); await M.waitFor(); assert.equal(await M.locator('.cg-pc').count(), 1, 'his college card'); if (i < 2) { await M.locator('.cg-pc').scrollIntoViewIfNeeded(); await shot('hall-' + i); }
+    if (await M.locator('[data-act=collegeOf]').count()) { await M.locator('[data-act=collegeOf]').click(); await p.waitForSelector('.cg .cg-top h2'); assert(!/undefined|NaN|went wrong/.test(await p.locator('.cg-body').innerText())); if (i < 2) await shot('hall-page-' + i); await p.locator('.cg-body [data-cg^="pro:"]').click(); await p.waitForTimeout(200); assert(await p.locator('.modal .cg-pc').count() >= 1, 'and back to his profile'); }
+    await p.evaluate(() => { HR.CollegeUI.close(); document.querySelectorAll('.modal-bg').forEach(e => e.remove()); }); await p.waitForTimeout(200);
+  }
   await b.close(); srv.close(); assert.deepEqual([...new Set(bad)], []); console.log('ok: VIEW DRAFT in a first season, years later, and for a player nobody picked');
 })().catch(e => { console.error(e); process.exit(1); });

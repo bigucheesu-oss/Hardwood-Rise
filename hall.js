@@ -132,6 +132,7 @@
     var Cm = CMP(), sg = pts >= 5 && Cm ? Cm.sign(p) : null; if (sg) r.cmp = sg;   // v145: how he played, for the kids who get compared to him
     if (why !== 'overseas' && pts >= BAR) {
       r.hof = st.season;
+      if (Co) Co.honor(st, p);   // v153: and are never cleared out
       // Keep the box-score history and final ratings only for inductees.
       r.cx = copy(p.cx || []);
       ['sx', 'gl', 'attrs', 'traits', 'archetype', 'tendOv', 'bdOv'].forEach(function (k) {
