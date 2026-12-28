@@ -1454,12 +1454,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // Build a league player. o: { pos, ovr, flavor?, spike?, look?, name?, age?, maxOvr? }
   function genPlayer(st, o, surnames) {
     var pos = o.pos, maxO = o.maxOvr || 99, target = clamp(o.ovr, 38, maxO);
-    var fl = o.flavor || pickFlavor(st, pos, target), spike = o.spike !== undefined ? o.spike : pickSpike(st, pos, fl, target);
+    var way = o.way || null, fl = o.flavor || (way ? wpick(st, Object.keys(way.fl), function (k) { return way.fl[k]; }) : pickFlavor(st, pos, target)), spike = o.spike !== undefined ? o.spike : pickSpike(st, pos, fl, target);
     var look = o.look || randomLook(st, pos);
     if (!o.look) flavorBody(st, fl, pos, look);
     if (!o.look) {   // keep bodies believable for the position
       var HR_ = { PG: [69, 79], SG: [72, 81], SF: [75, 83], PF: [77, 85], C: [80, 88] }[pos] || [69, 88];
       var ape0 = look.wingspanIn - look.heightIn;
+      if (way) HR_ = way.h;
       look.heightIn = clamp(look.heightIn, HR_[0], HR_[1]);
       var ew = expWeight(look.heightIn) + POS_WB[pos];
       look.weightLb = clamp(look.weightLb, Math.max(WEIGHT_MIN, Math.round(ew - 30)), Math.min(WEIGHT_MAX, Math.round(ew + 40)));
@@ -1487,11 +1488,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       superstar: false, seed: ri(st, 1, 999999), flavor: fl, yrs: 0, as: 0, rings: 0, origin: origin };
     if (o.superstar) p.superstar = true;
     p.traits = makeTraits(origin, leagueTraitBase(st, p));
-    p.attrs = roundOut(a, pos, look, origin, target, p.id + ':' + p.seed);   // v109: no dice, so the same league comes out of the same seed
-    var gap = o.name ? null : gapOf(p.id + ':' + p.seed, pos, fl, target), ga = gap && roundOut(a, pos, look, origin, target, p.id + ':' + p.seed, 0, gap);   // v151
+    p.attrs = roundOut(a, pos, look, origin, target, p.id + ':' + p.seed, 0, null, way);   // v109: no dice, so the same league comes out of the same seed
+    var gap = o.name ? null : gapOf(p.id + ':' + p.seed, pos, fl, target), ga = gap && roundOut(a, pos, look, origin, target, p.id + ':' + p.seed, 0, gap, way);   // v151
     if (ga && ovrFor(ga, pos) >= target) p.attrs = ga;
     p.ovr = ovrFor(p.attrs, pos);
-    setTools(p);
+    if (way) {   // v156: his Athleticism and IQ are read from the classic version of him. A forward isn't a better learner because he can pass
+      var now = p.attrs; p.attrs = roundOut(a, pos, look, origin, target, p.id + ':' + p.seed); setTools(p); p.attrs = now;
+    } else setTools(p);
     setArch(p, pos);
     var LK = LooksMod(); if (LK) LK.deal(p, { keep: !!o.look });
     return p;
@@ -1527,16 +1530,36 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (C.indexOf('pass') >= 0 && u < GAP_ODDS * 0.4) return GAPS.noScore;
     return pos === 'PF' || pos === 'C' ? GAPS.noDbig : GAPS.noD;
   }
-  // keep (optional): a rating this far past his body's ceiling is not touched. gap (optional): see above
-  function roundOut(attrs, pos, look, origin, target, key, keep, gap) {
+  // v156 (Shine: "basketball now is very positionless, many of these wings in college aren't striking me as LeBron, Tatum, Cooper Flagg type
+  // players"): the ways a forward plays today. ALLROUND makes every power forward a Duncan or a Garnett: glass, paint, no handle, no three. A
+  // new forward is drawn into one of these, or stays the classic one (CLASSIC: the part that does, for those who get good). Each row is
+  // ALLROUND for that kind of player: how far under his overall every rating usually sits.
+  //   engine  runs the offense at forward size            scorer  makes shots at all three levels, off the dribble
+  //   twoway  a creator who also guards                   force   gets downhill and lives at the rim
+  //   skill   a big body who shoots, passes and rebounds
+  // w: how common at each position. fl: the archetypes he is drawn from. h: his height. wing: his body is judged as a wing's, so being listed
+  // at power forward doesn't cap his handle and his three. From then on he is his ratings, like everybody: no tag, role or vote knows about it
+  var FORWARDS = {   // layup, dunk, inside, mid, three, ft, dribble, pass, reb, perD, intD, steal, block
+    engine: { w: { SF: 1.2, PF: 0.9 }, h: [79, 82], wing: 1, fl: { pointfwd: 3, slasher: 1, iso: 0.6 }, a: [0, -2, -9, -7, -9, -11, -1, 1, -10, -13, -17, -15, -20] },
+    scorer: { w: { SF: 1.9, PF: 1.1 }, h: [78, 83], wing: 1, fl: { bucket: 3, iso: 2, maestro: 0.8, heatcheck: 0.8 }, a: [-2, -5, -10, 1, 0, -1, -3, -8, -14, -14, -21, -18, -22] },
+    twoway: { w: { SF: 1.6, PF: 1.2 }, h: [79, 82], wing: 1, fl: { twoway: 3, sentinel: 0.8, bucket: 0.8 }, a: [-3, -4, -9, -5, -6, -7, -6, -5, -9, -7, -13, -12, -14] },
+    force: { w: { SF: 0.8, PF: 1.1 }, h: [78, 82], wing: 1, fl: { wrecker: 2, slasher: 2, highwire: 1.2 }, a: [0, 1, -3, -12, -16, -15, -6, -8, -6, -13, -12, -16, -14] },
+    skill: { w: { SF: 0, PF: 1.3 }, h: [80, 83], fl: { stretch: 2, fulcrum: 1.4, sculptor: 0.8 }, a: [-5, -7, -1, -6, -7, -7, -11, -6, -3, -17, -11, -19, -15] } };
+  var CLASSIC = { SF: 0.25, PF: 0.32 }, HANDLE = 7;   // HANDLE: how much tighter the handle of one of these can get than his height says
+  function forwardStyle(st, pos, want) {   // want: the player he can become. The better he can get, the more he can do
+    if (!CLASSIC[pos] || !chance(st, (1 - CLASSIC[pos]) * clamp((want - 56) / 18, 0.35, 1))) return null;
+    return FORWARDS[wpick(st, Object.keys(FORWARDS), function (k) { return FORWARDS[k].w[pos]; })];
+  }
+  // keep (optional): a rating this far past his body's ceiling is not touched. gap (optional): see above. way (optional): one of FORWARDS
+  function roundOut(attrs, pos, look, origin, target, key, keep, gap, way) {
     pos = normPos(pos);
-    var A = ALLROUND[pos], dh = clamp(normLook(look, pos).h - POS_H[pos], -5, 5), much = clamp(0.22 + 0.53 * clamp((target - 64) / 26, 0, 1) + 0.16 * fixedBell(key + 'much'), 0.05, 0.9);
+    var A = way ? way.a : ALLROUND[pos], dh = clamp(normLook(look, pos).h - POS_H[pos], -5, 5), much = clamp(0.22 + 0.53 * clamp((target - 64) / 26, 0, 1) + 0.16 * fixedBell(key + 'much'), way ? 0.6 : 0.05, 0.9);
     var b = {}, cap = {}, fixed = {}, job = JOB_KEYS.map(function (L, i) { return fixedBell(key + 'job' + i) * 6; });
     ATTR_KEYS.forEach(function (k, i) {
       var want = target + A[i] + dh * (TALL_FX[k] || 0) + job[JOB_OF[k]] + fixedBell(key + k) * 3, d = want - attrs[k];
-      b[k] = attrs[k] + d * (d > 0 ? much : much * 0.5);
+      b[k] = attrs[k] + d * (d > 0 || way ? much : much * 0.5);
       if (gap && gap[k]) b[k] = Math.min(attrs[k], want) + gap[k];
-      var body = capWithOrigin(look, k, pos, origin);
+      var body = capWithOrigin(look, k, way && way.wing ? 'SF' : pos, origin) + (way && way.wing && k === 'dribble' ? HANDLE : 0);
       cap[k] = Math.max(attrs[k], Math.min(97, body));
       if (keep && attrs[k] >= body + keep) fixed[k] = attrs[k];
     });
@@ -5660,9 +5683,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   function genProspect(st, pos, o, age, pot, quick) {
     if (!pot) return genPlayer(st, { pos: pos, ovr: clamp(o, 48, 80), age: age, maxOvr: NON_SUPER_MAX }, {});
-    var want = clamp(Math.round(pot), 50, 99), p = null;
+    var want = clamp(Math.round(pot), 50, 99), p = null, way = forwardStyle(st, pos, want);
     for (var k = 0; k < (want >= 88 ? 10 : 1) && !(p && p.ovr >= want); k++) {   // a frame that can carry a star's ceiling
-      var q = genPlayer(st, { pos: pos, ovr: want, age: age, quick: quick }, {});
+      var q = genPlayer(st, { pos: pos, ovr: want, age: age, quick: quick, way: way }, {});
       if (!p || q.ovr > p.ovr) p = q;
     }
     p.pot = p.ovr; p.peak = copy(p.attrs);
@@ -5670,7 +5693,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     p.attrs = scaleAttrs(floor, p.peak, pos, clamp(Math.round(o), 45, p.pot));
     p.ovr = ovrFor(p.attrs, pos);
     p.potX = clamp(Math.round(gauss(st) * 1.7), -4, 4);
-    delete p.ath; delete p.iq; setTools(p);   // read again, from the player he can become
+    if (!way) { delete p.ath; delete p.iq; setTools(p); }   // read again, from the player he can become
     setArch(p, pos);
     return p;
   }

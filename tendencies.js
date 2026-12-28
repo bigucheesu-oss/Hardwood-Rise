@@ -92,6 +92,8 @@
     if (!S && typeof window === 'undefined' && typeof require === 'function') { try { S = require('./sim.js').physicals; } catch (e) { S = null; } }
     try { return S ? S(pl.look, pl.attrs, pl.pos || pl.position) : null; } catch (e) { return null; }
   }
+  var nodeTools;
+  function toolsMod() { if (!HR.Tools && !nodeTools && typeof require === 'function') { try { nodeTools = require('./tools.js'); } catch (e) { nodeTools = null; } } return HR.Tools || nodeTools; }
   function trait(pl, k) { var t = pl && pl.traits; return t && t[k] != null ? +t[k] : 50; }
 
   // who he is, for his persona and twists: league players by id (+ seed), you by name (your id in a game is just 'me')
@@ -100,7 +102,7 @@
   function base(pl) {
     var a = pl.attrs || {}, pos = pl.pos || pl.position || 'SF', h = (pl.look && pl.look.heightIn) || POS_H[pos] || 78;
     var PH = physOf(pl), spd = PH ? PH.speed : clamp(70 - (h - 78) * 1.6, 40, 95), str = PH ? PH.strength : clamp(60 + (h - 78) * 2, 35, 95);
-    var big = pos === 'C' || h >= 82 || (pos === 'PF' && h >= 80), canDunk = at(a, 'dunk') >= 55 || h >= 80;
+    var TM = toolsMod(), big = TM && TM.big ? TM.big(pl) : pos === 'C' || h >= 82 || (pos === 'PF' && h >= 80), canDunk = at(a, 'dunk') >= 55 || h >= 80;
     var lay = n(at(a, 'layup'), 50, 95), hnd = n(at(a, 'dribble'), 45, 95), rim = n(Math.max(at(a, 'layup'), canDunk ? at(a, 'dunk') * 0.97 : 0), 50, 95), dk = n(at(a, 'dunk'), 45, 95);
     var ins = n(at(a, 'inside'), 45, 95), mid = n(at(a, 'mid'), 45, 95), thr = n(at(a, 'three'), 48, 93), pas = n(at(a, 'pass'), 45, 95);
     var reb = n(at(a, 'reb'), 40, 95), pd = n(at(a, 'perD'), 40, 95), idf = n(at(a, 'intD'), 40, 95), stl = n(at(a, 'steal'), 40, 95), blk = n(at(a, 'block'), 40, 95);

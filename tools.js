@@ -62,6 +62,13 @@
   }
   function ath(p) { return p && p.ath != null ? +p.ath : p ? ath0(p) : 50; }
   function iq(p) { return p && p.iq != null ? +p.iq : p ? iq0(p) : 50; }
+  // v156: who is used as a big man: in the paint, setting screens, on the block. A center, anybody 6'10" and up, a 6'8" power forward. But not a
+  // forward up to 6'11" who can handle it and is as good facing the basket as with his back to it: he plays like the wing he is
+  function big(p) {
+    var a = p && p.attrs || {}, x = p && (p.pos || p.position), h = p && p.look && +p.look.heightIn || POS_H[x] || 78, d = +a.dribble || 0;
+    if (x === 'C') return true;
+    return (h >= 82 || x === 'PF' && h >= 80) && !(h <= 83 && d >= 70 && d >= (+a.inside || 0) - 14);
+  }
   function build(p) {
     var L = p && p.look || {}, pos = posOf(p || {}), h = +L.heightIn || POS_H[pos], w = +L.weightLb || 185 + (h - 74) * 7, ape = (+L.wingspanIn || h + 4) - h, dw = w - (185 + (h - 74) * 7);
     if (L.cmStrength != null) dw = (L.cmStrength - 62) * 0.8;   // a strength the commissioner set by hand
@@ -147,7 +154,7 @@
     { k: 'iq', label: 'Basketball IQ', runs: 'Passing, Dribbling, Mid-Range, Three, Free Throw', d: 'How well he reads the game. A smart driver expects the help and zips it to the open man before the defense gets back, and an ordinary one sees him late. He also finds cutters sooner, helps on time and turns it over less. It makes him develop faster, Passing most of all. It grows every year.' },
     { k: 'build', label: 'Build', runs: 'Inside, Rebound, Interior D', d: 'Height, reach and weight for his position. A big build plays through contact, gets to the line and wins the paint. It adds a little to his ceiling too.' }];
 
-  var API = { KEYS: KEYS, RUNS: RUNS, OF: OF, INFO: INFO, LABEL: LABEL, BUILD_PAR: BUILD_PAR, athPar: athPar, iqPar: iqPar, ath0: ath0, iq0: iq0, ath: ath, iq: iq, wear: wear, build: build, of: of, set: set,
+  var API = { KEYS: KEYS, RUNS: RUNS, OF: OF, INFO: INFO, LABEL: LABEL, BUILD_PAR: BUILD_PAR, athPar: athPar, iqPar: iqPar, ath0: ath0, iq0: iq0, ath: ath, iq: iq, wear: wear, build: build, big: big, of: of, set: set,
     room: room, upside: upside, learn: learn, pace: pace, pull: pull, feel: feel, passOff: passOff, savvy: savvy, edge: edge, off: off, mind: mind, year: year, grade: grade, word: word, means: means, rows: rows };
   if (typeof window !== 'undefined') { window.HR = window.HR || {}; window.HR.Tools = API; }
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

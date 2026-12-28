@@ -509,14 +509,20 @@
   // rebounds"): the position decides less and the player more. Guards get to more of the long rebounds, and the man with the
   // ball finds people: assists follow his Passing and how much of the offense runs through him (AST_USE), whatever he is listed as
   var AST_USE = 0.75, W_REB = [0.82, 0.9, 1.06, 1.27, 1.4], W_AST = [2.0, 1.3, 1.08, 0.86, 0.66], W_STL = [1.25, 1.1, 0.95, 0.7, 0.55], W_BLK = [0.22, 0.32, 0.6, 1.25, 2.3], P3_POS = [0.05, 0.09, 0.03, -0.08, -0.24];
+  var OWN = [0, 0, 0.32, 0.24, 0], LEAD = 0.8;   // v156
   function rate(C, k) {
     var m = rt(C).rate, x = m.get(k); if (x) return x;
-    var a = dec(k.A), i = PI[k.p], fin = i <= 1 ? a.layup * 0.6 + a.dunk * 0.15 + a.inside * 0.05 + a.mid * 0.2 : i === 2 ? a.layup * 0.4 + a.dunk * 0.25 + a.inside * 0.15 + a.mid * 0.2 : a.layup * 0.15 + a.dunk * 0.3 + a.inside * 0.45 + a.mid * 0.1;
+    var a = dec(k.A), i = PI[k.p], F = i === 2 || i === 3, wing = a.layup * 0.4 + a.dunk * 0.25 + a.inside * 0.15 + a.mid * 0.2;
+    // v156: what a forward does with the ball goes by his skills, next to how good he is, not by his listed position. out (0..1): he plays
+    // facing the basket. lead (0..1): the offense runs through him. own (0..1): he makes his own shot, so he gets more of them
+    var out = i === 3 ? clamp((a.dribble - k.o + 14) / 9, 0, 1) : 0, lead = F ? clamp((a.dribble * 0.45 + a.pass * 0.55 - k.o + (i === 2 ? 2 : 6)) / (i === 2 ? 7 : 9), 0, 1) : 0, own = F ? clamp((a.dribble * 0.5 + Math.max(a.mid, a.three, wing) * 0.5 - k.o + (i === 2 ? 3 : 10)) / 8, 0, 1) : 0;
+    var fin = i <= 1 ? a.layup * 0.6 + a.dunk * 0.15 + a.inside * 0.05 + a.mid * 0.2 : i === 2 ? wing : a.layup * 0.15 + a.dunk * 0.3 + a.inside * 0.45 + a.mid * 0.1;
+    if (out) fin += (wing - fin) * out;
     var score = Math.max(fin, a.three) * 0.65 + Math.min(fin, a.three) * 0.35;
     var T = TL.off(asP(k));   // v107
-    x = { use: Math.exp((k.o - 55) * 0.024 + (score - 54) * 0.014 + (pe(k, 'ego') - 0.5) * 0.35), s3: clamp(0.35 + (a.three - fin) * 0.009 + P3_POS[i], 0.01, 0.68), p3: clamp(0.332 + (a.three - 55) * 0.003 + T.iq * 0.012, 0.14, 0.44),
+    x = { use: Math.exp((k.o - 55) * 0.024 + (score - 54) * 0.014 + (pe(k, 'ego') - 0.5) * 0.35 + own * OWN[i]), s3: clamp(0.35 + (a.three - fin) * 0.009 + P3_POS[i] + out * 0.11, 0.01, 0.68), p3: clamp(0.332 + (a.three - 55) * 0.003 + T.iq * 0.012, 0.14, 0.44),
       p2: clamp(0.492 + (fin - 55) * 0.0029 + T.ath * 0.03 + T.iq * 0.012 + T.build * 0.012 + (i >= 3 ? 0.03 : 0), 0.33, 0.68), ft: clamp(0.725 + (a.ft - 56) * 0.0055, 0.42, 0.94), fr: clamp(0.25 + (fin - 55) * 0.005 + T.build * 0.05 + T.ath * 0.03 + (i >= 3 ? 0.03 : 0), 0.12, 0.5),
-      to: clamp(0.15 - (a.dribble - 52) * 0.0016 - (k.tr[0] - 50) * 0.0006 + (k.y === 1 ? 0.012 : 0) - T.iq * 0.03, 0.05, 0.25), ast: Math.exp((a.pass - 55) * 0.036) * W_AST[i] * (1 + 0.2 * TL.mind(asP(k))), reb: Math.exp((a.reb - 55) * 0.021) * W_REB[i], stl: Math.exp((a.steal - 52) * 0.03) * W_STL[i],
+      to: clamp(0.15 - (a.dribble - 52) * 0.0016 - (k.tr[0] - 50) * 0.0006 + (k.y === 1 ? 0.012 : 0) - T.iq * 0.03, 0.05, 0.25), ast: Math.exp((a.pass - 55) * 0.036) * W_AST[i] * (1 + lead * LEAD) * (1 + 0.2 * TL.mind(asP(k))), reb: Math.exp((a.reb - 55) * 0.021) * W_REB[i], stl: Math.exp((a.steal - 52) * 0.03) * W_STL[i],
       blk: Math.exp((a.block - 50) * 0.038) * W_BLK[i], d: i <= 1 ? a.perD * 0.72 + a.steal * 0.18 + a.intD * 0.1 : i === 2 ? a.perD * 0.5 + a.intD * 0.3 + a.steal * 0.1 + a.block * 0.1 : a.intD * 0.6 + a.block * 0.22 + a.perD * 0.18, pass: a.pass, ps: a.reb, val: k.o };
     x.ast *= Math.pow(clamp(x.use, 0.4, 3), AST_USE);
     m.set(k, x); return x;

@@ -18,7 +18,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // ------------------------------------------------------------------ player reading
   var POS_H = { PG: 74.5, SG: 77, SF: 79, PF: 81, C: 83.8 };
   function heightOf(p) { return (p.look && p.look.heightIn) || POS_H[p.pos || p.position] || 79; }
-  function isBig(p) { var h = heightOf(p), pos = p.pos || p.position; return pos === 'C' || h >= 82 || (pos === 'PF' && h >= 80); }
+  var nodeTools;
+  function isBig(p) {   // v156: tools.js says who is used as a big man
+    var T = typeof window !== 'undefined' && window.HR && window.HR.Tools || nodeTools;
+    if (!T && typeof require === 'function') { try { T = nodeTools = require('./tools.js'); } catch (e) { T = null; } }
+    if (T && T.big) return T.big(p);
+    var h = heightOf(p), pos = p.pos || p.position; return pos === 'C' || h >= 82 || (pos === 'PF' && h >= 80);
+  }
 
   // What a coach sees when he watches a player: 0-100 skill reads built from the 13 attributes + body.
   function profile(p) {

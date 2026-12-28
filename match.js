@@ -133,7 +133,7 @@
     if (pl.glow) { p.top *= 1 + pl.glow.e * 0.0015; p.accel *= 1 + pl.glow.e * 0.003; }   // v88
     p.push = clamp(1.35 - p.str * 0.007, 0.65, 1.1);   // how easily he gets moved off his spot (lower = holds ground)
     p.react = p.react0 = clamp(0.3 - (g(a, 'perD') - 50) * 0.0035 - (trait(pl, 'composure') - 50) * 0.001 - p.mind * 0.02, 0.1, 0.36);
-    p.big = pl.pos === 'C' || hIn >= 82 || (pl.pos === 'PF' && hIn >= 80);
+    p.big = TLS && TLS.big ? TLS.big(pl) : pl.pos === 'C' || hIn >= 82 || (pl.pos === 'PF' && hIn >= 80);   // v156: a forward who handles it isn't one
     p.canDunk = g(a, 'dunk') >= 55 || hIn >= 80;
     try { p.tn = TND ? TND.of(pl) : null; } catch (e) { p.tn = null; }
     return p;
@@ -7359,7 +7359,7 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     }
     if (z) {
       var S = PASS[z.k]; z.t += dt; if (!z.w) z.w = Math.min(S.w, 0.42 * z.P.T);
-      var over = p.tq || p.jq || p.fq || p.stun > 0 || (A && A.type !== 'pose') || (z.t > z.w && b.holder === p), tt = z.t < z.w ? z.t / z.w * S.at : S.at + z.t - z.w;
+      var over = p.tq || p.jq || p.fq || p.stun > 0 || (A && A.type !== 'pose') || (z.t > z.w && b.holder === p) || (z.t < z.w && b.holder !== p && b.st !== 'pass'), tt = z.t < z.w ? z.t / z.w * S.at : S.at + z.t - z.w;
       if (over || tt >= S.end) p.pz = null;
       else {
         var u2 = clamp(z.t / Math.max(z.w * 1.25, 0.08), 0, 1), f = rot(z.f0, z.d0 * u2 * u2 * (3 - 2 * u2)), un = clamp((tt - S.at - 0.16) / (S.end - S.at - 0.16), 0, 1); if (un > 0) f = rot(f, aimOf(f, [p.fx, p.fz]) * un);   // and then he is back to playing
