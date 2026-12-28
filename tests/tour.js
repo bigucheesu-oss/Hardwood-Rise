@@ -14,7 +14,7 @@ HR.Impact = require(path.join(root, 'impact.js')); const S = require(path.join(r
 try { require(path.join(root, 'days.js')); } catch (e) { /* the calendar is optional here */ }
 const T = require(path.join(root, 'tour.js'));
 const seasons = +process.argv[2] || 4, careers = +process.argv[3] || 6;
-const CH = ['contract', 'today', 'off', 'player', 'team', 'office', 'league', 'city', 'done', 'g_intro', 'g_ball', 'g_off', 'g_def', 'g_classic', 'star', 'findr'];
+const CH = ['contract', 'today', 'off', 'player', 'team', 'league', 'city', 'tv', 'park', 'done', 'g_intro', 'g_ball', 'g_off', 'g_def', 'g_classic', 'star', 'findr'];
 let lines = 0, longest = 0;
 function clean(where, t) {
   assert.equal(typeof t, 'string', where);

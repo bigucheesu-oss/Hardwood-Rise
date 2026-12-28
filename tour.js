@@ -1,8 +1,8 @@
 // Hardwood Rivals — v78 HR.Tour (Shine): the new player's tutorial.
 // "Start working on a tutorial after getting your contract": the stamped contract greys out and the price is lit up
 // ("you're gonna need an agent"); the welcome cinematic walks into the GM's office and the GM talks to you; back in the
-// game the GM's head sits next to a text box and explains every tab the first time you open it (TODAY first: the debut
-// game, train or rest, the scouting report and your role, the player to watch, Tweeter); the coach talks you through
+// game the GM's head sits next to a text box and explains every place the first time you walk in (the home screen first:
+// the debut game, train or rest, the scouting report and your role, the player to watch), opening its pages as he talks; the coach talks you through
 // your first game; and after your second game the best player on the team takes your phone and shows you Findr (unless
 // you found Findr yourself first, in which case its tutorial played then).
 //
@@ -10,7 +10,7 @@
 // its city, its GM's personality, its direction, its coach's offense, tonight's opponent, your role, your money. A step
 // whose target is not on the screen is skipped, so a layout that changes (an off day, a missing card) never stalls it.
 //
-// st.tour = { v: 1, on: 1, gm: 0|1, seen: { today, off, player, team, office, league, city, game, star, findr } }
+// st.tour = { v: 1, on: 1, gm: 0|1, seen: { today, off, player, team, league, city, tv, park, game, star, findr } }
 // Only a career started after v78 has st.tour, so older saves never see any of this. SKIP TUTORIAL turns it off for good.
 //
 // HR.Tour.init(api)            ui.js hands over what the tour needs (the save, the stage, the live game)
@@ -27,7 +27,7 @@
   var A = null;                  // ui.js api
   var RUN = null;                // the box on screen
   var busy = false;              // a scene of ours owns the screen (the locker room)
-  var CHAPTERS = ['today', 'player', 'team', 'office', 'league', 'city'];
+  var CHAPTERS = ['today', 'player', 'team', 'league', 'city', 'tv', 'park'];   // the places on the home screen
 
   // ------------------------------------------------------------------ small helpers
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -109,7 +109,7 @@
   // ------------------------------------------------------------------ the chapters, as data
   // step: { sel (CSS selector, or [selectors] lit up together), text ('*gold*'), who, need: 'tap' (the player presses the
   // target), until() (what a tap has to cause), wait() (hold the step until this is true), pan (scroll a list while it
-  // talks), pos: 'top' | 'bot' }. Steps come back in order; the engine drops the ones whose target is not there.
+  // talks), pos: 'top' | 'bot', at: the place or page the step is on ('player:ratings'), opened before the step }. Steps come back in order; the engine drops the ones whose target is not there.
   function script(st, name, env) {
     var F = facts(st), T = (st && st.tour) || {}, s = [], opp = F.opp, e = env || {};
     var add = function (x) { if (x) { if (x.who === undefined) x.who = 'gm'; s.push(x); } };
@@ -118,65 +118,63 @@
       add({ who: null, sel: '.cs-total', text: 'As a player you can\'t calculate your contract very well. You\'re gonna need an *agent*.' });
     }
     if (name === 'today') {
-      add({ text: T.gm ? 'Here we are, ' + F.first + '. The locker room. Every day of your career starts on this screen: *TODAY*.' : F.first + '. ' + (F.gm && F.gm.name ? F.gm.name + ', your general manager. ' : '') + 'Welcome to ' + (F.team.city || 'the league') + '. Let me show you around. Every day starts here, on *TODAY*.' });
+      add({ text: T.gm ? 'Here we are, ' + F.first + '. The locker room. Every day of your career starts on this screen.' : F.first + '. ' + (F.gm && F.gm.name ? F.gm.name + ', your general manager. ' : '') + 'Welcome to ' + (F.team.city || 'the league') + '. Let me show you around. Every day starts on this screen.' });
       if (opp) add({ sel: '.gamecard', text: (F.debut ? 'This is your *debut game*! ' : 'This is your next game. ') + (F.home ? 'At home against the ' : 'On the road at the ') + tn(opp) + '.' });
       add({ sel: '.btn.play', text: '*PLAY GAME* takes 25 energy. Under 25 you are too tired to suit up.' });
-      add({ sel: '.tb-row2', text: 'Your *energy* is this bar up top. Everything you do on the floor spends it.' });
+      add({ sel: '.chip.en', text: 'Your *energy* is up here. Everything you do on the floor spends it.' });
       add({ sel: '.day-acts', text: 'Before you play, you can either *train* or *rest*. Training costs 20 energy and earns XP toward skill points. A rest day gives back 60, but you sit out the next game.' });
-      add({ sel: '.card.scout', text: 'This is the *scouting report*: ' + (opp && F.oppScheme ? 'the ' + opp.name + ' run ' + F.oppScheme + ', and it tells you who they run it through.' : 'what tonight\'s opponent runs, and who they run it through.') });
-      if (F.role) add({ sel: '.card.scout p.dim', text: 'And this is *your role*: ' + F.role.label + '. ' + dot(cap(F.role.note)) + ' Do the job and the coach gives you more of it.' });
-      if (F.watch) add({ sel: '@watch', text: 'The *player to watch*: ' + F.watch.name + '. Tap any player in this game to open his card: ratings, body, the lot.' });
-      add({ sel: '.tw-pv', need: 'tap', hint: 'PRESS OPEN', until: function () { return !!q('.tw-app'); }, text: 'One more thing down here. Press *OPEN*.' });
-      add({ when: function () { return !!q('.tw-app .tw-scroll'); }, inside: '.tw-app', pos: 'bot', pan: '.tw-app .tw-scroll', text: 'This is *Tweeter*! The league\'s social media. Fans, reporters, teammates and haters all post here about what happens in the games. Yours too.' });
-      add({ sel: '.tw-app .tw-tabs', inside: '.tw-app', text: 'The tabs. *Home* is everything, *Following* is who you follow, *League News* breaks the trades and signings. Analytics, Memes and Rumors are exactly what they sound like.' });
-      add({ sel: '.tw-app .tw-me', inside: '.tw-app', text: 'You post from here. What you say moves your *fans* and your image, so think before you send it.' });
-      add({ sel: '.tw-app .tw-x[data-tw="close"]', inside: '.tw-app', need: 'tap', hint: 'CLOSE IT', until: function () { return !q('.tw-app'); }, text: 'That\'s Tweeter. Close it up here.' });
-      add({ sel: '.tw-btn.ph-btn', text: 'Your *phone* lives up here. Tweeter and the rest of your apps open from it whenever you like.' });
-      add({ sel: '.tw-btn:not(.ph-btn)', text: 'Tweeter is always one tap away, up here.' });
-      add({ sel: '.tabbar', text: 'That\'s *TODAY*. There are five more tabs down here. Open each one and I\'ll walk you through it.' });
+      add({ at: 'today:next', sel: '.card.scout', text: 'Tap the game to *scout* it. ' + (opp && F.oppScheme ? 'The ' + opp.name + ' run ' + F.oppScheme + ', and this tells you who they run it through.' : 'This is what tonight\'s opponent runs, and who they run it through.') });
+      if (F.role) add({ at: 'today:next', sel: '.card.scout p.dim', text: 'And this is *your role*: ' + F.role.label + '. ' + dot(cap(F.role.note)) + ' Do the job and the coach gives you more of it.' });
+      if (F.watch) add({ at: 'today:next', sel: '@watch', text: 'The *player to watch*: ' + F.watch.name + '. Tap any player in this game to open his card: ratings, body, the lot.' });
+      add({ at: 'today', sel: '.tw-btn', text: 'Your *phone* lives up here: Tweeter, your messages and the rest of your apps, whenever you like.' });
+      add({ at: 'today', sel: '.tiles', text: 'And these are the *places* you can go: your locker, the team, the league, the city, the TV studio and the park. Walk into each one and I\'ll show you around.' });
     }
     if (name === 'off') {
-      add({ sel: '.od-head', text: 'An *off day*, ' + F.first + '. No game today' + (opp ? ', the ' + opp.name + ' are tomorrow' : '') + '. Last night and the week ahead are up here.' });
+      add({ sel: '.od-head', text: 'An *off day*, ' + F.first + '. No game today' + (opp ? ', the ' + opp.name + ' are tomorrow' : '') + '. Tap here to scout them and see the week ahead.' });
       add({ sel: '.od-two', text: 'On an off day you get your work in, and you pick one. The *gym* builds your body. *Practice* puts you on the court with Coach to drill what your game needs. Either one costs 20 energy.' });
       add({ sel: '.od-note', text: 'This line is what last night\'s game says you should work on.' });
       add({ sel: '.od-ex', text: 'And one *invite* a day: a teammate at the park, a night out, a date. Take it or leave it.' });
       add({ sel: '.od-sleep', text: 'When you are done, *go to sleep*. You get your energy back and tomorrow is game day.' });
     }
     if (name === 'player') {
-      add({ sel: '.pcard', text: 'This is you. *' + F.ovr + ' OVR* is your overall: every rating you have, plus your Intangibles, which you earn by producing and winning. Rookies start low. That is the point.' });
-      add({ sel: '.sp-row', text: F.sp > 0 ? 'You have *' + F.sp + ' skill point' + (F.sp === 1 ? '' : 's') + '*. Playing and training earn XP, and every level gives you more.' : '*Skill points* come from levelling up. Play and train to earn XP.' });
-      add({ sel: '.sp-zone .grp', text: 'Spend them with the *+* buttons. Every rating has a *MAX* set by your body and your build, so decide what kind of player you want to be.' });
-      add({ sel: '#tot-row', text: 'There is a limit on the *total* too. Nobody is great at everything. Be elite somewhere and give up something else.' });
-      add({ sel: '#arch-card', text: 'Your *archetype*' + (F.arch ? ': ' + F.arch : '') + '. It is the kind of player your ratings add up to, and it changes as you grow. The *?* opens the full guide.' });
-      add({ sel: '.tn-card', text: '*Tendencies* are how you play when your thumb is off the screen: off the ball, on defense, and in games you sim.' });
-      add({ sel: '.card.totals', text: '*CAREER* holds your totals, your contract, your awards and the game settings. *STATS*, next to it, has every game you have played.' });
+      add({ at: 'player', sel: '.pcard', text: 'Your locker. This is you: *' + F.ovr + ' OVR* is your overall, every rating you have plus your Intangibles, which you earn by producing and winning. Rookies start low. That is the point.' });
+      add({ at: 'player:ratings', sel: '.sp-row', text: F.sp > 0 ? 'Your *ratings*. You have *' + F.sp + ' skill point' + (F.sp === 1 ? '' : 's') + '*. Playing and training earn XP, and every level gives you more.' : 'Your *ratings*. *Skill points* come from levelling up. Play and train to earn XP.' });
+      add({ at: 'player:ratings', sel: '.rz .grp', text: 'Spend them with the *+* buttons. Every rating has a *MAX* set by your body and your build, so decide what kind of player you want to be.' });
+      add({ at: 'player:ratings', sel: '#tot-row', text: 'There is a limit on the *total* too. Nobody is great at everything. Be elite somewhere and give up something else.' });
+      add({ at: 'player:game', sel: '#arch-card', text: 'Your *archetype*' + (F.arch ? ': ' + F.arch : '') + '. It is the kind of player your ratings add up to, and it changes as you grow. The *?* opens the full guide.' });
+      add({ at: 'player:game', sel: '.tn-card', text: '*Tendencies* are how you play when your thumb is off the screen: off the ball, on defense, and in games you sim.' });
+      add({ at: 'player:deals', sel: '.en-hub', text: '*Deals* has your contract and your endorsements: shoe deals and local companies. They come knocking as your fans grow.' });
+      add({ at: 'player', sel: '.tiles', text: '*STATS* has every game you have played, *CAREER* your totals and awards, *LOOK* your hair and gear. The game settings are in here too. The arrow at the top takes you back.' });
     }
     if (name === 'team') {
-      add({ sel: '.tm-head', text: 'Your team, the *' + (F.team.name || 'club') + '*. Our record and where we sit in the league are right at the top.' });
-      add({ sel: '.plist', text: 'The *roster*. A crown is a superstar, a star is a team star. Tap anyone for his full card.' });
-      add({ sel: '.offid', text: 'How we play' + (F.scheme ? ': *' + F.scheme + '*' : '') + '. Who the offense is built around, the plays we go to, and where you fit in it.' });
-      add({ sel: '.fo-rel', text: 'Two people run your career. ' + (F.coach && F.coach.name ? '*Coach ' + lastOf(F.coach.name) + '*' : 'The *coach*') + ' decides your role and your minutes. I decide your contract and whether you get traded. Both meters move with what you do.' });
-      add({ sel: '.card.coach:not(.fo-gm)', text: 'Your coach has a page of his own, and so does the franchise\'s *history*.' });
-    }
-    if (name === 'office') {
-      add({ sel: '.tm-head', text: 'My floor. The *front office*. This is where the business of your career happens.' });
-      add({ sel: '.en-hub', text: '*Business* is your endorsements: shoe deals and local companies. They come knocking as your fans grow.' });
-      add({ sel: '.fo-gm', text: 'That\'s me' + (F.gm && F.gm.type ? ', *' + F.gm.type + '*' : '') + '. Risk, ego and business tell you how I deal. You\'ll want to know that the day you negotiate with me.' });
-      add({ sel: '.fo-mktsz', text: 'Our *market size*. A bigger market means an owner who spends more, and more brands that want your face.' });
-      add({ sel: '.fo-pay', text: 'The *payroll*: every contract on the team against the salary cap. Yours is in there, and you\'ll notice it is only a guess. The CITY tab explains why.' });
+      add({ at: 'team', sel: '.tm-head', text: 'The team gym. Your team, the *' + (F.team.name || 'club') + '*. Our record and where we sit in the league are right here.' });
+      add({ at: 'team:roster', sel: '.ros', text: 'The *roster*. A crown is a superstar, a star is a team star. Tap anyone for his full card.' });
+      add({ at: 'team:playbook', sel: '.offid', text: 'How we play' + (F.scheme ? ': *' + F.scheme + '*' : '') + '. Who the offense is built around, the plays we go to, and where you fit in it.' });
+      add({ at: 'team:coach', sel: '.fo-rel', text: 'Two people run your career. ' + (F.coach && F.coach.name ? '*Coach ' + lastOf(F.coach.name) + '*' : 'The *coach*') + ' decides your role and your minutes. I decide your contract and whether you get traded. Both meters move with what you do.' });
+      add({ at: 'team:gm', sel: '.fo-gm', text: 'And this is my *office*' + (F.gm && F.gm.type ? '. They call me *' + F.gm.type + '*' : '') + '. Risk, ego and business tell you how I deal. You\'ll want to know that the day you negotiate with me.' });
+      add({ at: 'team:gm', sel: '.fo-mktsz', text: 'Our *market size*. A bigger market means an owner who spends more, and more brands that want your face.' });
+      add({ at: 'team:pay', sel: '.fo-pay', text: 'The *payroll*: every contract on the team against the salary cap. Yours is in there, and you\'ll notice it is only a guess. The city explains why.' });
     }
     if (name === 'league') {
-      add({ sel: '.subtabs', text: 'The *league*. Standings, the league\'s stars and stat leaders, every team\'s moves, and the history books.' });
-      add({ sel: '.tbl.stand', text: 'The top six in each conference go straight to the playoffs. Seven through ten fight it out in the play-in. Tap a team to see who they have.' });
+      add({ at: 'league', sel: '.tiles', text: 'The *league*. Standings, the best players and stat leaders, every team\'s moves, the draft, and the history books.' });
+      add({ at: 'league:standings', sel: '.tbl.stand', text: 'The top six in each conference go straight to the playoffs. Seven through ten fight it out in the play-in. Tap a team to see who they have.' });
     }
     if (name === 'city') {
-      add({ sel: '.cy-money', text: 'You may have noticed you haven\'t gotten a fraction of the money promised on your contract.' });
-      add({ sel: '.cy-money > div:nth-child(3)', text: 'That\'s because *payday* comes at the *end of the season*' + (F.left != null && !F.offseason ? ', ' + F.left + ' game' + (F.left === 1 ? '' : 's') + ' from now' : '') + '. Your salary builds up game by game and lands all at once, with every bonus, merch royalty and endorsement cheque.' });
-      add({ sel: '.cy-note', text: 'Why? Because the league pays for the season you actually played. Until then you are as broke as every other rookie.' });
-      add({ sel: '.cy-dest.bank', text: 'Can\'t wait? *The bank* will lend to you. There\'s an 8% fee, it comes straight out of your payday, and anything you can\'t cover grows another 8%. Borrow small.' });
-      add({ sel: '.cy-dest.agency', text: '*The agency*. ' + (F.agent ? F.agent.name + ' already reads your contract for you.' : 'Right now you only half remember your own deal' + (F.know && F.know.text ? ': ' + F.know.text + ' a season' : '') + '.') + ' An agent knows the real number and negotiates the next one, for a yearly fee. Better agents cost more.' });
-      add({ sel: '.cy-dest.store', text: 'And this is what the money is for: *sneakers*, *jewelry*, *designer clothes* and *homes*. Jewelry needs insurance and a home costs upkeep every payday, so don\'t buy what you can\'t carry.' });
+      add({ at: 'city', sel: '.cy-money', text: 'The city. You may have noticed you haven\'t gotten a fraction of the money promised on your contract.' });
+      add({ at: 'city', sel: '.cy-money > div:nth-child(3)', text: 'That\'s because *payday* comes at the *end of the season*' + (F.left != null && !F.offseason ? ', ' + F.left + ' game' + (F.left === 1 ? '' : 's') + ' from now' : '') + '. Your salary builds up game by game and lands all at once, with every bonus, merch royalty and endorsement cheque.' });
+      add({ at: 'city', sel: '.tile[data-arg="bank"]', text: 'Can\'t wait? *The bank* will lend to you. There\'s an 8% fee, it comes straight out of your payday, and anything you can\'t cover grows another 8%. Borrow small.' });
+      add({ at: 'city', sel: '.tile[data-arg="agency"]', text: '*The agency*. ' + (F.agent ? F.agent.name + ' already reads your contract for you.' : 'Right now you only half remember your own deal' + (F.know && F.know.text ? ': ' + F.know.text + ' a season' : '') + '.') + ' An agent knows the real number and negotiates the next one, for a yearly fee. Better agents cost more.' });
+      add({ at: 'city', sel: '.tiles', text: 'And the rest is what the money is for: *sneakers*, *jewelry*, *designer clothes* and *homes*. Jewelry needs insurance and a home costs upkeep every payday, so don\'t buy what you can\'t carry.' });
     }
+    if (name === 'tv') {
+      add({ at: 'tv', sel: '.tiles', text: 'The *TV studio*. The crew talks about your games before and after you play them, and the news from the whole league is in here.' });
+      add({ at: 'tv', sel: '.tile[data-act="tw"]', need: 'tap', hint: 'PRESS TWEETER', until: function () { return !!q('.tw-app'); }, text: 'One more thing in here. Press *TWEETER*.' });
+      add({ when: function () { return !!q('.tw-app .tw-scroll'); }, inside: '.tw-app', pos: 'bot', pan: '.tw-app .tw-scroll', text: 'This is *Tweeter*! The league\'s social media. Fans, reporters, teammates and haters all post here about what happens in the games. Yours too.' });
+      add({ sel: '.tw-app .tw-tabs', inside: '.tw-app', text: 'The tabs. *Home* is everything, *Following* is who you follow, *League News* breaks the trades and signings. Analytics, Memes and Rumors are exactly what they sound like.' });
+      add({ sel: '.tw-app .tw-me', inside: '.tw-app', text: 'You post from here. What you say moves your *fans* and your image, so think before you send it.' });
+      add({ sel: '.tw-app .tw-x[data-tw="close"]', inside: '.tw-app', need: 'tap', hint: 'CLOSE IT', until: function () { return !q('.tw-app'); }, text: 'That\'s Tweeter. It is on your phone too. Close it up here.' });
+    }
+    if (name === 'park') add({ at: 'park', sel: '.tiles', text: 'The *park*. Street ball, one on one, or any two teams you like. Nothing here counts for the season, so try things.' });
     if (name === 'done') add({ text: 'That\'s the whole building, ' + F.first + '. ' + (F.debut ? 'Now go play your first game.' : 'The rest you learn by playing.') });
     // ---- the first game: the coach
     if (name === 'g_intro') {
@@ -255,8 +253,8 @@
     '.tr-go.on{opacity:1;animation:trBlink 1s steps(2) infinite}',
     '.tr-skip + .tr-go{margin-left:0}.tr-ft .tr-go:nth-child(2){margin-left:auto}',
     '.tr-box.agent .tr-tx em{animation:trGlow 1.1s ease-in-out infinite;font-weight:800}',
-    // the tab bar: a tab the GM has not explained yet
-    '.tab.tr-new .dot{display:block!important;opacity:1!important;background:#ffd23f!important;box-shadow:0 0 0 2px #0a0918,0 0 8px #ffd23f;animation:trBlink 1s steps(2) infinite}',
+    // the home screen: a place the GM has not shown you yet
+    '.tile.tr-new::before{content:"";position:absolute;left:5px;top:5px;z-index:2;width:9px;height:9px;background:#ffd23f;box-shadow:0 0 0 2px #0a0918,0 0 8px #ffd23f;animation:trBlink 1s steps(2) infinite}',
     // the locker room after game two
     'body.tr-cine{--stage-h:100%}',
     '.tr-lk{position:absolute;inset:0;z-index:118;pointer-events:auto;background:linear-gradient(rgba(9,8,24,0) 40%,rgba(9,8,24,.85) 100%)}',
@@ -358,7 +356,7 @@
     host.appendChild(root);
     var hole = root.firstChild, hint = root.children[1], box = root.children[2], face = box.querySelector('.tr-face img'), nmB = box.querySelector('.tr-nm b'), nmS = box.querySelector('.tr-nm small'),
       tx = box.querySelector('.tr-tx'), num = box.querySelector('.n'), go = box.querySelector('.tr-go'), skipB = box.querySelector('.tr-skip');
-    var i = -1, step = null, chars = [], shown = 0, typing = 0, alive = true, raf = 0, resolveP, who = null, t0 = 0, waiting = 0, armed = false, pan = null, mouth = 0, total = steps.length, moved = [];
+    var i = -1, step = null, chars = [], shown = 0, typing = 0, alive = true, raf = 0, resolveP, who = null, t0 = 0, waiting = 0, armed = false, pan = null, mouth = 0, total = steps.length, moved = [], from = steps.some(function (x) { return x.at; }) && HR.UI && HR.UI.at ? HR.UI.at() : null;
     // every list a chapter scrolls goes back to where it was when the chapter is over (a tab is left at its top)
     function keep(sc) { if (sc && !moved.some(function (m) { return m.el === sc; })) moved.push({ el: sc, top: sc.scrollTop }); }
     var Snd = (A && A.Snd) || o.Snd || null;
@@ -438,6 +436,7 @@
       clearTimeout(waiting);
       for (i++; i < steps.length; i++) {
         var s = steps[i];
+        if (s.at && HR.UI && HR.UI.at && HR.UI.at() !== s.at) HR.UI.openSub(s.at);   // walk there first
         if (s.wait) {   // something has to be on the screen first (Tweeter opening); give it a few seconds, then move on
           var tries = 0; box.classList.remove('on'); hole.classList.remove('on', 'tap'); hint.classList.remove('on');
           (function poll() { if (!alive) return; var good = false; try { good = !!s.wait(); } catch (e) { good = false; } if (good && (!s.sel || resolveSel(s.sel).length)) return enter(); if (++tries > 40) return next(); waiting = setTimeout(poll, 100); })();
@@ -453,7 +452,7 @@
       root.removeEventListener('click', onClick);
       if (root.parentNode) root.remove();
       pan = null;
-      var s1 = q('.subpg'); if (s1 && s1.hidden && HR.UI && HR.UI.openSub) HR.UI.openSub(s1.dataset.sub);   // and the tab is left on its first page
+      if (from && HR.UI.at() !== from) HR.UI.openSub(from);   // and you are back where he found you
       moved.forEach(function (m) { if (!m.el.isConnected) return; if (how === 'done') glide(m.el, m.top, 420); else { m.el._trGlide = (m.el._trGlide || 0) + 1; m.el.scrollTop = m.top; } });
       if (RUN === R) RUN = null;
       resolveP(how || 'done');
@@ -508,7 +507,7 @@
     };
   }
 
-  // ------------------------------------------------------------------ the hub: a chapter for every tab, the first time
+  // ------------------------------------------------------------------ the hub: a chapter for every place, the first time
   function clear(e) {
     if (!e) return false;
     var r = e.getBoundingClientRect(); if (r.width < 20 || r.height < 20) return false;
@@ -516,9 +515,9 @@
     return !!t && (e === t || e.contains(t));
   }
   function tabDots(T) {
-    [].forEach.call(document.querySelectorAll('.tabbar .tab'), function (b) {
-      var k = b.dataset.arg, on = !!(T && T.seen.today && !T.seen[k] && CHAPTERS.indexOf(k) >= 0);
-      if (b.classList.contains('tr-new') !== on) b.classList.toggle('tr-new', on);
+    CHAPTERS.forEach(function (k) {
+      var b = k !== 'today' && document.getElementById('tab-' + k), on = !!(T && (T.seen.today || T.seen.off) && !T.seen[k]);
+      if (b && b.classList.contains('tr-new') !== on) b.classList.toggle('tr-new', on);
     });
   }
   function chapter(st, name, env) {
@@ -534,8 +533,8 @@
     });
   }
   function hubTick(st, T) {
-    var body = q('#hub-body'); if (!body || !clear(body) || !clear(q('.tabbar'))) return;
-    var on = q('.tabbar .tab.on'), tab = on && on.dataset.arg; if (!tab) return;
+    var body = q('#hub-body'); if (!body || !clear(body) || !clear(q('#topbar')) || !HR.UI || !HR.UI.at) return;
+    var tab = HR.UI.at(); if (!tab || tab.indexOf(':') >= 0) return;   // he waits for you at the door, not on a page
     tabDots(T);
     if (tab === 'today') {
       var off = !!q('.od-w', body);
@@ -543,7 +542,7 @@
       if (!off && !T.seen.today) { if (!q('.gamecard', body)) return; return void chapter(st, 'today'); }
       return;
     }
-    if (!T.seen.today && !T.seen.off) return;                      // TODAY comes first
+    if (!T.seen.today && !T.seen.off) return;                      // the home screen comes first
     if (CHAPTERS.indexOf(tab) >= 0 && !T.seen[tab]) chapter(st, tab);
   }
 
@@ -621,7 +620,7 @@
     if (!A || RUN || busy) return;
     var st = null; try { st = A.st(); } catch (e) { st = null; }
     var T = tourOf(st);
-    if (!T || !st.player || st.commish) { if (document.querySelector('.tab.tr-new')) tabDots(null); return; }
+    if (!T || !st.player || st.commish) { if (document.querySelector('.tile.tr-new')) tabDots(null); return; }
     if (q('.ar-root') || q('.modal-bg') || q('.cs') || q('#hr-awards') || q('.dn-white')) return;
     var b = document.body.classList;
     if (b.contains('mode-game')) { if (!T.seen.game) gameTick(st, T); return; }

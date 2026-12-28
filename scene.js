@@ -9,7 +9,7 @@ window.HR = window.HR || {};
   function soon() { return new Promise(function (r) { setTimeout(r, 40); }); }
   function noop() {}
   if (!T || !T.WebGLRenderer) {
-    Scene.init = Scene.setScene = Scene.update = Scene.setPose = Scene.setFocus = Scene.setCamMode = Scene.onCue = Scene.stopMatch = Scene.pauseMatch = Scene.matchEvent = Scene.setMatchSpeed = Scene.setSimView = Scene.sleep = Scene.cine = Scene.outfits = Scene.simView = Scene.simMark = Scene.courtside = Scene.crowd = Scene.fx = Scene.marker = noop; Scene.simQuad = Scene.camBasis = Scene.project = Scene.car = Scene.grab = function () { return null; };
+    Scene.init = Scene.setScene = Scene.update = Scene.setPose = Scene.setFocus = Scene.setCamMode = Scene.onCue = Scene.stopMatch = Scene.pauseMatch = Scene.matchEvent = Scene.setMatchSpeed = Scene.setSimView = Scene.sleep = Scene.setLift = Scene.cine = Scene.outfits = Scene.simView = Scene.simMark = Scene.courtside = Scene.crowd = Scene.fx = Scene.marker = noop; Scene.simQuad = Scene.camBasis = Scene.project = Scene.car = Scene.grab = function () { return null; };
     Scene.startMatch = function () { return false; };
     Scene.getCamMode = function () { return 'behind'; };
     Scene.playAction = soon;
@@ -731,6 +731,7 @@ window.HR = window.HR || {};
     rm.scene.add(new T.HemisphereLight(0x8a86c0, 0x2a1e22, 0.5));
     cone(rm, '#ffe2b0', 0.4, 1.6, 3.2, 0, H, -0.3, 0.06);
     dust(rm, 40, 0, 0.3, 0, 3, 2.6, 2, '#ffe7c4', 1);
+    if (opts.hub && opts.hub.k === 'mine') { mineDress(rm, team, kit, D); return rm; }   // v147
     // teammates (opts.teammates: up to 4 roster players {look, number}) hanging around the lockers + the coach by the board
     var mates = Array.isArray(opts.teammates) ? opts.teammates.filter(function (m) { return m && typeof m === 'object'; }).slice(0, 4) : null;
     var SLOTS = [[-1.5, -2.2], [1.0, -2.25], [2.1, 0.3], [2.5, -2.3]];
@@ -748,6 +749,110 @@ window.HR = window.HR || {};
     heroActor(rm, { x: -0.25, z: 0.75 });
     setCam(rm, -0.1, 1.2, -0.4, 5.2, 0.3, 0, true);
     rm.tickers.push(function () { rm.goal.yaw = Math.sin(now * 0.22) * 0.06; });
+    return rm;
+  }
+
+
+  // ------------------------------------------------------------------ v147 (Shine): THE PLACES IN THE MENU
+  // "make it feel like you're in each tab, in the locker room, in the city". Every tile on the home screen goes somewhere:
+  // PLAYER is your own locker, TEAM the practice gym with the team in it, LEAGUE an arena with the best players in the
+  // league at centre court, CITY a street with the shops on it, PARK the street court. They are the rooms the game already
+  // has, dressed for standing around in: opts.hub = { k, people: [{ look, kit, coach }], shops: [{ img, name, c }] }.
+  // The picture is lifted by hubLift of its height (Scene.setLift), because the tiles cover the bottom of the screen.
+  var hubLift = 0;
+  Scene.setLift = function (v) { hubLift = clamp(+v || 0, -0.12, 0.4); };
+  function hubPeople(rm, list, spots, em) {
+    return (list || []).slice(0, spots.length).map(function (p, i) {
+      var s = spots[i], a = new Actor(rm, p.coach ? figSrc('coach', p.look || 3) : playerSrc(p.look, p.kit || opts.kit || DEF.kit), { x: s[0], z: s[1], emissive: em || '#4c4660', look: p.look || null, noFlip: !!p.coach });
+      a.t = i * 1.7; return a;
+    });
+  }
+  function hubDress(rm, H) {
+    rm.hub = H.k; rm.sway = 0.05; rm.camK = 2.2;
+    if (rm.name !== 'arena') return;
+    // the ten players, the ball and the markers of a game are put away
+    rm.actors.forEach(function (a) { a.hidden = true; a.mesh.visible = a.shadow.visible = false; if (a.refl) a.refl.visible = false; if (a.badge) a.badge.visible = false; });
+    var off = [rm.ball && rm.ball.mesh, rm.ball && rm.ball.shadow, rm.ball && rm.ball.refl, rm.marker, rm.ring].filter(Boolean);
+    rm.tickers.push(function () { off.forEach(function (o) { o.visible = false; }); });
+    if (H.k === 'gym') {
+      hubPeople(rm, H.people, [[8.3, 0.05], [9.0, -1.45], [9.4, 1.5], [11.0, -0.7], [11.3, 2.5], [11.2, -2.6], [11.0, 0.85]], '#57525e');
+      rm.hfov = 42; setCam(rm, 9.2, 1.35, 0, 6.4, 0.55, -Math.PI / 2 + 0.1, true);
+      rm.tickers.push(function () { rm.goal.yaw = -Math.PI / 2 + 0.1 + Math.sin(now * 0.2) * 0.09; });
+    } else if (H.k === 'park') {
+      hubPeople(rm, H.people, [[9.0, 0.25], [10.4, -1.7]], '#3a3046');
+      rm.hfov = 46; setCam(rm, 9.6, 1.5, 0, 6.6, 0.6, -Math.PI / 2 + 0.24, true);
+      rm.tickers.push(function () { rm.goal.yaw = -Math.PI / 2 + 0.24 + Math.sin(now * 0.18) * 0.1; });
+    } else {
+      hubPeople(rm, H.people, [[0, 0.9], [-1.35, 0.1], [1.35, 0.1]]);
+      cone(rm, '#fff2d0', 0.5, 2.8, 9, 0, 9, 0.4, 0.09);
+      rm.hfov = 44; setCam(rm, 0, 1.5, 0, 6.2, 0.7, 0, true);
+      rm.tickers.push(function () { rm.goal.yaw = Math.sin(now * 0.16) * 0.2; });
+    }
+  }
+  // your own locker, close up: your name over the door, your number, your shoes, and you
+  function mineDress(rm, team, kit, D) {
+    var P1 = team.primary || kit.primary, H = opts.hub, z = -D + 0.48;
+    plane(rm, 0.82, 0.17, basic({ map: toTex(textCanvas(96, 20, '#0e0c1c', '#ffd23f', String(H.name || '').toUpperCase().slice(0, 14), { size: 13, edge: '#ffd23f' })) }), 0, 2.42, z + 0.04);
+    var sole = lambert({ color: 0xf4f1ff }), up = lambert({ color: col(P1) });
+    [-0.18, 0.12].forEach(function (x) { box(rm, 0.14, 0.04, 0.34, sole, x + 0.9, 0.54, -1.5); box(rm, 0.13, 0.1, 0.3, up, x + 0.9, 0.61, -1.52); });
+    add(rm, new T.PointLight(0xffe2b0, 0.35, 3.4, 1.4), 0.1, 2.5, -1.7);
+    heroActor(rm, { x: -0.72, z: -0.7 });
+    rm.hfov = 34; setCam(rm, -0.18, 1.32, -1.2, 4.3, 0.12, 0.05, true);
+    rm.tickers.push(function () { rm.goal.yaw = 0.05 + Math.sin(now * 0.22) * 0.07; });
+  }
+  // the city: a street at dusk with the shops you can walk into, traffic, people, and you on the pavement
+  function buildCity() {
+    var rm = newRoom('city', 0x241a44, 0x4a3358, 24, 90), H = opts.hub || {}, team = opts.team || DEF.team, seed = 11, S0 = S(), i, R0 = srand(seed);
+    String(team.abbr || '').split('').forEach(function (c) { seed = seed * 31 + c.charCodeAt(0) & 4095; }); R0 = srand(seed + 1);
+    var sky = new T.Mesh(new T.SphereGeometry(100, 16, 12), basic({ map: etex('streetsky', skyCanvas), side: T.BackSide, fog: false, depthWrite: false })); sky.renderOrder = -5; add(rm, sky, 0, -6, 0);
+    var ring = new T.Mesh(new T.CylinderGeometry(70, 70, 30, 24, 1, true), basic({ map: etex('skyline:' + seed, function () { return skylineCanvas(seed); }, 3, 1), transparent: true, alphaTest: 0.1, side: T.BackSide, fog: false })); add(rm, ring, 0, 14, 0);
+    // the ground: pavement, a kerb, the road with its lines, the far pavement
+    plane(rm, 80, 9, lambert({ map: stex('concrete', {}, 30, 4), color: 0xb8b0c8 }), 0, 0, 3.2, -Math.PI / 2);
+    box(rm, 80, 0.14, 0.24, lambert({ color: 0x9a96b0 }), 0, 0.0, -1.4); box(rm, 80, 0.14, 0.24, lambert({ color: 0x9a96b0 }), 0, 0.0, -7.0);
+    plane(rm, 80, 5.6, lambert({ color: 0x3a3848 }), 0, -0.06, -4.2, -Math.PI / 2); plane(rm, 80, 2.4, lambert({ map: stex('concrete', {}, 30, 1), color: 0xa8a0b8 }), 0, 0, -8.2, -Math.PI / 2);
+    for (i = -9; i <= 9; i++) plane(rm, 1.5, 0.12, basic({ color: 0xc8a848 }), i * 3.4, -0.04, -4.2, -Math.PI / 2);
+    // the row: one storefront per shop, a floor or five of lit windows over each
+    var shops = (H.shops || []).slice(0, 8), n = Math.max(6, shops.length), W = 3.7, z = -9;
+    var wins = [0, 1, 2].map(function (q) { return etex('citywin:' + seed + q, function () {
+      var c = mk(32, 64), g = ctx(c), Q = srand(seed + q * 7), x, y; g.fillStyle = ['#4a3246', '#33344e', '#54402e'][q]; g.fillRect(0, 0, 32, 64);
+      for (y = 3; y < 62; y += 8) for (x = 3; x < 30; x += 7) { g.fillStyle = Q() < 0.45 ? (Q() < 0.8 ? '#ffc46a' : '#9cd0ff') : '#1c1a30'; g.fillRect(x, y, 4, 5); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, y + 5, 4, 1); }
+      return c; }); });
+    for (i = -2; i < n + 2; i++) {
+      var sh = shops[i], x = (i - (n - 1) / 2) * W, h = 5 + R0() * 9, q = (i + 9) % 3;
+      box(rm, W - 0.06, h, 3, lambert({ map: wins[q], emissive: col('#5a4a50'), emissiveMap: wins[q] }), x, 3.1 + h / 2, z - 1.5);
+      box(rm, W - 0.04, 3.1, 3, lambert({ color: [0x2e2a3a, 0x3a2c30, 0x262c3c][q] }), x, 1.55, z - 1.52);
+      box(rm, W - 0.3, 0.12, 0.8, lambert({ color: col(sh ? sh.c : '#5a5478') }), x, 2.62, z + 0.4);
+      if (!sh) { plane(rm, 1.6, 1.7, basic({ color: 0x5a4a34 }), x, 1.3, z + 0.02); continue; }
+      (function (sh, x) {
+        var m = basic({ color: 0x201c30 }), im = new Image();
+        im.onload = function () { if (!room || room !== rm) return; var t = new T.Texture(im); t.magFilter = t.minFilter = T.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; m.map = t; m.color.set(0xffffff); m.needsUpdate = true; };
+        if (sh.img) im.src = sh.img;
+        plane(rm, W - 0.5, 2.0, m, x, 1.42, z + 0.03);
+        plane(rm, W - 0.5, 0.5, basic({ map: toTex(textCanvas(120, 20, '#0e0c1c', sh.c || '#ffd23f', sh.name || '', { size: 13, edge: sh.c })) }), x, 2.98, z + 0.06);
+        glow(rm, sh.c || '#ffd23f', 3.4, x, 2.6, z + 0.5, 0.28);
+      })(sh, x);
+    }
+    // street lamps, people on both pavements, and the traffic going by behind you
+    var post = phong({ color: 0x3a3850, shininess: 50 });
+    for (i = -2; i <= 2; i++) { box(rm, 0.1, 4.2, 0.1, post, i * 5.6 + 2.8, 2.1, -1.8); box(rm, 0.5, 0.1, 0.24, post, i * 5.6 + 2.6, 4.2, -1.8); glow(rm, '#ffdca0', 2.2, i * 5.6 + 2.5, 4.05, -1.8, 0.8); }
+    [-8, 0, 8].forEach(function (x) { add(rm, new T.PointLight(0xffd59a, 1.0, 12, 1.3), x, 3.4, -6.4); }); add(rm, new T.PointLight(0xffe2c0, 0.8, 9, 1.4), 0, 3.2, 2.4);
+    rm.scene.add(new T.HemisphereLight(0xa08ad8, 0x3a2a34, 0.85));
+    if (S0 && S0.randomLook) for (i = 0; i < 9; i++) {
+      var gy = null; try { gy = crowdGuy(rm, S0, streetLook(S0, seed * 13 + i * 17, R0), -9.5 + i * 2.4 + R0() * 0.6 + (i === 4 ? 1.9 : 0), i % 3 === 1 ? -0.6 + R0() * 0.3 : -7.9 + R0() * 0.4, i * 7 + seed); } catch (e) { gy = null; }
+      if (gy) (function (gy) { gy.set(0); rm.tickers.push(function () { gy.set(Math.sin(now * (1.2 + gy.k) + gy.ph) > 0.3 ? 1 : 0); }); })(gy);
+    }
+    var cars = [['#c4302b', 1, -4.7], ['#ffd23f', -1, -6.1], [team.primary || '#3a6df0', 1, -4.7]].map(function (q, k) {
+      var G0 = new T.Group(), b = lambert({ color: col(q[0]) }), gl = lambert({ color: 0x8ab8d8, emissive: col('#22303a') }), bk = lambert({ color: 0x101018 });
+      var part = function (w, h, d, m, x, y) { var e = new T.Mesh(new T.BoxGeometry(w, h, d), m); e.position.set(x, y, 0); G0.add(e); };
+      part(3.9, 0.55, 1.6, b, 0, 0.55); part(2.0, 0.5, 1.4, gl, -0.1, 1.05); part(1.7, 0.08, 1.45, b, -0.1, 1.33); part(0.5, 0.42, 1.64, bk, -1.2, 0.2); part(0.5, 0.42, 1.64, bk, 1.2, 0.2);
+      part(0.08, 0.16, 1.3, basic({ color: 0xfff2c8 }), 1.96 * q[1], 0.62); part(0.08, 0.14, 1.3, basic({ color: 0xff3a3a }), -1.96 * q[1], 0.62);
+      G0.scale.setScalar(0.82); G0.position.set(-40 + k * 17, 0, q[2]); rm.scene.add(G0); return { g: G0, v: q[1] * (5.5 + k * 1.2) };
+    });
+    rm.tickers.push(function (dt) { cars.forEach(function (c) { c.g.position.x += c.v * dt; if (Math.abs(c.g.position.x) > 42) c.g.position.x = -41 * Math.sign(c.v); }); });
+    heroActor(rm, { x: -0.55, z: 0.35 });
+    rm.fov = 50; rm.hfov = 44; setCam(rm, 0, 1.7, -0.6, 6.4, 0.55, 0, true);
+    // a slow look down the street and back, so every shop goes by
+    rm.tickers.push(function () { var u = Math.sin(now * 0.13); rm.goal.x = u * 2.6; rm.goal.yaw = -u * 0.12; if (rm.hero) rm.hero.x = rm.hero.tx = -0.55 + u * 2.3; });
     return rm;
   }
 
@@ -2758,7 +2863,7 @@ window.HR = window.HR || {};
       if (cm) { if (!ci.m0) ci.m0 = { x: cm.x, z: cm.z }; cx = cm.x - ci.m0.x; cz = cm.z - ci.m0.z; }   // v98 run: it keeps up with you (the walk out of the tunnel turning into the game's camera)
       setCam(rm, ci.x + cx, ci.y, ci.z + cz, ci.d, ci.h, ci.yaw, ci.snap); ci.snap = false; rm.camK = ci.k || 3;
     }
-    else if (rm.name === 'arena' && (rm.camMode === 'behind' || rm.sideFollow || rm.match) && rm.ball) followGoal(rm);
+    else if (rm.name === 'arena' && (rm.camMode === 'behind' || rm.sideFollow || rm.match) && rm.ball && !rm.hub) followGoal(rm);
     var c = rm.cam, g = rm.goal, k = 1 - Math.exp(-dt * rm.camK);
     if (rm.match && !rm.cine && dt < 0.5) {
       // v67: in a live game the camera has weight. It follows as closely as before, but it eases into a move as well as out
@@ -2774,7 +2879,7 @@ window.HR = window.HR || {};
     cam.lookAt(c.x + rnd(-j, j) * 0.5, c.y, c.z);
     // v50 MyCareer play: the controls cover the bottom of the full-screen court, so the picture is lifted to keep the
     // play in the open part of the screen
-    var vs = rm.match && rm.match.mc ? 0.06 : 0;
+    var vs = rm.match && rm.match.mc ? 0.06 : rm.hub || rm.name === 'title' && hubLift < 0 ? hubLift : 0;
     if (rm.match && rm.match.warm) { rm.vsK = rm.cine && rm.cine.run ? 0 : Math.min(1, (rm.vsK == null ? 1 : rm.vsK) + dt * 1.4); vs *= rm.vsK * rm.vsK * (3 - 2 * rm.vsK); } else rm.vsK = null;   // v98 eased in, coming out of the tunnel
     if (vs !== rm._vs) { rm._vs = vs; var vz2 = R.getSize(new T.Vector2()); if (vs) cam.setViewOffset(vz2.x, vz2.y, 0, Math.round(vz2.y * vs), vz2.x, vz2.y); else cam.clearViewOffset(); }
     rm.camYaw = Math.atan2(px - c.x, pz - c.z);
@@ -2853,12 +2958,13 @@ window.HR = window.HR || {};
     requestAnimationFrame(frame);
     if (curName) build(curName, true);
   };
-  var BUILDERS = { title: buildTitle, locker: buildLocker, arena: buildArena, office: buildOffice };
+  var BUILDERS = { title: buildTitle, locker: buildLocker, arena: buildArena, office: buildOffice, city: buildCity };
   function build(name, doFade) {
     if (!R) return;
     cancelAct();
     var b = BUILDERS[name] || buildTitle, rm;
     try { rm = b(); } catch (e) { if (window.console) console.warn('HR.Scene build failed', e); return; }
+    if (opts.hub) { try { hubDress(rm, opts.hub); } catch (e) { if (window.console) console.warn('HR.Scene hub', e); } }
     var old = room; room = rm; rm.scene.add(cam);
     if (old && old !== rm) disposeRoom(old);
     if (rm.hero) rm.hero.idle = heroPose || rm.defPose || 'idle';
@@ -2873,6 +2979,7 @@ window.HR = window.HR || {};
     opts.street = (o && o.street) || null;     // v48: and the street court
     opts.practice = (o && o.practice) || null; // v77: the practice gym
     opts.car = (o && o.car) || null;           // v20: and the car
+    opts.hub = (o && o.hub) || null;           // v147: a place in the menu (see THE PLACES IN THE MENU)
     if (!inited) { curName = name; Scene.init(); return; }
     curName = name; heroPose = null; focusKind = 'neutral';
     build(name, true);

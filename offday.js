@@ -176,22 +176,20 @@
     const el = document.createElement('div'); el.className = 'od-ov ' + cls; el.innerHTML = html; A.app().appendChild(el); return el;
   }
 
-  // ------------------------------------------------------------------ the TODAY tab on an off day
+  // ------------------------------------------------------------------ home on an off day
   // v77 (Shine: "every off day you can only train which is the gym, or practice ... and every off day there will be a extra
   // option"): your work, one invite, and bed. Your love life and the feeds are in the phone (phone.js), any time.
   function todayHTML() {
     css();
     const st = S(), D = Dy(), DD = D.ensure(st), ng = A.sim('nextGame', st), my = A.myTeam(); void my;
-    const last = DD.last, opp = ng ? A.teamById(ng.opp && ng.opp.id ? ng.opp.id : ng.opp) || ng.opp : null;
-    const lastHTML = last ? `<div class="od-last"><small>LAST NIGHT</small><b class="${last.us > last.them ? 'w' : 'l'}">${last.us > last.them ? 'W' : 'L'} ${last.us}-${last.them}</b> vs ${esc((A.teamById(last.opp) || {}).abbr || '')}${last.sat ? ' · you rested' : last.pts != null ? ` · you had ${last.pts} pts` : ''}</div>` : '';
-    const nextHTML = ng && opp ? `<div class="od-next"><small>TOMORROW</small>${A.logo(opp)}<b>${ng.home ? 'vs' : '@'} ${esc(opp.abbr)}</b> · ${esc(ng.label || '')}</div>` : '';
-    return `<div class="card od-head">
-        <div class="od-top"><b class="od-wd">${D.weekday(st)}</b><span class="tag gold">OFF DAY</span></div>
-        ${lastHTML}${nextHTML}${weekHTML()}
-      </div>
+    const opp = ng ? A.teamById(ng.opp && ng.opp.id ? ng.opp.id : ng.opp) || ng.opp : null;
+    // v147: home fits on one screen. The day is one line; the whole week and last night's game are behind it (NEXT GAME)
+    return `<button class="card od-head" data-act="pg" data-arg="today:next" aria-label="The next game and your week">
+        <span class="od-top"><b class="od-wd">${D.weekday(st)}</b><span class="tag gold">OFF DAY</span></span>
+        ${ng && opp ? `<span class="od-next"><small>TOMORROW</small><b>${ng.home ? 'vs' : '@'} ${esc(opp.abbr)}</b>${A.logo(opp)}</span>` : ''}<u>›</u></button>
       ${workHTML(st, DD)}
       ${extraHTML(st)}${studioHTML(st)}
-      <button class="btn big od-sleep" data-act="od" data-arg="sleep"><span>🌙 GO TO SLEEP</span><small>+ENERGY · TOMORROW IS GAME DAY</small></button>`;
+      <button class="btn big od-sleep" data-act="od" data-arg="sleep"><span>🌙 GO TO SLEEP</span><small>TOMORROW IS GAME DAY</small></button>`;
   }
   // v88 today and the next eight days: your games, your date nights, and what you promised
   function weekHTML() {
@@ -207,13 +205,12 @@
     const D = Dy(), P = st.player;
     if (!D.canUse(st, 'day')) {
       const W = DD.work || {};
-      return `<div class="sec">YOUR WORK</div><div class="card od-wk"><i>✅</i><div><b>${esc(W.t || (DD.used && DD.used.train ? 'Gym session' : 'You got your work in'))}</b><span>${esc(W.s || 'That\'s it for today. Rest your legs.')}</span></div>${W.g ? `<em>${esc(W.g)}</em>` : ''}</div>`;
+      return `<div class="card od-wk"><i>✅</i><div><b>${esc(W.t || (DD.used && DD.used.train ? 'Gym session' : 'You got your work in'))}</b><span>${esc(W.s || 'That\'s it for today. Rest your legs.')}</span></div>${W.g ? `<em>${esc(W.g)}</em>` : ''}</div>`;
     }
     const tired = P.energy < 20, p0 = HR.Practice ? plan(st).picks[0] : null;
-    return `<div class="sec">GET YOUR WORK IN<small class="r dim">PICK ONE · −20⚡</small></div>
-      <div class="od-two">
-        <button class="btn od-w gym ${tired ? 'off' : ''}" data-act="od" data-arg="a:train" data-why="${tired ? 'Too tired. Get some sleep.' : ''}"><i>🏋️</i><span>GYM</span><small>Lift, run, get stronger</small></button>
-        <button class="btn od-w prac ${tired ? 'off' : ''}" data-act="od" data-arg="prac" data-why="${tired ? 'Too tired. Get some sleep.' : ''}"><i>🏀</i><span>PRACTICE</span><small>On the court with Coach</small></button>
+    return `<div class="od-two">
+        <button class="btn od-w gym ${tired ? 'off' : ''}" data-act="od" data-arg="a:train" data-why="${tired ? 'Too tired. Get some sleep.' : ''}"><i>🏋️</i><span>GYM</span><small>Get stronger · −20⚡</small></button>
+        <button class="btn od-w prac ${tired ? 'off' : ''}" data-act="od" data-arg="prac" data-why="${tired ? 'Too tired. Get some sleep.' : ''}"><i>🏀</i><span>PRACTICE</span><small>With Coach · −20⚡</small></button>
       </div>
       ${p0 && p0.why ? `<div class="od-note"><b>${esc(p0.tag)}</b> ${esc(p0.why)}. <u>${esc(p0.name)}</u> is on the board.</div>` : ''}`;
   }
@@ -229,15 +226,14 @@
   const GO = { park: 'RUN IT', hang: 'PULL UP', watch: 'GO', date: 'GO', agent: 'ANSWER', act: 'GO', studio: 'PULL UP' };
   function extraHTML(st) {
     const e = Dy().extra(st); if (!e) return '';
-    if (e.done) return `<div class="sec">TODAY'S INVITE</div><div class="card od-ex done"><div class="f">${faceOf(e)}</div><div class="t"><b>${esc(e.title)}</b><span>Done for today.</span></div></div>`;
+    if (e.done) return `<div class="card od-ex done"><div class="f">${faceOf(e)}</div><div class="t"><b>${esc(e.title)}</b><span>Done for today.</span></div></div>`;
     const cost = [e.en > 0 ? '−' + e.en + '⚡' : '', e.cost ? usd(e.cost) : ''].filter(Boolean).join(' · ');
-    return `<div class="sec">TODAY'S INVITE<small class="r dim">ONLY IF YOU WANT TO</small></div>
-      <button class="card od-ex k-${e.k} ${e.why ? 'off' : ''}" data-act="od" data-arg="extra" data-why="${esc(e.why || '')}"><div class="f">${faceOf(e)}<u>${e.ico || ''}</u></div><div class="t"><b>${esc(e.title)}</b><span>${esc(e.sub)}${cost ? ' ' + esc(cost) : ''}</span></div><em>${e.why ? esc(e.why) : GO[e.k] || 'GO'}</em></button>`;
+    return `<button class="card od-ex k-${e.k} ${e.why ? 'off' : ''}" data-act="od" data-arg="extra" data-why="${esc(e.why || '')}"><div class="f">${faceOf(e)}<u>${e.ico || ''}</u></div><div class="t"><b>${esc(e.title)}</b><span>${esc(e.sub)}${cost ? ' ' + esc(cost) : ''}</span></div><em>${e.why ? esc(e.why) : GO[e.k] || 'GO'}</em></button>`;
   }
   // v87 the night you booked with Laz, when something else has the invite card
   function studioHTML(st) {
     const G = HR.Songs, e = Dy().extra(st), t = G && G.tonight(st); if (!t || (e && e.k === 'studio')) return ''; const I = G.invite(st, 1);
-    return `<div class="sec">YOU ALSO PROMISED</div><button class="card od-ex k-studio ${I.why ? 'off' : ''}" data-act="od" data-arg="studio" data-why="${esc(I.why || '')}"><div class="f"><img src="${HR.Messages.crew('laz')}" alt=""><u>🎙️</u></div><div class="t"><b>${esc(I.t)}</b><span>${esc(I.s)}</span></div><em>${I.why ? esc(I.why) : GO.studio}</em></button>`;
+    return `<button class="card od-ex k-studio ${I.why ? 'off' : ''}" data-act="od" data-arg="studio" data-why="${esc(I.why || '')}"><div class="f"><img src="${HR.Messages.crew('laz')}" alt=""><u>🎙️</u></div><div class="t"><b>${esc(I.t)}</b><span>${esc(I.s)}</span></div><em>${I.why ? esc(I.why) : GO.studio}</em></button>`;
   }
   function doExtra() {
     const st = S(), D = Dy(), e = D.extra(st); if (!e || e.done) return;

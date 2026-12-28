@@ -17,7 +17,7 @@ const OUT = process.argv[2], TYPES = { '.js': 'text/javascript', '.html': 'text/
   // a rookie with none, then a star with plenty
   for (const kind of ['rookie', 'star']) {
     await p.evaluate(k => { const P = HR.UI.state.player; Object.keys(P.attrs).forEach(a => { P.attrs[a] = k === 'star' ? 90 : 55; }); P.gene = k === 'star'; }, kind);
-    for (const [w, h] of S4) { await p.setViewportSize({ width: w, height: h }); await p.evaluate(() => { HR.UI.debug.go('hub', 'player'); HR.UI.openSub('player:profile'); document.querySelector('.bd-card').scrollIntoView(); }); await p.waitForTimeout(60); await fits('.bd-card', kind + ' card ' + w); if (w === 390) await shot(kind + '-card');
+    for (const [w, h] of S4) { await p.setViewportSize({ width: w, height: h }); await p.evaluate(() => { HR.UI.debug.go('hub', 'player'); HR.UI.openSub('player:badges'); document.querySelector('.bd-card').scrollIntoView(); }); await p.waitForTimeout(60); await fits('.bd-card', kind + ' card ' + w); if (w === 390) await shot(kind + '-card');
       await p.evaluate(() => document.querySelector('.bd-card .btn.wide').click()); await p.waitForTimeout(80); await fits('.bdm', kind + ' list ' + w); assert.equal(await p.evaluate(() => document.querySelectorAll('.bdm .bd-row').length), await p.evaluate(() => HR.Badges.LIST.length)); if (w === 390) await shot(kind + '-list'); await closeAll(); await p.waitForTimeout(250); }
   }
   // somebody else's card
