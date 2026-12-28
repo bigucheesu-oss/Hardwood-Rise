@@ -698,11 +698,11 @@ window.HR = window.HR || {};
   }
   // League tab: real per-game leaders
   function leadersCard() {
-    const cats = [['pts', 'POINTS'], ['reb', 'REBOUNDS'], ['ast', 'ASSISTS'], ['stl', 'STEALS'], ['blk', 'BLOCKS']];
+    const cats = [['pts', 'POINTS'], ['reb', 'REBOUNDS'], ['ast', 'ASSISTS'], ['stl', 'STEALS'], ['blk', 'BLOCKS'], ['tpm', 'THREES']];
     const blocks = cats.map(([k, lab]) => {
       const L = simQ('statLeaders', state, k, 3) || [];
       if (!L.length) return '';
-      return `<div class="ld-cat"><small>${lab}</small>${L.map((x, i) => `<button class="ld-row ${x.isMe ? 'me' : ''}" data-act="pcid" data-arg="${esc(x.id)}"><i>${i + 1}</i><span>${esc(x.name)}</span><em>${esc(x.abbr)}</em><b>${f1(x.val)}</b></button>`).join('')}</div>`;
+      return `<div class="ld-cat"><small>${lab}</small>${L.map((x, i) => `<button class="ld-row ${x.isMe ? 'me' : ''}" data-act="pcid" data-arg="${esc(x.id)}">${logo(teamById(x.teamId) || {}, 'sm')}<span>${esc(String(x.name).split(' ').slice(-1)[0])}</span><b>${f1(x.val)}</b></button>`).join('')}</div>`;
     }).join('');
     return blocks ? `<div class="sec">STAT LEADERS · PER GAME</div><div class="card leaders">${blocks}</div>` : '';
   }
@@ -2441,41 +2441,135 @@ window.HR = window.HR || {};
   }
 
   // ------------------------------------------------------------------ HUB
-  // v147 (Shine: "the tabs and the scrolling isn't the best idea", then: big tiles, "but make it feel like you're in each
-  // tab, in the locker room, in the city"): there is no tab bar. The home screen is today's business and a tile for every
-  // PLACE. A tile walks you into that place: its scene (scene.js, THE PLACES IN THE MENU) fills the screen and its pages are
-  // tiles on top of it. A page is one screen with its own name, and the arrow goes back the way you came.
-  // `tab` is the place you are in ('today' is home), `page` the page that is open there (null: you are standing in the place).
-  // A place: { lab, c (its colour), front() (what stands above its tiles), tiles(), pages: { id: [name, html(), { stage }] } },
-  // or { lab, solo() } when the whole place is one page. The commissioner has places of his own (CM_PLACES).
+  // v148 (Shine: "the tabs and the scrolling isn't the best idea", then "in the locker room, in the city", then "something
+  // like the second one"): SWIPE. The bar at the bottom is HOME, PLAYER, a big PLAY, TEAM and LEAGUE. Each one is a LANE: a row
+  // of stops you swipe through sideways, every stop one screen. The strip under the top bar says which one you are on, what is
+  // on either side of it, and opens the whole list. Behind it all is the room you are in (hubStage).
+  // `tab` is the place you are in ('today' is home), `page` the page of it that is open (null: the place itself).
+  // A place: { lab, c (its colour), front(), tiles(), pages: { id: [name, html(), { stage }] } }, or { lab, solo() } when the
+  // whole place is one page. A stop is 'city' or 'player:stats'. The commissioner has places of his own (CM_PLACES).
   let page = null;
   const PLACES = {
-    today: { lab: 'TODAY', front: homeHTML, tiles: homeTiles, pages: { next: ['NEXT GAME', pgNext] } },
-    player: { lab: 'MY LOCKER', c: '#ff5a4e', front: lockerFront, tiles: lockerTiles, pages: {
-      ratings: ['RATINGS', pgRatings], game: ['MY GAME', pgMyGame], badges: ['BADGES', badgeCard], stats: ['STATS', myStatsHTML],
+    today: { lab: 'TODAY', front: homeHTML, pages: { next: ['SCOUTING', pgNext] } },
+    player: { lab: 'CARD', c: '#ff5a4e', front: cardHTML, pages: {
+      ratings: ['RATINGS', pgRatings], badges: ['BADGES', badgeCard], game: ['MY GAME', pgMyGame], stats: ['STATS', myStatsHTML],
       career: ['CAREER', careerHTML], deals: ['DEALS', pgDeals], settings: ['SETTINGS', pgSettings] } },
-    team: { lab: 'TEAM GYM', c: '#e0a63a', front: teamFront, tiles: teamTiles, pages: {
+    team: { lab: 'TEAM', c: '#e0a63a', pages: {
       roster: ['ROSTER', pgRoster], playbook: ['PLAYBOOK', () => identityCard(myTeam(), identityOf(myTeam()))], coach: ['COACH', () => relCard() + coachCard(myTeam())],
-      history: ['HISTORY', () => historyCard(myTeam())], gm: ['GM OFFICE', () => gmCard(myTeam()) + marketCard(myTeam()), { stage: 'office' }], pay: ['PAYROLL', () => financeCard(myTeam(), true), { stage: 'office' }] } },
-    league: { lab: 'THE ARENA', c: '#7a5cff', front: leagueFront, tiles: leagueTiles, pages: {
-      standings: ['STANDINGS', pgStandings], playoffs: ['PLAYOFFS', () => { const V = simQ('playoffView', state); return V ? bracketPages(V) : none('The bracket is set when the season ends.'); }], stars: ['BEST PLAYERS', pgBest], leaders: ['LEADERS', pgLeaders],
+      gm: ['GM OFFICE', () => gmCard(myTeam()) + marketCard(myTeam()), { stage: 'office' }], pay: ['PAYROLL', () => financeCard(myTeam(), true), { stage: 'office' }], history: ['HISTORY', () => historyCard(myTeam())] } },
+    league: { lab: 'LEAGUE', c: '#7a5cff', pages: {
+      playoffs: ['PLAYOFFS', () => { const V = simQ('playoffView', state); return V ? bracketPages(V) : none('The bracket is set when the season ends.'); }], standings: ['STANDINGS', pgStandings], leaders: ['LEADERS', pgLeaders], stars: ['BEST 25', pgBest],
       moves: ['MOVES', pgMoves], draft: ['DRAFT', pgDraft], history: ['HISTORY', pgHistory] } },
-    city: { lab: 'THE CITY', c: '#2ea8ff', front: cityFront, tiles: cityTiles },
-    tv: { lab: 'TV STUDIO', c: '#ff8a1f', front: tvFront, tiles: tvTiles, pages: { desk: ['THE DESK', () => dynCard() || none('The desk is back before your next game.')], news: ['NEWS', pgNews] } },
-    park: { lab: 'THE PARK', c: '#2ec4b6', front: () => '<p class="hb-say">No coaches, no contracts. Just hoop.</p>', tiles: parkTiles },
+    city: { lab: 'CITY', c: '#2ea8ff', front: cityFront, tiles: cityTiles },
+    tv: { lab: 'TV', c: '#ff8a1f', front: tvFront, tiles: tvTiles, pages: { news: ['NEWS', () => subPages('tv', [['news', 'NEWS', pgNews()], ['desk', 'THE DESK', dynCard()]])] } },
+    park: { lab: 'PARK', c: '#2ec4b6', front: () => '<p class="hb-say">No coaches, no contracts. Just hoop.</p>', tiles: parkTiles },
   };
+  // the lanes: which stops, in which order. The bracket leads its lane while there is one
+  function LANES() {
+    const L = ['standings', 'leaders', 'stars', FOc() ? 'moves' : '', 'draft', 'history'].filter(Boolean).map(k => 'league:' + k); if (simQ('playoffView', state)) L.unshift('league:playoffs');
+    if (isCm()) return { today: ['today', 'scores', 'add', 'tv', 'settings'], teams: ['teams'], players: ['players'], league: L };
+    return { today: ['today', 'today:next', 'city', 'tv', 'tv:news', 'park'], player: ['player', 'ratings', 'badges', 'game', 'stats', 'career', 'deals', 'settings'].map((k, i) => i ? 'player:' + k : k),
+      team: ['roster', 'playbook', 'coach', 'gm', 'pay', 'history'].map(k => 'team:' + k), league: L };
+  }
+  const hubAt = () => page ? tab + ':' + page : tab;
+  // where you are: { id, list, i }. A page that is in no lane right now (the bracket in July) counts as its lane's first stop
+  function laneAt(a) { a = a || hubAt(); const X = LANES(), id = Object.keys(X).find(k => X[k].includes(a)) || (X[a.split(':')[0]] ? a.split(':')[0] : 'today'); return { id, list: X[id], i: Math.max(0, X[id].indexOf(a)) }; }
+  const stopName = a => { const [t, k] = a.split(':'), P = placesOf()[t]; return k ? P.pages[k][0] : P.lab; };
   const none = t => `<div class="card dim center">${t}</div>`;
   const placesOf = () => isCm() ? CM_PLACES : PLACES;
-  const OLD_AT = { career: 'player:career', shop: 'city', home: 'today', office: 'team:gm', 'office:gm': 'team:gm', 'office:pay': 'team:pay', 'player:profile': 'player:game', stars: 'league:stars' };   // names from when there were tabs
+  const OLD_AT = { career: 'player:career', shop: 'city', home: 'today', office: 'team:gm', 'office:gm': 'team:gm', 'office:pay': 'team:pay', 'player:profile': 'player:game', stars: 'league:stars', 'tv:desk': 'tv:news' };   // names from when there were tabs
   // go stand somewhere: 'team' or 'player:stats'. False when there is no such place
   function setPlace(a) {
-    a = OLD_AT[a] || String(a || 'today'); const [t, k] = a.split(':'), P = placesOf()[t]; if (!P) return false;
+    a = OLD_AT[a] || String(a || 'today'); if (LANES()[a]) a = LANES()[a][0];   // 'team' is the first stop of its lane
+    const [t, k] = a.split(':'), P = placesOf()[t]; if (!P) return false;
     tab = t; page = k && P.pages && P.pages[k] ? k : null; mvN = 12; return !k || !!page;
   }
   const hubLv = () => { const P = placesOf()[tab] || {}; return page || P.solo ? 'page' : tab === 'today' ? 'home' : 'place'; };
-  // inside the hub: walk there (the new room is built after the page is on the screen, so the tap answers at once)
-  function openSub(a) { if (!$('#hub-body', ui) || !setPlace(a)) return false; renderTop(); renderTab(false, true); return true; }
-  function hubBack() { if (page) page = null; else tab = 'today'; renderTop(); renderTab(false, true); }
+  // inside the hub: go there (a new room is built after the page is on the screen, so the tap answers at once). The page comes
+  // in from the side it is on
+  function openSub(a) {
+    if (!$('#hub-body', ui)) return false; swStop(); const A = laneAt(), ok = setPlace(a); if (!ok && !placesOf()[tab]) return false;
+    const B = laneAt(), X = Object.keys(LANES()), d = A.id === B.id ? B.i - A.i : X.indexOf(B.id) - X.indexOf(A.id);
+    laneClose(); renderTop(); renderTab(false, true, d); return ok;
+  }
+  // back: to the first stop of the lane, then home
+  function hubBack() { const L = laneAt(); openSub(L.i ? L.list[0] : 'today'); }
+  function hubStep(d) { const L = laneAt(), a = L.list[L.i + d]; if (!a) return false; Snd.play('tick'); return openSub(a); }
+
+  // ---- the strip and the bar
+  function laneHTML() {
+    const L = laneAt(), side = d => { const a = L.list[L.i + d], n = a ? esc(stopName(a)) : ''; return `<button class="ln-s ${d > 0 ? 'nx' : 'pv'}" data-act="step" data-arg="${d}" ${a ? '' : 'disabled'} aria-label="${a ? n : 'Nothing on this side'}">${a ? d > 0 ? n + ' ›' : '‹ ' + n : ''}</button>`; };
+    return `<div class="lane ${L.list.length > 1 ? '' : 'one'}">${side(-1)}<button class="ln-t" data-act="laneList" aria-label="All pages here"><b>${esc(stopName(L.list.includes(hubAt()) ? L.list[L.i] : hubAt()))}</b>${L.list.length > 1 ? `<span class="dots">${L.list.map((_, i) => `<i class="${i === L.i ? 'on' : ''}"></i>`).join('')}</span>` : ''}</button>${side(1)}</div>`;
+  }
+  // tap the name: every page of the lane at once, so a far one is two taps away
+  function laneClose() { const e = $('#lane-list', ui); if (e) e.remove(); }
+  function laneList() {
+    if ($('#lane-list', ui)) { laneClose(); return; }
+    const L = laneAt(), scr = $('.scr.hub', ui); if (!scr || L.list.length < 2) return;
+    const d = document.createElement('div'); d.id = 'lane-list'; d.className = 'lane-list';
+    d.innerHTML = `<div>${L.list.map(a => `<button class="btn ${a === hubAt() ? 'on' : ''}" data-act="pg" data-arg="${a}">${esc(stopName(a))}</button>`).join('')}</div>`;
+    d.addEventListener('click', e => { if (e.target === d) laneClose(); });
+    scr.appendChild(d); Snd.play('tick');
+  }
+  // the big button: whatever moves your day along
+  function dockMain() {
+    if (isCm()) { const S = CMS(); return Sim().seasonReady(state) ? ['endSeason', '', ico('trophy'), 'END', 'gold'] : S.phase === 'offseason' ? ['cmSim', 'next', ico('up'), 'NEXT', 'gold'] : ['cmSim', 'night', ico('play'), 'SIM', '']; }
+    if (Sim().seasonReady(state)) return ['endSeason', '', ico('trophy'), 'END', 'gold'];
+    if (!sim('nextGame', state)) return ['offseason', '', ico('contract'), 'NEXT', 'gold'];
+    if (asDue()) { const V = asView(); if (V && !(V.contest && V.game)) return [hubAt() === 'today' ? V.contest ? 'asG' : 'asC' : 'place', 'today', ico('star'), 'STARS', 'gold']; }
+    if (offOn()) return hubAt() === 'today' ? ['od', 'sleep', '<i class="moon">🌙</i>', 'SLEEP', 'night'] : ['place', 'today', '<i class="moon">🌙</i>', 'SLEEP', 'night'];   // bed is at home: from anywhere else it takes you there first
+    return ['play', '', ico('play'), 'PLAY', state.player.energy < 25 ? 'off' : ''];
+  }
+  function renderDock() {
+    const el = $('#dock', ui); if (!el) return; const on = laneAt().id, sp = isCm() ? 0 : state.player.skillPoints, m = dockMain();
+    const b = (k, ic, lab, n) => `<button class="dk ${on === k ? 'on' : ''}" id="tab-${k}" data-act="place" data-arg="${k}" ${on === k ? 'aria-current="page"' : ''}>${ico(ic)}<span>${lab}</span>${n ? `<u>${n}</u>` : ''}</button>`, main = `<button class="dk-play ${m[4]}" data-act="${m[0]}" data-arg="${m[1]}">${m[2]}<span>${m[3]}</span></button>`;
+    el.innerHTML = isCm() ? b('today', 'home', 'HOME') + b('teams', 'team', 'TEAMS') + main + b('players', 'player', 'PLAYERS') + b('league', 'trophy', 'LEAGUE')
+      : b('today', 'home', 'HOME') + b('player', 'player', 'PLAYER', sp > 0 ? Math.min(99, sp) : '') + main + b('team', 'team', 'TEAM') + b('league', 'trophy', 'LEAGUE');
+  }
+
+  // ---- the swipe. The stop next door is drawn off the side of the screen and comes along with your thumb
+  let SW = null, swAt = 0;
+  function swStop() { if (!SW) return; const B = $('#hub-body', ui); clearTimeout(SW.t); if (SW.peek) SW.peek.remove(); if (B) { B.style.transform = ''; B.style.transition = ''; B.closest('.scr').classList.remove('swiping'); } SW = null; }
+  function swFrom(e) {
+    if (!document.body.classList.contains('mode-hub') || $('.modal-bg', app) || $('#lane-list', ui)) return false;
+    const B = $('#hub-body', ui); if (!B || !(B.contains(e.target) || e.target.closest('.lane'))) return false;
+    return !e.target.closest('input[type=range],[data-noswipe]');
+  }
+  // a table under your thumb that still has something to show on that side moves first; at its edge the page does
+  function swTaken(el, dx) { for (let x = el; x && x !== ui; x = x.parentElement) { const m = x.scrollWidth - x.clientWidth; if (m > 4 && /auto|scroll/.test(getComputedStyle(x).overflowX) && (dx < 0 ? x.scrollLeft < m - 2 : x.scrollLeft > 2)) return true; } return false; }
+  function swStart(e, x, y) { if (SW && SW.done) return; swStop(); if (swFrom(e)) SW = { x, y, el: e.target, t0: performance.now(), dx: 0, side: 0, lock: 0, w: app.clientWidth || 1 }; }
+  function swMove(x, y) {   // true: this is a swipe, the page must not scroll
+    if (!SW || SW.done) return false; const dx = x - SW.x, dy = y - SW.y;
+    if (!SW.lock) { if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return false; if (Math.abs(dx) < Math.abs(dy) * 1.2 || swTaken(SW.el, dx)) { SW = null; return false; } SW.lock = 1; SW.x = x; $('.scr.hub', ui).classList.add('swiping'); return true; }
+    const B = $('#hub-body', ui); if (!B) { SW = null; return false; }
+    const side = dx < 0 ? 1 : -1;
+    if (side !== SW.side) {
+      if (SW.peek) SW.peek.remove(); SW.peek = null; SW.side = side; const L = laneAt(); SW.to = L.list[L.i + side] || null;
+      if (SW.to) { const n = document.createElement('div'); n.className = 'hub-body peek'; B.after(n); fillStop(n, SW.to, 'still'); SW.peek = n; }
+    }
+    SW.dx = SW.to ? dx : dx * 0.22;
+    B.style.transform = `translateX(${SW.dx}px)`; if (SW.peek) SW.peek.style.transform = `translateX(${SW.dx + side * SW.w}px)`;
+    return true;
+  }
+  function swEnd() {
+    if (!SW || SW.done) return; if (!SW.lock) { SW = null; return; }
+    const S0 = SW, B = $('#hub-body', ui), v = Math.abs(S0.dx) / Math.max(1, performance.now() - S0.t0), go = !!S0.to && (Math.abs(S0.dx) > S0.w * 0.3 || (v > 0.3 && Math.abs(S0.dx) > 26)), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 170;
+    swAt = Date.now(); S0.done = 1; if (!B) { SW = null; return; }
+    [B, S0.peek].filter(Boolean).forEach(x => { x.style.transition = `transform ${ms}ms cubic-bezier(.2,.8,.3,1)`; });
+    B.style.transform = `translateX(${go ? -S0.side * S0.w : 0}px)`; if (S0.peek) S0.peek.style.transform = `translateX(${go ? 0 : S0.side * S0.w}px)`;
+    S0.t = setTimeout(() => { if (SW !== S0) return; swStop(); if (go && setPlace(S0.to)) { Snd.play('tick'); renderTop(); renderTab(false, true); } }, ms + 10);
+  }
+  function swInit() {
+    const T = e => e.touches && e.touches[0];
+    ui.addEventListener('touchstart', e => { if (e.touches.length > 1) { swStop(); return; } swStart(e, T(e).clientX, T(e).clientY); }, { passive: true });
+    ui.addEventListener('touchmove', e => { if (SW && swMove(T(e).clientX, T(e).clientY) && e.cancelable) e.preventDefault(); }, { passive: false });
+    ui.addEventListener('touchend', swEnd); ui.addEventListener('touchcancel', swEnd);
+    ui.addEventListener('dragstart', e => { if (SW) e.preventDefault(); });   // a mouse on a picture would drag the picture
+    let m = 0; ui.addEventListener('mousedown', e => { if (e.button) return; m = 1; swStart(e, e.clientX, e.clientY); });
+    addEventListener('mousemove', e => { if (m) swMove(e.clientX, e.clientY); }); addEventListener('mouseup', () => { if (m) { m = 0; swEnd(); } });
+    ui.addEventListener('click', e => { if (Date.now() - swAt < 60 || SW && SW.done) { e.stopPropagation(); e.preventDefault(); } }, true);   // the end of a swipe is not a tap
+    document.addEventListener('keydown', e => { if (!/^Arrow(Left|Right)$/.test(e.key) || !document.body.classList.contains('mode-hub') || $('.modal-bg', app) || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; hubStep(e.key === 'ArrowRight' ? 1 : -1); });
+  }
 
   function lockerOpts() {
     const o = sceneOpts();
@@ -2546,21 +2640,22 @@ window.HR = window.HR || {};
     const host = $('#stage'); if (host) host.classList.remove('own', 'away');
     hubOn = null; hubKey = null; scene('setLift', 0); scene('sleep', false);
   }
-  // the room has to stay in sight: the tiles get smaller, then three in a row, until enough of it shows. The picture is
-  // lifted so its middle is in the middle of what is left open.
-  function hubFit() {
-    const body = $('#hub-body', ui), scr = body && body.closest('.scr'), box = body && body.firstElementChild; if (!box) return;
-    const tb = $('#topbar', ui), top = tb ? tb.offsetHeight : 0, lv = scr.dataset.lv;
+  // the room has to stay in sight: things get smaller (data-fit 0 to 3) until enough of it shows. The picture is lifted so its
+  // middle is in the middle of what is left open. A stop that is only being swiped in (`peek`) leaves the room alone.
+  function hubFit(peek) {
+    const body = peek || $('#hub-body', ui), box = body && body.firstElementChild; if (!box) return;
+    const tb = $('#topbar', ui), top = tb ? tb.offsetHeight : 0, lv = body.dataset.lv, win = $('.pc-win', box);
     if (top) document.body.style.setProperty('--hub-top', top + 'px');
     if (lv === 'page') return;
-    const cs = getComputedStyle(body), room = body.clientHeight - parseFloat(cs.paddingBottom), want = clamp(room * (lv === 'home' ? 0.3 : 0.42), 90, 420);
-    let n = 0; for (; n < 4; n++) { body.dataset.fit = n; if (box.offsetHeight <= room - want) break; }
-    body.classList.toggle('snug', room - box.offsetHeight < 50);
+    const cs = getComputedStyle(body), room = body.clientHeight - parseFloat(cs.paddingBottom) - parseFloat(cs.paddingTop), want = clamp(room * (win ? 0.42 : lv === 'home' ? 0.34 : 0.4), 90, 420), left = () => win ? win.offsetHeight : room - box.offsetHeight;
+    let n = 0; for (; n < 4; n++) { body.dataset.fit = n; if (left() >= want) break; }
+    body.classList.toggle('snug', left() < 60);
     // a long name on a small phone gets smaller letters, never a cut
     $$('.tile .t-tx b, .tile .t-tx small, .cy-money b', box).forEach(e => { e.style.fontSize = ''; if (!e.offsetWidth) return; let f = parseFloat(getComputedStyle(e).fontSize); while (e.scrollWidth > e.clientWidth && f > 9) e.style.fontSize = --f + 'px'; });
-    const open = Math.max(0, room - box.offsetHeight), H = app.clientHeight || 1;
+    if (peek) return;
+    const open = Math.max(0, left()), H = app.clientHeight || 1;
     document.body.style.setProperty('--hub-open', Math.round(top + open + 10) + 'px');
-    scene('setLift', tab === 'today' ? (isCm() ? -0.06 : 0) : clamp(0.5 - (top + open / 2) / H, 0, 0.4));
+    scene('setLift', tab === 'today' ? (isCm() ? -0.06 : 0) : clamp((win ? 0.52 : 0.5) - (top + open / 2) / H, 0, 0.4));
   }
 
   // Persist a cursor, never an animation clock. A reload can repeat a reveal but
@@ -2623,7 +2718,7 @@ window.HR = window.HR || {};
     if (!arrivalCheck() && !rulesAsk() && offOn()) { try { HR.OffDay.agentAuto(); } catch (e) { console.warn('offday', e); } }
   }
   function hubShow(cls) {
-    const scr = show('<div class="topbar" id="topbar"></div><div class="hub-body" id="hub-body"></div>', 'hub ' + cls);
+    const scr = show('<div class="topbar" id="topbar"></div><div class="hub-body" id="hub-body"></div><nav class="dock" id="dock" aria-label="Menu"></nav>', 'hub ' + cls);
     try { const mt = myTeam(); if (!isCm() && mt && mt.primary) scr.style.setProperty('--tc', mt.primary); } catch (e) {}   // the menus glow in your team's colour
     return scr;
   }
@@ -2981,53 +3076,49 @@ window.HR = window.HR || {};
     const n = Math.round(clamp(e, 0, 100) / 10), cls = e > 50 ? 'hi' : e >= 25 ? 'mid' : 'lo';
     return `<span class="ebar ${cls}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join('')}</span>`;
   }
-  // the top of the screen: who you are at home, where you are everywhere else
+  // the top of the screen: who you are, your energy, your money, your phone, and the strip that says where you are
   const cashChip = () => `<button class="chip coin cash" data-act="place" data-arg="city" aria-label="Money">${ico('cash')}<b id="tb-coins">${esc(usdS(myCash()))}</b></button>`;
-  function backTop(right) {
-    const P = placesOf()[tab], lab = page ? P.pages[page][0] : P.lab;
-    return `<div class="tb-row in"><button class="hb-back" data-act="back" aria-label="Back"><i></i></button>
-      <div class="tb-id"><div class="tb-name">${esc(lab)}</div>${page && tab !== 'today' ? `<div class="tb-sub">${esc(P.lab)}</div>` : ''}</div>${right || ''}</div>`;
-  }
   function renderTop(oldCoins) {
     if (isCm()) { cmTop(); return; }
     const p = state.player, el = $('#topbar', ui), t = myTeam() || {}; if (!el) return;
-    if (hubLv() !== 'home') el.innerHTML = backTop(twBtn(''));
-    else el.innerHTML = `<div class="tb-row">
+    el.innerHTML = `<div class="tb-row">
         <button class="tb-me" data-act="place" data-arg="player" aria-label="Your locker"><img class="pf" src="${portraitURL(p.look, myKit())}" alt="">
         <span class="tb-id"><span class="tb-name">${esc(p.name)}</span><span class="tb-sub"><b>${Math.round(sim('ovr', p) || 0)}</b> OVR · ${esc(t.abbr || '')}</span></span></button>
         <span class="chip en ${p.energy < 25 ? 'low' : ''}" aria-label="Energy">${ico('energy')}<span><b class="en-num">${Math.round(p.energy)}</b>${energyBar(p.energy)}</span></span>
         ${cashChip()}${twBtn('')}
-      </div>`;
+      </div>${laneHTML()}`;
+    renderDock();
     if (oldCoins != null && oldCoins !== myCash() && $('#tb-coins', el)) countUp($('#tb-coins', el), myCash(), 600, oldCoins, usdS);
   }
-  function renderTab(keepScroll, walk) {
+  // one stop, drawn into a page: the one you are on, or the one next door while you swipe
+  function fillStop(el, a, cls) {
+    const was = [tab, page], [t, k] = a.split(':'); tab = t; page = k || null; const P = placesOf()[t], lv = hubLv(); let html = '';
+    try { html = page ? P.pages[page][1]() : P.solo ? P.solo() : `${P.front ? P.front() : ''}${P.tiles ? tilesHTML(P.tiles()) : ''}`; } catch (e) { console.error(e); html = none('Something went wrong here.'); }
+    [tab, page] = was; el.dataset.lv = lv; el.dataset.at = a; el.innerHTML = `<div class="tabpage ${cls || ''}">${html}</div>`;
+    hubFit(el.id === 'hub-body' ? null : el);
+    if (a === 'player:game') archFit(el);
+  }
+  function renderTab(keepScroll, walk, dir) {
     const PS = placesOf(); if (!PS[tab]) { tab = 'today'; page = null; }
     const P = PS[tab], body = $('#hub-body', ui); if (!body) return;
     if (page && !(P.pages && P.pages[page])) page = null;
-    const lv = hubLv(), scr = body.closest('.scr'), sc = body.scrollTop, at = page ? tab + ':' + page : tab;
-    scr.dataset.lv = lv; scr.dataset.at = tab; body.dataset.at = at; document.body.dataset.hub = lv;
-    let html = '';
-    try { html = page ? P.pages[page][1]() : P.solo ? P.solo() : `${P.front ? P.front() : ''}${tilesHTML(P.tiles())}`; } catch (e) { console.error(e); html = none('Something went wrong here.'); }
-    body.innerHTML = `<div class="tabpage ${keepScroll ? 'still' : ''}">${html}</div>`;
-    hubFit(); body.scrollTop = keepScroll ? sc : 0;
-    if (at === 'player:game') archFit(body);
+    const lv = hubLv(), scr = body.closest('.scr'), sc = body.scrollTop, L = laneAt();
+    scr.dataset.lv = lv; scr.dataset.at = tab; document.body.dataset.hub = lv; scr.classList.toggle('more', L.i < L.list.length - 1); scr.classList.toggle('less', L.i > 0);
+    fillStop(body, hubAt(), keepScroll || !dir ? 'still' : dir > 0 ? 'in-r' : 'in-l');
+    body.scrollTop = keepScroll ? sc : 0;
     runCounts(body);
     hubScene(walk);
   }
   function refreshHub(oldCoins) { renderTop(oldCoins); renderTab(true); arrivalCheck(); }
 
-  // ---- tiles. { to: 'team' | 'player:stats', or act + arg; c: colour; art: an icon's name or html; name, sub (a live number), em (a big number), n (a badge), big, off }
+  // ---- tiles. { to: 'team' | 'player:stats', or act + arg; c: colour; art: an icon's name or html; name, sub (a live number), em (a big number), n (a badge), off }
   function tileHTML(t) {
     const [act, arg] = t.act ? [t.act, t.arg || ''] : [t.to.includes(':') ? 'pg' : 'place', t.to], art = !t.art ? '' : t.art[0] === '<' ? t.art : ico(t.art);
-    return `<button class="tile ${t.big ? 'big' : ''} ${t.pic ? 'pic' : ''} ${t.off ? 'off' : ''} ${t.n ? 'has-n' : ''}" style="--c:${t.c || placesOf()[tab].c || '#7a5cff'}${t.span ? ';grid-column:span ' + t.span : ''}" data-act="${act}" data-arg="${esc(arg)}" ${t.to ? `id="tab-${t.to.replace(':', '-')}"` : ''}>
+    return `<button class="tile ${t.pic ? 'pic' : ''} ${t.off ? 'off' : ''} ${t.n ? 'has-n' : ''}" style="--c:${t.c || placesOf()[tab].c || '#7a5cff'}" data-act="${act}" data-arg="${esc(arg)}" ${t.to ? `id="tab-${t.to.replace(':', '-')}"` : ''}>
       ${art ? `<span class="t-art">${art}</span>` : ''}<span class="t-tx">${t.em != null ? `<em>${t.em}</em>` : ''}<b>${t.name}</b>${t.sub ? `<small>${t.sub}</small>` : ''}</span>${t.n ? `<i class="t-n">${t.n}</i>` : ''}</button>`;
   }
-  // two in a row for the big ones, three for the rest; a last row that isn't full shares the width
-  function tilesHTML(list) {
-    list = list.filter(Boolean); const rest = list.filter(t => !t.big), left = rest.length % 3, three = rest.length !== list.length || rest.length > 6;
-    if (three && left) { const k = left === 1 && rest.length > 3 ? 4 : left; rest.slice(-k).forEach(t => { t.span = k === 1 ? 6 : 3; t.big = k > 1; }); }
-    return `<div class="tiles ${three ? 'mix' : 'two'} n${list.length}">${list.map(tileHTML).join('')}</div>`;
-  }
+  // two in a row (three on a short screen when there are many: hub.css). An odd one at the end takes the whole row
+  const tilesHTML = list => { list = list.filter(Boolean); return `<div class="tiles ${list.length < 5 ? 'few' : 'many'} ${list.length % 2 ? 'odd' : ''}">${list.map(tileHTML).join('')}</div>`; };
 
   // v64: the line under a playoff game's tag
   function seriesLine(X, my, opp) {
@@ -3059,35 +3150,29 @@ window.HR = window.HR || {};
     if (glowNow() && !offOn()) L.push(`<div class="nt gl-c"><span class="nt-p">🌙</span><span class="nt-t"><b>${esc(glowNow().n)}</b><small>+${glowNow().e} energy, +${glowNow().c} composure this game</small></span></div>`);
     return L.length ? L[0].replace('</button>', L.length > 1 ? `<u>+${L.length - 1}</u></button>` : '</button>') : '';
   }
+  // the next seven days in a row
+  function weekStrip() {
+    let w = []; try { w = window.HR.Days.week(state, 7); } catch (e) { return ''; } if (!w || w.length < 2) return '';
+    return `<button class="wk" data-act="pg" data-arg="today:next" aria-label="Your week">${w.map(x => { const o = x.opp && (typeof x.opp === 'object' ? x.opp : teamById(x.opp)); return `<span class="${x.today ? 'now' : ''}"><small>${x.today ? 'TODAY' : esc(x.wd.slice(0, 3).toUpperCase())}</small>${x.off || !o ? '<s></s>' : logo(o)}<u>${x.off ? 'OFF' : o ? (x.home ? '' : '@') + esc(o.abbr) : 'GAME'}</u></span>`; }).join('')}</button>`;
+  }
   function homeHTML() {
-    const p = state.player, ng = sim('nextGame', state), my = myTeam(), R = records();
-    if (Sim().seasonReady(state)) return '<button class="btn big gold wide" data-act="endSeason">END SEASON?</button>';
+    const ng = sim('nextGame', state), my = myTeam(), R = records();
+    if (Sim().seasonReady(state)) return '<div class="card center hb-done"><div class="h">THE SEASON IS OVER</div><p class="dim">Press END to see how it all finished.</p></div>';
     if (ng && asDue()) return asCard();   // v65: the All-Star break: the weekend comes before the next game
-    if (!ng) return `<div class="card center hb-done"><div class="h">SEASON COMPLETE</div><p class="dim">No games left on the schedule.</p></div><button class="btn big gold wide" data-act="offseason">${ico('contract')} GO TO OFFSEASON</button>`;
+    if (!ng) return `<div class="card center hb-done"><div class="h">SEASON COMPLETE</div><p class="dim">No games left on the schedule. Press NEXT for the offseason.</p></div>`;
     if (offOn()) {   // v46: an off day
       let od = ''; try { od = ODm().todayHTML(); } catch (e) { console.error('offday', e); }
-      if (od) return noticeHTML() + od;
+      if (od) return noticeHTML() + od.replace('</button>', '</button>' + weekStrip());
     }
-    const opp = teamById(ng.opp) || {}, tired = p.energy < 25, side = (t, cls) => `<span class="gc-t ${cls}">${logo(t)}<span><b>${esc(t.abbr)}</b><small>${rec(R, t)}</small></span></span>`;
+    const opp = teamById(ng.opp) || {}, side = (t, cls) => `<span class="gc-t ${cls}">${logo(t)}<span><b>${esc(t.abbr)}</b><small>${rec(R, t)}</small></span></span>`;
     return `${noticeHTML()}
-      <button class="card gamecard" data-act="pg" data-arg="today:next" aria-label="The next game" style="--ca:${esc(my.primary || '#3d3870')};--cb:${esc(opp.primary || '#3d3870')}">
+      <div class="gc-cap"><span>${ng.series ? `<b>${esc(ng.label)}</b> ${esc(seriesLine(ng.series, my, opp))}` : `${window.HR.Days ? esc(window.HR.Days.weekday(state)) + ' · ' : ''}<b>${esc(ng.label)}</b>`}</span><span>${ng.home ? 'Home' : 'Away'}</span></div>
+      <button class="gamecard" data-act="pg" data-arg="today:next" aria-label="The next game" style="--ca:${esc(my.primary || '#3d3870')};--cb:${esc(opp.primary || '#3d3870')}">
         <span class="gc-row">${side(my, 'me')}<i class="gc-vs">${ng.home ? 'VS' : 'AT'}</i>${side(opp, 'r')}</span>
-        <span class="gc-cap"><span>${ng.series ? `<b>${esc(ng.label)}</b> ${esc(seriesLine(ng.series, my, opp))}` : `${window.HR.Days ? esc(window.HR.Days.weekday(state)) + ' · ' : ''}<b>${esc(ng.label)}</b> · ${ng.home ? 'Home' : 'Away'}`}</span><u>SCOUT ›</u></span>
       </button>
-      <button class="btn big coral play ${tired ? 'off' : ''}" data-act="play">${ico('play')}<span>PLAY GAME</span><small>${tired ? 'TOO TIRED' : '-25'}${tired ? '' : ico('energy', 'sm')}</small></button>
+      ${weekStrip()}
       <div class="row2 day-acts"><button class="btn teal" data-act="train">${ico('up')}<span>TRAIN</span><small>-20${ico('energy', 'sm')}</small></button>
         <button class="btn" data-act="rest">${ico('calendar')}<span>REST</span><small>+60${ico('energy', 'sm')}</small></button></div>`;
-  }
-  function homeTiles() {
-    const p = state.player, t = myTeam() || {}, R = records(), s = seedOf(t.id), PV = simQ('playoffView', state), D = dynStatus(), tvNew = D && ((D.preKey && !D.preSeen) || (D.hasPost && !D.postSeen));
-    return [
-      { to: 'player', c: PLACES.player.c, art: pfImg(p.look, myKit()), em: Math.round(sim('ovr', p) || 0), name: 'PLAYER', sub: `${esc(p.position)} · #${esc(p.number)}`, n: p.skillPoints > 0 ? Math.min(99, p.skillPoints) + ' SP' : '' },
-      { to: 'team', c: PLACES.team.c, art: logo(t), em: rec(R, t), name: 'TEAM', sub: esc(t.name || '') },
-      { to: 'league', c: PLACES.league.c, art: 'trophy', name: 'LEAGUE', sub: PV ? esc(cap1(PV.champion ? PV.champion.name + ' won it' : PV.roundName)) : s ? `${ordN(s.i)} in the ${esc(s.c)}` : '' },
-      { to: 'city', c: PLACES.city.c, art: 'city', name: 'CITY', sub: 'Stores and bank' },
-      { to: 'tv', c: PLACES.tv.c, art: dynFace('tone', 'smile') ? `<img src="${dynFace('tone', 'smile')}" alt="">` : 'play', name: 'TV', sub: tvNew ? 'Dynamite is on' : 'Shows and news', n: tvNew ? 'NEW' : '' },
-      { to: 'park', c: PLACES.park.c, art: `<img src="${ballURL()}" alt="">`, name: 'PARK', sub: '1v1, exhibition' },
-    ];
   }
   const cap1 = s => { s = String(s || '').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
   // the game that's next: what they run, who to stop, the week around it, how the last ones went
@@ -3137,42 +3222,35 @@ window.HR = window.HR || {};
   }
   function reveal(el) { const pg = el && el.closest && el.closest('.subpg[hidden]'); if (pg) pickSub(pg.dataset.sub, true); return !!pg; }
 
-  // ---- YOUR LOCKER
-  function lockerFront() {
-    const p = state.player, lv = sim('level', state) || { level: 1, xp: 0, next: 1 }, o = Math.round(sim('ovr', p) || 0), arch = archOf(p), me = (rosterOf(p.teamId).find(x => x && x.isMe)) || {};
-    return `<div class="card pcard" data-num="${esc(String(p.number))}"><div class="ovr"><small>OVR</small><b data-count="${o}">${o}</b></div>
-        <div class="pinfo"><div class="pname">${esc(p.name)}${me.star ? starB() : ''}</div>${p.nickname ? `<div class="p-nick ${p.legendOf ? 'lg' : ''}">“${esc(p.nickname)}”</div>` : ''}
-          <div class="dim">${esc(p.position)} · ${esc(arch.name || '')}</div>
-          <div class="lvl"><span class="tag gold">LV ${lv.level}</span><div class="xpbar"><i style="width:${clamp(lv.next ? lv.xp / lv.next : 0, 0, 1) * 100}%"></i></div><small>${lv.xp}/${lv.next} XP</small></div></div></div>`;
+  // ---- YOUR CARD, with your locker in the window of it
+  const G5 = { Finishing: 'FINISH', Shooting: 'SHOOT', Playmaking: 'PLAY', Defence: 'DEFEND', Rebounding: 'BOARDS' };
+  function cardHTML() {
+    const p = state.player, t = myTeam() || {}, lv = sim('level', state) || { level: 1, xp: 0, next: 1 }, o = Math.round(sim('ovr', p) || 0), arch = archOf(p), me = (rosterOf(p.teamId).find(x => x && x.isMe)) || {}, S = statsOf('me'), a = S && S.cur && S.cur.reg, G = AGROUPS();
+    const n = (k, v) => `<span><b>${a && a.g ? f1(v) : '-'}</b><small>${k}</small></span>`;
+    return `<div class="pc"><div class="pc-win"><span class="pc-o"><b data-count="${o}">${o}</b><small>OVR</small></span>${logo(t)}</div>
+      <div class="pc-in"><div class="pc-n"><b>${esc(p.name)}</b>${me.star ? starB() : ''}<span>${esc(p.position)} · #${esc(p.number)} · age ${p.age}</span></div>
+        <div class="pc-a"><b class="t${arch.tier || 0}">${esc(String(arch.name || '').toUpperCase())}</b>${p.nickname ? `<span>“${esc(p.nickname)}”</span>` : ''}</div>
+        <div class="pc-x"><span class="tag gold">LV ${lv.level}</span><span class="xpbar"><i style="width:${clamp(lv.next ? lv.xp / lv.next : 0, 0, 1) * 100}%"></i></span><small>${lv.xp}/${lv.next} XP</small></div>
+        <div class="pc-s">${n('PPG', a && a.pts)}${n('RPG', a && a.reb)}${n('APG', a && a.ast)}</div>
+        <button class="pc-g" data-act="pg" data-arg="player:ratings" aria-label="Your ratings">${Object.keys(G).map(g => `<span style="--gc:${GCOL[g] || '#9d97c9'}"><b>${Math.round(G[g].reduce((s, k) => s + av(p, k), 0) / Math.max(1, G[g].length))}</b><small>${G5[g] || esc(g.slice(0, 6).toUpperCase())}</small></span>`).join('')}</button>
+        <div class="pc-b"><button class="btn teal" data-act="pg" data-arg="player:ratings">${p.skillPoints > 0 ? `SPEND ${Math.min(99, p.skillPoints)} SKILL POINT${p.skillPoints === 1 ? '' : 'S'}` : 'RATINGS'}</button>${LKS() ? '<button class="btn" data-act="barber">LOOK</button>' : ''}</div></div></div>`;
   }
-  function lockerTiles() {
-    const p = state.player, S = statsOf('me'), a = S && S.cur && S.cur.reg, B = bdList(myBdRaw()), c = simQ('myContract', state), ex = simQ('extView', state); let V = null; try { V = En() ? En().view(state) : null; } catch (e) { V = null; }
-    return [
-      { to: 'player:ratings', big: 1, c: '#ff5a4e', art: 'three', name: 'RATINGS', sub: p.skillPoints > 0 ? 'Points to spend' : `${AK().length} skills`, n: p.skillPoints > 0 ? Math.min(99, p.skillPoints) : '' },
-      { to: 'player:game', big: 1, c: '#7a5cff', art: 'player', name: 'MY GAME', sub: 'Type, habits, origin' },
-      { to: 'player:badges', c: '#e0a63a', art: B[0] ? BDG().svg(B[0].id, B[0].tier) : 'star', name: 'BADGES', sub: B.length ? B.length + ' earned' : 'None yet' },
-      { to: 'player:stats', c: '#2ec4b6', art: 'up', name: 'STATS', sub: a ? f1(a.pts) + ' a game' : 'No games yet' },
-      { to: 'player:career', c: '#2ea8ff', art: 'trophy', name: 'CAREER', sub: 'Season ' + state.season },
-      { to: 'player:deals', c: '#ff8a1f', art: 'contract', name: 'DEALS', sub: c ? `${c.yrs} yr${c.yrs === 1 ? '' : 's'} left` : 'Contract', n: ex && !ex.none || V && V.offers.length ? 'OFFER' : '' },
-      LKS() ? { act: 'barber', c: '#d95ad0', art: pfImg(p.look, myKit()), name: 'LOOK', sub: 'Barber, gear' } : null,
-      { to: 'player:settings', c: '#8f88c9', art: 'check', name: 'SETTINGS', sub: 'Sound, saves' },
-    ];
-  }
-  // all 13 on one screen: what it is, how far your body lets it go, and the button
   function pgRatings() {
     const p = state.player, G = AGROUPS(), TM = totalMax(), tot = totalOf(attrsOf(p)), full = !!TM && tot >= TM, o = Math.round(sim('ovr', p) || 0);
     return `<div class="sp-zone rz"><div class="rz-top"><div class="ovr"><b>${o}</b><small>OVR</small></div>
         <div class="sp-row ${p.skillPoints > 0 && !full ? 'has' : ''}"><small>SKILL POINTS</small><b>${p.skillPoints}</b></div>
         ${TM ? `<button class="rz-tot ${full ? 'full' : tot >= TM - 20 ? 'near' : ''}" id="tot-row" data-act="totInfo"><small>ATTRIBUTE TOTAL</small><b>${tot}<small> / ${TM}</small></b><span class="bar tot-bar"><i style="width:${clamp(tot / TM, 0, 1) * 100}%"></i></span></button>` : ''}</div>
-      ${Object.keys(G).map(g => {
+      ${cols(Object.keys(G).map(g => {
         const ks = G[g], avg = Math.round(ks.reduce((s, k) => s + av(p, k), 0) / Math.max(1, ks.length));
-        return `<div class="grp" style="--gc:${GCOL[g] || '#9d97c9'}"><div class="rz-g"><span>${esc(g.toUpperCase())}</span><b>${avg}</b></div>${ks.map(k => {
+        return [ks.length + 0.6, `<div class="grp" style="--gc:${GCOL[g] || '#9d97c9'}"><div class="rz-g"><span>${esc(g.toUpperCase())}</span><b>${avg}</b></div>${ks.map(k => {
           const v = av(p, k), cap = capOf(p, k), c = sim('upgradeCost', p, k) || 1, maxed = v >= cap || v >= 99, can = p.skillPoints >= c && !maxed && !full;
-          return `<div class="rt" id="st-${k}">${ico(k)}<div class="rt-m"><span>${esc(ALAB(k))}<small>max ${cap}</small></span><span class="bar cap"><i style="width:${v}%;--c:${statColor(v)}"></i><u style="left:${cap}%"></u></span></div><b style="color:${statColor(v)}">${v}</b>
+          return `<div class="rt" id="st-${k}">${ico(k)}<div class="rt-m"><span>${esc(ALAB(k).replace(/ Defen[cs]e$/, ' D'))}<small>max ${cap}</small></span><span class="bar cap"><i style="width:${v}%;--c:${statColor(v)}"></i><u style="left:${cap}%"></u></span></div><b style="color:${statColor(v)}">${v}</b>
             <button class="btn plus ${maxed ? 'off max' : full ? 'off lim' : can ? 'teal' : 'off'}" data-act="up" data-arg="${k}" aria-label="Raise ${esc(ALAB(k))}" aria-disabled="${can ? 'false' : 'true'}">${maxed ? '<small>MAX</small>' : full ? '<small>LIMIT</small>' : `<b>+</b><small>${c} SP</small>`}</button></div>`;
-        }).join('')}</div>`;
-      }).join('')}</div>`;
+        }).join('')}</div>`];
+      }))}</div>`;
   }
+  // blocks of different heights in two even columns, so a page of them needs no scrolling: [[rows, html], ...], in reading order
+  function cols(L) { const C = [[0, ''], [0, '']]; L.forEach(([n, h]) => { const c = C[0][0] <= C[1][0] ? C[0] : C[1]; c[0] += n; c[1] += h; }); return `<div class="cols">${C.map(c => `<div>${c[1]}</div>`).join('')}</div>`; }
   function totInfo() {
     const p = state.player, TM = totalMax(), tot = totalOf(attrsOf(p));
     modal({ title: 'ATTRIBUTE TOTAL', body: `${tot >= TM ? 'You are at the limit, so your build is set.' : `${TM - tot} rating points left before the limit.`} Nobody is great at everything: be elite somewhere and give up something else. Playing and training earn skill points. ${built(p) ? 'Your build sets each rating\'s ceiling: reach all of them and you are a 99.' : 'Your body sets each rating\'s ceiling.'}` });
@@ -3200,68 +3278,27 @@ window.HR = window.HR || {};
   }
 
   // ---- THE TEAM GYM (its GM and payroll pages are upstairs, in his office)
-  function teamFront() {
-    const t = myTeam(); if (!t) return none('No team.'); const r = records()[t.id], s = seedOf(t.id);
-    return `<div class="card tm-head" style="--tc:${t.primary}">${logo(t, 'lg')}<div><div class="tm-city">${esc(t.city)}</div><div class="tm-name">${esc(t.name)}${stratTag(t)}</div></div>${r ? `<div class="tm-big"><b>${r.w}-${r.l}</b><small>${s ? ordN(s.i).toUpperCase() + ' IN THE ' + esc(String(s.c).toUpperCase()) : '#' + r.rank}</small></div>` : ''}</div>`;
-  }
-  function teamTiles() {
-    const t = myTeam(); if (!t) return []; const L = rosterOf(t.id), I = identityOf(t), g = simQ('gmView', state, t.id), f = simQ('financeView', state, t.id), H = simQ('teamHistory', state, t.id), n = H && (H.titles || []).length, face = (look, kit) => look ? pfImg(look, kit) : 'player', star = L.find(p => p && !p.isMe);
-    return [
-      { to: 'team:roster', art: star ? pfImg(star.look, kitOf(t, star.number)) : 'team', name: 'ROSTER', sub: `${L.length} players` },
-      I ? { to: 'team:playbook', c: '#2ec4b6', art: 'pass', name: 'PLAYBOOK', sub: esc(I.scheme) } : null,
-      { to: 'team:coach', c: '#ff5a4e', art: glyph('whistle', '#ffffff'), name: 'COACH', sub: t.coach ? esc(sur(t.coach.name)) : '' },
-      { to: 'team:history', c: '#7a5cff', art: 'trophy', name: 'HISTORY', sub: n ? `${n} title${n === 1 ? '' : 's'}` : 'No titles yet' },
-      g ? { to: 'team:gm', c: '#ff8a1f', art: g.look ? `<img class="pf" src="${headPic(g.look, t)}" alt="">` : 'contract', name: 'GM OFFICE', sub: esc(sur(g.name)) } : null,
-      f ? { to: 'team:pay', c: '#2ea8ff', art: 'cash', name: 'PAYROLL', sub: esc(f.tierInfo.short.toLowerCase().replace(/^./, c => c.toUpperCase())) } : null,
-    ];
-  }
   const headPic = (look, t) => portraitURL(look, kitOf(t, ''));
   // the whole team on one screen
   function pgRoster() {
     const t = myTeam(), L = rosterOf(t.id), rm = roleMap(identityOf(t)); if (!L.length) return none('No roster yet.');
-    return `<div class="ros">${L.map((p, i) => { const x = person(p, t), r = rm[p.id];
+    const r0 = records()[t.id], sd = seedOf(t.id);
+    return `<div class="tm-line" style="--tc:${t.primary}">${logo(t, 'sm')}<b>${esc(t.name)}</b>${stratTag(t)}<span>${r0 ? `${r0.w}-${r0.l}` : ''}${sd ? ` · ${ordN(sd.i)} ${esc(sd.c)}` : ''}</span></div><div class="ros">${L.map((p, i) => { const x = person(p, t), r = rm[p.id];
       return `<button class="rc ${x.isMe ? 'me' : ''} ${i < 5 ? 's' : ''}" data-act="pcard" data-arg="${reg({ p, team: t })}">${pfImg(x.look, kitOf(t, x.number), 'sm')}<em style="background:${statColor(x.ovr)}">${x.ovr}</em>${x.superstar ? crownB() : x.star ? starB() : ''}
         <b>${esc(x.isMe ? 'YOU' : sur(x.name))}</b><small>${esc(x.pos)}${i < 5 ? ' · STARTER' : ''}</small><small class="rl">${esc(r ? r.label : 'Deep bench')}</small></button>`; }).join('')}</div>`;
   }
 
-  // ---- THE ARENA
-  function leagueFront() {
-    const ph = { regular: 'REGULAR SEASON', playoffs: 'PLAYOFFS', offseason: 'OFFSEASON' }[state.phase] || '', PV = simQ('playoffView', state), s = isCm() ? null : seedOf(meTid());
-    if (PV) return `<div class="card hb-line">${PV.champion ? logo(PV.champion) : ico('trophy')}<span><small>SEASON ${state.season} · ${PV.champion ? 'CHAMPIONS' : 'PLAYOFFS'}</small><b>${esc(PV.champion ? teamName(PV.champion) : cap1(PV.roundName))}</b>${PV.mine && !PV.champion ? `<em>${esc(PV.mine.status || (PV.mine.need > 1 ? 'Your series starts next game' : 'One game'))}</em>` : ''}</span></div>`;
-    if (!s) return `<div class="card hb-line">${ico('trophy')}<span><small>SEASON ${state.season}</small><b>${ph}</b></span></div>`;
-    const r = s.r, z = !(r.w + r.l) ? null : s.i <= 6 ? ['PLAYOFF SPOT', 'teal'] : s.i <= 10 ? ['PLAY-IN SPOT', 'gold'] : ['OUTSIDE THE PLAY-IN', 'coral'];
-    return `<div class="card tm-head you-seed" style="--tc:${r.team.primary}">${logo(r.team, 'lg')}<div><div class="tm-city">${esc(String(s.c).toUpperCase())}ERN CONFERENCE</div><div class="tm-name">SEED ${s.i}<small> OF ${s.n}</small></div>${z ? `<span class="tag ${z[1]}">${z[0]}</span>` : ''}</div><div class="tm-big"><b>${r.w}-${r.l}</b><small>YOUR RECORD</small></div></div>`;
-  }
-  function leagueTiles() {
-    const PV = simQ('playoffView', state), B = (simQ('leagueLeaders', state) || []).filter(e => e && e.player)[0], P = (simQ('statLeaders', state, 'pts', 1) || [])[0], C = Cg() && colCard(), H = simQ('leagueHistory', state) || {}, last = (H.champions || [])[0];
-    return [
-      PV ? { to: 'league:playoffs', big: 1, c: '#ffd23f', art: 'trophy', name: 'PLAYOFFS', sub: esc(cap1(PV.champion ? 'It is over' : PV.roundName)) } : null,
-      { to: 'league:standings', big: 1, art: 'team', name: 'STANDINGS', sub: 'East and West' },
-      { to: 'league:stars', big: !PV, c: '#ff5a4e', art: B ? pfImg(B.player.look, kitOf(B.team || teamById(B.player.teamId), B.player.number)) : 'star', name: PV ? 'BEST' : 'BEST PLAYERS', sub: B ? (PV ? '' : '1. ') + esc(sur(B.player.name)) : 'Top 25' },
-      { to: 'league:leaders', c: '#2ec4b6', art: 'up', name: 'LEADERS', sub: P ? `${f1(P.val)} ${esc(sur(P.name))}` : 'By stat' },
-      FOc() ? { to: 'league:moves', c: '#e0a63a', art: 'contract', name: 'MOVES', sub: 'Trades, deals' } : null,
-      isCm() && state.phase !== 'offseason' && !Sim().seasonReady(state) ? { act: 'cmMeet', c: '#ff8a1f', art: 'calendar', name: 'MATCHUPS', sub: 'Any two teams' } : null,
-      C ? { act: 'college', c: '#ff8a1f', art: 'career', name: 'COLLEGE', sub: 'Who is next' } : null,
-      FOc() || C ? { to: 'league:draft', c: '#d95ad0', art: 'star', name: 'DRAFT', sub: 'Board, lottery' } : null,
-      { to: 'league:history', c: '#2ea8ff', art: 'trophy', name: 'HISTORY', sub: last ? esc(last.team.abbr) + ' won S' + last.season : 'Hall of Fame' },
-    ];
-  }
   // v64 (Shine): NBA playoffs. Two conferences: 1-6 are in, 7-10 play the play-in.
   function pgStandings() {
     const S0 = Sim() || {}, CF = S0.CONFS || ['East', 'West'], me = meTid(), mine = S0.confOf ? S0.confOf(me) : CF[0], order = CF.slice().sort((x, y) => (y === mine) - (x === mine));
-    const table = c => {
-      const rows = simQ('confStandings', state, c) || [];
-      return `<div class="card flush fill"><table class="tbl stand"><thead><tr><th>#</th><th class="l">TEAM</th><th>W</th><th>L</th><th>PCT</th></tr></thead><tbody>
-      ${rows.map((r, i) => `<tr class="${r.team.id === me ? 'me' : ''} ${i < 6 ? 'po' : i < 10 ? 'pi' : ''}" data-act="teamm" data-arg="${esc(r.team.id)}"><td class="n">${i + 1}</td><td class="l tm">${logo(r.team, 'sm')}<b>${esc(r.team.abbr)}</b><span>${esc(r.team.name)}</span></td>
-        <td class="n">${r.w}</td><td class="n">${r.l}</td><td class="n">${(r.pct || 0).toFixed(3).replace(/^0/, '')}</td></tr>${i === 5 ? '<tr class="cut"><td colspan="5"><span>PLAYOFFS</span></td></tr>' : i === 9 && rows.length > 10 ? '<tr class="cut pi"><td colspan="5"><span>PLAY-IN</span></td></tr>' : ''}`).join('')}
-      </tbody></table></div>`;
-    };
-    return subPages('stand', order.map(c => [c.toLowerCase(), esc(c.toUpperCase()), table(c)]));
+    // both conferences on one screen, the two lines are the playoffs and the play-in
+    const col = c => `<div class="card s2"><h4>${esc(c.toUpperCase())}</h4>${(simQ('confStandings', state, c) || []).map((r, i) => `<button class="${r.team.id === me ? 'me' : ''} ${i === 6 ? 'c1' : i === 10 ? 'c2' : ''}" data-act="teamm" data-arg="${esc(r.team.id)}" aria-label="${esc(teamName(r.team))}"><i>${i + 1}</i>${logo(r.team, 'sm')}<b>${esc(r.team.abbr)}</b><span>${r.w}-${r.l}</span></button>`).join('')}</div>`;
+    return `<div class="s2-w">${order.map(col).join('')}</div><p class="s2-k"><span><i></i>Playoffs</span><span class="p"><i></i>Play-in</span><span>Tap a team</span></p>`;
   }
   function pgBest() {
     const L = (simQ('leagueLeaders', state) || []).filter(e => e && e.player), rk = (e, i) => e.rank || i + 1, top = L.filter((e, i) => rk(e, i) <= 25), rest = L.filter((e, i) => rk(e, i) > 25);
     const row = (e, i) => personRow(e.player, e.team || teamById(e.player.teamId), rk(e, i), null, { mvp: e.mvp }), list = a => a.length ? `<div class="plist tight">${a.join('')}</div>` : '', rows = top.map(row);
-    return mvpHead('BY MVP RATING') + subPages('best', [['a', '1-10', list(rows.slice(0, 10))], ['b', '11-20', list(rows.slice(10, 20))], ['c', '21-' + top.length, list(rows.slice(20))], ['me', 'YOU', rest.length ? list(rest.map(row)) : '']]);
+    return mvpHead('BY MVP RATING') + subPages('best', [['a', '1-8', list(rows.slice(0, 8))], ['b', '9-16', list(rows.slice(8, 16))], ['c', '17-' + top.length, list(rows.slice(16))], ['me', 'YOU', rest.length ? list(rest.map(row)) : '']]);
   }
   function pgLeaders() { return leadersCard() || none('The first games have not been played yet.'); }
   let mvN = 12;
@@ -3328,20 +3365,18 @@ window.HR = window.HR || {};
     return h ? `<div class="card dyn-line tv-say">${esc(h.title || 'The desk is live')}${h.line ? `<small>${esc(h.line)}</small>` : ''}</div>` : '';
   }
   function tvTiles() {
-    const E = tvEps(), st = E.st || {}, U = TwUI(), n = U ? U.badge(state) : 0, wt = (k, ep, seen, name, on, off, c) => ({ act: ep ? 'dynWatch' : 'tvOff', arg: k, big: 1, c, art: 'play', name, sub: ep ? (seen ? 'Watch it again' : on) : off, n: ep && !seen ? 'NEW' : '', off: !ep });
+    const E = tvEps(), st = E.st || {}, U = TwUI(), n = U ? U.badge(state) : 0, wt = (k, ep, seen, name, on, off, c) => ({ act: ep ? 'dynWatch' : 'tvOff', arg: k, c, art: 'play', name, sub: ep ? (seen ? 'Watch it again' : on) : off, n: ep && !seen ? 'NEW' : '', off: !ep });
     return [
       isCm() ? null : wt('pre', E.pre, st.preSeen, 'TIP-OFF', 'Before your game', 'Before your next game', '#ff5a4e'), isCm() ? null : wt('post', E.post, st.postSeen, 'THE FALLOUT', 'After your game', 'After your next game', '#ffb347'),
       E.league ? { act: 'dynWatch', arg: 'league', c: '#7a5cff', art: 'trophy', name: 'HTV REPORT', sub: 'All 30 teams', n: state.dyn && state.dyn.seen.desk === E.league.key ? '' : 'NEW' } : null,
-      isCm() || !st.records ? null : { to: 'tv:desk', c: '#ff8a1f', art: dynFace('tone', 'smile') ? `<img src="${dynFace('tone', 'smile')}" alt="">` : 'team', name: 'THE DESK', sub: 'Who picks best' },
       U ? { act: 'tw', c: '#2ea8ff', art: '<i class="tw-logo"></i>', name: 'TWEETER', sub: 'What they say', n: n ? (n > 99 ? '99+' : n) : '' } : null,
-      { to: 'tv:news', c: '#2ec4b6', art: 'calendar', name: 'NEWS', sub: 'Around the league' },
     ];
   }
-  function pgNews() { return `<div class="card cm-news"><ul>${(state.news || []).slice(0, 14).map(n => `<li>${esc(n.text)}</li>`).join('') || '<li>Nothing yet.</li>'}</ul></div>`; }
+  function pgNews() { return `<div class="card cm-news"><ul>${(state.news || []).slice(0, 10).map(n => `<li>${esc(n.text)}</li>`).join('') || '<li>Nothing yet.</li>'}</ul></div>`; }
 
   // ---- THE PARK
   function parkTiles() {
-    return [{ act: 'lab', big: 1, c: '#ff8a1f', art: `<img src="${ballURL()}" alt="">`, name: '1V1 LAB', sub: 'Your mirror or The Tank' }, { act: 'exh', big: 1, c: '#2ec4b6', art: 'team', name: 'EXHIBITION', sub: 'Watch any two teams' }];
+    return [{ act: 'lab', c: '#ff8a1f', art: `<img src="${ballURL()}" alt="">`, name: '1V1 LAB', sub: 'Your mirror or The Tank' }, { act: 'exh', c: '#2ec4b6', art: 'team', name: 'EXHIBITION', sub: 'Watch any two teams' }];
   }
   // v102 (Shine): the draft lottery. The table under the standings (the odds if the season ended today, or the result)
   // and the show itself, which plays once when you walk into the front office after the season and can be watched again.
@@ -5843,7 +5878,7 @@ window.HR = window.HR || {};
     dice: () => createAct('dice'), num: a => createAct('num', a), hair: a => createAct('hair', a), pos: a => createAct('pos', a),
     skin: a => createAct('skin', a), hc: a => createAct('hc', a), hb: a => createAct('hb', a), shoe: a => createAct('shoe', a),
     ht: a => createAct('ht', a), wt: a => createAct('wt', a), ws: a => createAct('ws', a), btype: a => createAct('btype', a),
-    place: a => { if (a !== tab || page) openSub(a); }, pg: a => openSub(a), back: () => hubBack(), psub: a => pickSub(a), totInfo: () => totInfo(), mvMore: () => { mvN += 24; renderTab(true); },
+    place: a => { const L = LANES()[a]; if ((L ? L[0] : a) !== hubAt()) openSub(a); else { laneClose(); const B = $('#hub-body', ui); if (B) B.scrollTop = 0; } }, pg: a => openSub(a), back: () => hubBack(), step: a => hubStep(+a), laneList: () => laneList(), psub: a => pickSub(a), totInfo: () => totInfo(), mvMore: () => { mvN += 24; renderTab(true); },
     tvOff: a => toast(a === 'pre' ? 'Tip-off is on before your next game' : 'The Fallout is on after your next game'),
     pcard: a => openPlayerCard(REG.get(a)),
     pcid: a => openCardById(a), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
@@ -5985,6 +6020,7 @@ window.HR = window.HR || {};
   async function boot() {
     app = $('#app'); ui = $('#ui');
     if (!app || !ui) return;
+    swInit();
     window.addEventListener('resize', () => { if ($('#hub-body', ui)) hubFit(); });   // v147 the tiles take the room there is
     if (Cg()) Cg().bind({ state: () => state, app, esc, ht, logo, pfImg, kitOf, glyphURL: bmp, teamById, find: id => { const f = simQ('cmFind', state, id); return f && f.p; }, openCard: id => openCardById(id), tap: () => Snd.play('tap'), sleep: on => { if (state && state.phase !== 'offseason' && !G) scene('sleep', !!on); },
       pickOrder: () => { const v = simQ('foLottery', state); return v && v.rows ? v.rows.slice().sort((a, b) => (v.live ? a.seed - b.seed : a.pick - b.pick)).map(r => teamById(r.own)) : null; } });
@@ -6146,13 +6182,13 @@ window.HR = window.HR || {};
   const isCm = () => !!(state && state.commish);
   // his places (see PLACES): the sims are at home, TEAMS, PLAYERS and ADD are one page each
   const CM_PLACES = {
-    today: { lab: 'COMMISSIONER', front: cmHome, tiles: cmTiles },
-    league: { lab: 'THE ARENA', c: '#7a5cff', front: leagueFront, tiles: leagueTiles, pages: PLACES.league.pages },
+    today: { lab: 'HOME', front: cmHome },
+    league: { lab: 'LEAGUE', c: '#7a5cff', pages: PLACES.league.pages },
     teams: { lab: 'TEAMS', c: '#e0a63a', stage: 'gym', solo: cmTeams },
     players: { lab: 'PLAYERS', c: '#ff5a4e', stage: 'gym', solo: cmPlayers },
-    add: { lab: 'ADD A PLAYER', c: '#2ec4b6', stage: 'office', solo: cmAdd },
-    scores: { lab: 'SCORES AND NEWS', c: '#2ea8ff', stage: 'league', solo: cmScores },
-    tv: { lab: 'TV STUDIO', c: '#ff8a1f', front: tvFront, tiles: tvTiles, pages: { news: ['NEWS', pgNews] } },
+    add: { lab: 'ADD PLAYER', c: '#2ec4b6', stage: 'office', solo: cmAdd },
+    scores: { lab: 'SCORES', c: '#2ea8ff', stage: 'league', solo: cmScores },
+    tv: { lab: 'TV', c: '#ff8a1f', front: tvFront, tiles: tvTiles },
     settings: { lab: 'SETTINGS', c: '#8f88c9', stage: 'office', solo: () => soundRow() + setRow('Leave', 'The league stays saved', '<button class="btn sm teal" data-act="cmExit">EXIT</button>') + setRow('New league', 'This one is gone for good', '<button class="btn sm danger" data-act="cmNew">START OVER</button>') },
   };
   const CM_ATTRS = () => (Sim() && Sim().ATTR_KEYS) || [];
@@ -6194,14 +6230,14 @@ window.HR = window.HR || {};
   function cmTop() {
     twSync();
     const el = $('#topbar', ui); if (!el) return;
-    if (hubLv() !== 'home') { el.innerHTML = backTop(twBtn('')); return; }
     const S = CMS(), pct = S.phase === 'regular' ? S.night / Math.max(1, S.nights) : S.phase === 'playoffs' ? 0.15 + (S.round || 0) * 0.17 : 1;
     el.innerHTML = `<div class="tb-row"><div class="cm-crest">${glyph('crown', '#ffd23f')}</div>
         <div class="tb-id"><div class="tb-name">COMMISSIONER</div><div class="tb-sub">${esc(String(yr(S.season)))} · S${S.season} · <b>${esc(cmPhase(S))}</b></div></div>
         ${twBtn('')}
         <button class="btn sm" data-act="cmExit">EXIT</button></div>
-      <div class="cm-prog"><div class="cm-bar"><i style="width:${Math.round(clamp(pct, 0, 1) * 100)}%"></i>${S.phase === 'regular' && S.nights ? `<em style="left:${Math.round(S.allStarAt / S.nights * 100)}%" title="All-Star break"></em>` : ''}</div>
-        <b class="en-num">${S.phase === 'regular' ? `${S.night}/${S.nights}` : S.phase === 'playoffs' ? 'PO' : 'OFF'}</b></div>`;
+      ${hubLv() !== 'home' ? '' : `<div class="cm-prog"><div class="cm-bar"><i style="width:${Math.round(clamp(pct, 0, 1) * 100)}%"></i>${S.phase === 'regular' && S.nights ? `<em style="left:${Math.round(S.allStarAt / S.nights * 100)}%" title="All-Star break"></em>` : ''}</div>
+        <b class="en-num">${S.phase === 'regular' ? `${S.night}/${S.nights}` : S.phase === 'playoffs' ? 'PO' : 'OFF'}</b></div>`}${laneHTML()}`;
+    renderDock();
   }
   const cmBody = keep => renderTab(keep);
   function cmRefresh(keep) { if (!isCm()) return; cmTop(); cmBody(keep); }
@@ -6213,20 +6249,8 @@ window.HR = window.HR || {};
     if (S.phase === 'offseason') return `<button class="btn big gold cm-next" data-act="cmSim" data-arg="next">DRAFT + FREE AGENCY<small>VIEW PICKS · START SEASON ${S.season + 1}</small></button>${years}`;
     const tn = simQ('cmTonight', state) || [], tl = tn.filter(g => !g.done).length;
     return (S.allStarDue ? asCard() : '') + (tn.length ? `<button class="btn big coral od-sched cm-sched" data-act="cmSched"><span>SCHEDULE</span><small>${tn.length} GAME${tn.length === 1 ? '' : 'S'} TONIGHT${tl ? ' · WATCH ONE' : ''}${tn.length - tl ? ' · ' + (tn.length - tl) + ' FINAL' : ''}</small></button>` : '')
-      + (S.phase === 'regular' ? row(b('night', S.allStarDue ? 'SIM THE WEEKEND' : 'SIM NIGHT', 'gold'), b('week', 'SIM 7 NIGHTS')) + row(S.night < S.allStarAt ? b('allstar', 'TO ALL-STAR') : '', b('playoffs', 'TO PLAYOFFS'), b('season', 'FINISH SEASON'))
-        : row(b('night', 'SIM NIGHT', 'gold'), b('round', 'FINISH ROUND', 'teal')) + row(b('season', 'TO THE CHAMPION', 'coral'))) + years;
-  }
-  function cmTiles() {
-    const S = CMS(), B = (simQ('leagueLeaders', state) || []).filter(e => e && e.player)[0], T = (state.league.teams || []).slice().sort((x, y) => (y.rating || 0) - (x.rating || 0))[0];
-    return [
-      { to: 'league', c: '#7a5cff', art: 'trophy', name: 'LEAGUE', sub: 'Standings, leaders' },
-      { to: 'teams', c: '#e0a63a', art: T ? logo(T) : 'team', name: 'TEAMS', sub: `All ${(state.league.teams || []).length}` },
-      { to: 'players', c: '#ff5a4e', art: B ? pfImg(B.player.look, kitOf(B.team || teamById(B.player.teamId), B.player.number)) : 'player', name: 'PLAYERS', sub: 'Find and edit' },
-      { to: 'add', c: '#2ec4b6', art: 'up', name: 'ADD', sub: 'A new player' },
-      { to: 'scores', c: '#2ea8ff', art: 'calendar', name: 'SCORES', sub: S.last && (S.last.games || []).length ? 'Last night' : 'And the news' },
-      { to: 'tv', c: '#ff8a1f', art: dynFace('tone', 'smile') ? `<img src="${dynFace('tone', 'smile')}" alt="">` : 'play', name: 'TV', sub: 'HTV, Tweeter' },
-      { to: 'settings', c: '#8f88c9', art: 'check', name: 'SETTINGS', sub: 'Sound, new league' },
-    ];
+      + (S.phase === 'regular' ? row(b('week', 'SIM 7 NIGHTS'), '<button class="btn" data-act="cmMeet">MATCHUPS</button>') + row(S.night < S.allStarAt ? b('allstar', 'TO ALL-STAR') : '', b('playoffs', 'TO PLAYOFFS'), b('season', 'FINISH SEASON'))
+        : row(b('round', 'FINISH ROUND', 'teal'), b('season', 'TO THE CHAMPION', 'coral'))) + years;
   }
   // ---- last night's scores and the news
   function cmScores() {
@@ -6418,7 +6442,7 @@ window.HR = window.HR || {};
     const R = records(), T = (state.league.teams || []).slice().sort((a, b) => (b.rating || 0) - (a.rating || 0));
     return `<div class="sec">30 TEAMS · BY RATING</div>
       <div class="cm-teams">${T.map(t => `<button class="cm-tm" data-act="teamm" data-arg="${esc(t.id)}" style="--tc:${t.primary}">${logo(t)}<span><b>${esc(t.abbr)}</b><small>${esc(t.name)}</small></span><em>${Math.round(t.rating || 0)}<small>${rec(R, t)}</small></em></button>`).join('')}</div>
-      <p class="dim sm center">Tap a team for its roster. Tap a player, then EDIT to change or move him. The ADD tab makes new players.</p>`;
+      <p class="dim sm center">Tap a team for its roster. Tap a player, then EDIT to change or move him. ADD PLAYER, two swipes from home, makes new players.</p>`;
   }
   // ---- PLAYERS: everybody in the league, free agents, the commissioner's draft prospects
   // v141 (Shine: "search for any player and also search players from highest to lowest attribute"): SORT BY lists every
@@ -6685,7 +6709,9 @@ window.HR = window.HR || {};
   };
   HR.UI = {
     boot, goHub, goTitle, goOffseason, startGame, toast, modal, tut: TUT_API,
-    get state() { return state; }, reveal, openSub, pickSub, back: () => hubBack(), at: () => $('#hub-body', ui) ? (page ? tab + ':' + page : tab) : null,
+    get state() { return state; }, reveal, openSub, pickSub, back: () => hubBack(), at: () => $('#hub-body', ui) ? hubAt() : null, lane: () => laneAt(), step: d => hubStep(d),
+    door: () => { if (!$('#hub-body', ui)) return null; const a = hubAt(), L = laneAt(); return !a.includes(':') ? a : L.list[0] === a ? L.id : null; },   // which place you have just walked into (tour.js)
+   
     debug: {
       state: () => state, session: () => G && G.s, fast(on) { dbgFast = on !== false; },
       async go(name, arg) {

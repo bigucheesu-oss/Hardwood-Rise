@@ -797,7 +797,7 @@ window.HR = window.HR || {};
     [-0.18, 0.12].forEach(function (x) { box(rm, 0.14, 0.04, 0.34, sole, x + 0.9, 0.54, -1.5); box(rm, 0.13, 0.1, 0.3, up, x + 0.9, 0.61, -1.52); });
     add(rm, new T.PointLight(0xffe2b0, 0.35, 3.4, 1.4), 0.1, 2.5, -1.7);
     heroActor(rm, { x: -0.72, z: -0.7 });
-    rm.hfov = 34; setCam(rm, -0.18, 1.32, -1.2, 4.3, 0.12, 0.05, true);
+    rm.hfov = 34; setCam(rm, -0.72, 1.36, -1.2, 5.6, 0.12, 0.05, true);
     rm.tickers.push(function () { rm.goal.yaw = 0.05 + Math.sin(now * 0.22) * 0.07; });
   }
   // the city: a street at dusk with the shops you can walk into, traffic, people, and you on the pavement

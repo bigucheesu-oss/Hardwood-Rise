@@ -56,7 +56,6 @@
 .od-agm img.ag-face{width:56px;height:56px;image-rendering:pixelated;background:var(--deep)}
 .heart{height:10px;background:var(--deep);border:2px solid var(--line);margin:6px 0 4px;position:relative}
 .heart i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff5aa8,#ff8ac8)}
-.btn.big.od-sleep{background:#2a2a5a;flex-direction:column;gap:4px}
 .od-story{text-align:center}
 .od-story .ic{font-size:44px;line-height:1;margin:2px 0 10px}
 .od-story p{font:600 17px/1.35 var(--bd);margin-bottom:12px}
@@ -188,8 +187,7 @@
         <span class="od-top"><b class="od-wd">${D.weekday(st)}</b><span class="tag gold">OFF DAY</span></span>
         ${ng && opp ? `<span class="od-next"><small>TOMORROW</small><b>${ng.home ? 'vs' : '@'} ${esc(opp.abbr)}</b>${A.logo(opp)}</span>` : ''}<u>›</u></button>
       ${workHTML(st, DD)}
-      ${extraHTML(st)}${studioHTML(st)}
-      <button class="btn big od-sleep" data-act="od" data-arg="sleep"><span>🌙 GO TO SLEEP</span><small>TOMORROW IS GAME DAY</small></button>`;
+      ${extraHTML(st)}${studioHTML(st)}`;   // v148: bed is the big button in the bar
   }
   // v88 today and the next eight days: your games, your date nights, and what you promised
   function weekHTML() {
