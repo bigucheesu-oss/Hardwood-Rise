@@ -315,6 +315,9 @@
   // like (compare.js, his senior year next to that player's best seasons), and the bigger the career (the Hall of Fame's points) the more kids
   // it reaches. Most of them pick a great: 15 points and up, the Hall's own bar, retired or still playing. A few pick a star of today. You count too.
   // No league dice, so nothing else about a class changes.
+  // v163 (Shine: "also a goat, like one of the top 3 players in the hof rating, their goat, meaning a pf who rebounds and plays defense's idol can still
+  // be Dash"): GOAT of them simply love one of the three greatest careers there are, whatever they play themselves. fav[4] is 1 for those
+  var GOAT = 0.4; function goatKid(k) { return u01(k.id + ':' + k.sd + 'favtop') < GOAT; }
   var FAV = 0.38, FAV_GREAT = 15, FAV_LIKE = 0.6;
   function knownFor(st, p, me) {   // the team he played the most games for
     if (!me && p.legendOf) return p.legendOf; var n = {}, top = null;
@@ -323,29 +326,35 @@
     for (var t in n) if (top == null || n[t] > n[top]) top = t; return top || p.tid || p.teamId || (st.league.teams.filter(function (q) { return q.roster.indexOf(p) >= 0; })[0] || {}).id || null;
   }
   function idols(st, C) {   // gives a function that hands one kid his favorite player, if he has one
-    var by = {}, fame = {}, Cm = CM(), Hl = HL();
-    var put = function (p, g, out) { by[p.id] = p; fame[p.id] = g * Math.pow(0.97, out || 0); };
+    var by = {}, fame = {}, pts = {}, Cm = CM(), Hl = HL();
+    var put = function (p, g, out) { by[p.id] = p; pts[p.id] = g; fame[p.id] = g * Math.pow(0.97, out || 0); };
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { put(p, Hl.points(p)); }); }); ((st.fo && st.fo.pool) || []).forEach(function (p) { put(p, Hl.points(p)); });
     (st.league.ret || []).forEach(function (r) { if (r.id !== 'me') put(r, r.pts || 0, Math.max(0, C.s - (r.out || C.s))); });   // the further back, the fewer kids saw him
-    if (st.player && !st.commish) { by.me = st.player; fame.me = Hl.myCase(st).pts || 0; }
+    if (st.player && !st.commish) { by.me = st.player; fame.me = pts.me = Hl.myCase(st).pts || 0; }
+    var top = Object.keys(pts).filter(function (id) { return pts[id] >= FAV_GREAT; }).sort(function (a, b) { return pts[b] - pts[a] || (a < b ? -1 : 1); }).slice(0, 3);
     return function (k) {
-      if (k.fav || u01(k.id + ':' + k.sd + 'fav') >= FAV || !Cm || !k.hl) return;
+      if (k.fav || u01(k.id + ':' + k.sd + 'fav') >= FAV) return;
+      if (top.length && goatKid(k)) return give(k, roll(k, top, function (id) { return Math.pow(pts[id], 0.7); }), 1);
+      if (!Cm || !k.hl) return;
       var A0 = Cm.alikes(st, k, 'hs').filter(function (x) { return x.v >= 0.4; }), G = A0.filter(function (x) { return fame[x.e.id] >= FAV_GREAT; }), L = A0.filter(function (x) { return x.v >= FAV_LIKE && fame[x.e.id] >= 3; });   // a great reaches kids who are only something like him
       var lot = u01(k.id + ':' + k.sd + 'favg');
       if (G.length ? !L.length || lot < 0.88 : lot < 0.7) L = G; if (!L.length) return;   // a young league has no great at every position yet: most of those kids have nobody
-      var tot = 0, w = L.map(function (x) { var v = Math.pow(fame[x.e.id], 0.7) * Math.exp((x.v - 0.6) * 9); tot += v; return v; }), r = u01(k.id + ':' + k.sd + 'favw') * tot, i = 0;
-      while (i < L.length - 1 && (r -= w[i]) >= 0) i++;
-      var id = L[i].e.id, p = by[id], me = id === 'me', sch = me && p.draft && D.BY_NAME[p.draft.school], A = C.ar[id];
-      k.fav = [id, p.name, me ? (sch ? sch.i : -1) : lastSchool(p.col || A && A.c), knownFor(st, p, me)];
+      give(k, roll(k, L, function (x) { return Math.pow(fame[x.e.id], 0.7) * Math.exp((x.v - 0.6) * 9); }).e.id);
     };
+    function roll(k, L, f) { var tot = 0, w = L.map(function (x) { var v = f(x); tot += v; return v; }), r = u01(k.id + ':' + k.sd + 'favw') * tot, i = 0; while (i < L.length - 1 && (r -= w[i]) >= 0) i++; return L[i]; }
+    function give(k, id, goat) {
+      var p = by[id], me = id === 'me', sch = me && p.draft && D.BY_NAME[p.draft.school], A = C.ar[id];
+      k.fav = [id, p.name, me ? (sch ? sch.i : -1) : lastSchool(p.col || A && A.c), knownFor(st, p, me)]; if (goat) k.fav.push(1);
+    }
   }
   // for the screens: who he is today, or nothing if that player is not in this world any more
   function favOf(st, c) {
     var f = c && c.fav, C = st.col; if (!f) return null; var me = f[0] === 'me', p = me ? (st.commish ? null : st.player) : H.findAny(st, f[0]) || (st.league.ret || []).filter(function (r) { return r.id === f[0]; })[0], A = C && C.ar[f[0]];
     if (!p && !A) return null; var t = function (id) { return st.league.teams.filter(function (x) { return x.id === id; })[0] || null; };
-    return { id: f[0], me: me, name: p ? p.name : A.n, pos: p ? p.pos || p.position : A.p, no: p ? p.number : A.no, look: p ? p.look : A.lk ? decLook(A.lk) : null, u: f[2], team: t(f[3]), hof: !!(p && p.hof), out: me ? !p : !p || !!p.retired, pro: !!p };
+    return { id: f[0], goat: !!f[4], me: me, name: p ? p.name : A.n, pos: p ? p.pos || p.position : A.p, no: p ? p.number : A.no, look: p ? p.look : A.lk ? decLook(A.lk) : null, u: f[2], team: t(f[3]), hof: !!(p && p.hof), out: me ? !p : !p || !!p.retired, pro: !!p };
   }
-  function grewUp(st, C) { C.fv = 1; C.hs.concat(C.pl).forEach(idols(st, C)); }   // once: the kids who were here before v162
+  // once: the kids who were here before v162, and the GOAT kids v162 gave somebody else (not one who already followed him to school)
+  function grewUp(st, C) { var A = C.hs.concat(C.pl); if (C.fv) A.forEach(function (k) { if (k.fav && goatKid(k) && k.why !== 'idol') delete k.fav; }); C.fv = 2; A.forEach(idols(st, C)); }
   function rename(st, k, last) { var S = H.names(st), n0 = name(k); if (S[k.f + ' ' + last]) return; delete S[n0]; k.l = last; S[name(k)] = 1; }
   function lastSchool(col) { var L = col && col.L; return L && L.length ? L[L.length - 1][1] : -1; }
 
@@ -387,7 +396,7 @@
   function ensure(st) {
     if (!H || !st || !st.league) return null;
     var C = st.col;
-    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); if (!C.rp) reports(st, C); if (!C.ho) oldPros(st, C); if (!C.dc) openBook(st, C); if (!C.fv) grewUp(st, C); return C; }
+    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); if (!C.rp) reports(st, C); if (!C.ho) oldPros(st, C); if (!C.dc) openBook(st, C); if (C.fv !== 2) grewUp(st, C); return C; }
     var S = st.season || 1, done = st.phase === 'offseason' && st.fo && st.fo.lastDraft && st.fo.lastDraft.s === S;   // an older save past its draft gets next season's world
     C = st.col = { v: MODEL, rng: hash('college:' + (st.player && st.player.name || '') + ':' + (st.rng >>> 0) + ':' + S), nid: 1, s: done ? S + 1 : S, s0: done ? S + 1 : S, w: 0, ph: 'season',
       sc: [], pl: [], hs: [], out: [], news: [], hist: [], rec: {}, ar: {}, sch: [], gm: [], por: [], mock: [], tr: null };

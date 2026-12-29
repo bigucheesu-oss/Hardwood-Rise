@@ -66,7 +66,7 @@
     const f = Co.favOf(st(), Q.k || Q.col); if (!f) return '';
     const s = f.u >= 0 ? L(f.u).short : '', first = Q.k && !Q.k.y ? Q.k.cm : ((Q.col && Q.col.ev || []).filter(e => e[1] === 'C')[0] || [])[2], open = Q.k && !Q.k.y && Q.k.cm == null;
     const say = !s ? 'Never played in college.' : first === f.u ? `He followed him to ${s}.` : open ? (Q.k.of || []).some(o => o[0] === f.u) ? `Went to ${s}, which gives them an edge.` : `Went to ${s}, who have not offered him yet.` : `Went to ${s}.`;
-    return sec('FAVORITE PLAYER', 'GROWING UP') + `<div class="card flush cg-list"><button class="cg-p cg-fav" ${f.me ? 'data-cg="me"' : `data-cg="person:${esc(f.id)}"`}>${f.look ? U.pfImg(f.look, f.team ? U.kitOf(f.team, f.no) : kit(f.u, f.no), 'sm') : '<span class="pf sm"></span>'}<span class="cg-pm"><b>${esc(f.name)}</b><small>${f.me ? 'You' : f.hof ? 'Hall of Famer' : f.out ? 'Retired great' : f.pos}${f.team ? ' · ' + esc(f.team.name) : ''}</small><em>${esc(say)}</em></span><span class="cg-pv">${f.u >= 0 ? logo(f.u, 'sm') : ''}</span></button></div>`;
+    return sec('FAVORITE PLAYER', f.goat ? 'HIS GOAT' : 'PLAYS LIKE HIM') + `<div class="card flush cg-list"><button class="cg-p cg-fav" ${f.me ? 'data-cg="me"' : `data-cg="person:${esc(f.id)}"`}>${f.look ? U.pfImg(f.look, f.team ? U.kitOf(f.team, f.no) : kit(f.u, f.no), 'sm') : '<span class="pf sm"></span>'}<span class="cg-pm"><b>${esc(f.name)}</b><small>${f.me ? 'You' : f.hof ? 'Hall of Famer' : f.out ? 'Retired great' : f.pos}${f.team ? ' · ' + esc(f.team.name) : ''}</small><em>${esc(say)}</em></span><span class="cg-pv">${f.u >= 0 ? logo(f.u, 'sm') : ''}</span></button></div>`;
   }
   // the two of them side by side
   function comp(a) {
