@@ -149,9 +149,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var m = marketFor(t.id);
     return { market: m, budget: round50(MARKETS[m] + (u01('bud' + t.id) - 0.5) * 12000), dead: [] };
   }
+  // the owner's bill: seasons in a row a team ended beyond the second apron (seasonReview). It comes down a season at a time.
+  function billOf(t) { return (t.fo && t.fo.bill) || 0; }
   function budgetOf(st, t) {
     var C = ctx(st, t), b = t.fo.budget;
-    if (C.strat === 'contend') b += 9000 + Math.round(C.champ * 40000);   // owners pay for a real shot at a title
+    if (C.strat === 'contend') b += Math.round((9000 + Math.round(C.champ * 40000)) / (1 + billOf(t)));   // owners pay for a real shot at a title, and less of it every year the bill comes back
     if (C.strat === 'rebuild') b -= 8000;
     return b;
   }
@@ -265,12 +267,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var payNow = o.payBase != null ? o.payBase : C.pay - (own && !o.newDeal ? salOf(st, p) : 0);
     var after = payNow + W, budget = budgetOf(st, t), over = after - budget;
     if (over > 0) {
-      var tol = 38000 * (1 + C.champ * 5 + risk * 0.7) * (essential ? 1.5 : 1) * (1.15 - biz * 0.3);
+      var tol = 38000 * (1 + C.champ * 5 / (1 + billOf(t)) + risk * 0.7) * (essential ? 1.5 : 1) * (1.15 - biz * 0.3);
       var f = clamp(1 - over / tol, 0.2, 1);
       M *= f; W *= Math.sqrt(f);
       if (f < 0.8) why.push('tight budget');
     }
-    if (tierOf(after) >= 3 && C.strat !== 'contend') { M *= 0.7; W *= 0.85; }
+    if (tierOf(after) >= 3 && (C.strat !== 'contend' || (billOf(t) >= 1 && !essential))) { M *= 0.7; W *= 0.85; }
     var mx = o.rookie ? MAX_ROOKIE : maxFor(expOf(st, p));
     W = Math.min(W, mx); M = Math.min(Math.max(M, W), mx);
     return { W: Math.max(0, W), M: Math.max(0, M), slot: F.slot, role: roleWord(F.slot), essential: essential, why: why, base: base };
@@ -773,6 +775,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (rk <= 8 && pay < CAP - 15000) d += 1.5;   // winning on a budget
       g.rep = clamp(Math.round(g.rep + d), 0, 100);
       t.fo.miss = seeds.indexOf(t.id) >= 0 ? 0 : (t.fo.miss || 0) + 1;
+      t.fo.bill = pay > APRON2 ? Math.min(4, (t.fo.bill || 0) + 1) : Math.max(0, (t.fo.bill || 0) - 1);
     });
     // trades from a year ago, judged with today's ratings
     (F.trades || []).forEach(function (x) {
