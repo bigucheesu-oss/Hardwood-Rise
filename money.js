@@ -21,7 +21,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var COIN_USD = 25000;         // saves from before v35: one coin was about this much of a salary (1.4 coins a game per $1M a year)
   // contract incentives, paid with the salary at the end of the season (the old coin rewards, now in dollars)
   var BONUS = { win: 20000, grade: 40000, pog: 30000, playoff: 75000 };
-  var AWARD = { MVP: 1000000, 'Rookie of the Year': 250000, 'All-League': 500000, 'Scoring title': 250000, 'All-Star': 250000, Champions: 500000, 'Franchise Legend': 1000000 };
+  var AWARD = { MVP: 1000000, 'Rookie of the Year': 250000, 'Sixth Man of the Year': 250000, 'All-League': 500000, 'Scoring title': 250000, 'All-Star': 250000, Champions: 500000, 'Franchise Legend': 1000000 };
   // v39.5 (Shine): defaulting on the bank. Public image points lost: a missed payday, and again when even your things
   // can't cover it; a clean payday gives some back. max: the most it can take off at once
   var BANKHIT = { miss: 12, left: 15, heal: 6, max: 40 };

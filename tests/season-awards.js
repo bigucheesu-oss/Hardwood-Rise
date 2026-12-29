@@ -7,14 +7,15 @@ global.localStorage = { getItem: k => db.get(k), setItem: (k, v) => db.set(k, v)
 
 function checkBallot(s) {
   const b = s.broadcast;
-  assert.deepEqual(b.ids.map(ids => ids.length), [1, 1, 1, 5, 5, 5, 1]);
+  assert.deepEqual(b.ids.map(ids => ids.length), [1, 1, 1, 5, 5, 5, 1, 1, 1]);   // v159: the sixth man and the coach
   assert.equal(new Set(b.ids.slice(3, 6).flat()).size, 15);
   assert.equal(b.ids[6][0], b.ids[3][0]);
   const qualified = Object.values(s.playoff.cseeds).flatMap(ids => ids.slice(0, 6));
   assert.equal(new Set(b.stars.map(id => b.photos[id].tid)).size, 4);
   for (const id of b.stars) assert(qualified.includes(b.photos[id].tid));
   assert(qualified.includes(b.photos[b.ids[6][0]].tid));   // the MVP's team is in the playoffs
-  for (const id of b.ids.flat()) assert(b.photos[id].g > 0);
+  for (const id of b.ids.slice(0, 8).flat()) assert(b.photos[id].g > 0);
+  const coach = b.photos[b.ids[8][0]]; assert(coach.coach && coach.name && coach.w >= coach.l);
   assert.equal(s.player.career.seasons.at(-1).honors[6][0][0], b.ids[6][0]);
 }
 

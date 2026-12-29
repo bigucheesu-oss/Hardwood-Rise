@@ -378,6 +378,8 @@ window.HR = window.HR || {};
     const bits = [];
     if (x.as) bits.push(`<span class="hn as">${glyph('star', '#ffd23f')}<b>${x.as}×</b> ALL-STAR</span>`);
     if (x.rings) bits.push(`<span class="hn rg">${ico('trophy', 'sm')}<b>${x.rings}×</b> CHAMP</span>`);
+    { const w = x.isMe ? { mvp: 0 } : Object.assign({}, x.raw); if (x.isMe) (state.player.career.seasons || []).forEach(e => (e.awards || []).forEach(a => { const k = { MVP: 'mvp', 'Finals MVP': 'fmvp', 'Rookie of the Year': 'roy', 'Defensive Player of the Year': 'dpoy', 'Most Improved Player': 'mip', 'Sixth Man of the Year': 'smoy' }[a]; if (k) w[k] = (w[k] || 0) + 1; }));   // v159
+      [['mvp', 'MVP'], ['fmvp', 'FINALS MVP'], ['dpoy', 'DPOY'], ['smoy', '6TH MAN'], ['roy', 'ROOKIE OF THE YEAR'], ['mip', 'MOST IMPROVED']].forEach(([k, lab]) => { if (w[k]) bits.push(`<span class="hn as"><b>${w[k]}×</b> ${lab}</span>`); }); }
     if (x.yrs) bits.push(`<span class="hn yr"><b>${x.yrs}</b> ${x.yrs === 1 ? 'SEASON' : 'SEASONS'}${team ? ' W/ ' + esc(team.abbr) : ''}</span>`);
     return bits.length ? `<div class="honors">${bits.join('')}</div>` : '';
   }
@@ -550,7 +552,7 @@ window.HR = window.HR || {};
             <div class="pc-bdg">${x.legend ? legendTag() : ''}${x.superstar ? `<span class="tag gold">${glyph('crown', '#14122b')}SUPERSTAR</span>` : ''}${x.star && !x.superstar ? `<span class="tag gold">${glyph('star', '#14122b')}TEAM STAR</span>` : ''}${x.isMe ? '<span class="tag teal">YOU</span>' : ''}</div>
             <div class="pc-team">${t ? `<img class="logo xs" src="${logoURL(t)}" alt="">` : ''}<span>${t ? esc(t.abbr) + ' · ' : ''}#${esc(x.number)} · ${esc(x.pos)}${x.age ? ' · AGE ' + x.age : ''}</span></div></div>
           ${ovrBox(x.ovr, 'lg')}</div>
-        ${retired ? `<div class="pst"><div class="sec">HALL OF FAME · CLASS OF S${retired}</div>
+        ${retired ? `<div class="pst"><div class="sec">HALL OF FAME · CLASS OF ${yr(retired)}</div>
           <p>${esc(window.HR.Hall.resume(x.raw))} · ${x.raw.pts ?? window.HR.Hall.points(x.raw)} PTS</p>
           ${history ? careerBlock(history, true) + (history.games.length ? gamesBlock(history, false) : '') :
             '<p class="dim sm">This save recorded honors only. Season statistics are unavailable.</p>'}</div>` : statsHTML(x.isMe ? 'me' : x.raw.id, x.isMe) + intBlock(x.isMe ? 'me' : x.raw.id)}
@@ -908,8 +910,8 @@ window.HR = window.HR || {};
     let leg;
     if (L) {
       const kit = kitOf(t, L.number);
-      leg = `<div class="fh-leg">${pfImg(L.look || {}, kit, 'sm')}<div class="fh-lid"><small>FRANCHISE LEGEND · SINCE S${L.season}</small>
-        <b class="fh-nick">“${esc(L.nick)}”</b><span class="fh-name">${esc(L.name)}${L.isMe ? ' <span class="tag you">YOU</span>' : ''}${L.retired ? ' <i>retired S' + L.retired + '</i>' : ''}</span>
+      leg = `<div class="fh-leg">${pfImg(L.look || {}, kit, 'sm')}<div class="fh-lid"><small>FRANCHISE LEGEND · SINCE ${yr(L.season)}</small>
+        <b class="fh-nick">“${esc(L.nick)}”</b><span class="fh-name">${esc(L.name)}${L.isMe ? ' <span class="tag you">YOU</span>' : ''}${L.retired ? ' <i>retired ' + yr(L.retired) + '</i>' : ''}</span>
         <span class="fh-res">${L.yrs} seasons · ${L.as}× All-Star · ${L.rings} title${L.rings === 1 ? '' : 's'}</span></div></div>`;
     } else {
       leg = `<div class="fh-empty"><small>FRANCHISE LEGEND</small><b>“${esc(h.legendTitle)}” is still unclaimed</b>
@@ -917,7 +919,7 @@ window.HR = window.HR || {};
         ${W ? `<div class="fh-watch"><small>LEGEND WATCH</small><span><b>${esc(W.isMe ? 'YOU' : W.name)}</b> · ${W.yrs}/${R.years} seasons · ${W.as}× All-Star · ${W.rings} title${W.rings === 1 ? '' : 's'}</span></div>` : ''}</div>`;
     }
     return `<div class="card fhist" style="--tc:${t.primary}"><small class="co-lab">${ico('trophy', 'sm')} FRANCHISE HISTORY</small>
-      <div class="fh-titles"><b>${titles.length}</b><span>${titles.length === 1 ? 'TITLE' : 'TITLES'}</span>${titles.length ? `<div class="fh-yrs">${titles.slice(-12).map(s => `<i>S${s}</i>`).join('')}${titles.length > 12 ? '<i>…</i>' : ''}</div>` : '<em>No banners yet</em>'}</div>
+      <div class="fh-titles"><b>${titles.length}</b><span>${titles.length === 1 ? 'TITLE' : 'TITLES'}</span>${titles.length ? `<div class="fh-yrs">${titles.slice(-12).map(s => `<i>${yr(s)}</i>`).join('')}${titles.length > 12 ? '<i>…</i>' : ''}</div>` : '<em>No banners yet</em>'}</div>
       ${leg}</div>`;
   }
   function openTeam(id) {
@@ -926,7 +928,7 @@ window.HR = window.HR || {};
     modal({ title: '', cls: 'tmm', buttons: [{ label: 'CLOSE', value: true }],
       html: `<div class="tm-head" style="--tc:${t.primary}">${logo(t, 'lg')}<div><div class="tm-city">${esc(t.city)}</div><div class="tm-name">${esc(t.name)}${stratTag(t)}</div>
         <div class="tm-rec">${r ? `${r.w}-${r.l} · #${r.rank} IN LEAGUE` : ''}</div></div></div>
-        ${historyCard(t)}${coachCard(t, 'mini')}${gmCard(t, 'mini')}${marketCard(t)}${financeCard(t, false)}${identityCard(t, identityOf(t), true)}${rosterHTML(t)}` });
+        ${historyCard(t)}${HY().team(t.id)}${coachCard(t, 'mini')}${gmCard(t, 'mini')}${marketCard(t)}${financeCard(t, false)}${identityCard(t, identityOf(t), true)}${rosterHTML(t)}` });
   }
 
   // ------------------------------------------------------------------ v24 FRONT OFFICE: contracts, the cap, GMs, relationships
@@ -2459,17 +2461,17 @@ window.HR = window.HR || {};
       career: ['CAREER', careerHTML], deals: ['DEALS', pgDeals], settings: ['SETTINGS', pgSettings] } },
     team: { lab: 'TEAM', c: '#e0a63a', pages: {
       roster: ['ROSTER', pgRoster], playbook: ['PLAYBOOK', () => identityCard(myTeam(), identityOf(myTeam()))], coach: ['COACH', () => relCard() + coachCard(myTeam())],
-      gm: ['GM OFFICE', () => gmCard(myTeam()) + marketCard(myTeam()), { stage: 'office' }], pay: ['PAYROLL', () => financeCard(myTeam(), true), { stage: 'office' }], history: ['HISTORY', () => historyCard(myTeam())] } },
+      gm: ['GM OFFICE', () => gmCard(myTeam()) + marketCard(myTeam()), { stage: 'office' }], pay: ['PAYROLL', () => financeCard(myTeam(), true), { stage: 'office' }], history: ['HISTORY', pgTeamHistory] } },
     league: { lab: 'LEAGUE', c: '#7a5cff', pages: {
       playoffs: ['PLAYOFFS', () => { const V = simQ('playoffView', state); return V ? bracketPages(V) : none('The bracket is set when the season ends.'); }], standings: ['STANDINGS', pgStandings], leaders: ['LEADERS', pgLeaders], stars: ['BEST 25', pgBest],
-      moves: ['MOVES', pgMoves], draft: ['DRAFT', pgDraft], history: ['HISTORY', pgHistory] } },
+      moves: ['MOVES', pgMoves], draft: ['DRAFT', pgDraft], history: ['HISTORY', () => HY().history()], records: ['RECORDS', () => HY().records()], hall: ['HALL', pgHall] } },
     city: { lab: 'CITY', c: '#2ea8ff', front: cityFront, tiles: cityTiles },
     tv: { lab: 'TV', c: '#ff8a1f', front: tvFront, tiles: tvTiles, pages: { news: ['NEWS', () => subPages('tv', [['news', 'NEWS', pgNews()], ['desk', 'THE DESK', dynCard()]])] } },
     park: { lab: 'PARK', c: '#2ec4b6', front: () => '<p class="hb-say">No coaches, no contracts. Just hoop.</p>', tiles: parkTiles },
   };
   // the lanes: which stops, in which order. The bracket leads its lane while there is one
   function LANES() {
-    const L = ['standings', 'leaders', 'stars', FOc() ? 'moves' : '', 'draft', 'history'].filter(Boolean).map(k => 'league:' + k); if (simQ('playoffView', state)) L.unshift('league:playoffs');
+    const L = ['standings', 'leaders', 'stars', FOc() ? 'moves' : '', 'draft', 'history', 'records', 'hall'].filter(Boolean).map(k => 'league:' + k); if (simQ('playoffView', state)) L.unshift('league:playoffs');
     if (isCm()) return { today: ['today', 'scores', 'add', 'tv', 'settings'], teams: ['teams'], players: ['players'], league: L };
     return { today: ['today', 'today:next', 'city', 'tv', 'tv:news', 'park'], player: ['player', 'ratings', 'badges', 'game', 'stats', 'career', 'deals', 'settings'].map((k, i) => i ? 'player:' + k : k),
       team: ['roster', 'playbook', 'coach', 'gm', 'pay', 'history'].map(k => 'team:' + k), league: L };
@@ -2672,6 +2674,8 @@ window.HR = window.HR || {};
     if (!Sim().endRegularSeason(state, true)) return;
     if (G && G.ended) leaveGate(); else playAwards();
   }
+  // the show has been seen and your team is out: what is left is the play-in bracket (v159: shows saved before said it with step 8)
+  const awDone = b => !!b.missed || (b.step === 8 && b.ids.length < 8);
   function playAwards() {
     if (!pendingShow() || document.getElementById('hr-awards')) return;
     const b = state.broadcast;
@@ -2690,23 +2694,15 @@ window.HR = window.HR || {};
         ${bracketHTML(Sim().playoffView(state))}</div></div>
         <button class="btn gold wide" data-act="watchFinish">SIM PLAYOFFS</button>`, 'hub aw-missed');
     }
-    if (b.step === 8) return missedBracket();
+    if (awDone(b)) return missedBracket();
     scene('sleep', true);
     window.HR.Awards.play({ b, teamById, kitOf, esc, logo, pfImg, ico, Snd, year: yr(state.season), persist,
       complete() {
         scene('sleep', false);
-        if (!isCm() && !state.playoff.alive) { b.step = 8; persist(); missedBracket(); }
+        if (!isCm() && !state.playoff.alive) { b.missed = 1; persist(); missedBracket(); }
         else finish();
       }
     });
-  }
-  function awardHistory() {
-    const seasons = state.player.career.seasons.filter(e => e.honors).reverse();
-    if (!seasons.length) return '';
-    return `<div class="sec">SEASON AWARDS</div>` + seasons.map(e => `<details class="card aw-record">
-      <summary>${ico('trophy', 'sm')} ${yr(e.season)} · ${esc(e.honors[6][0]?.[1] || '—')} MVP</summary>
-      ${e.honors.map((group, i) => `<div class="sec">${window.HR.Awards.titles[i]}</div>${group.map(([, name, tid]) =>
-        `<p>${esc(name)} · ${esc(teamById(tid)?.abbr)}</p>`).join('') || 'No eligible players'}`).join('')}</details>`).join('');
   }
   function goHub(t) {
     if (pendingShow()) { playAwards(); return; }
@@ -3319,17 +3315,27 @@ window.HR = window.HR || {};
     return (colCard() || '') + (cm && d && d.picks && d.picks.length ? `<button class="btn teal wide cm-draft-open" data-act="cmDraft">${yr(d.s + 1)} DRAFT · ${d.picks.length} PICKS</button>` : '')
       + (cm && state.fo && state.fo.lottery && !(V && !V.live) ? `<button class="btn wide" data-act="lotShow" data-arg="last">${yr(state.fo.lottery.s) + 1} LOTTERY · WATCH</button>` : '') + (lotteryHTML() || '<p class="dim sm center">The lottery odds show up here once every team has played a few games.</p>');
   }
-  function pgHistory() {
+  // v159 (Shine: "retired numbers, awards, record book and also the reference video for history"): the screens are in historyui.js
+  let hyUI = null;
+  const HY = () => hyUI || (hyUI = window.HR.HistoryUI.make({ esc, logo, ico, glyph, pfImg, bodyImg, kitOf, yr, none, subPages, isCm, teamById, q: (fn, ...a) => simQ(fn, state, ...a),
+    meTid: () => isCm() ? null : meTid(), rolls: () => state.player.career.seasons.filter(e => e.honors),
+    known: id => id === 'me' ? !isCm() : !!(simQ('findPlayer', state, id) || (simQ('findRetired', state, id) || {}).hof || (state.col && state.col.ar && state.col.ar[id])) }));
+  function openSeason(s) {
+    const o = HY().season(s); if (o) modal({ title: o.title, cls: 'om', buttons: [{ label: 'CLOSE', value: true }], html: o.html });
+  }
+  function pgTeamHistory() {
+    const t = myTeam(), T = HY().team(t.id, true);
+    return subPages('tmh', [['all', 'ALL TIME', historyCard(t) + T.top], ['recs', 'RECORDS', T.recs], ['years', 'YEAR BY YEAR', T.yrs]]);
+  }
+  function pgHall() {
     const H = simQ('leagueHistory', state) || { champions: [], legends: [] };
     const legs = (H.legends || []).map(e => { const L = e.legend, t = e.team; return `<button class="card fh-row" data-act="teamm" data-arg="${esc(t.id)}" style="--tc:${t.primary}">${pfImg(L.look || {}, kitOf(t, L.number), 'sm')}
         <span class="fh-lid"><b class="fh-nick">“${esc(L.nick)}”</b><span class="fh-name">${esc(L.name)}${L.isMe ? ' <span class="tag you">YOU</span>' : ''}</span>
-        <span class="fh-res">${logo(t, 'xs')}${esc(t.abbr)} · S${L.season} · ${L.yrs} yrs · ${L.as}× AS · ${L.rings} title${L.rings === 1 ? '' : 's'}</span></span></button>`; }).join('');
-    const ch = (H.champions || []).map(c => `<tr data-act="teamm" data-arg="${esc(c.team.id)}" class="${c.team.id === meTid() ? 'me' : ''}"><td class="n">${c.season}</td><td class="l tm">${logo(c.team, 'sm')}<b>${esc(c.team.abbr)}</b><span>${esc(c.team.name)}</span></td><td class="n">${(c.team.titles || []).filter(s => s <= c.season).length}</td></tr>`).join('');
-    return subPages('hist', [
-      ['hall', 'HALL', hallHTML()],
-      ['champs', 'CHAMPIONS', ch ? `<div class="card flush"><table class="tbl stand"><thead><tr><th>S</th><th class="l">TEAM</th><th>#</th></tr></thead><tbody>${ch}</tbody></table></div>` : none('The first champion is crowned at the end of this season.')],
+        <span class="fh-res">${logo(t, 'xs')}${esc(t.abbr)} · ${yr(L.season)} · ${L.yrs} yrs · ${L.as}× AS · ${L.rings} title${L.rings === 1 ? '' : 's'}</span></span></button>`; }).join('');
+    const X = HY(); return subPages('hof', [
+      ['hall', 'HALL OF FAME', hallHTML()],
+      ['numbers', 'NUMBERS', X.numbers()],
       ['legends', 'LEGENDS', `<div class="sec">${(H.legends || []).length} OF 30 TEAMS HAVE ONE</div>` + (legs || none('No franchise legends yet. It takes 20 seasons with one team, plus 12 All-Star picks and a title, 14 All-Star picks, or 2 titles.'))],
-      ['awards', 'AWARDS', awardHistory()],
     ]);
   }
 
@@ -3443,12 +3449,12 @@ window.HR = window.HR || {};
         <span class="fh-res">${t ? logo(t, 'xs') + esc(t.abbr) + ' · ' : ''}${tag === 'in' ? 'CLASS OF S' + x.cls : 'ACTIVE · AGE ' + x.age}</span>
         <span class="hof-res">${esc(x.res)}</span><span class="hof-tw">VIEW PROFILE ›</span></span><span class="hof-pts"><b>${x.pts}</b><small>PTS</small></span></button>`; };
     return `<div class="sec">${glyph('crown', '#ffd23f')} HALL OF FAME · ${V.hof.length} INDUCTED</div>
-      <div class="card hof-case ${me.locked ? 'lock' : ''}"><small class="co-lab">YOUR HALL OF FAME CASE</small>
+      ${isCm() ? '' : `<div class="card hof-case ${me.locked ? 'lock' : ''}"><small class="co-lab">YOUR HALL OF FAME CASE</small>
         <div class="hof-meter"><b>${me.pts}</b><span>/ ${V.bar} PTS</span></div>
         <div class="bar"><i style="width:${pct}%;--c:var(--gold)"></i></div>
         <p>${me.locked ? 'You are a lock. You go in the day you retire.' : me.pts ? `${me.need} more point${me.need === 1 ? '' : 's'} and you are a lock.` : 'No honors yet. Every one of them counts.'} <span class="dim">${esc(me.res)}</span></p>
-        <div class="hof-key"><span>ALL-STAR <b>${P.as}</b></span><span>ALL-LEAGUE 1ST <b>${P.alg}</b></span><span>2ND <b>${P.alg2}</b></span><span>3RD <b>${P.alg3}</b></span><span>MVP <b>${P.mvp}</b></span><span>TITLE <b>${P.ring}</b></span></div></div>
-      ${V.hof.map(x => row(x, 'in')).join('') || `<div class="card dim center">Nobody has been inducted yet. A player with ${V.bar}+ points gets in when he retires.</div>`}
+        <div class="hof-key"><span>ALL-STAR <b>${P.as}</b></span><span>ALL-LEAGUE 1ST <b>${P.alg}</b></span><span>2ND <b>${P.alg2}</b></span><span>3RD <b>${P.alg3}</b></span><span>MVP <b>${P.mvp}</b></span><span>TITLE <b>${P.ring}</b></span></div></div>`}
+      ${V.hof.map((x, i) => HY().plaque(x, i)).join('') || `<div class="card dim center">Nobody has been inducted yet. A player with ${V.bar}+ points gets in when he retires.</div>`}
       ${V.locks.length ? `<div class="sec">FUTURE HALL OF FAMERS · ${V.locks.length}</div>${V.locks.map(x => row(x, 'lock')).join('')}` : ''}
       ${V.watch.length ? `<div class="sec">ON THE BUBBLE</div>${V.watch.map(x => row(x, 'watch')).join('')}` : ''}`;
   }
@@ -5884,7 +5890,7 @@ window.HR = window.HR || {};
     place: a => { const L = LANES()[a]; if ((L ? L[0] : a) !== hubAt()) openSub(a); else { laneClose(); const B = $('#hub-body', ui); if (B) B.scrollTop = 0; } }, pg: a => openSub(a), back: () => hubBack(), step: a => hubStep(+a), laneList: () => laneList(), psub: a => pickSub(a), totInfo: () => totInfo(), mvMore: () => { mvN += 24; renderTab(true); },
     tvOff: a => toast(a === 'pre' ? 'Tip-off is on before your next game' : 'The Fallout is on after your next game'),
     pcard: a => openPlayerCard(REG.get(a)),
-    pcid: a => openCardById(a), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
+    pcid: a => openCardById(a), hsea: a => openSeason(a), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
     origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(), tlInfo: () => openToolsInfo(), itgInfo: () => openIntInfo(), bdInfo: a => openBadges(a),
     guide: () => openGuide(),
     teamm: a => openTeam(a),
@@ -6005,7 +6011,7 @@ window.HR = window.HR || {};
     },
     opt: a => { if (G && G.pick) G.pick(+a); },
     endSeason, watchFinish: () => {
-      if (pendingShow() && state.broadcast.step === 8 && Sim().releasePlayoffs(state)) { save(); goOffseason(); }
+      if (pendingShow() && awDone(state.broadcast) && Sim().releasePlayoffs(state)) { save(); goOffseason(); }
     },
     continue: leaveGate,
   };

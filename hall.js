@@ -116,7 +116,7 @@
   function slim(st, p, t, why) {
     return { id: p.id, name: p.name, first: p.first, last: p.last, nickname: p.nickname || null, pos: p.pos, number: p.number, age: p.age,
       look: copy(p.look || {}), ovr: p.ovr, star: !!p.star, superstar: !!p.superstar, origin: p.origin || null, yrs: p.yrs || 0,
-      as: p.as || 0, alg: p.alg || 0, alg2: p.alg2 || 0, alg3: p.alg3 || 0, mvp: p.mvp || 0, rings: p.rings || 0, legendOf: p.legendOf || null,
+      as: p.as || 0, alg: p.alg || 0, alg2: p.alg2 || 0, alg3: p.alg3 || 0, mvp: p.mvp || 0, rings: p.rings || 0, fmvp: p.fmvp || 0, dpoy: p.dpoy || 0, roy: p.roy || 0, mip: p.mip || 0, smoy: p.smoy || 0, exp: p.exp || 0, legendOf: p.legendOf || null,
       tid: t ? t.id : (p._from || null), out: st.season, why: why || 'retired', retired: 1, hof: 0 };
   }
   // called by sim.js when a player retires, and by the front office when an unsigned free agent leaves for overseas
@@ -157,12 +157,14 @@
     return null;
   }
 
+  // v159: how many seasons he played, for the Hall's list. Records from before kept only the years with his last team and his career rows
+  function seasonsOf(r) { var o = {}; (r.cx || []).forEach(function (x) { o[x.s] = 1; }); return Math.max(r.exp || 0, r.yrs || 0, Object.keys(o).length); }
   // ------------------------------------------------------------------ the view for the League > History tab
   function view(st) {
     var L = mem(st), me = myCase(st), myT = teamById(st, st.player.teamId);
     var hof = L.ret.filter(function (r) { return r.hof; }).map(function (r) {
       return { pid: r.id, name: r.name, nick: r.nickname, pos: r.pos, number: r.number, look: r.look, team: teamById(st, r.tid), cls: r.hof,
-        yrs: r.yrs, as: r.as, alg: r.alg, alg2: r.alg2, alg3: r.alg3, mvp: r.mvp, rings: r.rings, pts: r.pts != null ? r.pts : points(r), res: resume(r) };
+        yrs: r.yrs, sn: seasonsOf(r), fmvp: r.fmvp || 0, dpoy: r.dpoy || 0, roy: r.roy || 0, mip: r.mip || 0, smoy: r.smoy || 0, as: r.as, alg: r.alg, alg2: r.alg2, alg3: r.alg3, mvp: r.mvp, rings: r.rings, pts: r.pts != null ? r.pts : points(r), res: resume(r) };
     }).sort(function (a, b) { return b.pts - a.pts || b.cls - a.cls || a.name.localeCompare(b.name); });
     var act = [];
     L.teams.forEach(function (t) { t.roster.forEach(function (p) { var h = honors(p), pts = points(h); if (pts > 0) act.push({ pid: p.id, name: p.name, nick: p.nickname, pos: p.pos, number: p.number, look: p.look, team: t, age: p.age, yrs: p.yrs || 0, as: h.as, alg: h.alg, alg2: h.alg2, alg3: h.alg3, mvp: h.mvp, rings: h.rings, pts: pts, res: resume(h) }); }); });

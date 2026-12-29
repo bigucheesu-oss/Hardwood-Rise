@@ -3,7 +3,11 @@
 (function (HR) {
   'use strict';
   const titles = ['Rookie of the Year', 'Defensive Player of the Year', 'Most Improved Player',
-    'All-League First Team', 'All-League Second Team', 'All-League Third Team', 'Most Valuable Player'];
+    'All-League First Team', 'All-League Second Team', 'All-League Third Team', 'Most Valuable Player',
+    'Sixth Man of the Year', 'Coach of the Year'];
+  // v159: the order the awards are handed out in, as places on the honour roll (`ids`). The MVP is last, then the way into the playoffs.
+  // A show saved half way through on an older version has no sixth man and no coach.
+  const orderOf = b => b.ids.length > 7 ? [0, 7, 1, 2, 8, 3, 4, 5, 6] : [0, 1, 2, 3, 4, 5, 6];
   const gold = '#ffd458', ivory = '#fff5c9', black = '#070615';
   const poses = [['dunk', 2], ['defend', 1], ['signal', 2], ['celebrate', 0]];
   const clamp = n => Math.min(1, Math.max(0, n));
@@ -52,10 +56,10 @@
   }
 
   function stage(canvas, people, teamById, kitOf, step) {
-    const intro = step === 7, mvp = step === 6, lineup = step >= 3 && step <= 5;
+    const intro = step === 'intro', mvp = step === 6, lineup = step >= 3 && step <= 5;
     const cup = intro && trophy(), sprites = people.map((p,i) => {
       const t = teamById(p.tid), pose = poses[intro ? [0,2,1,3][i] : mvp ? 3 : step % 4];
-      return { color:t.primary, badge:HR.Sprites.logo(t), jersey: HR.Sprites.player(p.look, kitOf(t,p.number), ...pose) };
+      return { color:t.primary, badge:HR.Sprites.logo(t), jersey: p.coach ? HR.Sprites.figure('coach', p.look) : HR.Sprites.player(p.look, kitOf(t,p.number), ...pose) };
     });
     const emblem = HR.Sprites.icon('trophy');
     const accent = mvp || intro ? gold : sprites[0]?.color || gold;
@@ -199,7 +203,11 @@
     }
     function solo(p,i) {
       const t=teamById(p.tid), d=p.change;
-      const cells=i===1 ? [['STL',p.stl],['BLK',p.blk],['DREB',p.dreb]] : [['PTS',p.pts],['REB',p.reb],['AST',p.ast]];
+      if (p.coach) return `<div class="aw-hero">
+        <strong>${esc(p.name)}</strong>
+        <div>${logo(t,'xs')} ${esc(t.city+' '+t.name)} · HEAD COACH</div>
+        <section><div><b>${p.w}</b>WINS</div><div><b>${p.l}</b>LOSSES</div>${p.was==null?'':`<div><b>${Math.round(p.w-p.was*(p.w+p.l))>=0?'+':''}${Math.round(p.w-p.was*(p.w+p.l))}</b>ON LAST YEAR</div>`}</section>
+        <small>${p.over>0?`${p.over} MORE WIN${p.over===1?'':'S'} THAN A ROSTER LIKE THIS USUALLY GETS`:'REGULAR SEASON'}</small></div>`;      const cells=i===1 ? [['STL',p.stl],['BLK',p.blk],['DREB',p.dreb]] : [['PTS',p.pts],['REB',p.reb],['AST',p.ast]];
       return `<div class="aw-hero">
         <strong>${esc(p.name)}</strong>
         <div>${logo(t,'xs')} ${esc(t.city+' '+t.name)} · ${esc(p.pos)} #${p.number}</div>
@@ -214,10 +222,12 @@
       root.classList.add('aw-out');
       setTimeout(()=>{ root.remove(); app.inert=false; },quick?0:390);
     }
-    function reveal(i) {
+    const order=orderOf(b), end=order.length;
+    function reveal(n) {
       cancelAnimationFrame(frame);
-      if(i!==b.step) { b.step=i; persist(); }
-      const intro=i===7, mvp=i===6, group=i>=3 && i<6;
+      if(n!==b.step) { b.step=n; persist(); }
+      const i=n===end?-1:order[n];
+      const intro=n===end, mvp=i===6, group=i>=3 && i<6;
       const people=(intro?b.stars:b.ids[i]).map(id=>b.photos[id]);
       const tc=people.length ? teamById(people[0].tid).primary : gold;
       root.style.setProperty('--tc',tc);
@@ -226,14 +236,14 @@
         <div class="aw-top"><span>${ico('trophy','sm')} ${year} · ${intro?'POSTSEASON':'SEASON AWARDS'}</span>
           <button data-go="skip">${intro?'SKIP ›':quick?'ANIMATION OFF':'SKIP ANIMATION'}</button></div>`;
       root.innerHTML=screen+(intro?`<div class="aw-type"><i>Entering</i><strong>THE PLAYOFFS</strong></div>`:
-        `<div class="aw-title"><span>${mvp?'★　M V P　★':'0'+(i+1)+' / 07'}</span>
+        `<div class="aw-title"><span>${mvp?'★　M V P　★':String(n+1).padStart(2,'0')+' / '+String(end).padStart(2,'0')}</span>
         <h1>${esc(titles[i].toUpperCase())}</h1></div>
         ${!people.length?'<div class="aw-hero">No eligible players this season</div>':group?
           `<div class="aw-team">${people.map(row).join('')}</div>` : solo(people[0],i)}
-        <div class="aw-foot"><div>${titles.map((_,j)=>`<i class="${j<=i?'lit':''}"></i>`).join('')}</div>
-          ${i?'<button class="btn" data-go="prev">BACK</button>':''}
+        <div class="aw-foot"><div>${order.map((_,j)=>`<i class="${j<=n?'lit':''}"></i>`).join('')}</div>
+          ${n?'<button class="btn" data-go="prev">BACK</button>':''}
           <button class="btn gold" data-go="next">${mvp?'ENTER PLAYOFFS':'NEXT ›'}</button></div>`);
-      const draw=stage(root.querySelector('canvas'),people,teamById,kitOf,i);
+      const draw=stage(root.querySelector('canvas'),people,teamById,kitOf,intro?'intro':i);
       const name=root.querySelector('.aw-hero strong');
       if(name && name.textContent.length>18) name.style.fontSize='min(5.8vw,4dvh)';
       let then=performance.now(), last=-1, hit=false;
@@ -253,16 +263,16 @@
         const action=e.target.closest('button')?.dataset.go;
         if(!action || closing) return;
         if(intro) return finish();
-        if(action==='skip') { quick=!quick; reveal(i); return; }
+        if(action==='skip') { quick=!quick; reveal(n); return; }
         if(performance.now()-then<250) return;
         Snd.play('tick');
         if(i===6 && action==='next' && !quick) {
           root.onclick=null; root.classList.add('aw-black');
-          setTimeout(()=>reveal(7),410);
-        } else reveal(i+(action==='prev'?-1:1));
+          setTimeout(()=>reveal(end),410);
+        } else reveal(n+(action==='prev'?-1:1));
       };
     }
     reveal(b.step);
   }
-  HR.Awards={play,titles};
+  HR.Awards={play,titles,orderOf};
 })(window.HR);

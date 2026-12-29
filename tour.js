@@ -157,7 +157,7 @@
       add({ at: 'team:pay', sel: '.fo-pay', text: 'The *payroll*: every contract on the team against the salary cap. Yours is in there, and you\'ll notice it is only a guess. The city explains why.' });
     }
     if (name === 'league') {
-      add({ at: 'league', sel: '.lane', text: 'The *league*. Swipe through the standings, the best players and stat leaders, every team\'s moves, the draft, and the history books.' });
+      add({ at: 'league', sel: '.lane', text: 'The *league*. Swipe through the standings, the best players and stat leaders, every team\'s moves, the draft, the history books, the records and the Hall of Fame.' });
       add({ at: 'league:standings', sel: '.s2-w', text: 'The top six in each conference go straight to the playoffs. Seven through ten fight it out in the play-in. Tap a team to see who they have.' });
     }
     if (name === 'city') {

@@ -1607,6 +1607,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var used = {};
     if (reserved != null) used[reserved] = 1;
     t.roster.forEach(function (p) { if (p.number != null && p._fixedNum && !used[p.number]) { used[p.number] = 1; } else p._needNum = true; });
+    var M = HistMod(); if (M) Object.keys(M.taken(t)).forEach(function (n) { used[n] = 1; });   // v159: a retired number. Whoever wears it today keeps it
     t.roster.forEach(function (p) {
       if (!p._needNum) return;
       var n, tries = 0;
@@ -1616,7 +1617,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     t.roster.forEach(function (p) { delete p._fixedNum; delete p._needNum; });
   }
   function fixNumberClash(st, t, myNum) {
-    var used = {};
+    var M = HistMod(), used = M ? M.taken(t) : {};
     t.roster.forEach(function (p) { used[p.number] = (used[p.number] || 0) + 1; });
     t.roster.forEach(function (p) {
       if (p.number === myNum) {
@@ -1666,7 +1667,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   try { if (typeof window === 'undefined' && typeof require === 'function') nodeCol = require('./college.js'); } catch (e) { nodeCol = null; }
   function ColMod() { return (typeof window !== 'undefined' && window.HR && window.HR.College) || nodeCol; }
   function HallMod() { return (typeof window !== 'undefined' && window.HR && window.HR.Hall) || nodeHall; }
-  function leaveLeague(st, p, t, why) { var Hl = HallMod(); if (!Hl) return null; try { return Hl.leave(st, p, t, why); } catch (e) { if (typeof console !== 'undefined') console.warn('hall', e); return null; } }
+  var nodeHist = null;   // v159: the league's history, record book and retired numbers (history.js)
+  try { if (typeof window === 'undefined' && typeof require === 'function') nodeHist = require('./history.js'); } catch (e) { nodeHist = null; }
+  function HistMod() { return (typeof window !== 'undefined' && window.HR && window.HR.History) || nodeHist; }
+  function histDo(fn, st, a, b, c, d, e) { var M = HistMod(); if (!M) return null; try { return M[fn](st, a, b, c, d, e); } catch (x) { if (typeof console !== 'undefined') console.warn('history', x); return null; } }
+  function histCall(fn) { return function (st, a, b) { return histDo(fn, st, a, b); }; }
+  function leaveLeague(st, p, t, why) { histDo('left', st, p, t, why); var Hl = HallMod(); if (!Hl) return null; try { return Hl.leave(st, p, t, why); } catch (e) { if (typeof console !== 'undefined') console.warn('hall', e); return null; } }
   function findRetired(st, id) { var Hl = HallMod(); return Hl ? Hl.find(st, id) : null; }
   function hallView(st) { var Hl = HallMod(); return Hl ? Hl.view(st) : null; }
   var nodeLoy = null;   // v117: loyalty (loyalty.js)
@@ -2101,6 +2107,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
     L.teams.forEach(function (t) { t.roster.forEach(function (q) { q.yrs = (q.yrs || 0) + 1; }); });
     checkLegends(st);
+    histDo('close', st);   // v159
   }
   // v75: the Finals MVP is the champion's best player over the Finals (the box scores of those games; a save from before
   // box scores falls back to his whole playoff run). You are in the running like anybody else on the roster.
@@ -4414,15 +4421,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var x = seasonStats(st, p);
     x.t = teamId;
     if (po) x.p = addLine(x.p || zline(), arr); else addLine(x.r, arr);
+    histDo('game', st, p, teamId, arr, po, gl ? gl[2] : st._opp);
     if (gl) { p.gl = p.gl || []; p.gl.unshift(gl.concat(arr)); if (p.gl.length > GAME_LOG_N) p.gl.length = GAME_LOG_N; }
   }
   // record one side's box: every league player (and you) gets the game in their season line + recent games
   function recordSide(st, t, lines, opp, home, us, them, po) {
+    st._opp = opp.id;
     lines.forEach(function (L) {
       var arr = lineArr(L), who = L.pl.isMe ? st.player : L.pl;
       credit(st, who, t.id, arr, po, L.pl.isMe ? null : [st.season, po ? 1 : 0, opp.id, home ? 1 : 0, us > them ? 1 : 0, us, them]);
     });
-    impactGame(st, t, lines, us > them, po); refreshTeam(t);   // v138
+    delete st._opp; impactGame(st, t, lines, us > them, po); refreshTeam(t);   // v138
   }
   function boxRows(lines) {   // compact copy for your game log (names kept: players retire)
     return lines.map(function (L) { var x = L.pl; return [x.id, x.name, normPos(x.pos || x.position), x.number].concat(lineArr(L)); });
@@ -5081,20 +5090,30 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }).sort(function (a, b) { return b.v - a.v; });
   }
   function awardBallot(st) {
+    histDo('open', st);
     var ballot = awardRows(st, st.schedule.length, false), rows = ballot.rows, leaders = ballot.leaders, min = ballot.min;
     var rookies = rows.filter(function (x) { return x.rookie; });
     var regulars = rookies.filter(function (x) { return x.a.g >= min; });
     var improved = leaders.filter(function (x) { return x.from && !x.split; });
     if (!improved.length) improved = leaders.filter(function (x) { return x.from; });
+    // v159: Sixth Man of the Year: a regular who came off the bench in more than half of his games, by his box score alone
+    var bench = function (x) { return x.a.gs != null && x.a.gs * 2 < x.a.g; };
+    var sixth = rankAward(leaders.filter(bench), 'imp').slice(0, 1);
     var picks = [rankAward(regulars.length ? regulars : rookies, 'score').slice(0, 1),
       rankAward(leaders, 'defense').slice(0, 1), rankAward(improved, 'gain').slice(0, 1),
-      leaders.slice(0, 5), leaders.slice(5, 10), leaders.slice(10, 15), leaders.slice(0, 1)];
+      leaders.slice(0, 5), leaders.slice(5, 10), leaders.slice(10, 15), leaders.slice(0, 1), sixth];
     var photos = {}, ids = picks.map(function (group) { return group.map(snapshot); });
     function snapshot(x) {
       var p = x.player, a = x.a;
       photos[x.id] = { name: p.name, pos: p.pos || p.position, number: p.number, tid: x.team.id, look: copy(p.look),
         pts: a.pts, ast: a.ast, reb: a.reb, stl: a.stl, blk: a.blk, dreb: a.dreb, g: a.g };
       return x.id;
+    }
+    // v159: Coach of the Year (history.js). He is on the roll as 'c:' and his team's id
+    var coy = (histDo('coachVote', st) || [])[0]; ids.push([]);
+    if (coy) {
+      ids[8].push('c:' + coy.t.id);
+      photos['c:' + coy.t.id] = { name: coy.t.coach.name, coach: 1, tid: coy.t.id, look: copy(coy.t.coach.look), w: coy.t.w, l: coy.t.l, over: Math.round(coy.over * (coy.t.w + coy.t.l)), was: coy.was == null ? null : Math.round(coy.was * 1000) / 1000 };
     }
     // Feature one standout per clinched team. Play-in teams haven't qualified yet.
     var stars = [];
@@ -5109,12 +5128,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (mip) photos[mip.id].change = { before: mip.from.pts, after: mip.to.pts, gain: Math.round(mip.gain * 10) / 10, split: !!mip.split };
     var scoring = leaders.slice().sort(function (a, b) { return b.a.pts - a.a.pts; })[0];
     var mine = [];
-    ['Rookie of the Year', 'Defensive Player of the Year', 'Most Improved Player', 'All-League', 'All-League', 'All-League', 'MVP'].forEach(function (label, i) {
+    ['Rookie of the Year', 'Defensive Player of the Year', 'Most Improved Player', 'All-League', 'All-League', 'All-League', 'MVP', 'Sixth Man of the Year'].forEach(function (label, i) {
       if (ids[i].indexOf('me') >= 0) mine.push(label);
     });
     if (scoring && scoring.id === 'me') mine.push('Scoring title');
     var e = curEntry(st);
     e.honors = ids.map(function (group) { return group.map(function (id) { return [id, photos[id].name, photos[id].tid]; }); });
+    histDo('awards', st, ids);
     st.broadcast = { season: st.season, step: 0, ids: ids, photos: photos, stars: stars };
     return { mine: mine, leaders: leaders };
   }
@@ -5133,7 +5153,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     st.league.allStars = { season: st.season, ids: asSel.map(function (x) { return x.me ? 'me' : x.p.id; }) };
     if (!asMid) addNews(st, 'ALL-STARS named for season ' + st.season + ': ' + asSel.filter(function (x) { return !x.me; }).slice(0, 3).map(function (x) {
       return x.p.name + (x.p.nickname ? " '" + x.p.nickname + "'" : ''); }).join(', ') + ' and more');
-    var bonus = { 'Defensive Player of the Year': [6, 0], 'Most Improved Player': [4, 0], MVP: [10, 250], 'Rookie of the Year': [6, 120], 'All-League': [4, 100], 'Scoring title': [4, 100], 'All-Star': [3, 60] };
+    var bonus = { 'Defensive Player of the Year': [6, 0], 'Most Improved Player': [4, 0], 'Sixth Man of the Year': [4, 0], MVP: [10, 250], 'Rookie of the Year': [6, 120], 'All-League': [4, 100], 'Scoring title': [4, 100], 'All-Star': [3, 60] };
     var MnA = MoneyMod();
     var lift = { 'All-Star': HEART.as, 'All-League': HEART.alg, MVP: HEART.mvp };
     awards.forEach(function (a) { p.fame = clamp(p.fame + bonus[a][0], 0, 100); if (MnA) MnA.award(st, a); if (!st.commish) heart(st, p, lift[a] || 0);
@@ -5142,6 +5162,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     checkMyNickname(st);
     var hall = HallMod();
     if (hall) hall.seasonAwards(st, ballot.leaders, awards);
+    var six = st.broadcast.ids[7][0], coy = st.broadcast.ids[8][0], ph = st.broadcast.photos;   // v159
+    if (coy) addNews(st, 'COACH OF THE YEAR: ' + ph[coy].name + ' of the ' + team(st, ph[coy].tid).name + ' (' + ph[coy].w + '-' + ph[coy].l + ')');
+    if (six && six !== 'me') addNews(st, 'SIXTH MAN OF THE YEAR: ' + ph[six].name + ' of the ' + team(st, ph[six].tid).name + ' (' + ph[six].pts.toFixed(1) + ' ppg off the bench)');
     if (top && top.id !== 'me') addNews(st, top.player.name + ' of the ' + top.team.name + ' takes home MVP (' + top.a.pts.toFixed(1) + ' ppg)');
     e.awards = awards; st.awards = awards;
 
@@ -5613,6 +5636,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   function startNextSeason(st) {
     if (st.phase !== 'offseason') return st;
+    histDo('open', st);   // v159: an older save's book opens before last season is wiped
     var p = st.player;
     var deepRun = !!(st.playoff && (st.playoff.fmt ? st.playoff.made : st.playoff.seed));   // playoff experience (v64: the play-in alone doesn't count)
     var FOx = FOMod();
@@ -5653,6 +5677,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     archiveAll(st); st.gameLog = [];   // contract v9: last season's lines move into each player's career
     p.energy = 100;
     curEntry(st);
+    histDo('summer', st);
     if (st.commish) cmNewSeason(st); else
     addNews(st, 'Season ' + st.season + ' tips off! ' + p.name + ' (OVR ' + ovr(p) + ', ' + p.archetype.name + ') leads the ' + myTeam(st).name + ' into a new year');
     save(st);
@@ -5673,7 +5698,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // ---- v24: helpers the front office borrows, and its calls for the UI (each one saves when it changes something)
   function fitNumber(st, t, p) {
     if (!p) { fixNumberClash(st, t, st.player.number); return; }
-    var used = {};
+    var M = HistMod(), used = M ? M.taken(t) : {};   // v159: nobody new gets a retired number
     t.roster.forEach(function (q) { if (q !== p) used[q.number] = 1; });
     if (t.id === st.player.teamId && !st.commish) used[st.player.number] = 1;
     if (p.number == null || used[p.number]) {
@@ -6612,6 +6637,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v65 All-Star weekend
     allStarDue: allStarDue, allStarView: allStarView, allStarContestField: allStarContestField, allStarContestDone: allStarContestDone, allStarContestSim: allStarContestSim,
     allStarGame: allStarGame, allStarGameDone: allStarGameDone, allStarGameSim: allStarGameSim, allStarSimAll: allStarSimAll, allStarBreakAt: asBreakAt,
+    bookTeams: histCall('teams'), bookCoaches: histCall('coaches'), bookSeasons: histCall('seasons'), bookRecords: histCall('records'), bookNumbers: histCall('numbers'), bookTeam: histCall('teamPage'), coachVote: histCall('coachVote'),   // v159
     teamHistory: teamHistory, leagueHistory: leagueHistory, findRetired: findRetired, leaveLeague: leaveLeague, hallView: hallView, nickWhy: nickWhy, myHonors: myHonors, LEGEND_RULE: LEGEND_RULE, ALL_STARS: ALL_STARS,
     _checkLegends: checkLegends, _recordHistory: recordHistory,
     // contract v5: wingspan + body model
