@@ -1055,6 +1055,7 @@ window.HR = window.HR || {};
     const L = simQ('loyaltyView', state, x.isMe ? 'me' : x.raw.id); if (!L) return '';
     const tags = [L.req ? '<span class="tag coral">WANTS OUT</span>' : '', L.disc ? `<span class="tag teal">TOOK ${L.disc}% LESS TO STAY</span>` : '', L.cut ? `<span class="tag teal">TOOK ${L.cut}% LESS TO WIN</span>` : '',
       ...(L.wants || []).map(w => `<span class="tag">WANTS: ${esc(w.toUpperCase())}</span>`),
+      L.idol ? `<span class="tag loy-home">${L.idol.team ? `<img class="logo xs" src="${logoURL(L.idol.team)}" alt="">` : ''}FAVORITE PLAYER: ${esc(L.idol.name.toUpperCase())}</span>` : '',
       ...(L.home || []).map(t => `<span class="tag loy-home"><img class="logo xs" src="${logoURL(t)}" alt="">${esc(t.name.toUpperCase())}: HOME STATE</span>`)].join('');
     return `<div class="pc-loy">${loyBar(L)}<p>${esc(L.line)}</p>${tags ? `<div class="loy-tags">${tags}</div>` : ''}</div>`;
   }

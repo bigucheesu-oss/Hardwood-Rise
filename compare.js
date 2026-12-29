@@ -120,6 +120,8 @@
     m = m || mode(k); var A = setup(st, k, m); if (!A) return [];
     return A.P.L.filter(function (e) { return Math.abs(PI[e.pos] - A.pi) <= 1 && e.id !== k.id; }).map(function (e) { return judge(A, e); }).sort(function (a, b) { return b.v - a.v || (a.e.id < b.e.id ? -1 : 1); }).slice(0, n || 1).map(function (x) { return tell(A, x, k); });
   }
+  // v162: everybody he could have grown up watching, by how much he plays like them (no words, no order)
+  function alikes(st, k, m) { var A = setup(st, k, m); return A ? A.P.L.filter(function (e) { return Math.abs(PI[e.pos] - A.pi) <= 1 && e.id !== k.id; }).map(function (e) { return judge(A, e); }) : []; }
   function against(st, k, m, id) {
     var A = setup(st, k, m), e = A && A.P.L.filter(function (x) { return x.id === id; })[0]; return e ? tell(A, judge(A, e), k) : null;
   }
@@ -142,7 +144,7 @@
   // what stays on file when somebody with honours retires: his best seasons and the way he played
   function sign(p) { var l = known(p); if (!l || !p.attrs || PI[p.pos] == null) return null; return { l: STAT.map(function (s) { return l[s]; }), h: habits(p) }; }
 
-  var Cmp = { pool: pool, best: best, against: against, line: line, mode: mode, known: known, freeze: freeze, sign: sign, fresh: fresh, STYLE: STYLE };
+  var Cmp = { pool: pool, best: best, alikes: alikes, against: against, line: line, mode: mode, known: known, freeze: freeze, sign: sign, fresh: fresh, STYLE: STYLE };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.Compare = Cmp; }
   if (typeof module !== 'undefined' && module.exports) module.exports = Cmp;
 })();

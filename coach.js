@@ -237,7 +237,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // 1. the star(s): best offensive players among the four best, star badges count
     // a star whose real value is defence is not the go-to scorer: the offense goes to the best scorer instead
     // v24: a coach leans toward a player he trusts (me.trust -1..1, league players' cr -100..100), a little
-    var cands = rot.slice(0, 4).map(function (p) { var x = info[p.id]; return { p: p, v: x.ov + (p.superstar ? 2 : 0) + (p.star ? 1.5 : 0) - Math.max(0, x.s.def - x.ty.best - 1) * 0.8 + (p.isMe ? (p.trust || 0) : p.cr != null ? Math.max(-1, Math.min(1, p.cr / 100)) : 0) * 2.5 }; })
+    var cands = rot.slice(0, 4).map(function (p) { var x = info[p.id]; return { p: p, v: x.ov + (p.superstar ? 2 : 0) + (p.star ? 1.5 : 0) - Math.max(0, x.s.def - x.ty.best - 1) * 0.8 + trusts(p) * 2.5 }; })
       .sort(function (a, b) { return b.v - a.v; });
     var A = cands[0] && cands[0].p, B = null;
     if (cands[1]) {
@@ -613,8 +613,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
 
   // ------------------------------------------------------------------ cache
   var CACHE = {}, CN = 0;
+  // v162: the plan reads the same rounded trust and the same ratings it is remembered by, so it never depends on who asked first
+  function trusts(p) { return p.trust ? Math.round(p.trust * 8) / 8 : p.cr && !p.isMe ? Math.max(-1, Math.min(1, Math.round(p.cr / 12) * 0.12)) : 0; }
+  function mix(a) { var n = 0, i = 0; for (var k in a) n = (n * 101 + (a[k] || 0) + ++i) % 2147483647; return n; }
   function sig(list, style) {
-    return (style || '') + '|' + list.map(function (p) { var a = p.attrs || {}; return p.id + ':' + ((p.ovr || 0) - (p.ib || 0)) + ':' + eye(p) + ':' + ((a.three || 0) + (a.pass || 0) + (a.layup || 0) + (a.inside || 0) + (a.dribble || 0) + (a.dunk || 0)) + (p.trust ? ':' + Math.round(p.trust * 8) : p.cr ? ':' + Math.round(p.cr / 12) : ''); }).join(',');
+    return (style || '') + '|' + list.map(function (p) { var a = p.attrs || {}; return p.id + ':' + ((p.ovr || 0) - (p.ib || 0)) + ':' + eye(p) + ':' + mix(a) + ':' + trusts(p) + (p.star ? 's' : '') + (p.superstar ? 'S' : ''); }).join(',');
   }
   // team: league team object; roster: list to analyze (defaults to team.roster)
   function planFor(team, roster) {

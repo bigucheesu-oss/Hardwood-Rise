@@ -45,6 +45,7 @@
   var TL = isBrowser ? window.HR.Tools : require('./tools.js');
   var LY = isBrowser ? window.HR.Loyalty : require('./loyalty.js');
   function CM() { return isBrowser ? window.HR.Compare : require('./compare.js'); }   // v145: who he reminds people of
+  function HL() { return isBrowser ? window.HR.Hall : require('./hall.js'); }   // v162: who the greats are
   function CS() { return isBrowser ? window.HR.CollegeStory : require('./collegestory.js'); }   // v146: what the scouts wrote about him
   function asP(k) { return { kid: 1, id: k.id, seed: k.sd, pos: k.p, age: k.a, look: decLook(k.lk), ovr: k.o, pot: k.T, ath: k.ath, iq: k.iq }; }
   function gift(k) { if (k.ath == null || k.iq == null) { var p = asP(k); p.attrs = dec(k.A); p.peak = dec(k.K); p.traits = { composure: k.tr[0] }; TL.set(p); k.ath = p.ath; k.iq = p.iq; } return k; }
@@ -71,7 +72,7 @@
   function town(ct) { return !ct ? '' : ct[0] < 0 ? D.ABROAD[ct[1]][0] + ', ' + D.ABROAD[ct[1]][1] : D.STATES[ct[0]][5][ct[1]] === D.STATES[ct[0]][1] ? D.STATES[ct[0]][1] : D.STATES[ct[0]][5][ct[1]] + ', ' + D.STATES[ct[0]][1]; }
 
   // the save keeps every player as a plain list in this order (no field names a thousand times over)
-  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq', 'gw', 'o0', 'sp', 'cp', 'wy', 'lt'];   // saved by position: add to the end
+  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq', 'gw', 'o0', 'sp', 'cp', 'wy', 'lt', 'fav'];   // saved by position: add to the end
   function pack(k) { var a = FLD.map(function (n) { var v = k[n]; return v === undefined ? null : n === 'S' && !v[0] ? 0 : v; }); while (a.length && a[a.length - 1] === null) a.pop(); return a; }
   function unpack(a) { var k = {}; for (var i = 0; i < a.length; i++) if (a[i] !== null) k[FLD[i]] = a[i]; if (k.S === 0) k.S = blank(); return k; }
   function packed() { var o = {}; for (var n in this) if (n !== 'toJSON' && n !== '_quiet') o[n] = n === 'pl' || n === 'hs' ? this[n].map(pack) : this[n]; o.pk = 1; return o; }
@@ -308,6 +309,43 @@
       k.fm = [chance(C, 0.62) ? 'pa' : 'ma', null, null, wpick(C, near, function (i) { return Math.exp(-D.miles(L_(i).state, k.ct[0]) / 600) + 0.05; })];
     }
   }
+  // v162 (Shine: "Some highschool recruits have favorite players which are usually one of the goats or a legend he plays like that influences
+  // his college choice based off where they went and it will slightly effect the team they want to be on in the league"). About a third of a class
+  // grew up watching somebody: k.fav = [his id, his name, the college he went to (-1 none), the team he is known for]. It is somebody he plays
+  // like (compare.js, his senior year next to that player's best seasons), and the bigger the career (the Hall of Fame's points) the more kids
+  // it reaches. Most of them pick a great: 15 points and up, the Hall's own bar, retired or still playing. A few pick a star of today. You count too.
+  // No league dice, so nothing else about a class changes.
+  var FAV = 0.38, FAV_GREAT = 15, FAV_LIKE = 0.6;
+  function knownFor(st, p, me) {   // the team he played the most games for
+    if (!me && p.legendOf) return p.legendOf; var n = {}, top = null;
+    if (me) (p.career && p.career.seasons || []).forEach(function (s) { n[s.teamId] = (n[s.teamId] || 0) + 1; });
+    else (p.cx || []).concat(p.sx && p.sx.r ? [p.sx] : []).forEach(function (x) { if (x.t && x.r) n[x.t] = (n[x.t] || 0) + (x.r[0] || 0); });
+    for (var t in n) if (top == null || n[t] > n[top]) top = t; return top || p.tid || p.teamId || (st.league.teams.filter(function (q) { return q.roster.indexOf(p) >= 0; })[0] || {}).id || null;
+  }
+  function idols(st, C) {   // gives a function that hands one kid his favorite player, if he has one
+    var by = {}, fame = {}, Cm = CM(), Hl = HL();
+    var put = function (p, g, out) { by[p.id] = p; fame[p.id] = g * Math.pow(0.97, out || 0); };
+    st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { put(p, Hl.points(p)); }); }); ((st.fo && st.fo.pool) || []).forEach(function (p) { put(p, Hl.points(p)); });
+    (st.league.ret || []).forEach(function (r) { if (r.id !== 'me') put(r, r.pts || 0, Math.max(0, C.s - (r.out || C.s))); });   // the further back, the fewer kids saw him
+    if (st.player && !st.commish) { by.me = st.player; fame.me = Hl.myCase(st).pts || 0; }
+    return function (k) {
+      if (k.fav || u01(k.id + ':' + k.sd + 'fav') >= FAV || !Cm || !k.hl) return;
+      var A0 = Cm.alikes(st, k, 'hs').filter(function (x) { return x.v >= 0.4; }), G = A0.filter(function (x) { return fame[x.e.id] >= FAV_GREAT; }), L = A0.filter(function (x) { return x.v >= FAV_LIKE && fame[x.e.id] >= 3; });   // a great reaches kids who are only something like him
+      var lot = u01(k.id + ':' + k.sd + 'favg');
+      if (G.length ? !L.length || lot < 0.88 : lot < 0.7) L = G; if (!L.length) return;   // a young league has no great at every position yet: most of those kids have nobody
+      var tot = 0, w = L.map(function (x) { var v = Math.pow(fame[x.e.id], 0.7) * Math.exp((x.v - 0.6) * 9); tot += v; return v; }), r = u01(k.id + ':' + k.sd + 'favw') * tot, i = 0;
+      while (i < L.length - 1 && (r -= w[i]) >= 0) i++;
+      var id = L[i].e.id, p = by[id], me = id === 'me', sch = me && p.draft && D.BY_NAME[p.draft.school], A = C.ar[id];
+      k.fav = [id, p.name, me ? (sch ? sch.i : -1) : lastSchool(p.col || A && A.c), knownFor(st, p, me)];
+    };
+  }
+  // for the screens: who he is today, or nothing if that player is not in this world any more
+  function favOf(st, c) {
+    var f = c && c.fav, C = st.col; if (!f) return null; var me = f[0] === 'me', p = me ? (st.commish ? null : st.player) : H.findAny(st, f[0]) || (st.league.ret || []).filter(function (r) { return r.id === f[0]; })[0], A = C && C.ar[f[0]];
+    if (!p && !A) return null; var t = function (id) { return st.league.teams.filter(function (x) { return x.id === id; })[0] || null; };
+    return { id: f[0], me: me, name: p ? p.name : A.n, pos: p ? p.pos || p.position : A.p, no: p ? p.number : A.no, look: p ? p.look : A.lk ? decLook(A.lk) : null, u: f[2], team: t(f[3]), hof: !!(p && p.hof), out: me ? !p : !p || !!p.retired, pro: !!p };
+  }
+  function grewUp(st, C) { C.fv = 1; C.hs.concat(C.pl).forEach(idols(st, C)); }   // once: the kids who were here before v162
   function rename(st, k, last) { var S = H.names(st), n0 = name(k); if (S[k.f + ' ' + last]) return; delete S[n0]; k.l = last; S[name(k)] = 1; }
   function lastSchool(col) { var L = col && col.L; return L && L.length ? L[L.length - 1][1] : -1; }
 
@@ -349,7 +387,7 @@
   function ensure(st) {
     if (!H || !st || !st.league) return null;
     var C = st.col;
-    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); if (!C.rp) reports(st, C); if (!C.ho) oldPros(st, C); if (!C.dc) openBook(st, C); return C; }
+    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); if (!C.rp) reports(st, C); if (!C.ho) oldPros(st, C); if (!C.dc) openBook(st, C); if (!C.fv) grewUp(st, C); return C; }
     var S = st.season || 1, done = st.phase === 'offseason' && st.fo && st.fo.lastDraft && st.fo.lastDraft.s === S;   // an older save past its draft gets next season's world
     C = st.col = { v: MODEL, rng: hash('college:' + (st.player && st.player.name || '') + ':' + (st.rng >>> 0) + ':' + S), nid: 1, s: done ? S + 1 : S, s0: done ? S + 1 : S, w: 0, ph: 'season',
       sc: [], pl: [], hs: [], out: [], news: [], hist: [], rec: {}, ar: {}, sch: [], gm: [], por: [], mock: [], tr: null };
@@ -366,7 +404,7 @@
     if (done) C.wait = 1;            // it tips off with the next pro season
     genWatch(st, C);
     delete C._quiet;
-    catchUp(st, C); opening(C); reports(st, C); oldPros(st, C); openBook(st, C);
+    catchUp(st, C); opening(C); reports(st, C); oldPros(st, C); openBook(st, C); grewUp(st, C);
     return C;
   }
   // ------------------------------------------------------------------ v152: the draft book
@@ -733,7 +771,7 @@
 
   // ------------------------------------------------------------------ RECRUITING
   function seniors(st, C) {   // this year's nationwide high school class, with everybody's first offers
-    C.hs = makeClass(st, C, CLASS_N); dirty(C);
+    C.hs = makeClass(st, C, CLASS_N); dirty(C); C.hs.forEach(idols(st, C));
     C.hs.forEach(function (k) {
       k.tc = k.hr <= 60 ? ri(C, 3, 40) : k.hr <= 140 ? ri(C, 11, 42) : ri(C, 20, 44);   // past step 38: he waits for the summer
       k.of = offers(C, k);
@@ -779,6 +817,7 @@
     if (k.ct[0] >= 0 && L.state === k.ct[0] && D.STATES[k.ct[0]][5][k.ct[1]] === L.town) w += 0.3 + pe(k, 'loyal') * 0.6;
     w += (s.dv * 0.6 + s.co.d * 0.4 - 60) / 100 * (0.7 + pe(k, 'work') * 0.9) + (s.co.r - 55) / 100 * 0.9;
     if (k.fm && k.fm[3] === u) w += 1.3;
+    if (k.fav && k.fav[2] === u) w += (tr ? 0.5 : 0.85) + pe(k, 'amb') * 0.6;   // v162: where his favorite player went
     mates(C, k).forEach(function (m) { if (m.u === u) w += m.d === 0 ? 0.85 : 0.4; });
     return w + g01(k.id + ':' + u) * 0.62;   // and a feeling nobody can explain
   }
@@ -789,7 +828,7 @@
     mates(C, k).forEach(function (m) { if (m.u >= 0) ms[m.u] = 1; });
     for (var u = 0; u < N; u++) {
       if (u === k.u || NY[u].n >= cap(C, u)) continue;
-      var g = sv - standard(C, u), T = NY[u], tie = (L_(u).state === k.ct[0] ? 1.7 : 1) * (k.fm && k.fm[3] === u ? 5 : 1) * (ms[u] ? 3 : 1);
+      var g = sv - standard(C, u), T = NY[u], tie = (L_(u).state === k.ct[0] ? 1.7 : 1) * (k.fm && k.fm[3] === u ? 5 : 1) * (ms[u] ? 3 : 1) * (k.fav && k.fav[2] === u ? 4 : 1);
       var p = (g < 0 ? Math.exp(g * 2.6) : Math.exp(-g * 0.95)) * 0.62 * tie * (T.c[i] >= 4 ? 0.15 : T.c[i] === 3 ? 0.55 : T.c[i] <= 1 ? 1.5 : 1) * clamp((cap(C, u) - T.n) / 3, 0.35, 1.2);
       if (u01(k.id + 'of' + u + salt) > p) continue;
       var room = money(C, u), slot = room / Math.max(1, cap(C, u) - T.n), rich = clamp(slot / Math.max(4, val), 0.12, 2.4);
@@ -827,6 +866,7 @@
     var s = C.sc[u], L = L_(u), R = [], m = mates(C, k).filter(function (q) { return q.u === u; })[0], far = k.ct[0] < 0 ? 3000 : D.miles(k.ct[0], L.state);
     if (m) R.push([0.95 + (m.d === 0 ? 0.55 : 0) + (m.k.h >= 8 ? 0.25 : 0), 'mate', 'He reunites with high school teammate ' + name(m.k) + '.']);
     if (k.fm && k.fm[3] === u) R.push([1.7, 'fam', k.fm[0] === 'bro' ? 'His brother ' + k.fm[2] + ' plays there.' : k.fm[0] === 'dad' ? 'His father, ' + k.fm[2] + ', played there.' : 'His ' + (k.fm[0] === 'pa' ? 'father' : 'mother') + ' played there.']);
+    if (k.fav && k.fav[2] === u) R.push([0.75 + pe(k, 'amb') * 0.6, 'idol', 'His favorite player, ' + k.fav[1] + ', played there.']);   // v162
     if (L.state === k.ct[0]) R.push([0.4 + pe(k, 'home') * 0.7 + pe(k, 'loyal') * 0.7, 'home', 'He wanted to play for his home state.']); else if (far < 350) R.push([pe(k, 'home'), 'near', 'He stays close to home.']);
     if (nil > val * 1.25) R.push([(0.3 + pe(k, 'money') * 1.4) * Math.min(1.4, nil / val / 1.6), 'nil', 'The NIL offer, about $' + fmtK(nil) + ', was the biggest on the table.']);
     R.push([pe(k, 'play') * 1.3 * startOdds(C, k, u), 'play', 'He expects to play right away.']);
@@ -1113,7 +1153,7 @@
   function colOf(C, k, fin) {
     var o = { h: k.h, hr: k.hr || 0, hs: k.hs, ct: k.ct, s2: k.s2, hl: k.hl, ha: k.ha, L: (k.L || []).slice(), aw: k.aw.slice(), ev: k.ev.slice(), e: C.s };
     if (k.S && k.u >= 0 && (C.ph !== 'season' || fin)) o.L.push(lineOf(C, k));   // a season on the bench counts: gp 0
-    if (k.gen) o.gen = k.gen; if (k.fm) o.fm = k.fm; if (k.gr) o.gr = k.gr; if (k.of && k.of.length) o.of = k.of.slice(0, 4).map(function (q) { return q[0]; });
+    if (k.gen) o.gen = k.gen; if (k.fm) o.fm = k.fm; if (k.fav) o.fav = k.fav; if (k.gr) o.gr = k.gr; if (k.of && k.of.length) o.of = k.of.slice(0, 4).map(function (q) { return q[0]; });
     var m = mates(C, k).filter(function (q) { return q.d <= 1 && (q.k.h >= 6 || k.h >= 6); }).sort(function (a, b) { return b.k.h - a.k.h; }).slice(0, 3).map(function (q) { return [q.k.id, name(q.k), q.k.p, q.k.h]; });
     if (m.length) o.m = m;
     return o;
@@ -1372,10 +1412,10 @@
     P.forEach(function (p) { p.col.L.forEach(function (l) { var s2 = C.sc[l[1]]; REC.forEach(function (R) { var v = r1(l[R[2]] / l[3]); [s2.rec, C.rec].forEach(function (T, i) { if (!T[R[0]] || v > T[R[0]][0]) T[R[0]] = [v, p.name, p.id, l[0]].concat(i ? [l[1]] : []); }); }); }); });
   }
 
-  var College = { D: D, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, prospects: prospects, drafted: drafted, bookDraft: bookDraft, honor: honor, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; if (!C) return null; p.col = past(st, C, p); return report(st, p); },
+  var College = { D: D, favOf: favOf, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, prospects: prospects, drafted: drafted, bookDraft: bookDraft, honor: honor, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; if (!C) return null; p.col = past(st, C, p); return report(st, p); },
     STEPS: STEPS, REG: REG, CT: CT, CLS: CLS, CLS_S: CLS_S, NT_NAMES: NT_NAMES, REGIONS: REGIONS, AWARD: AWARD, WHY_TR: WHY_TR, REC: REC, STYLES: STYLES, KEYS: KEYS, PI: PI, LN: LN,
     GAME_MIN: GAME_MIN, OT_MIN: OT_MIN,
-    _: { rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, encLook: encLook, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
+    _: { knownFor: knownFor, rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, encLook: encLook, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,
       rt: rt, genOn: genOn, classRanks: classRanks, standard: standard, tools: tools, carry: carry, trend: trend, asP: asP, TL: TL, ht: ht, ape: ape, colOf: colOf, lastSchool: lastSchool, everyPro: everyPro, myPick: myPick, bookFind: bookFind, pow: pow, step: step, close: close, level: level, pe: pe, topMan: topMan, has: has, playerValue: playerValue, recruitValue: recruitValue, u01: u01, g01: g01, r1: r1, startOdds: startOdds, gapAt: gapAt, lineup: lineup } };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.College = College; }
   if (typeof module !== 'undefined' && module.exports) module.exports = College;

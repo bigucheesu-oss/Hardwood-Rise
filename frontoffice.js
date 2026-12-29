@@ -223,9 +223,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
 
   // a team's situation, cached until something on any roster changes
-  var CTX = {}, STAMP = 1;
+  var CTX = {}, STAMP = 1, CTX_L = null;   // v162: of one league at a time, so a career and a commissioner's league never read each other's teams
   function bump() { STAMP++; CTX = {}; }
   function ctx(st, t) {
+    if (CTX_L !== st.league) { CTX = {}; CTX_L = st.league; }
     var key = t.id + '#' + STAMP;
     if (CTX[key]) return CTX[key];
     var list = t.roster.map(function (p) { return { p: p, id: p.id, ovr: H.eyeOvr(p), pos: p.pos, age: p.age }; });
@@ -350,6 +351,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var h = isMe(p) ? H.myHonors(st, t.id) : p;
     return { yrs: yrsWith(st, p), gr: relWithGM(st, p), cr: relWithCoach(st, p), rings: h.rings || 0, miss: (t.fo && t.fo.miss) || 0, drafted: !isMe(p) && !!(p.draft && p.draft.pick && p.draft.team === t.id) };
   }
+  // v162 (Shine: "it will slightly effect the team they want to be on"): the team his favorite player is known for, and the one he plays for
+  // now if he still does. About what being from the next state over is worth, so it settles close calls and nothing else
+  function idolPull(st, p, t) {
+    var f = !isMe(p) && p.col && p.col.fav; if (!f) return 0;
+    return (f[3] === t.id ? 0.035 : 0) + (withIdol(st, p, t) ? 0.025 : 0);
+  }
+  function withIdol(st, p, t) { var f = p.col && p.col.fav; return !!f && (f[0] === 'me' ? !st.commish && H.myTeam(st) === t : t.roster.some(function (q) { return q.id === f[0]; })); }
   // the share of his price a player gives up to stay with his team (below 0: he wants more). Your own number is yours to choose.
   function stayShare(st, p, t) { return LY().stay(who(st, p), tieTo(st, p, t)); }
   // how good an offer looks to the player, in $K-per-season equivalents
@@ -376,6 +384,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (p.req) adj -= 0.12;   // he asked out and he is still here
     } else adj += LY().backPull(who(st, p), t.id);
     adj += LY().homePull(who(st, p), t.id) * WN().k(w.home);
+    adj += idolPull(st, p, t);
     adj += ((t.gm.rep || 50) - 50) / 50 * 0.03;
     if (off.opt === 'P') adj += 0.03;
     if (off.opt === 'T') adj -= 0.03;
@@ -840,7 +849,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     else if (v >= 46) line = 'Will stay with the ' + t.name + ' if the offer is fair.';
     else line = 'Goes where the best offer is.' + (v < 34 ? ' Staying would cost the ' + t.name + ' extra.' : '');
     var wants = me ? [] : WN().top(wantsOf(st, p), 2).map(function (k) { return WN().WORD[k]; });   // v161
-    return { v: v, word: LY().word(v), line: line, wants: wants, cut: c && c.cut && yearsLeft(st, c) > 0 ? c.cut : null, share: share, req: !!p.req, disc: c && c.disc && yearsLeft(st, c) > 0 ? c.disc : null, home: home, about: LY().ABOUT, log: me ? st.player.loyLog || [] : [] };
+    return { v: v, word: LY().word(v), line: line, wants: wants, idol: !me && CO() && CO().favOf ? CO().favOf(st, p.col) : null, cut: c && c.cut && yearsLeft(st, c) > 0 ? c.cut : null, share: share, req: !!p.req, disc: c && c.disc && yearsLeft(st, c) > 0 ? c.disc : null, home: home, about: LY().ABOUT, log: me ? st.player.loyLog || [] : [] };
   }
 
   // ------------------------------------------------------------------ OFFSEASON
@@ -1203,7 +1212,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     delete F.off.offers[p.id];
     var back = p._from === t.id, top = null;
     if (back) (F.off.offers[p.id] || []).forEach(function (x) { if (x.tid !== t.id && (!top || x.amt > top.amt)) top = x; });
-    var home = !back && LY().home(p, t.id) === 2, again = !back && p.exT && p.exT[t.id];   // v117
+    var home = !back && LY().home(p, t.id) === 2, again = !back && p.exT && p.exT[t.id], idol = !back && idolPull(st, p, t) ? p.col.fav : null, beside = idol && withIdol(st, p, t);   // v117, v162
     if (!back) LY().leave(p, p._from, p.yrs);
     addToTeam(st, t, p);
     if (back) p.gr = clamp((p.gr || 0) - 2, -100, 100);
@@ -1214,6 +1223,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     else if (cutShare(st, p, t) >= 0.05 && o.amt < playerAsk(st, p, 3) * 0.93) payCut(st, t, p, ct, Math.min(cutShare(st, p, t), 1 - o.amt / playerAsk(st, p, 3)), playerAsk(st, p, 3));
     else if (p.ovr >= 78 && (home || again)) H.addNews(st, again ? 'REUNION: ' + p.name + ' returns to the ' + t.name + ', where he once spent ' + again + ' seasons' : 'COMING HOME: ' + p.name + ' signs with the ' + t.name + ', the team of his home state');
+    else if (p.ovr >= 78 && idol) H.addNews(st, 'CHILDHOOD TEAM: ' + p.name + ' signs with the ' + t.name + (beside ? ' and joins his favorite player growing up, ' : ', the team of his favorite player growing up, ') + idol[1]);
     repForSigning(st, t, p, o.amt);
     var txt = back ? 'The ' + t.name + ' bring back ' + p.name + ': ' + ctText(o.amt, o.yrs) : p.name + ' signs with the ' + t.name + ': ' + ctText(o.amt, o.yrs) + (o.opt === 'P' ? ' (player option)' : o.opt === 'T' ? ' (team option)' : '');
     logMove(st, 'sign', txt, [t.id], { pid: p.id, amt: o.amt, from: back ? null : p._fromSaved || null });
@@ -1926,7 +1936,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     MIN_SAL: MIN_SAL, OVERCAP_FA: OVERCAP_FA, ROSTER_MIN: ROSTER_MIN, ROSTER_MAX: ROSTER_MAX, FA_DAYS: FA_DAYS, TIERS: TIERS, GM_TYPES: GM_TYPES,
     bind: function (h) { H = h; },
     ensure: ensure, curS: curS, payroll: payroll, tierOf: tierOf, maxFor: maxFor, rookieScale: rookieScale, _draftValue: draftValue, _posNeeds: posNeeds, _ctx: ctx, yearsLeft: yearsLeft,
-    sitters: sitters, budgetOf: budgetOf, _shot: function (st, t) { return shotOf(ctx(st, t), t.gm); }, _level: level, _wants: wantsOf, _cut: cutShare,
+    sitters: sitters, _utility: offerUtility, budgetOf: budgetOf, _shot: function (st, t) { return shotOf(ctx(st, t), t.gm); }, _level: level, _wants: wantsOf, _cut: cutShare,
     marketFor: marketFor, canSignFA: canSignFA, tradeLegal: tradeLegal, marketValue: marketValue, worth: worth, ovrValue: ovrValue, gmType: gmType,
     myRole: myRole, minutesBonus: minutesBonus, clutchCall: clutchCall, coachTrust: coachTrust, coinsPerGame: coinsPerGame,
     afterMyGame: afterMyGame, onTrain: onTrain, leagueGame: leagueGame, trustEdge: trustEdge, onRest: onRest, afterWeek: afterWeek, deadlineWeek: deadlineWeek,
