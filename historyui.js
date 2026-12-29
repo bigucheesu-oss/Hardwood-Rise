@@ -13,7 +13,7 @@
       const L = q('bookSeasons') || []; if (!L.length) return none('The first champion is crowned at the end of this season.');
       const side = (t, r, w) => t ? `<div class="hy-t ${w ? 'w' : ''}">${logo(t, 'sm')}<span class="hy-nm"><b class="w">${esc(t.name)}</b><b class="a">${esc(t.abbr)}</b>${r ? `<small>${r[2] ? '#' + r[2] + '<s> ·</s> ' : ''}${r[0]}-${r[1]}</small>` : ''}</span></div>` : '<span class="hy-no">Not on file</span>';
       return `<div class="hy-list"><div class="hy-h"><span>YEAR</span><span>CHAMPION</span><span></span><span>OPPONENT</span></div>${L.map(c => `<button class="hy-row ${c.team.id === meTid() ? 'me' : ''}" data-act="hsea" data-arg="${c.season}" aria-label="${yr(c.season)}: ${esc(c.team.name)}">
-        <i>${yr(c.season)}</i>${side(c.team, c.rec, 1)}<em>${c.sc ? c.sc.join('-') : ''}</em>${side(c.opp, c.orec)}</button>`).join('')}</div><p class="dim sm center">Tap a season for its awards.</p>`;
+        <i>${yr(c.season)}</i>${side(c.team, c.rec, 1)}<em>${c.sc ? c.sc.join('-') : ''}</em>${side(c.opp, c.orec)}</button>`).join('')}</div><p class="dim sm center">Tap a season for its awards, every team's record and roster, and the draft.</p>`;
     }
     const FACE = [6, 1, 0, 7, 2, 8, 3, 4, 5];
     function roll(h) {   // one season's honour roll
@@ -22,9 +22,26 @@
     }
     function season(s) {   // the card behind a row
       const c = (q('bookSeasons') || []).find(x => x.season === +s); if (!c) return null;
+      const T = [['aw', 'AWARDS', (c.fmvp ? `<div class="hy-roll"><div><small>Finals MVP</small><p>${man(c.fmvp[0], c.fmvp[1])}</p></div></div>` : '') + (c.honors ? roll(c.honors) : '<p class="dim center">The awards of that season are not on file.</p>')], ['st', 'STANDINGS', table1(c)], ['dr', 'DRAFT', draft(c.season)]];
       return { title: yr(c.season) + ' SEASON', html: `<div class="hy-sea" style="--tc:${c.team.primary}">${logo(c.team, 'lg')}<div><small>CHAMPIONS</small><b>${esc(c.team.city + ' ' + c.team.name)}</b>
           <span>${c.rec ? `${c.rec[0]}-${c.rec[1]}` : ''}${c.sc && c.opp ? ` · beat the ${esc(c.opp.name)} ${c.sc.join('-')}` : ''}</span></div></div>
-        ${c.fmvp ? `<div class="hy-roll"><div><small>Finals MVP</small><p>${man(c.fmvp[0], c.fmvp[1])}</p></div></div>` : ''}${c.honors ? roll(c.honors) : '<p class="dim center">The awards of that season are not on file.</p>'}` };
+        <div class="subtabs hy-tabs" role="tablist" aria-label="Season pages">${T.map(([k, lab], i) => `<button class="btn sm ${i ? '' : 'on'}" role="tab" aria-selected="${!i}" data-act="htab" data-arg="${k}">${lab}</button>`).join('')}</div>
+        ${T.map(([k, , h], i) => `<div class="hy-tab" role="tabpanel" data-tab="${k}" ${i ? 'hidden' : ''}>${h}</div>`).join('')}` };
+    }
+    // v160: every team that season, best record first, and the roster behind it
+    function table1(c) {
+      const S1 = q('bookStandings', c.season); if (!S1) return '';
+      return `<div class="hy-stl">${S1.list.map((x, i) => `<button class="hy-str ${x.team.id === meTid() ? 'me' : ''}" data-act="hros" data-arg="${c.season}:${esc(x.team.id)}"><i>${x.w == null ? '–' : i + 1}</i>${logo(x.team, 'sm')}<span class="hy-rw"><b>${esc(x.team.city + ' ' + x.team.name)}</b>${x.res == null ? '' : `<small class="${x.res === 6 ? 'ch' : ''}">${RES[x.res]}</small>`}</span><em>${x.w == null ? '–' : x.w + '-' + x.l}</em></button>`).join('')}</div>
+        <p class="dim sm center">${S1.full ? '' : 'Most team records from this season were never saved. '}Tap a team for its roster that season.</p>`;
+    }
+    function draft(s) { return U.draftClass(s) || none(yr(s) + ' draft: not held yet.'); }
+    function roster(s, tid) {
+      const t = teamById(tid), R = t && q('bookRoster', s, tid); if (!R) return null; const x = ((q('bookStandings', s) || {}).list || []).find(x => x.team.id === tid);
+      const row = p => { const look = p.look || U.lookOf(p.id); return `<button class="hy-ro ${p.id === 'me' ? 'me' : ''}" ${known(p.id) || U.lookOf(p.id) ? `data-act="pcid" data-arg="${esc(p.id)}"` : 'disabled'}>${look ? pfImg(look, kitOf(t, p.number), 'sm') : '<span class="pf sm"></span>'}
+        <span class="hy-rw"><b>${esc(p.name)}</b><small>${esc(p.pos)}${p.avg ? ' · ' + [['pts', 0], ['reb', 1], ['ast', 2]].filter(k => p.avg[k[1]] != null).map(k => p.avg[k[1]].toFixed(1) + ' ' + k[0]).join(' · ') : ''}</small></span>${p.ovr == null ? '' : U.ovrBox(p.ovr)}</button>`; };
+      return { title: yr(s) + ' ' + t.name.toUpperCase(), html: `<div class="hy-sea" style="--tc:${t.primary}">${logo(t, 'lg')}<div><small>${x && x.res != null ? esc(RES[x.res]).toUpperCase() : 'ROSTER'}</small><b>${esc(t.city + ' ' + t.name)}</b><span>${x && x.w != null ? x.w + '-' + x.l + (x.seed ? ' · #' + x.seed + ' seed' : '') : ''}</span></div></div>
+        ${R.list.length ? `<div class="hy-stl">${R.list.map(row).join('')}</div>` : none('Nobody from this team is still on file.')}
+        <p class="dim sm center">${R.rated ? 'The roster and ratings when that season ended.' : 'Ratings were not saved for this season. These are the players with that season still on file.'}</p>` };
     }
     // ---- TEAMS and COACHES: all-time tables
     const since = L => L.length && L[0].from > 1 ? ` Wins, playoffs and Finals are counted from ${yr(L[0].from)}. Titles go all the way back.` : '';
@@ -102,7 +119,7 @@
       const yrs = P.years.length ? `<div class="card flush"><table class="tbl stand hy-yy"><thead><tr><th>YEAR</th><th>W-L</th><th>SEED</th><th class="l">FINISH</th></tr></thead><tbody>${P.years.map((x, i) => `<tr class="${x[4] === 6 ? 'me' : ''}"><td class="n">${yr(x[0])}</td><td class="n">${x[1]}-${x[2]}</td><td class="n">${x[3] || '–'}</td><td class="l">${!i && !P.over ? 'In progress' : RES[x[4]]}</td></tr>`).join('')}</tbody></table></div>` : none('The first season goes here.');
       return { top: top + raf, recs: recs || none('The first records go in the book when this season ends.'), yrs };
     }
-    return { season, chips,
+    return { season, roster, chips,
       history: () => subPages('hist', [['champs', 'SEASONS', seasons()], ['teams', 'TEAMS', teams()], ['coaches', 'COACHES', coaches()], ['awards', 'AWARDS', awards()]]),
       records: () => subPages('recs', [['career', 'CAREER', book('c')], ['season', 'SEASON', book('s')], ['game', 'GAME', book('g')], ['team', 'TEAM', teamRecs()]]),
       numbers, plaque, team };

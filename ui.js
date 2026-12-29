@@ -3319,9 +3319,17 @@ window.HR = window.HR || {};
   let hyUI = null;
   const HY = () => hyUI || (hyUI = window.HR.HistoryUI.make({ esc, logo, ico, glyph, pfImg, bodyImg, kitOf, yr, none, subPages, isCm, teamById, q: (fn, ...a) => simQ(fn, state, ...a),
     meTid: () => isCm() ? null : meTid(), rolls: () => state.player.career.seasons.filter(e => e.honors),
+    ovrBox, draftClass: s => Cg() && !(s === state.season && !((state.col || {}).dc || {})[s]) ? Cg().classOf(s) : '', lookOf: id => { const S = Cg() && state.col && window.HR.CollegeStory.person(state, id); return S ? S.look : null; },
     known: id => id === 'me' ? !isCm() : !!(simQ('findPlayer', state, id) || (simQ('findRetired', state, id) || {}).hof || (state.col && state.col.ar && state.col.ar[id])) }));
   function openSeason(s) {
     const o = HY().season(s); if (o) modal({ title: o.title, cls: 'om', buttons: [{ label: 'CLOSE', value: true }], html: o.html });
+  }
+  function openPastTeam(a) {   // v160: a team as it was at the end of a season
+    const i = a.indexOf(':'), o = HY().roster(+a.slice(0, i), a.slice(i + 1)); if (o) modal({ title: o.title, cls: 'om', buttons: [{ label: 'BACK', value: true }], html: o.html });
+  }
+  function seasonTab(a, b) {
+    const m = b && b.closest('.modal'); if (!m) return;
+    $$('.hy-tabs .btn', m).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); }); $$('.hy-tab', m).forEach(x => { x.hidden = x.dataset.tab !== a; });
   }
   function pgTeamHistory() {
     const t = myTeam(), T = HY().team(t.id, true);
@@ -5890,7 +5898,7 @@ window.HR = window.HR || {};
     place: a => { const L = LANES()[a]; if ((L ? L[0] : a) !== hubAt()) openSub(a); else { laneClose(); const B = $('#hub-body', ui); if (B) B.scrollTop = 0; } }, pg: a => openSub(a), back: () => hubBack(), step: a => hubStep(+a), laneList: () => laneList(), psub: a => pickSub(a), totInfo: () => totInfo(), mvMore: () => { mvN += 24; renderTab(true); },
     tvOff: a => toast(a === 'pre' ? 'Tip-off is on before your next game' : 'The Fallout is on after your next game'),
     pcard: a => openPlayerCard(REG.get(a)),
-    pcid: a => openCardById(a), hsea: a => openSeason(a), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
+    pcid: a => openCardById(a), hsea: a => openSeason(a), hros: a => openPastTeam(a), htab: (a, b) => seasonTab(a, b), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
     origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(), tlInfo: () => openToolsInfo(), itgInfo: () => openIntInfo(), bdInfo: a => openBadges(a),
     guide: () => openGuide(),
     teamm: a => openTeam(a),

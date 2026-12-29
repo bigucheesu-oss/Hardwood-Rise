@@ -72,3 +72,12 @@ button.rn-ban { cursor: pointer; }
 .rn-ban b { font: 24px/1 var(--hd); } .rn-ban span { font: 15px/1 var(--bd); overflow-wrap: anywhere; } .rn-ban small { font: 14px/1 var(--bd); }
 .hy-cells { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 6px; margin-top: 10px; } .hy-cells div { display: flex; flex-direction: column; gap: 6px; } .hy-cells b { font: 20px/1 var(--bd); } .hy-cells small { font: 14px/1 var(--bd); color: var(--dim); }
 .tbl.hy-yy td, .tbl.hy-yy th { font: 16px/1 var(--bd); }
+.hy-tab .cg-list { padding: 0; border: 0; background: none; box-shadow: none; } .hy-tab .cg-n { width: 18px; }
+/* v160: a season's card: awards, every team that year and its roster, the draft */
+.subtabs.hy-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 0; } .hy-tabs .btn { min-width: 0; padding-left: 2px; padding-right: 2px; } .hy-tab[hidden] { display: none; }
+.hy-stl { display: flex; flex-direction: column; margin-top: 10px; }
+.hy-str, .hy-ro { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 5px 6px; border: 0; border-bottom: 2px solid var(--panel2); background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.hy-str:active, .hy-ro:active { background: var(--panel2); } .hy-str.me, .hy-ro.me { background: #3b3420; }
+.hy-str > i { font: normal 16px/1 var(--bd); color: var(--dim); min-width: 18px; text-align: right; } .hy-str > em { font: normal 19px/1 var(--bd); color: var(--gold); white-space: nowrap; }
+.hy-str .logo, .hy-ro .ovrb { flex: none; } .hy-str small.ch { color: var(--gold); } .hy-ro:disabled { cursor: default; }
+.hy-tab .cg-p { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 60px; padding: 7px 4px; border: 0; border-bottom: 2px solid var(--deep); background: none; font: 17px/1.3 var(--bd); color: var(--ink); text-align: left; cursor: pointer; }

@@ -3,6 +3,7 @@
 // It lives in st.league.book and only ever reads the league: no league dice, nothing here changes a game, a rating or a contract.
 //   book = { v, from (first season counted), last (last season closed), h: { tid: [[season, w, l, seed, result, playoff w, playoff l]] },
 //            co: { tid: [[coach, first season, titles before the book]] }, g / s / c: { stat: [entry] }, f: { tid: { g, s, c } } }
+//            r: { season: { tid: [id, ovr, id, ovr...] } } (v160: who was on every team when the season ended, and how good) }
 //   entry = [value, player id, name, season, team id, games or opponent, playoffs]. g: one game, s: a season's average, c: a career's total.
 //   result: 0 missed, 1 play-in, 2 first round, 3 conference semifinals, 4 conference finals, 5 lost the Finals, 6 champion.
 // On a player: p.tn = { tid: [number, seasons, honours points earned there] } decides whose number goes up. On a team: t.rn, the retired numbers.
@@ -18,6 +19,8 @@
   var nodeHall;
   function hall() { if (isBrowser) return (window.HR && window.HR.Hall) || null; if (nodeHall === undefined) nodeHall = require('./hall.js'); return nodeHall; }
   function news(st, text) { st.news = st.news || []; st.news.unshift({ text: text, t: Date.now() }); if (st.news.length > 30) st.news.length = 30; }
+  var nodeSim;
+  function sim() { if (isBrowser) return (window.HR && window.HR.Sim) || null; if (nodeSim === undefined) nodeSim = require('./sim.js'); return nodeSim; }
   function team(st, id) { return st.league.teams.filter(function (t) { return t.id === id; })[0] || null; }
   function r1(v) { return Math.round(v * 10) / 10; }
   function played(st) { return (st.schedule && st.schedule.length) || 82; }
@@ -67,8 +70,9 @@
 
   // ------------------------------------------------------------------ opening the book, once
   function open(st) {
-    var L = st.league, b = L.book; if (b && b.v) return b;
-    b = L.book = { v: 1, from: st.season, last: 0, h: {}, co: {}, g: {}, s: {}, c: {}, f: {} };
+    var L = st.league, b = L.book;
+    if (b && b.v) { if (!b.r) { b.r = {}; if (b.last === st.season) snap(st, b, true); } return b; }   // a book from before v160 starts keeping rosters
+    b = L.book = { v: 1, from: st.season, last: 0, h: {}, co: {}, g: {}, s: {}, c: {}, f: {}, r: {} };
     L.teams.forEach(function (t) { b.h[t.id] = []; coachOf(b, t, st.season); });
     honoursPast(st);
     everybody(st, function (id, p, t) { addMan(st, b, id, p, null); if (id !== 'me' && t) stints(p, t); });
@@ -172,6 +176,7 @@
       var ru = f.winner === f.a ? f.b : f.a, T = team(st, c.teamId), U = team(st, ru);
       c.sc = [Math.max(f.wa, f.wb), Math.min(f.wa, f.wb)]; if (T) c.rec = [T.w, T.l, seed[T.id] || 0]; if (U) c.ru = [ru, U.w, U.l, seed[ru] || 0];
     }
+    snap(st, b, late);
     // the record book, and who took what from whom
     var top = {}; ['s', 'c'].forEach(function (g) { STATS.forEach(function (K) { var x = (b[g][K[0]] || [])[0]; if (x) top[g + K[0]] = x.slice(); }); });
     everybody(st, function (id, p, t) {
@@ -186,6 +191,49 @@
       });
     });
     return b;
+  }
+
+  // ------------------------------------------------------------------ v160 (Shine: "when you click on a season let you see ... every team with their
+  // records ... it shows you their roster and the overall the players were on that team"). Every roster as the season ends, ratings included.
+  // late: summer moves may be done already, so a man counts for the team he last played for. Players no longer on file anywhere are dropped.
+  function snap(st, b, late) {
+    var R = b.r[st.season] = {}, on = function (tid, id, o) { if (tid && o) (R[tid] = R[tid] || []).push([id, Math.round(o)]); };
+    everybody(st, function (id, p, t) {
+      if (p.ghost) return; var x = p.sx && p.sx.s === st.season ? p.sx : null;
+      on(late ? x && x.t : t && t.id, id, id === 'me' ? sim().ovr(p) : p.ovr);
+    });
+    Object.keys(R).forEach(function (tid) { R[tid] = [].concat.apply([], R[tid].sort(function (x, y) { return y[1] - x[1]; })); });
+    var F = onFile(st); Object.keys(b.r).forEach(function (s) { Object.keys(b.r[s]).forEach(function (tid) {
+      var a = b.r[s][tid], o = []; for (var i = 0; i < a.length; i += 2) if (F[a[i]]) o.push(a[i], a[i + 1]); b.r[s][tid] = o;
+    }); });
+  }
+  // everybody the save still knows: in the league, on the market, overseas, retired, or in the college archive
+  function onFile(st) {
+    var o = {}, C = st.col || {}, F = st.fo || {}; Object.keys(C.ar || {}).forEach(function (id) { var A = C.ar[id]; o[id] = { name: A.n, pos: A.p, number: A.no }; });
+    (st.league.ret || []).concat(C.ov || [], F.adds || []).forEach(function (p) { if (p && p.id) o[p.id] = p; });
+    everybody(st, function (id, p) { o[id] = p; }); return o;
+  }
+  // one season's table, best record first. A season from before the book has only the records something else remembers
+  function standings(st, s) {
+    var b = open(st), c = (st.league.champions || []).filter(function (x) { return x.season === s; })[0] || {}, mine = st.commish ? null : st.player.career.seasons.filter(function (e) { return e.season === s && e.w + e.l > 0; })[0];
+    var L = st.league.teams.map(function (t) {
+      var x = (b.h[t.id] || []).filter(function (x) { return x[0] === s; })[0], r = x ? x.slice(1, 5) : null;
+      if (!r && t.id === c.teamId) r = (c.rec || [null, null, 0]).concat([6]); if (!r && c.ru && c.ru[0] === t.id) r = c.ru.slice(1).concat([5]);
+      if ((!r || r[0] == null) && mine && mine.teamId === t.id) r = [mine.w, mine.l, 0, r ? r[3] : null];
+      return { team: t, w: r ? r[0] : null, l: r ? r[1] : null, seed: r ? r[2] : 0, res: r ? r[3] : null, pct: r && r[0] != null ? r[0] / (r[0] + r[1]) : -1 };
+    });
+    return { full: L.every(function (x) { return x.w != null; }), list: L.sort(function (x, y) { return y.pct - x.pct || (y.res || 0) - (x.res || 0) || (x.seed || 99) - (y.seed || 99) || (x.team.city < y.team.city ? -1 : 1); }) };
+  }
+  // one team's roster at the end of a season, best first. Before v160 nobody kept it: whoever still has his career rows, without ratings
+  function roster(st, s, tid) {
+    var b = open(st), F = onFile(st), a = b.r[s] && b.r[s][tid], o = [], row = function (p) { return rows(p).filter(function (x) { return x.s === s && x.t === tid; }).slice(-1)[0]; };
+    var add = function (id, v) {
+      var p = F[id]; if (!p) return; var x = row(p), n = x && x.r[G], w = p.tn && p.tn[tid];
+      o.push({ id: id, name: p.name, pos: p.pos || p.position, look: p.look || null, number: w ? w[0] : p.number, ovr: v, g: n || 0, avg: n ? [x.r[3], x.r[5], x.r[6]].map(function (v) { return v == null ? null : v / n; }) : null });
+    };
+    if (b.r[s]) for (var i = 0; a && i < a.length; i += 2) add(a[i], a[i + 1]);
+    else { Object.keys(F).forEach(function (id) { if (row(F[id])) add(id, null); }); o.sort(function (x, y) { return y.avg[0] - x.avg[0]; }); }
+    return { list: o, rated: !!b.r[s] };
   }
 
   // ------------------------------------------------------------------ Coach of the Year: wins, and wins nobody saw coming
@@ -271,7 +319,7 @@
   }
 
   var H = { STATS: STATS, RETIRE: RETIRE, WORD: WORD, open: open, awards: awards, game: game, close: close, left: left, taken: taken, summer: summer, coachVote: coachVote, legacy: legacy,
-    teams: teams, coaches: coaches, seasons: seasons, records: records, numbers: numbers, retired: retired, teamPage: teamPage, num: num };
+    teams: teams, coaches: coaches, seasons: seasons, records: records, numbers: numbers, retired: retired, teamPage: teamPage, standings: standings, roster: roster, num: num };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.History = H; }
   if (typeof module !== 'undefined' && module.exports) module.exports = H;
 })();

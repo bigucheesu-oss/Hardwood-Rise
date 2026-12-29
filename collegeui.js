@@ -250,13 +250,14 @@
 
   // ------------------------------------------------------------------ v152: a draft class, years later. a = 'season~the player it was opened from'
   const fame = v => [[v[2], '× MVP'], [v[1], '× All-Star'], [v[3], v[3] === 1 ? ' title' : ' titles']].filter(x => x[0]).slice(0, 2).map(x => x[0] + x[1]).join(' · ');
-  function draftClass(a) {
+  function draftClass(a, act) {   // act: the taps are the hub's own (v160, a season's card in LEAGUE > HISTORY)
     const i = a.indexOf('~'), s = +(i < 0 ? a : a.slice(0, i)), from = i < 0 ? '' : a.slice(i + 1), K = St.draftClass(st(), s); if (!K.picks.length && !K.und.length) return none('Nobody kept the books that year.');
+    if (act) { const n = K.picks.length; K.picks = K.picks.filter(x => x.me || x.p || St.person(st(), x.id)); if (n > K.picks.length) K.part = 1; }   // Shine: a deleted player doesn't show up
     const row = x => {
       const by = U.teamById(x.tid), Q = x.me ? null : x.p ? { look: x.p.look } : St.person(st(), x.id), me = st().player, now = x.me ? U.teamById(me.teamId) : x.team, look = x.me ? me.look : Q && Q.look, no = x.me ? me.number : x.p ? x.p.number : Q && Q.no;
       const h = x.p ? fame([0, x.p.as || 0, x.p.mvp || 0, x.p.rings || 0]) : x.end ? fame(x.end) : '', n = x.end && x.end[0];
       const right = x.me ? `<b>YOU</b><small>${now ? esc(now.abbr) : ''}</small>` : x.p ? `<b>${x.p.ovr}</b><small>${x.team ? 'OVR · ' + esc(x.team.abbr) : 'FREE AGENT'}</small>` : `<small>OUT OF THE LEAGUE</small>${n ? `<small>${n} season${n === 1 ? '' : 's'}</small>` : ''}`;
-      return `<button class="cg-p cg-dcr ${x.id === from ? 'on' : ''}" ${x.me ? 'data-cg="me"' : Q ? `data-cg="person:${esc(x.id)}"` : 'disabled'}><span class="cg-n">${x.pick || '–'}</span>${by ? U.logo(by, 'sm') : ''}${look ? U.pfImg(look, U.kitOf(now || by || team(0), no), 'sm') : '<span class="pf sm"></span>'}
+      return `<button class="cg-p cg-dcr ${x.id === from ? 'on' : ''}" ${act ? (x.me || Q ? `data-act="pcid" data-arg="${esc(x.id)}"` : 'disabled') : x.me ? 'data-cg="me"' : Q ? `data-cg="person:${esc(x.id)}"` : 'disabled'}><span class="cg-n">${x.pick || '–'}</span>${by ? U.logo(by, 'sm') : ''}${look ? U.pfImg(look, U.kitOf(now || by || team(0), no), 'sm') : '<span class="pf sm"></span>'}
         <span class="cg-pm"><b>${esc(x.name)}</b><small>${logo(x.u, 'xs')}${x.u >= 0 ? esc(L(x.u).short) + ' · ' : ''}${esc(x.pos)}</small>${h ? `<em>${h}</em>` : ''}</span><span class="cg-pv">${right}</span></button>`;
     };
     const list = p => `<div class="card flush cg-list">${p.map(row).join('')}</div>`, one = K.picks.filter(x => x.pick <= 30), two = K.picks.filter(x => x.pick > 30);
@@ -312,5 +313,5 @@
     return `<div class="cg-pc"><div class="sec">BEFORE THE PROS</div><div class="cg-pcr">${logo(u, 'lg')}<div><b>${us.map(x => esc(L(x).name)).join(', ')}</b><small>${esc(X.town(col.ct))} · ${esc(hs ? hs[0] : '')}</small><small class="s">${stars(col.h)}<i>out of high school</i></small>${b ? `<small>${f1(b.pts)} pts · ${f1(b.reb)} reb · ${f1(b.ast)} ast in his last college season</small>` : ''}${col.gen === 1 ? '<small class="g">Came in as a generational prospect</small>' : ''}${h.length ? `<small class="g">${h.map(x => (x.n > 1 ? x.n + '× ' : '') + esc(x.name)).join(' · ')}</small>` : ''}</div></div>${(c => c ? `<button class="cg-was" data-act="pcid" data-arg="${esc(c[0])}">Scouts compared him to <b>${esc(c[1])}</b></button>` : '')(col.cc || col.cp)}</div>`;
   }
 
-  window.HR.CollegeUI = { bind: h => { U = h; const r = document.documentElement.style; r.setProperty('--star', `url(${U.glyphURL('star', '#ffd23f')})`); r.setProperty('--star0', `url(${U.glyphURL('star', '#3d3870')})`); }, open, close, back, genTag, isOpen: () => !!el, refresh: () => { if (el) render(true); }, hubCard, proCard, colOf: id => { const A = st() && C() && C().ar[id]; return A ? A.c : null; }, toolsHTML, stars, logo, onClose: f => { onShut = f; }, act };
+  window.HR.CollegeUI = { bind: h => { U = h; const r = document.documentElement.style; r.setProperty('--star', `url(${U.glyphURL('star', '#ffd23f')})`); r.setProperty('--star0', `url(${U.glyphURL('star', '#3d3870')})`); }, open, close, back, genTag, isOpen: () => !!el, refresh: () => { if (el) render(true); }, hubCard, proCard, classOf: s => U && st() && Co.tick(st()) ? draftClass(String(s), 1) : '', colOf: id => { const A = st() && C() && C().ar[id]; return A ? A.c : null; }, toolsHTML, stars, logo, onClose: f => { onShut = f; }, act };
 })();
