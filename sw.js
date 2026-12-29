@@ -2,10 +2,10 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = 'b9b1624e0afe';
+const VERSION = 'e66c7468b522';
 const FILES = {
-"./": "2b2a233daf8dd7d3",
-"index.html": "2b2a233daf8dd7d3",
+"./": "2d4fc59523ce21a2",
+"index.html": "2d4fc59523ce21a2",
 "sprites.js": "a12be455ed13f936",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
@@ -15,7 +15,8 @@ const FILES = {
 "coach.js": "c35efb0f9673fe31",
 "money.js": "73147d207ed8f77c",
 "loyalty.js": "987e92706c752b4f",
-"frontoffice.js": "5d354abca076e064",
+"wants.js": "0b46ebc87c9734ba",
+"frontoffice.js": "8f16ca46baddfc09",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "0d2a72753bd33383",
 "history.js": "c2409d27f5e0ba01",
@@ -25,10 +26,10 @@ const FILES = {
 "impact.js": "74fb9b4defc40193",
 "looks.js": "59787450532b2048",
 "collegedata.js": "e4eb948100a94d96",
-"college.js": "316677fc46613440",
+"college.js": "5c6c3b79dbd40682",
 "collegestory.js": "b3bca1fec92dbaa7",
 "compare.js": "2fa2332a59897a4d",
-"sim.js": "276d33134fc8c55f",
+"sim.js": "90015104c257d8c7",
 "dynamite.js": "9c2daf6f4eff496b",
 "tweeter.js": "c26397ee110c3ba5",
 "endorse.js": "847d6764db123715",
@@ -85,12 +86,12 @@ const FILES = {
 "pregame.js": "4f631c92b522a9e5",
 "collegeui.js": "23e0dd11632a472e",
 "courtsound.js": "499309e15b3d6095",
-"ui.js": "77674833c293ebe8",
+"ui.js": "aa1c4ceaa69b04e2",
 "style.css": "0d4a77edc813ad9b",
 "history.css": "57abb6b71ea84920",
 "historyui.js": "54bf6a279d405bbd",
 "hall.css": "284987ed2b251c2b",
-"hub.css": "c1a8d6302a529766",
+"hub.css": "2e200cd0e81f83a7",
 "music/arena.mp3": "ebc129d0dcc1ac03",
 "music/chosen.mp3": "f2426b747af2d21d",
 "music/crowd_bed.mp3": "1a8560e8129673b4",

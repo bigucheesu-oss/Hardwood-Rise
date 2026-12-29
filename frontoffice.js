@@ -615,7 +615,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // (Business and Risk say yes, Ego says no) and a pick worth losing for: his own, not banned from the top five, with balls in the drum.
   // The three worst records get fewer balls than the teams above them, so nobody wants to be down there: a team that falls that far plays
   // everybody again until it is out. All of it reads records, ratings and the scouts' board, so it works in any season.
-  var TANK_FROM = 0.5, TANK_AT = 0.5, TANK_MAX = 6;
+  var TANK_FROM = 0.5, TANK_AT = 0.62, TANK_MAX = 6;
   function lossesBack(a, b) { return ((b.w - a.w) + (a.l - b.l)) / 2; }   // how many games a is behind b
   // X: { table (best first), seed: { team id: seed in its conference }, conf: { conference: rows }, top: the scouts' top prospects }
   function tankWill(st, t, X) {
@@ -654,6 +654,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   // who sits the next night out (after the night's trades, so it is about the players a team still has)
   function tankSits(st, week) {
+    st.league.teams.forEach(function (t) { if (t.fo.tank && meOn(st, t)) delete t.fo.tank; });   // you were traded there: it is over
     var S = st.season, on = st.league.teams.filter(function (t) { return t.fo.tank && t.fo.tank.s === S; }); if (!on.length) return;
     var table = H.standings(st), N = table.length;
     on.forEach(function (t) {
@@ -666,7 +667,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
   }
   // the players a team is keeping out tonight (regular season only)
-  function sitters(st, t) { var T = t && t.fo && t.fo.tank; return T && T.s === st.season && st.phase === 'regular' && T.out && T.out.length ? T.out : null; }
+  function sitters(st, t) { var T = t && t.fo && t.fo.tank; return T && T.s === st.season && st.phase === 'regular' && !meOn(st, t) && T.out && T.out.length ? T.out : null; }
   function afterWeek(st, week) {
     if (!st.fo || st.phase !== 'regular') return;
     var F = fo(st);
