@@ -1053,7 +1053,8 @@ window.HR = window.HR || {};
   function pcLoy(x) {
     if (x.raw.hof) return '';
     const L = simQ('loyaltyView', state, x.isMe ? 'me' : x.raw.id); if (!L) return '';
-    const tags = [L.req ? '<span class="tag coral">WANTS OUT</span>' : '', L.disc ? `<span class="tag teal">TOOK ${L.disc}% LESS TO STAY</span>` : '',
+    const tags = [L.req ? '<span class="tag coral">WANTS OUT</span>' : '', L.disc ? `<span class="tag teal">TOOK ${L.disc}% LESS TO STAY</span>` : '', L.cut ? `<span class="tag teal">TOOK ${L.cut}% LESS TO WIN</span>` : '',
+      ...(L.wants || []).map(w => `<span class="tag">WANTS: ${esc(w.toUpperCase())}</span>`),
       ...(L.home || []).map(t => `<span class="tag loy-home"><img class="logo xs" src="${logoURL(t)}" alt="">${esc(t.name.toUpperCase())}: HOME STATE</span>`)].join('');
     return `<div class="pc-loy">${loyBar(L)}<p>${esc(L.line)}</p>${tags ? `<div class="loy-tags">${tags}</div>` : ''}</div>`;
   }
@@ -2989,7 +2990,7 @@ window.HR = window.HR || {};
     if (withHer && window.HR.Love) { try { window.HR.Love.courtsideDate(state, withHer === true ? null : withHer); const h = typeof withHer === 'string' ? window.HR.Love.view(state, withHer) : window.HR.Love.rel(state); if (h) her = { look: window.HR.Love.body(state, h.id), name: h.first }; } catch (e) { console.warn('love', e); } }
     save();
     let s = null;
-    try { s = sim('exhibition', state, homeId, awayId); } catch (e) { console.warn(e); }
+    try { s = sim('exhibition', state, homeId, awayId, true); } catch (e) { console.warn(e); }
     const home = teamById(homeId), away = teamById(awayId);
     if (!s) { D.attendDone(state, idx, 0, 0, true); save(); toast('You watched ' + (away ? away.abbr : '') + ' at ' + (home ? home.abbr : '') + ' from courtside.', 'good'); refreshHub(); return; }
     G = { s, exh: true, attend: { idx, her: !!her }, speed: 1, ended: false, paused: false, feed: [] };
@@ -3401,7 +3402,7 @@ window.HR = window.HR || {};
     const V = simQ('foLottery', state, last); if (!V || (V.live && !(V.rows || []).some(r => r.w + r.l >= 8))) return '';
     const me = meTid(), P = window.HR.Lottery.pct;
     const row = r => { const t = teamById(r.id), o = teamById(r.own) || t, d = r.seed - r.pick, mv = V.live || r.out ? '' : d > 0 ? ` <i class="up">▲${d}</i>` : d < 0 ? ` <i class="dn">▼${-d}</i>` : '';
-      return `<tr class="${r.own === me || r.id === me ? 'me' : ''}" data-act="teamm" data-arg="${esc(t.id)}"><td class="n">${V.live ? r.seed : r.pick}</td><td class="l tm">${logo(t, 'sm')}<b>${esc(t.abbr)}</b>${o.id !== t.id ? `<small>TO ${esc(o.abbr)}</small>` : ''}${mv}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.balls || '-'}</td><td class="n g">${r.out ? 'APRON' : P(r.p1)}</td>${V.live ? `<td class="n">${r.out ? '-' : P(r.p5)}</td>` : ''}</tr>`; };
+      return `<tr class="${r.own === me || r.id === me ? 'me' : ''}" data-act="teamm" data-arg="${esc(t.id)}"><td class="n">${V.live ? r.seed : r.pick}</td><td class="l tm">${logo(t, 'sm')}<b>${esc(t.abbr)}</b>${o.id !== t.id ? `<small>TO ${esc(o.abbr)}</small>` : ''}${r.tank ? '<small>TANKING</small>' : ''}${mv}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.balls || '-'}</td><td class="n g">${r.out ? 'APRON' : P(r.p1)}</td>${V.live ? `<td class="n">${r.out ? '-' : P(r.p5)}</td>` : ''}</tr>`; };
     const bans = V.live ? V.rows.filter(r => r.no1 || r.no5).map(r => `The ${esc(teamById(r.id).name)} pick can't ${r.no5 ? 'land in the top five after two years in a row there' : 'be #1 two years in a row'}. `).join('') : '';
     return `<div class="sec">DRAFT LOTTERY · ${V.live ? 'ODDS TODAY' : yr(V.season) + 1}</div>
       <div class="card flush"><table class="tbl stand lt-tbl"><thead><tr><th>${V.live ? '#' : 'PICK'}</th><th class="l">TEAM</th><th>W-L</th><th>BALLS</th><th>#1</th>${V.live ? '<th>TOP 5</th>' : ''}</tr></thead><tbody>${V.rows.map(row).join('')}</tbody></table></div>
@@ -6386,7 +6387,7 @@ window.HR = window.HR || {};
   }
   function cmWatch(idx) {
     const x = (simQ('cmTonight', state) || []).find(q => String(q.idx) === String(idx)); if (!x || x.done) return;
-    let s = null; try { s = sim('exhibition', state, x.home.id, x.away.id); } catch (e) { console.warn(e); }
+    let s = null; try { s = sim('exhibition', state, x.home.id, x.away.id, true); } catch (e) { console.warn(e); }
     if (!s) { toast('That game cannot be shown', 'bad'); return; }
     G = { s, exh: true, cmWatch: String(idx), speed: store.get('hr_speed') === '2' ? 2 : 1, ended: false, paused: false, feed: [] };
     G.skipP = new Promise(r => { G.skipR = r; });

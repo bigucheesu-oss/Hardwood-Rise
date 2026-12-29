@@ -1094,6 +1094,7 @@
     if (k.o >= k.T) delete p.peak;
     if (p.origin !== k.og) { var t = H.makeTraits(p.origin, p.traits); p.traits = t; }
     LY.fromCollege(p, pe(k, 'loyal'));   // v117
+    p.wn = ['money', 'play', 'title', 'home'].map(function (x) { return Math.round(pe(k, x) * 100); });   // v161: what he wanted as a recruit (wants.js)
     p.ath = k.ath; p.iq = k.iq; p.pc = Math.round(clamp(x.c, k.o, 97)); p.now = Math.round(x.now); p.tl = r1(x.t); p.pf = x.form ? r1(x.form.v) : 0; p.eff = Math.round(x.eff * 1000) / 10; p.tov = Math.round(x.tov * 1000) / 10;
     p.flag = k.a <= 19 && p.pc - k.o >= 19 ? 'raw' : k.tr[0] <= 34 ? 'question' : k.a >= 22 ? 'polished' : null;
     p.col = colOf(C, k, true); H.setArch(p, p.pos);
@@ -1131,6 +1132,11 @@
     });
     C.cls = cls.map(function (k) { return k.id; });
     return out;
+  }
+  // v161: the top of the board as the front offices see it during the season: { id, name, pos, pc (the ceiling the scouts agree on), gen }
+  function prospects(st, n) {
+    var C = tick(st); if (!C || C.ph !== 'season' && C.ph !== 'closed') return [];
+    return board(C).slice(0, n || 3).map(function (k) { return { id: k.id, name: name(k), pos: k.p, pc: Math.round(scout(C, k).c), gen: genOn(k) ? 1 : 0 }; });
   }
   // after the draft: who went where goes into the books, and the summer starts
   function drafted(st, picks) {
@@ -1366,7 +1372,7 @@
     P.forEach(function (p) { p.col.L.forEach(function (l) { var s2 = C.sc[l[1]]; REC.forEach(function (R) { var v = r1(l[R[2]] / l[3]); [s2.rec, C.rec].forEach(function (T, i) { if (!T[R[0]] || v > T[R[0]][0]) T[R[0]] = [v, p.name, p.id, l[0]].concat(i ? [l[1]] : []); }); }); }); });
   }
 
-  var College = { D: D, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, drafted: drafted, bookDraft: bookDraft, honor: honor, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; if (!C) return null; p.col = past(st, C, p); return report(st, p); },
+  var College = { D: D, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, prospects: prospects, drafted: drafted, bookDraft: bookDraft, honor: honor, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; if (!C) return null; p.col = past(st, C, p); return report(st, p); },
     STEPS: STEPS, REG: REG, CT: CT, CLS: CLS, CLS_S: CLS_S, NT_NAMES: NT_NAMES, REGIONS: REGIONS, AWARD: AWARD, WHY_TR: WHY_TR, REC: REC, STYLES: STYLES, KEYS: KEYS, PI: PI, LN: LN,
     GAME_MIN: GAME_MIN, OT_MIN: OT_MIN,
     _: { rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, encLook: encLook, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,

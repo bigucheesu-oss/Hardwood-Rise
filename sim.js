@@ -2318,8 +2318,17 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var r = t.roster.slice(0, 8);
     return { tools: teamTools(t) + teamBadges(t), clutch: teamGene(t), hustle: avgTrait(r, 'hustle'), mind: r.length ? r.reduce(function (s, x) { return s + clutchMind(x); }, 0) / r.length : 50 };
   }
+  // v161: a team that is losing on purpose keeps veterans out (frontoffice.js sitters). The team as it takes the floor tonight: the same one,
+  // or a copy without them, rated on who is left
+  function playing(st, t) {
+    var F = FOMod(), out = F && st.fo && F.sitters ? F.sitters(st, t) : null; if (!out) return t;
+    var c = Object.assign({}, t); c.roster = t.roster.filter(function (p) { return out.indexOf(p.id) < 0; });
+    if (c.roster.length < 8) return t;
+    c.rating = computeRating(c); return c;
+  }
   var WIN_W = 7.8;   // how many rating points of difference make the better team about a 73% favourite (v109: 8.5 before)
   function simGame(st, a, b, aHome, big) {
+    a = playing(st, a); b = playing(st, b);
     var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
     var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools + (ta.clutch - tb.clutch) * (big ? 0.5 : 0.3);
     var p = 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / WIN_W));
@@ -2395,6 +2404,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function simOdds(st, a, b, aHome, big) {
     a = team(st, a); b = team(st, b);
     if (!a || !b) return 0.5;
+    a = playing(st, a); b = playing(st, b);
     var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
     var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools + (ta.clutch - tb.clutch) * (big ? 0.5 : 0.3);
     return 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / WIN_W));
@@ -2465,15 +2475,16 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     return all[N_SUPER - 1] || 99;
   }
   // v11 exhibition: any two league teams, their starters and coaching plans, for a spectated live game (nothing is saved)
-  function exhibition(st, aId, bId) {
+  function exhibition(st, aId, bId, real) {   // real (v161): a game that counts, so whoever is sitting out tonight sits
     var A = team(st, aId), B = team(st, bId), C = CoachMod();
     if (!A || !B || A === B) return null;
-    var lu = { us: startersOf(A.roster, null), them: startersOf(B.roster, null) };
+    var on = function (t) { return real ? playing(st, t).roster : t.roster; };
+    var lu = { us: startersOf(on(A), null), them: startersOf(on(B), null) };
     var pub = function (x) {
       return { id: x.id, name: x.name, last: x.last, number: x.number, pos: x.pos, look: x.look, isMe: false, star: !!x.star, superstar: !!x.superstar,
         ovr: x.ovr, nickname: x.nickname || null, archetype: (x.archetype && x.archetype.name) || '' };
     };
-    var plan = function (t) { try { return C ? C.planFor(t, t.roster) : null; } catch (e) { return null; } };
+    var plan = function (t) { try { return C ? C.planFor(t, on(t)) : null; } catch (e) { return null; } };
     return { exhibition: true, my: A, opp: B, home: true, lu: lu, lineups: { us: lu.us.map(pub), them: lu.them.map(pub) },
       gplan: { us: plan(A), them: plan(B) }, score: { us: 0, them: 0 }, myLine: {}, sat: false };
   }
@@ -3251,7 +3262,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       traits: p.traits || makeTraits('normal'), age: p.age, ath: myTools(p).ath, iq: p.iq, tendOv: p.tendOv || undefined, gene: !!p.gene };   // v26: your hand-set tendencies (when the game plays for you)
     if (gl) { this.me.traits = Object.assign({}, this.me.traits, { composure: clamp(trait(this.me, 'composure') + gl.c, TRAIT_MIN, TRAIT_MAX) }); this.me.glow = { e: gl.e, c: gl.c }; }
     // lineups & rotations
-    var usStart = startersOf(this.my.roster, this.sat ? null : p.position), themStart = startersOf(this.opp.roster, null), self = this;
+    var usStart = startersOf(this.my.roster, this.sat ? null : p.position), themStart = startersOf(playing(state, this.opp).roster, null), self = this;
     if (!this.sat) usStart[POSITIONS.indexOf(p.position)] = this.me;
     this.lu = { us: usStart, them: themStart };
     var myList = teamRoster(state, this.my.id), starMap = {};
@@ -4282,8 +4293,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     [a, b].forEach(function (s, k) {
       if (!s.plan) s.plan = teamPlan(st, s.t);
       var me = s.myLine ? meBoxEntry(st) : null;
-      s.list = s.t.roster.slice(); if (me) s.list.push(me);
-      s.starters = startersOf(s.t.roster, me ? me.pos : null);
+      var on = floor && floor[k ? 'them' : 'us'] ? s.t.roster : playing(st, s.t).roster;
+      s.list = on.slice(); if (me) s.list.push(me);
+      s.starters = startersOf(on, me ? me.pos : null);
       s.given = floor && floor[k ? 'them' : 'us'] ? floorMinutes(s.list, floor[k ? 'them' : 'us']) : null;
       if (me) { s.starters[POSITIONS.indexOf(me.pos)] = me; s.meMin = s.meMin != null ? clamp(s.meMin + (ot || 0) * 3, 16, 44) : myMinutes(st, ot); }
     });
@@ -4329,7 +4341,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       var part = 1 - N.seen / N.full, margin = Math.abs(sa - sb), G = N.full / 60, live = [{}, {}];
       (L.players || []).forEach(function (p) { if (live[p.team]) live[p.team][p.id] = p; });
       var side = function (t, k, pts) {
-        var S = { t: t, pts: pts, plan: teamPlan(st, t), list: t.roster.slice(), starters: startersOf(t.roster, null), part: part };
+        var on = playing(st, t).roster, S = { t: t, pts: pts, plan: teamPlan(st, t), list: t.roster.filter(function (x) { return on.indexOf(x) >= 0 || live[k][x.id]; }), starters: startersOf(on, null), part: part };
         // the minutes still to play: each man's for the whole night, less what he has played. Who sat until now plays more
         var mins = rotation(st, S.list, S.starters, G, 0, margin, null).mins, room = G * part, need = 5 * room, sum = 0, i, f;
         S.list.forEach(function (x) { var l = live[k][x.id]; mins[x.id] = clamp((mins[x.id] || 0) - (l ? (l.sec || 0) / 60 : 0), 0, room); });
@@ -4382,7 +4394,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function teamRotation(st, teamId) {
     var t = team(st, teamId || st.player.teamId); if (!t) return null;
     var me = !st.commish && t.id === st.player.teamId ? meBoxEntry(st) : null, plan = teamPlan(st, t);
-    var list = t.roster.slice(), starters = startersOf(t.roster, me ? me.pos : null);
+    var list = playing(st, t).roster.slice(), starters = startersOf(list, me ? me.pos : null);
     if (me) { list.push(me); starters[POSITIONS.indexOf(me.pos)] = me; }
     var R = rotation(null, list, starters, 48, me ? clamp(Math.round(myMinutesPlan(st)), 16, 44) : 0, 0, null), tot = 0, share = {};
     var sh = shareOut(list.filter(function (x) { return R.mins[x.id] > 0; }).map(function (x) { return { pl: x, min: R.mins[x.id], w: R.mins[x.id] * shotRate(x, plan) }; }), plan ? plan.cap : SHARE_CAP, plan).filter(function (o) { return !o.pl.isMe; });
