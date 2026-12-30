@@ -6,7 +6,7 @@
 'use strict';
 const path = require('path'), root = path.join(__dirname, '..'), assert = require('node:assert/strict');
 const db = new Map(); global.localStorage = { getItem: k => db.get(k) || null, setItem() {}, removeItem() {} };
-const S = require(root + '/sim.js'), Match = require(root + '/match.js'), Coach = require(root + '/coach.js'); global.window = global; global.HR = { Sim: S };
+const S = require(root + '/sim.js'), Match = require(root + '/match.js'), Coach = require(root + '/coach.js'); global.window = global; global.HR = { Tend: require(root + '/tendencies.js'), College: require(root + '/college.js'), Sim: S };
 const AHEAD = process.argv[2] != null ? +process.argv[2] : 5, GAMES = +process.argv[3] || 12, DT = 1 / 60, POS = ['PG', 'SG', 'SF', 'PF', 'C'];
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
 

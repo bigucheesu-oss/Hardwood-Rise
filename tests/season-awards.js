@@ -30,7 +30,7 @@ const TOP = s.league.teams.reduce((b, t, i, a) => t.w > a[b].w ? i : b, 0), OLD 
 // A bench player's two stints, taken together, should beat a higher rated starter.
 // Neither a gigantic playoff line nor the RNG seed should affect this award.
 const t = s.league.teams[TOP], bench = t.roster.at(-1);
-const line = [12,0,300,720,0,60,48,48,36,12,300,510,100,200,20,24].map(n => n * 3);   // 36 games a stint, 72 of 82 in all
+const line = [12,0,300,720,0,60,48,48,36,12,300,510,100,200,20,24,96].map(n => n * 3);   // 36 games a stint, 72 of 82 in all (v164: +8 a game with him on the floor, plus-minus is a tenth of the vote)
 bench.exp = 0;
 bench.cx = [{s:s.season, t:s.league.teams[OLD].id, r:line}];
 bench.sx = {s:s.season, t:t.id, r:line};

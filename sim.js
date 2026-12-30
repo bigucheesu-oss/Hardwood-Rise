@@ -1671,6 +1671,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   try { if (typeof window === 'undefined' && typeof require === 'function') nodeHist = require('./history.js'); } catch (e) { nodeHist = null; }
   function HistMod() { return (typeof window !== 'undefined' && window.HR && window.HR.History) || nodeHist; }
   function histDo(fn, st, a, b, c, d, e) { var M = HistMod(); if (!M) return null; try { return M[fn](st, a, b, c, d, e); } catch (x) { if (typeof console !== 'undefined') console.warn('history', x); return null; } }
+  var nodeStories;
+  function StoriesMod() { if (typeof window !== 'undefined') return (window.HR && window.HR.Stories) || null; if (nodeStories === undefined) { try { nodeStories = require('./stories.js'); } catch (e) { nodeStories = null; } } return nodeStories; }
+  function story(fn, st, a, b) { var M = StoriesMod(); if (!M) return; try { M[fn](st, a, b); } catch (e) { if (typeof console !== 'undefined') console.warn('stories', e); } }   // v164
   function histCall(fn) { return function (st, a, b) { return histDo(fn, st, a, b); }; }
   function leaveLeague(st, p, t, why) { histDo('left', st, p, t, why); var Hl = HallMod(); if (!Hl) return null; try { return Hl.leave(st, p, t, why); } catch (e) { if (typeof console !== 'undefined') console.warn('hall', e); return null; } }
   function findRetired(st, id) { var Hl = HallMod(); return Hl ? Hl.find(st, id) : null; }
@@ -2108,6 +2111,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     L.teams.forEach(function (t) { t.roster.forEach(function (q) { q.yrs = (q.yrs || 0) + 1; }); });
     checkLegends(st);
     histDo('close', st);   // v159
+    story('season', st);   // v164
   }
   // v75: the Finals MVP is the champion's best player over the Finals (the box scores of those games; a save from before
   // box scores falls back to his whole playoff run). You are in the running like anybody else on the roster.
@@ -2116,8 +2120,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var opp = f.a === ct.id ? f.b : f.a, rows = [];
     function add(id, p, games, run) {
       var L = games.reduce(addLine, zline());
-      if (!L[0] && run && run[0]) L = run;
-      if (L[0] && L[SI.pts] != null) rows.push({ id: id, p: p, g: L[0], a: avgOf(L) });
+      var old = !L[0]; if (old && run && run[0]) L = run;
+      if (L[0] && L[SI.pts] != null) rows.push({ id: id, p: p, g: L[0], a: avgOf(L), old: old });
     }
     ct.roster.forEach(function (q) {
       add(q.id, q, (q.gl || []).filter(function (g) { return g[0] === st.season && g[1] && g[2] === opp; }).map(function (g) { return g.slice(7); }),
@@ -2128,6 +2132,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       add('me', me, (st.gameLog || []).filter(function (g) { return g.s === st.season && g.po && g.opp === opp && g.line && g.line[0]; }).slice(-GAME_LOG_N).map(function (g) { return g.line; }),
         me.sx && me.sx.s === st.season ? me.sx.p : null);
     }
+    if (rows.some(function (r) { return !r.old; })) rows = rows.filter(function (r) { return !r.old; });   // v164: a man who sat the Finals out isn't judged on the rounds before
     var most = rows.reduce(function (m, r) { return Math.max(m, r.g); }, 0);
     rows = rows.filter(function (r) { return r.g * 2 >= most; });
     rows.forEach(function (r) { r.score = statImpact(r.a); });
@@ -2326,17 +2331,70 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     if (c.roster.length < 8) return t;
     c.rating = computeRating(c); return c;
   }
-  var WIN_W = 7.8;   // how many rating points of difference make the better team about a 73% favourite (v109: 8.5 before)
+  // v164 (Shine: "it's about making a system where stuff like that is possible while keeping the stats and standings realistic"). A simmed
+  // game used to be decided from the top down: a coin weighted by the two ratings picked the winner, a score was made up around it, and
+  // the points were handed out afterwards. Nothing a player did could win a game, so the best team on paper always came out on top and nobody
+  // could go off. Now it is played, possession by possession (playGame, next to the box scores), and whoever scored more has won.
+  // The ratings still say what is LIKELY (gameEdge): what happens is up to the men on the floor.
+  // gameEdge: the points team a is expected to win by. The parts: { rate: the ratings, coach and traits as before; gel; belief; home }
+  var EDGE_K = 0.92, HOME_PTS = 2.3, HOME_PO = 1.75, GAME_SD = 12.6;   // HOME_PO: the building is louder in the playoffs (home teams win about 61%), which is also what makes 3-0 so hard to come back from
+  function chanceOf(edge) { return 1 / (1 + Math.exp(-1.65 * edge / GAME_SD)); }   // (1.65: the bell curve as a logistic)
+  function gameEdge(st, a, b, aHome, big) {
+    var ta = teamTraits(a), tb = teamTraits(b), P = leaguePar(st);
+    var rate = a.rating + planFit(st, a) - b.rating - planFit(st, b) + (ta.hustle - tb.hustle) * 0.08 + ta.tools - tb.tools;
+    return rate * EDGE_K + gelOf(a, st, P) - gelOf(b, st, P) + (beliefOf(st, a) - beliefOf(st, b)) * BELIEF + (aHome ? HOME_PTS : -HOME_PTS) * (big ? HOME_PO : 1);
+  }
+  // ---- GEL. Five men who know each other play better than their ratings, five strangers play worse. How long a team's regulars have
+  // been together (seasons, and the games of this one), next to the usual team of the league, so it is nobody's gift: a team that
+  // trades for three stars in one summer starts behind and grows into it, a core that stays together is worth more than it looks.
+  var GEL_K = 5, GEL_T = 1.3;
+  function tenure(p, t, S) {
+    var x = p.sx && p.sx.s === S && p.sx.t === t.id && p.sx.r ? p.sx.r[0] / 82 : 0;
+    return 1 - Math.exp(-((p.yrs || 0) + x) / GEL_T);
+  }
+  function togetherness(t, S) { var s = 0, w = 0; t.roster.slice(0, RATE_W.length).forEach(function (p, i) { s += tenure(p, t, S) * RATE_W[i]; w += RATE_W[i]; }); return w ? s / w : 0; }
+  function gelOf(t, st, P) { return clamp((togetherness(t, st.season) - P.gel) * GEL_K, -2.5, 2.5); }
+  // ---- BELIEF (Shine: "symbolically i think its a heart"). A team that keeps winning games it should have lost starts to believe it can, and
+  // one that keeps losing the ones it should have won starts to doubt. It moves with every result by how surprising it was, so beating bad
+  // teams teaches nobody anything, and it wears off in a few weeks. Who a team is decides how it takes it: a hustling team makes more of a
+  // big win, a composed one forgets a bad loss. In the playoffs every game counts double: that is where a run comes from. Part of it is still
+  // there in the fall. t.bel: [season, -1 to 1], worth up to BELIEF points a game.
+  var BELIEF = 5, BEL_K = 0.1, BEL_KEEP = 0.96, BEL_MAX = 0.5, BEL_NEXT = 0.4;
+  function beliefOf(st, t) { var b = t.bel; return !b ? 0 : b[0] === st.season ? b[1] : b[0] === st.season - 1 ? b[1] * BEL_NEXT : 0; }
+  function moveBelief(st, t, won, p, po) {   // p: the chance it had
+    var list = t.roster.slice(0, 8), up = won ? 1 + (avgTrait(list, 'hustle') - 50) / 80 : 1 - (mean(list.map(clutchMind)) - 50) / 80;
+    t.bel = [st.season, Math.round(clamp(beliefOf(st, t) * (po ? 1 : BEL_KEEP) + (won ? 1 - p : -p) * BEL_K * clamp(up, 0.5, 1.5) * (po ? 2 : 1), -BEL_MAX, BEL_MAX) * 1e4) / 1e4];
+  }
+  // a game went into the books: what everybody takes out of it. p: the chance team a had, la and lb: the box score
+  function settle(st, a, b, r, la, lb, p, po) {
+    moveBelief(st, a, r.a > r.b, p, po); moveBelief(st, b, r.b > r.a, 1 - p, po);
+    [[a, la], [b, lb]].forEach(function (x) {
+      var cs = coachStyle(x[0]);
+      x[1].forEach(function (L) {
+        if (L.pl.isMe || !L.min) return;
+        if (!L.exp) { var q = shotProfile(L.pl, cs, L); L.exp = L.fga * (q.r3 * 3 * q.p3 + (1 - q.r3) * 2 * q.p2) + L.fta * q.pft; }
+        believe(st, L);
+      });
+    });
+    story('game', st, { a: a, b: b, sa: r.a, sb: r.b, la: la, lb: lb, po: po ? (st.playoff && st.playoff.round) || 0 : 0, gw: r.gw || null });
+  }
+  // ---- how the league as a whole looks, once a fortnight (kept in the save: the same night plays the same after a reload)
+  //  gel: how long the usual team has been together   lean: how much more the usual team gives on offence than on defence
+  //  wall: how much better the usual team guards the paint than the arc
+  function teamLean(t) { var s = 0, w = 0; t.roster.slice(0, RATE_W.length).forEach(function (p, i) { s += (offenseOf(p.attrs) - guarding(p.attrs)) * RATE_W[i]; w += RATE_W[i]; }); return w ? s / w : 0; }
+  function inside(p) { return (+p.attrs.intD || 40) * 0.6 + (+p.attrs.block || 40) * 0.4; }
+  function outside(p) { return (+p.attrs.perD || 40) * 0.75 + (+p.attrs.steal || 40) * 0.25; }
+  function bestOf(list, f, n) { var v = list.slice(0, 8).map(f).sort(function (x, y) { return y - x; }).slice(0, n); return mean(v); }
+  function teamWall(list) { return bestOf(list, inside, 2) - bestOf(list, outside, 3); }
+  function leaguePar(st) {
+    var L = st.league, n = 0; L.teams.forEach(function (t) { n += t.w + t.l; });
+    var key = st.season + ':' + Math.floor(n / L.teams.length / 7);
+    if (L.par && L.par.k === key) return L.par;
+    return (L.par = { k: key, gel: mean(L.teams.map(function (t) { return togetherness(t, st.season); })), lean: mean(L.teams.map(teamLean)), wall: mean(L.teams.map(function (t) { return teamWall(t.roster); })) });
+  }
   function simGame(st, a, b, aHome, big) {
-    a = playing(st, a); b = playing(st, b);
-    var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
-    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools + (ta.clutch - tb.clutch) * (big ? 0.5 : 0.3);
-    var p = 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / WIN_W));
-    var aWin = chance(st, p);
-    var pace = (coachStyle(a).pace * planPace(st, a) + coachStyle(b).pace * planPace(st, b)) / 2;
-    var base = Math.round((98 + gauss(st) * 6) * pace), margin = 1 + Math.round(Math.abs(gauss(st)) * 8 + Math.abs(a.rating - b.rating) * 0.25);
-    var hi = base + Math.ceil(margin / 2), lo = hi - margin;
-    return { a: aWin ? hi : lo, b: aWin ? lo : hi, aWin: aWin };
+    var g = playGame(st, playing(st, a), playing(st, b), aHome, big);
+    return { a: g.a, b: g.b, aWin: g.a > g.b, ot: g.ot, box: g.box, gw: g.gw, p: chanceOf(g.edge) };
   }
   // v21 (Dynamite): the other games on the night of your next game are fixed ahead of time (`st.slate`), so the studio
   // show can preview them before they are played. Drawn with its own generator: the career's rng is not advanced.
@@ -2404,10 +2462,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function simOdds(st, a, b, aHome, big) {
     a = team(st, a); b = team(st, b);
     if (!a || !b) return 0.5;
-    a = playing(st, a); b = playing(st, b);
-    var fa = planFit(st, a), fb = planFit(st, b), ta = teamTraits(a), tb = teamTraits(b);
-    var edge = (ta.hustle - tb.hustle) * 0.08 + (ta.mind - tb.mind) * (big ? 0.2 : 0.05) + ta.tools - tb.tools + (ta.clutch - tb.clutch) * (big ? 0.5 : 0.3);
-    return 1 / (1 + Math.exp(-((a.rating + fa + edge - b.rating - fb) + (aHome ? 2.5 : -2.5)) / WIN_W));
+    return chanceOf(gameEdge(st, playing(st, a), playing(st, b), aHome, big));
   }
   function standings(st) {
     return st.league.teams.map(function (t) {
@@ -3065,13 +3120,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   var USAGE_UP = 30, USAGE_DOWN = 70;
   function usage(p) { var d = scoringRating(p) - 72; return Math.exp(d / (d > 0 ? USAGE_UP : USAGE_DOWN)) * tMul(p, 'iso', 0.88, 1.15) * tMul(p, 'share', 1.06, 0.9); }
   function shotRate(p, plan) { return usage(p) * (plan && plan.use ? (plan.use[p.id] || 1) : 1); }
-  var SHARE_CAP = 0.25, SHARE_CAP_ISO = 0.29;
+  var SHARE_CAP = 0.25, SHARE_CAP_ISO = 0.29, CAP_K = 0.76;   // CAP_K (v164): teams score more now, and it is the men around the stars who got the difference
   // v9.2: the cap is personal: an elite scorer may take a bigger share of the shots than a good one on a weak team
   // and a three-level scorer (handle + rim + jumper) carries more of the load than a pure shooter
   function shareCap(x, cap) {
     if (!x || !x.pl || !x.pl.attrs) return cap;
     var a = x.pl.attrs, all = ((a.dribble || 50) - 75) * 0.002 + (Math.max(a.layup || 40, a.dunk || 40) - 75) * 0.002;
-    return clamp(cap + (scoringRating(x.pl) - 88) * 0.006 + all, cap - 0.08, cap + 0.03);
+    cap *= CAP_K; return clamp(cap + (scoringRating(x.pl) - 88) * 0.005 + all, cap - 0.07, cap + 0.025);
   }
   function capShares(list, cap) {
     for (var it = 0; it < 3; it++) {
@@ -3088,10 +3143,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // What a star gives up isn't lost: it goes into his job on this team (coach.js starJobs, JOB_DOES) and into better shots.
   //  sp      how much of a star scorer he is, times the part of the game he plays
   //  crowd   star scorers next to the first one, 0 to 1: how much of all this applies
-  //  freed   the part of his own offence he doesn't have here (0 to FREE_HI)
+  //  freed   the part of his own offence he doesn't have here (0 to FREE_HI). v164: and with a third star on the floor nobody has to carry the scoring (THIRD)
   //  help    star scorers on the floor with him beyond what a team usually has (HELP_PAR): the defence can't leave them
   // list: [{ pl, min, w: his minutes x shotRate }], everybody who plays, you too. Sets w (the new weight), freed, help and job.
-  var CAST_K = 1.05, CAST_GIVE = 0.27, JOB_LEAN = 0.1, FREE_HI = 0.4, ALONE_CAP = 0.27, LOOKS = 0.36, HELP_PAR = 0.8;
+  var CAST_K = 1.05, CAST_GIVE = 0.17, EVEN = 0.92, THIRD = 0.15, JOB_LEAN = 0.1, FREE_HI = 0.4, ALONE_CAP = 0.27, LOOKS = 0.36, HELP_PAR = 0.8;
   function starPow(p) { return clamp((scoringRating(p) - 82) / 10, 0, 1.2); }   // (coach.js reads it the same way)
   function shareOut(list, cap, plan) {
     var top = 0, all = 0, tot = 0, min = 0, sum = 0;
@@ -3116,9 +3171,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     }
     tot = 0; list.forEach(function (x) { tot += x.w; });
     list.forEach(function (x) {
-      x.freed = tot > 0 && x.sp > 0 ? clamp(1 - x.w / tot / (shareCap(x, ALONE_CAP) * x.on), 0, FREE_HI) * Math.min(1, x.sp * 1.5) : 0;
+      x.freed = tot > 0 && x.sp > 0 ? clamp(1 - x.w / tot / (shareCap(x, ALONE_CAP) * x.on) + THIRD * clamp(all - top - 0.7, 0, 1), 0, FREE_HI) * Math.min(1, x.sp * 1.5) : 0;
       x.help = Math.max(0, all - x.sp - HELP_PAR);
     });
+    // v164 (Shine: "make it so their production drops to like 15"): the ball moves a little more than the pecking order says (EVEN: 1 is the order as it stands)
+    var ev = 0; tot = 0; list.forEach(function (x) { tot += x.w; }); list.forEach(function (x) { if (x.min > 0) { x.w = x.min * Math.pow(x.w / x.min, EVEN); ev += x.w; } }); if (ev > 0) list.forEach(function (x) { x.w *= tot / ev; });
     return list;
   }
 
@@ -3145,7 +3202,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   //  - The split: the starter plays about two thirds of the game, more when the drop to his backup is big and less
   //    when it is small (half the game to SHARE_HI of it). The backup plays every minute the starter sits.
   //  - You: your minutes are your coach's call (myMinutes); your backup plays the rest.
-  var STARTER_SHARE = 0.67, GAP_PAR = 8, GAP_SHARE = 0.0065, SHARE_LO = 0.5, SHARE_HI = 0.78, MOP_UP = 18;
+  var STARTER_SHARE = 0.67, GAP_PAR = 8, GAP_SHARE = 0.0065, SHARE_LO = 0.5, SHARE_HI = 0.78, MOP_UP = 18, PO_SHARE = 0.05;
   function depthChart(list, starters) {
     var used = {}, ch = { start: [], back: [], third: [] }, i;
     for (i = 0; i < 5; i++) { ch.start.push(starters[i] || null); ch.back.push(null); ch.third.push(null); if (starters[i]) used[starters[i].id] = 1; }
@@ -3167,13 +3224,13 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   // one game's minutes: { mins {id: minutes}, chart }. G: minutes at each position (48, five more per overtime).
   // st null: the plan before the game (no night-to-night wobble, no blowout).
-  function rotation(st, list, starters, G, meMin, margin, known) {
+  function rotation(st, list, starters, G, meMin, margin, known, big) {   // big (v164): the playoffs. The coach leans on his starters
     var ch = depthChart(list, starters), mins = {}, i;
     list.forEach(function (x) { mins[x.id] = 0; });
     for (i = 0; i < 5; i++) {
       var s = ch.start[i], b = ch.back[i];
       if (!s || !b) { if (s || b) mins[(s || b).id] = G; continue; }
-      var m = s.isMe ? meMin : G * clamp(STARTER_SHARE + (trustOvr(s) - trustOvr(b) - GAP_PAR) * GAP_SHARE + (st ? gauss(st) * 0.03 : 0), SHARE_LO, SHARE_HI);
+      var m = s.isMe ? meMin : G * clamp(STARTER_SHARE + (trustOvr(s) - trustOvr(b) - GAP_PAR) * GAP_SHARE + (st ? gauss(st) * 0.03 : 0) + (big ? PO_SHARE : 0), SHARE_LO, SHARE_HI + (big ? PO_SHARE : 0));
       m = clamp(Math.round(m), 0, G);
       mins[s.id] = m; mins[b.id] = G - m;
     }
@@ -3282,7 +3339,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     this.meMin = this.sat ? 0 : myMinutes(state, 0);
     var rot = function (team, start, plan, mine) {
       var list = team.roster.slice(); if (mine && !self.sat) list.push(self.me);
-      var R = rotation(null, list, start, 48, self.meMin, 0, null), cap = plan ? plan.cap : coachStyle(team).star ? SHARE_CAP_ISO : SHARE_CAP;
+      var R = rotation(null, list, start, 48, self.meMin, 0, null, self.playoff), cap = plan ? plan.cap : coachStyle(team).star ? SHARE_CAP_ISO : SHARE_CAP;
       var rate = function (x) { return plan ? shotRate(x, plan) : usage(x) * (x === team.roster[0] && coachStyle(team).star ? coachStyle(team).star : 1); };
       var main = shareOut(list.filter(function (x) { return R.mins[x.id] > 0; }).map(function (x) { return { pl: x, min: R.mins[x.id], w: rate(x) * R.mins[x.id] }; }), cap, plan), freed = {}, share = {}; main.forEach(function (x) { if (x.freed > 0) freed[x.pl.id] = x.freed; share[x.pl.id] = x.w / x.min; }); main = main.filter(function (x) { return !x.pl.isMe; });
       // a blowout's last minutes belong to the reserves (the box score sits the starters then, too)
@@ -3316,8 +3373,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   GP._pickShooter = function (side) {
     var mop = this.quarter >= 4 && (this._clockSec || 720) <= 360 && Math.abs(this.score.us - this.score.them) >= MOP_UP && this.mop && this.mop[side].length;
     var st = this.state, list = mop ? this.mop[side] : this.rot[side], last = this['_last' + side], pl, self = this, tot = 0;
-    // a hot hand draws the defence (and a cold star gets fed): the further a player runs ahead of his usual share of the
-    // team's points tonight, the less often he gets the next look, and vice versa — scoring nights stay believable
+    // the further a player runs ahead of his usual share of the team's points tonight, the more the defence looks for him. v164: only a
+    // little, and every man brings his own night (`_nightOf`, as in the games around the league): somebody can go off, for you and against you
     list.forEach(function (x) { tot += x.w; });
     var teamPts = side === 'us' ? this.score.us - this.myLine.pts : this.score.them;
     var plan = this.gplan && this.gplan[side], clutch = this._clutch(), big = this._bigMoment(side);
@@ -3329,11 +3386,16 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       if (clutch && badgeW(x.pl).gene) cm *= 1.5;                               // v119: and so does the man with the gene
       if (big) cm *= 1 + 0.5 * tunnel(x.pl);                                    // v8: tunnel vision, he wants it too
       if (iso) cm *= C.isoKeep(plan, floor, x.pl);                               // v10: an iso engine keeps it (compassion)
-      return x.w * clamp(1 - dev / 22, 0.5, 1.5) * cm;
+      return x.w * self._nightOf(x.pl).use * clamp(1 - dev / 45, 0.6, 1.4) * cm;
     };
     for (var k = 0; k < 3; k++) { pl = wpick(st, list, wf).pl; if (pl !== last) break; }
     this['_last' + side] = pl;
     return pl;
+  };
+  // v164: how aggressive he is tonight and how the ball feels, with the confidence and the year he brings along (handOf)
+  GP._nightOf = function (pl) {
+    var N = this._nights || (this._nights = {}), st = this.state; if (pl.isMe) return { use: 1, hand: 0 };
+    return N[pl.id] || (N[pl.id] = { use: Math.exp(gauss(st) * NIGHT_USE * 1.6), hand: handOf(st, pl) + gauss(st) * NIGHT_HAND * 1.5 });
   };
   GP._clutch = function () { // last ~3.5 minutes of a close fourth quarter
     return this.quarter >= 4 && (this._clockSec || 720) <= 210 && Math.abs(this.score.us - this.score.them) <= 6;
@@ -3364,7 +3426,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     b.pts += pts;
   };
   GP._eff = function (side) {
-    var d = (this.usRating + this.toolD - this.opp.rating) * 0.0035, homeB = 0.015;
+    if (this.gelD == null) { var LP = leaguePar(this.state); this.gelD = (gelOf(this.my, this.state, LP) - gelOf(this.opp, this.state, LP) + (beliefOf(this.state, this.my) - beliefOf(this.state, this.opp)) * BELIEF) / EDGE_K; }   // v164: teams that have been together, and teams that believe
+    var d = (this.usRating + this.toolD + this.gelD - this.opp.rating) * 0.0035, homeB = 0.015 * (this.playoff ? HOME_PO : 1);
     var lead = this.score.us - this.score.them, g = Math.abs(lead) > 10 ? Math.min(0.3, (Math.abs(lead) - 10) * 0.02) : 0;
     var f = side === 'us' ? 1 + d + this.momentum + (this.home ? homeB : 0) : 1 - d - this.momentum * 0.5 + (this.home ? 0 : homeB);
     if (g) f += ((side === 'us') === (lead > 0)) ? -g : g * 0.6;
@@ -3390,7 +3453,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var mind = (clutchMind(sh) - 50) * 0.0012 * this._pressure(clutch);
     var legs = this.quarter >= 4 ? (trait(sh, 'compassion') - 50) * 0.0005 : 0;
     var tv = this._bigMoment(side) ? tunnel(sh) : 0;
-    var bg = badgeW(sh); q += mind + legs - 0.03 * tv + (clutch && bg.gene ? GENE_SHOT : 0);   // v119 the gene: on top of composure, never part of it
+    var bg = badgeW(sh); q += this._nightOf(sh).hand + mind + legs - 0.03 * tv + (clutch && bg.gene ? GENE_SHOT : 0);   // v119 the gene: on top of composure, never part of it
     var pFT = 0.075 + Math.max(0, a.layup - 65) * 0.001 + (mix && mix.rim ? mix.rim * 0.02 : 0), pTov = clamp(0.06 - (a.dribble + a.pass - 120) * 0.0004, 0.025, 0.09);
     var p3 = mix ? clamp((mix.three || 0) + cs.three * 0.5, 0, 0.95) : clamp(0.31 + (a.three - 65) * 0.009 - (a.inside - 65) * 0.003 + cs.three, 0.03, 0.62);
     if (tv) p3 = clamp(p3 + 0.08 * tv, 0, 0.95);
@@ -4092,8 +4155,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // v139, v140: what a star does with the shots he gives up (`freed`, see shareOut), per unit of it: a little of everything
   // (any), and most of it in his job on this team. A quarter less of the ball for a rim protector is half again the blocks
   var LOOK_FREED = 0.2, LOOK_HELP = 0.012, JOB_DOES = {
-    any: { stl: 0.7, blk: 0.7, reb: 0.25, ast: 0.25, look: 0 }, rim: { blk: 2.8, reb: 1.2 }, lock: { stl: 2.8, blk: 0.8 },
-    glass: { reb: 1.4, blk: 0.8 }, lead: { ast: 2.2 }, space: { look: 0.2, three: 0.4 } };
+    any: { stl: 0.8, blk: 0.8, reb: 0.34, ast: 0.34, look: 0 }, rim: { blk: 2.8, reb: 1.2 }, lock: { stl: 2.8, blk: 0.8 },
+    glass: { reb: 1.6, blk: 0.8 }, lead: { ast: 2.6 }, space: { look: 0.2, three: 0.4 } };
   function jobK(L, k) { var J = L.job && JOB_DOES[L.job.job]; return (JOB_DOES.any[k] || 0) + (J && J[k] || 0); }
   function energy(L, k) { return 1 + jobK(L, k) * (L.freed || 0); }
   function moreBlocks(L) { var r = blkRate(L.pl); return Math.max(r, Math.min(BLK_99, r * energy(L, 'blk'))); }   // up to what a 99 Block does, never past it
@@ -4118,7 +4181,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // Block gets a hand on BLK_99 of them, and it falls away steeply below that (BLK_K). His height moves it a little
   // (BLK_H an inch around BLK_H0, 6'10"), and so does how often he leaves his feet (the block tendency). Not his
   // position, his role or his other ratings: a team with a shot-blocker simply blocks more shots.
-  var BLK_99 = 0.091, BLK_K = 3.6, BLK_H = 0.012, BLK_H0 = 82, BLK_TWOS = 45, BLK_PBP = 0.8;
+  var BLK_99 = 0.091, BLK_K = 3.6, BLK_H = 0.012, BLK_H0 = 82, BLK_TWOS = 45, BLK_PBP = 0.76;
   function blkHeight(p) { var h = +(p.look && p.look.heightIn) || BLK_H0; return clamp(1 + (h - BLK_H0) * BLK_H, 0.88, 1.08); }
   function blkRate(p) { return BLK_99 * Math.pow(Math.max(25, (p.attrs && p.attrs.block) || 50) / 99, BLK_K) * blkHeight(p) * tMul(p, 'block', 0.8, 1.1); }
   function blkPer36(p) { return blkRate(p) * BLK_TWOS * 0.75; }   // against a team that takes the usual number of twos
@@ -4136,11 +4199,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var r3 = clamp(0.31 + (three - 65) * 0.009 - ((a.inside || 40) - 65) * 0.003 + (cs ? cs.three || 0 : 0) + 0.07 * tLean(x, 'shoot3') - 0.04 * tLean(x, 'drive'), 0.02, 0.66);
     var W = badgeW(x), p3 = clamp(0.365 * (1 + (three - 70) * 0.005) + T.iq * 0.012 + badgeShot(x, 'three', W), 0.22, 0.47);
     var rimP = clamp(0.5 + (rimA - mid) * 0.012 + 0.08 * tLean(x, 'drive') + 0.05 * tLean(x, 'post') - 0.06 * tLean(x, 'shootMid'), 0.15, 0.92);
-    var p2 = rimP * clamp(0.55 * (1 + (rimA - 70) * 0.004) + T.ath * 0.03 + T.build * 0.012 + T.iq * 0.012 + badgeShot(x, tLean(x, 'post') > 0.4 ? 'post' : 'rim', W), 0.4, 0.73) + (1 - rimP) * clamp(0.48 * (1 + (mid - 70) * 0.004) + T.iq * 0.02 + badgeShot(x, 'mid', W), 0.34, 0.61);
+    var pRim = clamp(0.55 * (1 + (rimA - 70) * 0.004) + T.ath * 0.03 + T.build * 0.012 + T.iq * 0.012 + badgeShot(x, tLean(x, 'post') > 0.4 ? 'post' : 'rim', W), 0.4, 0.73), pMid = clamp(0.48 * (1 + (mid - 70) * 0.004) + T.iq * 0.02 + badgeShot(x, 'mid', W), 0.34, 0.61);
+    var p2 = rimP * pRim + (1 - rimP) * pMid;
     var ftr = clamp(0.2 + (Math.max(a.layup || 40, a.dunk || 40) - 65) * 0.003 + rimP * 0.08 - r3 * 0.15 + 0.04 * tLean(x, 'finish') + T.ath * 0.025 + T.build * 0.04, 0.08, 0.47);
     var pft = clamp(0.56 + ((a.ft || 50) - 50) * 0.007, 0.45, 0.95);
-    if (L) { var easy = 1 + (LOOK_FREED + jobK(L, 'look')) * (L.freed || 0) + LOOK_HELP * (L.help || 0); p3 *= easy; p2 *= easy; r3 = Math.min(0.66, r3 + jobK(L, 'three') * (L.freed || 0)); }
-    return { r3: r3, p3: p3, p2: p2, ftr: ftr, pft: pft, ppa: (1 - r3) * 2 * p2 + r3 * 3 * p3 + ftr * pft };
+    var easy = 1; if (L) { easy = 1 + (LOOK_FREED + jobK(L, 'look')) * (L.freed || 0) + LOOK_HELP * (L.help || 0); p3 *= easy; p2 *= easy; pRim *= easy; pMid *= easy; r3 = Math.min(0.66, r3 + jobK(L, 'three') * (L.freed || 0)); }
+    return { easy: easy, r3: r3, p3: p3, p2: p2, rim: rimP, pRim: pRim, pMid: pMid, ftr: ftr, pft: pft, ppa: (1 - r3) * 2 * p2 + r3 * 3 * p3 + ftr * pft };
   }
   // turn a point total into makes and attempts that add up exactly
   function splitPoints(st, P, minutes, sp, L) {
@@ -4149,8 +4213,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var R = P - ftm, s3 = sp.r3 * 3 * sp.p3 / ((1 - sp.r3) * 2 * sp.p2 + sp.r3 * 3 * sp.p3);
     var tpm = clamp(Math.round(R * s3 / 3 + gauss(st) * 0.7), 0, Math.floor(R / 3));
     if ((R - 3 * tpm) % 2) {
-      if (tpm > 0 && (chance(st, 0.5) || 3 * (tpm + 1) > R)) tpm--;
-      else if (3 * (tpm + 1) <= R) tpm++;
+      var up = 3 * (tpm + 1) <= R;   // v164: which way the odd point goes depends on whether he is a shooter. (It gave men who can't shoot a three a game, and their 45% with it)
+      if (up && chance(st, clamp(R * s3 / 3 - tpm + 0.5, 0, 1))) tpm++;
+      else if (tpm > 0) tpm--;
       else { ftm++; R--; }
     }
     fta = Math.max(fta, ftm);
@@ -4186,7 +4251,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     starters.forEach(function (x) { if (x) sIds[x.id] = 1; });
     // the minutes: one starter and one backup at every position, the whole game between them (see rotation)
     // (a game played live brings its own: the time each man really spent on the floor)
-    var mins = side.given || rotation(st, list, starters, Math.round(totalMin / 5), side.meMin, margin, known).mins;
+    var mins = side.given || rotation(st, list, starters, Math.round(totalMin / 5), side.meMin, margin, known, side.big).mins;
     // points: known (your game) or shared out by shot share
     var cs = coachStyle(side.t), lines = list.map(function (x) {
       return { pl: x, id: x.id, gs: sIds[x.id] ? 1 : 0, min: mins[x.id] || 0, pts: 0, oreb: 0, reb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0 };
@@ -4227,7 +4292,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var others = lines.filter(function (L) { return !L.pl.isMe; });
     var mm = function (L) { return L.min / 36; };
     var oppMiss = O.sum.fga - O.sum.fgm;
-    var drebN = Math.max(0, Math.round((oppMiss - O.orebN) * 0.95 + (O.sum.ftx == null ? 4 : O.sum.ftx) * 0.45 + gauss(st) * 1.5 * nz));   // ftx: missed free throws, about half of them live
+    var drebN = Math.max(0, Math.round((oppMiss - O.orebN) * (B.dk || 0.95) + (O.sum.ftx == null ? 4 : O.sum.ftx) * 0.45 + gauss(st) * 1.5 * nz));   // ftx: missed free throws, about half of them live
     var orebN = B.orebN, tovN = B.tovN;
     var stlN = Math.max(0, Math.round(O.tovN * 0.56 * (1 + PRESS_STL * B.press) + gauss(st) * 1.2 * nz));
     var astN = Math.max(0, Math.round(B.sum.fgm * 0.63 + gauss(st) * 2.5 * nz));
@@ -4255,7 +4320,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var twos = O.sum.fga - O.sum.tpa, floorMin = 0, miss2 = twos, blkN = my ? my.blk : 0;
     lines.forEach(function (L) { floorMin += L.min / 5; });
     if (O.lines) O.lines.forEach(function (L) { miss2 -= L.fgm - L.tpm; }); else miss2 = Math.round(twos * 0.45);   // (a generated past season has no opponent lines)
-    others.forEach(function (L) { L.blk = floorMin > 0 ? binom(st, Math.round(twos * Math.min(1, L.min / floorMin)), moreBlocks(L)) : 0; blkN += L.blk; });
+    others.forEach(function (L) { L.blk = floorMin > 0 ? binom(st, Math.round(twos * Math.min(1, L.min / floorMin) * (B.bk || 1)), moreBlocks(L)) : 0; blkN += L.blk; });
     for (var top = null; blkN > Math.max(0, miss2); blkN--) {
       top = others.reduce(function (a, L) { return !a || L.blk > a.blk ? L : a; }, null);
       if (!top || top.blk <= 0) break;
@@ -4306,6 +4371,146 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     boxPM(st, A.lines, a.pts - b.pts, a.t, fpm && fpm.us); boxPM(st, B.lines, b.pts - a.pts, b.t, fpm && fpm.them);
     return { a: A.lines, b: B.lines };
   }
+  // ---- v164: A GAME, PLAYED. Every game between two league teams nobody watches, possession by possession: who has the ball, what
+  // he shoots, whether it goes in, who gets the board. The score is what they made. So a man who can't miss tonight wins the game for his
+  // team, a cold star loses one, and over a season it adds up to what the ratings say.
+  // What is fixed beforehand is only what is likely: `gameEdge` (how much better a team is) sets how well a team shoots on a usual night.
+  // Everything else comes from the players:
+  //   HIS NIGHT     how aggressive he is and how the ball feels (NIGHT_*), next to his confidence and the year he is having (handOf)
+  //   HOT HAND      makes bring him the ball more often, misses less (HEAT_*). Nobody is held back for scoring a lot
+  //   MATCHUPS      the man who guards him, and a team that protects the paint better than the arc (or the other way round)
+  //   COMPOSURE     every shot in the playoffs and in the last minutes of a close game, for him and against him
+  //   HUSTLE        second chances, and how hard a team that is behind keeps coming
+  //   THE COACH     sits the starters in a blowout, leaves them on in a close finish
+  var POSS = 99, TEAM_PTS = 108, LEAN_K = 0.5, SEG = 8, CLOSE = 8, NIGHT_USE = 0.13, NIGHT_HAND = 0.02, HEAT_UP = 0.06, HEAT_DN = 0.055, HEAT_LO = -0.35, HEAT_HI = 0.5, TURN = 0.055;
+  var COAST = 0.0032, KEEP = 0.83, WALL_K = 0.0011, MAN_K = 0.0005, MIND_K = 0.0014, PO_MIND = 0.4;
+  // the year he is having: some summers it all comes together, some it doesn't. The same for him all season, no dice (the league's own fate decides), and it
+  // is not a rating: it shows in what he does, and so in his Intangibles. The young and the old swing more than men in their prime.
+  var YEAR_K = 0.017;
+  function yearForm(st, p) {
+    var L = st.league; if (L.fate == null) L.fate = strHash('fate:' + st.rng);
+    return fixedBell(L.fate + ':' + p.id + ':' + st.season + ':year') * YEAR_K * (p.age <= 23 || p.age >= 33 ? 1.25 : 1);
+  }
+  // his confidence: a good night is carried into the next one, and so is a bad one (less so by a composed man). It fades in a couple of weeks. p.fm: [season, value]
+  var CONF_KEEP = 0.9, CONF_K = 0.0048;
+  function confOfMan(st, p) { return p.fm && p.fm[0] === st.season ? p.fm[1] : 0; }
+  function handOf(st, p) { return yearForm(st, p) + confOfMan(st, p); }
+  function believe(st, L) {
+    var p = L.pl; if (L.min < 8) return;
+    var z = clamp((L.pts - L.exp) / (1.15 * Math.sqrt(L.fga + 0.44 * L.fta + 1)), -2.5, 2.5), c = clamp((trait(p, 'composure') - 50) / 50, -1, 1);
+    p.fm = [st.season, Math.round((confOfMan(st, p) * CONF_KEEP + z * CONF_K * (z < 0 ? 1 - 0.4 * c : 1 + 0.15 * c)) * 1e5) / 1e5];
+  }
+  function takeFloor(st, t, big) {
+    var plan = teamPlan(st, t), cs = coachStyle(t), list = t.roster.slice(), starters = startersOf(list, null), R = rotation(st, list, starters, 48, 0, 0, null, big), sIds = {}, X;
+    starters.forEach(function (x) { if (x) sIds[x.id] = 1; });
+    var lines = list.map(function (x) { return { pl: x, id: x.id, gs: sIds[x.id] ? 1 : 0, min: R.mins[x.id] || 0, pts: 0, oreb: 0, reb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0,
+      plan: R.mins[x.id] || 0, t: 0, exp: 0, heat: 0, turn: 0, rate: shotRate(x, plan) }; });
+    shareOut(lines.filter(function (L) { return L.min > 0; }).map(function (L) { return { L: L, pl: L.pl, min: L.min, w: L.min * L.rate }; }), plan ? plan.cap : SHARE_CAP, plan)
+      .forEach(function (o) { o.L.freed = o.freed; o.L.help = o.help; o.L.job = o.job; o.L.rate = o.w / o.min; });
+    var by = {}; lines.forEach(function (L) {
+      var W = badgeW(L.pl); by[L.id] = L; L.sp = shotProfile(L.pl, cs, L); L.use = Math.exp(gauss(st) * NIGHT_USE); L.mind = clutchMind(L.pl) - 50; L.gene = W.gene ? 1 : 0; L.hot = 1 + 0.5 * (W.heat || 0);
+      L.hand = handOf(st, L.pl) + gauss(st) * NIGHT_HAND + (big ? L.mind * MIND_K * PO_MIND : 0); L.legs = (trait(L.pl, 'compassion') - 50) * 0.0005;
+    });
+    X = { side: { t: t, plan: plan, list: list, starters: starters }, lines: lines, by: by, my: null, chart: R.chart, plan: plan, score: 0, orebN: 0, tovN: 0, carry: 0, big: big, dk: 0.88, bk: 0.86,
+      wall: teamWall(list), hustle: avgTrait(list.slice(0, 8), 'hustle'), calm: mean(list.slice(0, 8).map(clutchMind)) };
+    X.press = pressure(lines); X.po = clamp(0.235 + ((plan && plan.crash) || 0) * 0.03 + (X.hustle - 50) * 0.003, 0.1, 0.4);
+    return X;
+  }
+  // who is on whom, and what the shape of the other team's defence does to his shots. Only the shape: how good it is as a whole is in the ratings
+  function faceUp(X, O, P) {
+    var on = [], ins = mean(O.side.list.slice(0, 8).map(inside)), out = mean(O.side.list.slice(0, 8).map(outside)), wx = clamp(O.wall - P.wall, -20, 20) * WALL_K, i;
+    for (i = 0; i < 5; i++) { var a = X.chart.start[i], b = X.chart.back[i]; if (a) on.push([a, O.chart.start[i]]); if (b) on.push([b, O.chart.back[i]]); }
+    // a coach with a stopper puts him on the man everything goes through, if they are anywhere near the same size
+    var go = X.plan && X.plan.goTo, k = -1, g = -1; on.forEach(function (q, n) { if (q[0].id === go) g = n; if (q[1] && O.plan && O.plan.roles[q[1].id] === 'stopper' && (k < 0 || outside(q[1]) > outside(on[k][1]))) k = n; });
+    if (g >= 0 && k >= 0 && k !== g && Math.abs(POSITIONS.indexOf(apos(on[g][0])) - POSITIONS.indexOf(apos(on[k][0]))) <= 2) { var h = on[g][1]; on[g][1] = on[k][1]; on[k][1] = h; }
+    X.lines.forEach(function (L) { L.dr = -wx * 0.72; L.dj = wx * 0.28; });
+    on.forEach(function (q) { var L = X.by[q[0].id], d = q[1]; if (!L || !d) return; L.dr -= (inside(d) - ins) * MAN_K; L.dj -= (outside(d) - out) * MAN_K; });
+  }
+  // how well they shoot tonight so that, on a usual night, they score `pts` in `n` trips. The better looks stars get next to each other come on top (EXTRA)
+  var EXTRA = 0.75;
+  function setTouch(X, pts, n) {
+    var w = 0, A = 0, B = 0, C = 0, D = 0, tov = X.pt, po = X.po;
+    X.lines.forEach(function (L) {
+      if (!(L.plan > 0)) return; var s = L.plan * L.rate, p = L.sp, q = p.ftr / (2 + p.ftr), g = s * (1 - q), e = 1 / (1 + (p.easy - 1) * EXTRA); w += s; A += s * q * 2 * p.pft; C += g;
+      B += g * e * (p.r3 * 3 * p.p3 + (1 - p.r3) * 2 * p.p2 + (p.r3 * p.p3 + (1 - p.r3) * p.p2) * 0.03); D += g * e * (p.r3 * p.p3 + (1 - p.r3) * p.p2);
+    });
+    A /= w; B /= w; C /= w; D /= w; var T = pts / n;
+    X.touch = clamp((T * (1 - C * po) - (1 - tov) * A) / Math.max(0.01, (1 - tov) * B - T * D * po), 0.6, 1.5);
+  }
+  function setFloor(X, mins, mode) {   // who plays the next stretch and how much of it: mode 0 as planned, 1 the closers, -1 the end of the bench
+    X.lines.forEach(function (L) { L.now = 0; });
+    for (var i = 0; i < 5; i++) {
+      var s = X.chart.start[i] && X.by[X.chart.start[i].id], b = X.chart.back[i] && X.by[X.chart.back[i].id], c = X.chart.third[i] && X.by[X.chart.third[i].id], k = s && b ? s.plan / 48 : s ? 1 : 0;
+      if (mode > 0 && s) k = 1; if (mode < 0 && b) k = 0;
+      if (s) s.now += mins * k; if (b) { var x = mode < 0 && c ? 0.5 : 1; b.now += mins * (1 - k) * x; if (x < 1) c.now += mins * (1 - k) * (1 - x); }
+    }
+    var S = X.floor = X.lines.filter(function (L) { return L.now > 0; }), w = 0; S.forEach(function (L) { L.t += L.now; w += L.now * L.rate; }); S.forEach(function (L) { L.due = L.now * L.rate / w; }); weigh(X, false);
+  }
+  function weigh(X, clutch) {
+    var pl = X.plan; X.clutch = clutch; X.w = 0;
+    X.floor.forEach(function (L) {
+      var w = L.now * L.rate * L.use * Math.exp(L.heat + L.turn);
+      if (clutch) w *= (pl ? L.id === pl.goTo ? 1.6 : L.id === pl.coStar ? 1.3 : 1 : 1) * clamp(1 + L.mind / 120, 0.75, 1.4) * (L.gene ? 1.5 : 1);
+      L.w = w; X.w += w;
+    });
+  }
+  // one trip down the floor
+  function trip(st, X, lead, clutch, late) {
+    if (rnd(st) < X.pt) { X.tovN++; return 0; }
+    var f = X.touch * (1 + clamp(lead > 0 ? -lead * X.coast : -lead * X.chase, -0.12, 0.12)), got = 0, k = 0;
+    if (clutch !== X.clutch) weigh(X, clutch);
+    while (k++ < 5) {
+      var r = rnd(st) * X.w, L = X.floor[0], i = 0; for (; i < X.floor.length; i++) { L = X.floor[i]; r -= L.w; if (r <= 0) break; }
+      // (three: after a few of them they run him off the line)
+      var sp = L.sp, h = L.hand + (clutch ? L.mind * MIND_K + (L.gene ? GENE_SHOT : 0) : 0) + (late ? L.legs : 0), made = 0;
+      if (rnd(st) < sp.ftr / (2 + sp.ftr)) {   // to the line
+        var pf = clamp(sp.pft + (clutch ? L.mind * 0.001 + (L.gene ? GENE_FT : 0) : 0), 0.4, 0.96); L.fta += 2; L.exp += 2 * sp.pft;
+        for (i = 0; i < 2; i++) if (rnd(st) < pf) { L.ftm++; L.pts++; got++; }
+        break;
+      }
+      var three = rnd(st) < sp.r3 * (L.tpm > 3 ? 1 - 0.04 * (L.tpm - 3) : 1), rim = !three && rnd(st) < sp.rim, base = (three ? sp.p3 : rim ? sp.pRim : sp.pMid) * f + (rim ? L.dr : L.dj), v = three ? 3 : 2;
+      L.fga++; if (three) L.tpa++; L.exp += v * base;
+      if (rnd(st) < clamp(base + h, 0.05, 0.92)) {
+        made = v; L.fgm++; if (three) L.tpm++; L.pts += v; got += v;
+        if (rnd(st) < 0.04) { L.fta++; L.exp += sp.pft; if (rnd(st) < sp.pft) { L.ftm++; L.pts++; got++; } }
+      }
+      X.last = L; L.heat = clamp(L.heat + (made ? HEAT_UP * L.hot : -HEAT_DN), HEAT_LO, HEAT_HI); X.floor.forEach(function (o) { o.turn += TURN * o.due; }); L.turn -= TURN; weigh(X, clutch);
+      if (made || rnd(st) >= X.po) break;
+      X.orebN++;   // the board, and another try
+    }
+    X.score += got; return got;
+  }
+  function playGame(st, a, b, aHome, big) {
+    var A = takeFloor(st, a, big), B = takeFloor(st, b, big), P = leaguePar(st), pace = (coachStyle(a).pace * planPace(st, a) + coachStyle(b).pace * planPace(st, b)) / 2;
+    var n = POSS * pace, edge = gameEdge(st, a, b, aHome, big) / KEEP, open = (teamLean(a) + teamLean(b) - 2 * P.lean) * LEAN_K, base = TEAM_PTS * pace + open, ot = 0, gw = null, two = [A, B], seg, i;
+    A.pt = clamp((12.5 - avgSmart(A.lines) * 3 + PRESS_TOV * B.press) / n, 0.06, 0.22); B.pt = clamp((12.5 - avgSmart(B.lines) * 3 + PRESS_TOV * A.press) / n, 0.06, 0.22);
+    faceUp(A, B, P); faceUp(B, A, P); setTouch(A, base + edge / 2, n); setTouch(B, base - edge / 2, n);
+    two.forEach(function (X) { X.chase = COAST * clamp(0.5 + X.hustle / 100, 0.7, 1.4); X.coast = COAST * clamp(1.5 - X.calm / 100, 0.6, 1.3); });
+    var first = rnd(st) < 0.5 ? 0 : 1, stretch = function (mins, mode, end, over) {
+      var trips = n * mins / 48 + A.carry, N = Math.floor(trips); A.carry = trips - N; if (over) N = Math.max(5, N);
+      setFloor(A, mins, mode); setFloor(B, mins, mode);
+      for (i = 0; i < N; i++) for (var h = 0; h < 2; h++) {
+        var X = two[(first + h) % 2], O = two[(first + h + 1) % 2], lead = X.score - O.score, left = (N - i) * mins / N, got = trip(st, X, lead, end && left <= 3.5 && Math.abs(lead) <= 6, end);
+        if (end && got && lead <= 0 && lead + got > 0) gw = i >= N - 1 ? { id: X.last.id, t: X === A ? 0 : 1, buzzer: h === 1 } : null;   // the shot that won it, if nobody answers
+        else if (gw && got && X !== two[gw.t] && lead + got >= 0) gw = null;
+      }
+    };
+    for (seg = 0; seg < SEG; seg++) {
+      var gap = Math.abs(A.score - B.score);
+      stretch(48 / SEG, seg === SEG - 1 ? gap >= MOP_UP ? -1 : gap <= CLOSE ? 1 : 0 : seg === SEG - 2 && gap >= MOP_UP + 8 ? -1 : 0, seg === SEG - 1);
+    }
+    while (A.score === B.score) { ot++; gw = null; A.carry = 0; stretch(5, 1, true, true); if (ot > 8 && A.score === B.score) { A.score++; A.lines[0].ftm++; A.lines[0].fta++; A.lines[0].pts++; } }
+    two.forEach(function (X) {
+      var m = roundTo(X.lines.map(function (L) { return L.t; }), 240 + 25 * ot); X.lines.forEach(function (L, j) { L.min = m[j]; });
+      // a man with a shot or two in a stretch that rounds to nothing was out there
+      X.lines.forEach(function (L) { if (!L.min && (L.fga || L.fta)) { var big1 = X.lines.reduce(function (q, x) { return x.min > q.min ? x : q; }); big1.min--; L.min = 1; } });
+      var s = X.sum = { fga: 0, fgm: 0, tpa: 0, ftx: 0, tov: 0, oreb: 0 }; X.lines.forEach(function (L) { s.fga += L.fga; s.fgm += L.fgm; s.tpa += L.tpa; s.ftx += L.fta - L.ftm; });
+    });
+    boxPhase2(st, A, B); boxPhase2(st, B, A);
+    boxPM(st, A.lines, A.score - B.score, a); boxPM(st, B.lines, B.score - A.score, b);
+    var won = A.score > B.score ? 0 : 1; if (gw && gw.t !== won) gw = null;
+    return { a: A.score, b: B.score, ot: ot, box: { a: A.lines, b: B.lines }, gw: gw, edge: edge * KEEP };
+  }
   // ---- v132: simming the rest of a game that was being watched or played live (Shine: "when I watch a game for like 2 minutes
   // and I sim it, it makes players have crazy stat lines"). The rest is a season-simulator game, never the live engine run to
   // the end at 12-minute quarters: that one kept the ten starters on the floor for 48 minutes and fed one man (70 a night).
@@ -4320,7 +4525,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var at = over ? 2880 + (ot - 1) * 300 + (1 - L.clock / oq) * 300 : seen / (4 * q) * 2880, full = 2880 + ot * 300;
     seen = clamp(seen, 0, full); at = clamp(at, seen, full);
     var pace = (coachStyle(a).pace * planPace(st, a) + coachStyle(b).pace * planPace(st, b)) / 2;
-    var fill = 98 * pace / 2880 * (at - seen), lead = (L.score[0] - L.score[1]) * (Math.sqrt(at / Math.max(1, seen)) - 1) / 2;
+    var fill = (TEAM_PTS - 2) * pace / 2880 * (at - seen), lead = (L.score[0] - L.score[1]) * (Math.sqrt(at / Math.max(1, seen)) - 1) / 2;
     if (over) lead = 0;   // it was level after four quarters
     return { seen: seen, at: at, full: full, ot: ot, pace: pace, a: L.score[0] + Math.max(0, Math.round(fill + lead)), b: L.score[1] + Math.max(0, Math.round(fill - lead)) };
   }
@@ -4332,12 +4537,12 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var a = team(st, homeId), b = team(st, awayId); if (!a || !b || a === b || !L) return null;
     var rng0 = st.rng; st.rng = (seed == null ? Math.floor(Math.random() * 4294967296) : seed) >>> 0;   // its own dice: an exhibition changes nothing in the save
     try {
-      var N = liveAt(st, a, b, L), w = 1 - N.at / N.full, len = N.full / 2880, g = simGame(st, a, b, true);
+      var N = liveAt(st, a, b, L), w = 1 - N.at / N.full, len = N.full / 2880, po = st.phase === 'playoffs', g = simGame(st, a, b, true, po);
       // the rest of the score: the favourite's edge goes with the time left, the luck of the night with its square root
-      var edge = (2 * simOdds(st, a, b, true) - 1) * (7.4 + Math.abs(a.rating - b.rating) * 0.25), tot = (g.a + g.b) * w * len;
+      var edge = gameEdge(st, playing(st, a), playing(st, b), true, po), tot = (g.a + g.b) * w * len;
       var mar = edge * w + (g.a - g.b - edge) * Math.sqrt(w);
       var sa = N.a + Math.max(0, Math.round((tot + mar) / 2)), sb = N.b + Math.max(0, Math.round((tot - mar) / 2));
-      if (sa === sb) { if (chance(st, simOdds(st, a, b, true))) sa += 2; else sb += 2; }
+      if (sa === sb) { if (chance(st, simOdds(st, a, b, true, po))) sa += 2; else sb += 2; }
       var part = 1 - N.seen / N.full, margin = Math.abs(sa - sb), G = N.full / 60, live = [{}, {}];
       (L.players || []).forEach(function (p) { if (live[p.team]) live[p.team][p.id] = p; });
       var side = function (t, k, pts) {
@@ -4396,7 +4601,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var me = !st.commish && t.id === st.player.teamId ? meBoxEntry(st) : null, plan = teamPlan(st, t);
     var list = playing(st, t).roster.slice(), starters = startersOf(list, me ? me.pos : null);
     if (me) { list.push(me); starters[POSITIONS.indexOf(me.pos)] = me; }
-    var R = rotation(null, list, starters, 48, me ? clamp(Math.round(myMinutesPlan(st)), 16, 44) : 0, 0, null), tot = 0, share = {};
+    var R = rotation(null, list, starters, 48, me ? clamp(Math.round(myMinutesPlan(st)), 16, 44) : 0, 0, null, st.phase === 'playoffs'), tot = 0, share = {};
     var sh = shareOut(list.filter(function (x) { return R.mins[x.id] > 0; }).map(function (x) { return { pl: x, min: R.mins[x.id], w: R.mins[x.id] * shotRate(x, plan) }; }), plan ? plan.cap : SHARE_CAP, plan).filter(function (o) { return !o.pl.isMe; });
     sh.forEach(function (o) { tot += o.w; });
     sh.forEach(function (o) { share[o.pl.id] = tot > 0 ? o.w / tot : 0; });
@@ -4451,9 +4656,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // AI vs AI: called by simWeek / simMatch
   function recordAIGame(st, a, b, r, aHome, po, box) {   // box: the one that was on the screen (simRestOfGame), if there is one
     try {
-      var la = boxLines(box, a, r.a), lb = boxLines(box, b, r.b), bx = la && lb ? { a: la, b: lb } : gameBox(st, { t: a, pts: r.a }, { t: b, pts: r.b }, 0);
+      var chanceA = r.p != null ? r.p : simOdds(st, a, b, aHome, po), la = boxLines(box, a, r.a), lb = boxLines(box, b, r.b), bx = la && lb ? { a: la, b: lb } : r.box || gameBox(st, { t: a, pts: r.a }, { t: b, pts: r.b }, 0);
       recordSide(st, a, bx.a, b, aHome, r.a, r.b, po);
       recordSide(st, b, bx.b, a, !aHome, r.b, r.a, po);
+      settle(st, a, b, r, bx.a, bx.b, chanceA, po);
       if (st._cap) st._cap.push({ a: a.id, b: b.id, home: aHome ? 1 : 0, sa: r.a, sb: r.b, po: po ? 1 : 0, top: [capTop(bx.a), capTop(bx.b)], tm: [capTeam(bx.a), capTeam(bx.b)] });
     } catch (e) { if (typeof console !== 'undefined') console.warn('box score', e); }
   }
@@ -4534,9 +4740,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       Object.keys(s.box).forEach(function (id) { var b = s.box[id]; if (t.roster.indexOf(b.pl) >= 0) o[id] = b.pts; });
       return o;
     };
-    var us = { t: s.my, pts: s.score.us, known: known(s.my), myLine: s.sat ? null : s.myLine, plan: s.gplan && s.gplan.us, meMin: s.sat || !s.meMin ? null : s.meMin };
-    var them = { t: s.opp, pts: s.score.them, known: known(s.opp), plan: s.gplan && s.gplan.them };
+    var us = { t: s.my, pts: s.score.us, known: known(s.my), myLine: s.sat ? null : s.myLine, big: po, plan: s.gplan && s.gplan.us, meMin: s.sat || !s.meMin ? null : s.meMin };
+    var them = { t: s.opp, pts: s.score.them, known: known(s.opp), big: po, plan: s.gplan && s.gplan.them };
     var bx = gameBox(st, us, them, s._ot || 0, s.floorSec || null, s.floorSec ? s.floorPM : null);
+    settle(st, s.my, s.opp, { a: s.score.us, b: s.score.them }, bx.a, bx.b, chanceOf(gameEdge(st, s.my, playing(st, s.opp), s.home, po) + (s.usRating - s.my.rating) * EDGE_K), po);   // v164
     recordSide(st, s.my, bx.a, s.opp, s.home, s.score.us, s.score.them, po);
     recordSide(st, s.opp, bx.b, s.my, !s.home, s.score.them, s.score.us, po);
     var mine = bx.a.filter(function (L) { return L.pl.isMe; })[0];
@@ -5302,6 +5509,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   function poAdvance(st) {
     var pf = st.playoff, b = pf.bracket, list = poList(pf), me = st.player.teamId;
     if (pf.round >= 5 || list.some(function (m) { return !m.winner; })) return false;
+    if (pf.round >= 1) list.forEach(function (m) { story('series', st, m, pf.round); });   // v164
     var winSeed = function (m) { return m.winner === m.a ? m.seedA : m.seedB; };
     var pair = function (x, y) {
       var sx = winSeed(x), sy = winSeed(y);
@@ -6649,7 +6857,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v65 All-Star weekend
     allStarDue: allStarDue, allStarView: allStarView, allStarContestField: allStarContestField, allStarContestDone: allStarContestDone, allStarContestSim: allStarContestSim,
     allStarGame: allStarGame, allStarGameDone: allStarGameDone, allStarGameSim: allStarGameSim, allStarSimAll: allStarSimAll, allStarBreakAt: asBreakAt,
-    bookTeams: histCall('teams'), bookCoaches: histCall('coaches'), bookSeasons: histCall('seasons'), bookRecords: histCall('records'), bookNumbers: histCall('numbers'), bookTeam: histCall('teamPage'), coachVote: histCall('coachVote'), bookStandings: histCall('standings'), bookRoster: histCall('roster'),   // v159, v160
+    bookTeams: histCall('teams'), bookCoaches: histCall('coaches'), bookSeasons: histCall('seasons'), seasonStories: function (st, n) { var M = StoriesMod(); return M && st && st.league ? M.of(st, n) : []; }, bookRecords: histCall('records'), bookNumbers: histCall('numbers'), bookTeam: histCall('teamPage'), coachVote: histCall('coachVote'), bookStandings: histCall('standings'), bookRoster: histCall('roster'),   // v159, v160
     teamHistory: teamHistory, leagueHistory: leagueHistory, findRetired: findRetired, leaveLeague: leaveLeague, hallView: hallView, nickWhy: nickWhy, myHonors: myHonors, LEGEND_RULE: LEGEND_RULE, ALL_STARS: ALL_STARS,
     _checkLegends: checkLegends, _recordHistory: recordHistory,
     // contract v5: wingspan + body model
@@ -6674,7 +6882,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v21 (Dynamite): the night's slate, fixed ahead of time, and a few read-only helpers for the studio show
     weekSlate: weekSlate, playSlateGame: playSlateGame,
     // v64: NBA playoffs: conferences, the play-in, best-of-7 series
-    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, toolsView: toolsView, myTools: myTools, trueTop: trueTop, _gameBox: gameBox, _agePlayer: agePlayer, seasonAvg: seasonAvg, rebPer36: rebPer36, blkPer36: blkPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
+    CONFS: CONFS, confOf: confOf, confStandings: confStandings, playoffView: playoffView, PO_ROUNDS: PO_ROUNDS, addXP: gainXP, addNews: addNews, simGameOdds: simOdds, simOdds: simOdds, toolsView: toolsView, myTools: myTools, trueTop: trueTop, _gameBox: gameBox, _simGame: simGame, _gameEdge: gameEdge, _agePlayer: agePlayer, seasonAvg: seasonAvg, rebPer36: rebPer36, blkPer36: blkPer36, teamName: teamName, sur: sur, lineAvg: avgOf, lineTot: totOf, superCut: superCut,
     // v24: contracts, the cap and aprons, GMs, coach + GM relationships (null without frontoffice.js)
     FO: FOMod(), foOpen: foOpen, foView: foCall('offseasonView'), foAct: foCall('myAct', true), foLottery: foCall('lotteryView'), foLotterySeen: foCall('lotterySeen', true), foNotices: foCall('takeNotices', true),
     extView: foCall('extensionView'), extAct: foCall('extensionAct', true), requestTrade: foCall('requestTrade', true),

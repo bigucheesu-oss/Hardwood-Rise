@@ -908,12 +908,11 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // trades from a year ago, judged with today's ratings
     (F.trades || []).forEach(function (x) {
       if (x.s !== S - 1 && !(x.s === S && x.ph === 'season')) return;
-      [['a', 'aGot', 'aGave'], ['b', 'bGot', 'bGave']].forEach(function (k) {
+      // v164: by what they are and what they are turning into, and by the picks that went along
+      var sum = function (l, pk) { return l.reduce(function (s, pid) { var q = pid === 'me' ? (st.commish ? null : { isMe: true, id: 'me' }) : H.findAny(st, pid); return s + (q && (q.isMe || q.attrs) ? road(st, null, q, 3).reduce(function (a, o) { return a + talent(o) / 3; }, 0) : 0); }, (pk || 0) / 3); };
+      [['a', 'aGot', 'aGave', 'aPk', 'bPk'], ['b', 'bGot', 'bGave', 'bPk', 'aPk']].forEach(function (k) {
         var t = H.team(st, x[k[0]]); if (!t) return;
-        var got = 0, gave = 0;
-        x[k[1]].forEach(function (pid) { var q = H.findAny(st, pid); got += q ? ovrValue(H.eyeOvr(q)) : 0; });
-        x[k[2]].forEach(function (pid) { var q = H.findAny(st, pid); gave += q ? ovrValue(H.eyeOvr(q)) : 0; });
-        var sc = clamp((got - gave) / 8000, -3, 3);
+        var got = sum(x[k[1]], x[k[4]]), gave = sum(x[k[2]], x[k[3]]), sc = clamp((got - gave) / 14000, -3, 3);
         t.gm.rec.tradeScore = Math.round((t.gm.rec.tradeScore + sc) * 10) / 10; t.gm.rep = clamp(Math.round(t.gm.rep + sc), 0, 100);
       });
       x.judged = 1;
@@ -1291,8 +1290,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         var low = null, lv = 1e12;
         t.roster.forEach(function (p) {
           if (H.legendChase(p)) return;   // v161: his money is owed whether he stays or not, so the payroll has no say in who goes
-          var w = worth(st, t, p, { yrs: 1, own: true, payBase: -1e6 }), sunk = salOf(st, p) * yearsLeft(st, p.ct);
-          var v = w.W * 3 - sunk * 0.15 + (p.ct && p.ct.rookie ? (p.ct.ng ? 1000 + clamp((p.pot || 0) - 70, 0, 20) * 300 : 4000) : 0);
+          // v164: nor may it speak against him, as it did. Who goes is whoever brings the least over the next three seasons, and a young man is what he can become
+          var v = road(st, t.gm, p, 3).reduce(function (s, o, k) { return s + Math.exp((o - 75) / TALENT_K) * Math.pow(0.85, k); }, 0);
           if (v < lv) { lv = v; low = p; }
         });
         if (!low) break;
@@ -1561,38 +1560,57 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   // ------------------------------------------------------------------ trades
   // what a pick is worth before anyone knows where it lands: a team headed for the lottery is priced on its odds at every spot
   var LOT_FIELD = [3, 7, 4, 2], slotMemo = {}, worthMemo = {};
-  function slotWorth(k) {
-    if (slotMemo[k] != null) return slotMemo[k];
-    var o = 73.5 - k * 0.42, v = 0;
-    for (var y = 0; y < 4; y++) v += (ovrValue(projOvr(o, 20, y)) - rookieScale(k)) * Math.pow(0.88, y);
-    return (slotMemo[k] = v);
-  }
+  // v164: measured on the players those picks turned into, in the same money as everybody else in a trade (assetValue): a #1 is a franchise,
+  // the rest of the lottery is a good young player, a late first is a man for the bench
+  function slotWorth(k) { return slotMemo[k] || (slotMemo[k] = 3500 + 26000 * Math.exp(-k * k / 121) + 85000 * Math.exp(-(k - 1) / 1.5)); }
   function pickWorth(est) {
     if (worthMemo[est] != null) return worthMemo[est];
     var g = 0, n = 0; while (g < LOT_FIELD.length && est > (n += LOT_FIELD[g])) g++;
     return (worthMemo[est] = g === LOT_FIELD.length ? slotWorth(est) : lotteryOdds(LOT_FIELD)[g].reduce(function (s, p, k) { return s + p * slotWorth(k + 1); }, 0));
   }
   function pickValue(st, T, s, orig) {
-    var est = s > st.season + 1 ? 15 : clamp(31 - ctx(st, H.team(st, orig)).rank, 1, 30), v = pickWorth(est);
-    var CT = ctx(st, T);
-    return Math.max(1500, v + 6000) * (CT.strat === 'rebuild' ? 1.5 : CT.strat === 'contend' ? 0.65 : 1);
+    var est = s > st.season + 1 ? 15 : clamp(31 - ctx(st, H.team(st, orig)).rank, 1, 30), v = pickWorth(est), g = T.gm;
+    var CT = ctx(st, T), own = 1 + (u01(g.id + '|pick' + orig) * 2 - 1) * (1 - a100(g.biz)) * 0.45 - (a100(g.risk) - 0.5) * 0.3;   // v164: his own idea of what a pick is worth; a gambler wants the player now
+    return v * own * (CT.strat === 'rebuild' ? 1.3 : CT.strat === 'contend' ? 0.7 : 1);
   }
-  // what having this player is worth to team T, net of what he is paid
+  // ---- v164 (Shine: "fix trades ... gm attributes still decide how often they get fleeced"): WHAT A MAN IS WORTH IN A TRADE.
+  // It used to be the salary he deserves less the salary he gets. Nobody can deserve more than the maximum, so a superstar on a full
+  // contract was worth nothing at all, or less, and a GM gave him away for a bench player and called it even. Nobody looked at what a 21-year-old
+  // could become either. Now a man is worth what he brings: every 9 points of OVR are worth 2.7 times as much (the way the ratings win games: one
+  // great player beats two good ones), over the seasons left on his deal and the first ones of the next, along the road he is on: up to his
+  // potential or down with age. His pay is a price tag on that, not the thing itself. It reads ratings, ages and contracts only.
+  // What is different from GM to GM is what he SEES (road) and how he deals (findDeal, buildDeal):
+  //   BUSINESS  does his homework. A poor one is off by up to 4 or 5 points of OVR about a player, always the same way about the same man, calls
+  //             three or four teams instead of twenty, and is talked down
+  //   RISK      believes in the ceiling, and that he gets there. Takes a deal that is only just good enough
+  //   EGO       sells a man he can't stand for less than he is worth
+  // So a poor GM gets fleeced more often and a sharp one now and then, and nobody decides when.
+  var TALENT = 21000, TALENT_K = 9, BENCH = 5500, PAY_K = 0.7, AFTER = 2, STAYS = 0.5, GROW = [0.3, 0.3, 0.33, 0.36, 0.4, 0.45, 0.5, 0.55];
+  function talent(o) { return Math.max(0, TALENT * Math.exp((Math.min(o, 99) - 75) / TALENT_K) - BENCH); }
+  function misread(g, p) { return gmNoise(g, p) * (0.6 + (1 - a100(g.biz)) * 4); }
+  // his next seasons, as this GM sees them (g null: as they look to somebody with no stake in it). Numbers put up on one team don't all come along to
+  // the next one: a sharp GM counts less of a player's results and more of the player
+  function road(st, g, p, n) {
+    var o = ovrOf(st, p) - (isMe(p) ? st.player.eye || 0 : p.eye || 0) * (g ? 0.2 + a100(g.biz) * 0.4 : 0.6), age = ageOf(st, p), off = g ? misread(g, p) : 0, top = isMe(p) || !p.pot ? 0 : p.pot + (g ? (a100(g.risk) - 0.5) * 6 : 0), out = [];
+    for (var k = 0; k < n; k++) { out.push(o + off); age++; o = Math.min(99, o + (top && age <= 28 ? Math.max(0, top - o) * GROW[clamp(age - 21, 0, 7)] : devStep(age))); }
+    return out;
+  }
+  // what having this player is worth to team T. o.own: he is theirs (feelings come into it). o.fair: what anybody would say, for the books
   function assetValue(st, T, p, o) {
     o = o || {};
-    var c = ctOf(st, p), yl = Math.max(1, yearsLeft(st, c)), sal = c ? c.amt : MIN_SAL, own = isMe(p) ? st.player.teamId === T.id : o.own;
-    var w = worth(st, T, p, { yrs: yl, own: own, payBase: o.payBase });
-    var v = 0;
-    for (var k = 0; k < yl; k++) {
-      var f = k === 0 ? 1 : ovrValue(projOvr(ovrOf(st, p), ageOf(st, p), k)) / Math.max(1, ovrValue(ovrOf(st, p)));
-      v += (w.W * f - sal) * Math.pow(0.88, k);
-    }
-    v += w.W * 0.35 * (own || yl > 1 ? 1 : 1 + LY().lean(who(st, p)) * 0.5);   // v117: in the last year of his deal, how likely he is to stay is part of the price
-    if (own) {   // feelings about our own players (ego and business)
-      var g = T.gm, rel = relWithGM(st, p) / 100, ego = a100(g.ego), biz = a100(g.biz);
-      if (rel < -0.3) v -= Math.abs(v) * ego * (-rel) * (1 - biz * 0.5);   // wants him gone
-      if (rel > 0.3) v += Math.abs(v) * (1 - biz) * rel * 0.6;               // can't let him go
-      v += Math.abs(v) * (1 - biz) * Math.max(0, LY().lean(who(st, p))) * Math.min(1, yrsWith(st, p) / 8) * 0.5;   // v117: the ones who stayed
+    var CT = ctx(st, T), g = o.fair ? null : T.gm, c = ctOf(st, p), yl = Math.max(1, yearsLeft(st, c)), sal = c ? c.amt : MIN_SAL, own = isMe(p) ? st.player.teamId === T.id : o.own;
+    var S = o.fair ? 'middle' : CT.strat, live = st.phase !== 'offseason', now = S === 'contend' ? 1.3 : S === 'rebuild' ? (live ? 0.25 : 0.5) : live ? 0.8 : 1, keep = S === 'contend' ? 0.8 : S === 'rebuild' ? 0.97 : 0.88;
+    var tag = PAY_K + (o.fair ? 0 : 0.4 * clamp((CT.pay - budgetOf(st, T)) / 20000, 0, 1)), stays = clamp(STAYS + LY().lean(who(st, p)) * 0.2 + (own ? relWithGM(st, p) / 1000 : 0), 0.2, 0.8);
+    var F = fitOf(st, CT, p), fit = o.fair ? 1 : F.slot <= 2 ? 1.05 : F.slot <= 5 && F.gap >= 4 ? 1.1 : F.better >= 2 ? 0.82 : 1, R = road(st, g, p, yl + AFTER), v = 0, hi = 0, mx = maxFor(expOf(st, p)) * tag;
+    R.forEach(function (r, k) {
+      var t = talent(r) * fit * hype(st, p), w = (k ? 1 : now) * Math.pow(keep, k), x = k < yl ? t - sal * tag * (k ? 1 : Math.min(1, now)) / (k ? 1 : now) : Math.max(0, t - Math.min(mx, t + BENCH * tag)) * stays;
+      v += x * w; hi += (k < yl ? t : 0) * w;
+    });
+    if (own && g) {   // feelings about our own players (ego and business)
+      var rel = relWithGM(st, p) / 100, ego = a100(g.ego), biz = a100(g.biz);
+      if (rel < -0.3) v -= hi * 0.45 * ego * (-rel) * (1 - biz * 0.6);   // wants him gone
+      if (rel > 0.3) v += hi * (1 - biz) * rel * 0.3;               // can't let him go
+      v += hi * (1 - biz) * Math.max(0, LY().lean(who(st, p))) * Math.min(1, yrsWith(st, p) / 8) * 0.4;   // v117: the ones who stayed
       if (H.legendChase(p) || p.legendOf === T.id) v += 30000 * (1 - biz);
     }
     return v;
@@ -1626,7 +1644,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
   }
   // the GM looks for a deal that matches his team's situation
   function findDeal(st, A, o) {
-    var C = ctx(st, A), g = A.gm, ideas = [];
+    var C = ctx(st, A), g = A.gm, ideas = [], biz = a100(g.biz);
     var mine = rosterOf(st, A).filter(function (p) { return tradeable(st, p, o); });
     var others = st.league.teams.filter(function (t) { return t !== A && !o.busy[t.id]; });
     var budget = budgetOf(st, A);
@@ -1636,81 +1654,85 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
         rosterOf(st, B).forEach(function (y) {
           if (!tradeable(st, y, o) || ageOf(st, y) >= 34) return;
           var F2 = fitOf(st, C, y); if (F2.slot > 5 || F2.gap < 1) return;
-          ideas.push({ B: B, get: y, w: ovrOf(st, y) + F2.gap * 0.5 + gmNoise(g, y) * 2 });
+          ideas.push({ B: B, get: y, w: ovrOf(st, y) + F2.gap * 0.5 + misread(g, y) - (ctx(st, B).strat === 'rebuild' && ageOf(st, y) >= 27 ? 0 : 5) + R(st) * 3 });   // v164: he asks where he might hear a yes
         });
       });
     }
     // what to sell: rebuilding vets, salary above the budget, the player he can't stand, your trade request
     var sell = [], duck = ducks(st, A), star = C.list[0] && C.list[0].id;
     mine.forEach(function (p) {
-      var age = ageOf(st, p), rel = relWithGM(st, p), ov = ovrOf(st, p);
+      var age = ageOf(st, p), rel = relWithGM(st, p), ov = ovrOf(st, p), sal = salOf(st, p);
       if (p.req) sell.push({ p: p, why: 'request' });   // v117
       else if (C.strat === 'rebuild' && age >= 28 && ov >= 70 && yearsLeft(st, ctOf(st, p)) >= 1) sell.push({ p: p, why: 'rebuild' });
-      else if ((C.pay > budget + 8000 || C.tier >= 3 || duck) && salOf(st, p) >= (duck ? 4000 : 12000) && (p.id !== star || C.strat === 'rebuild')) sell.push({ p: p, why: 'money' });
+      // v164: a team that has to save sells the men who are not worth their money, not the ones who are worth more
+      else if ((C.pay > budget + 8000 || C.tier >= 3 || duck) && sal >= (duck ? 4000 : 8000) && p.id !== star && talent(Math.max(ov, road(st, g, p, 3)[2])) < sal * 1.25) sell.push({ p: p, why: 'money' });
       else if (rel <= -40 && g.ego >= 60) sell.push({ p: p, why: 'ego' });
       else if (isMe(p) && st.player.tradeReq && st.player.tradeReq.honor && st.player.tradeReq.tid === A.id) sell.push({ p: p, why: 'request' });
       else if (g.biz >= 70 && age >= 31 && ov >= 80 && yearsLeft(st, ctOf(st, p)) >= 2 && C.strat !== 'contend') sell.push({ p: p, why: 'sell-high' });
-      else if (C.fade * a100(g.biz) >= 0.25 && !shotOf(C, g) && age >= 30 && ov >= 74 && yearsLeft(st, ctOf(st, p)) >= 1) sell.push({ p: p, why: 'sell-high' });   // v161: an old team without a real shot starts over
+      else if (C.fade * biz >= 0.25 && !shotOf(C, g) && age >= 30 && ov >= 74 && yearsLeft(st, ctOf(st, p)) >= 1) sell.push({ p: p, why: 'sell-high' });   // v161: an old team without a real shot starts over
     });
     shuffle(st, sell);
-    sell = sell.filter(function (s) { return s.p.req; }).concat(sell.filter(function (s) { return !s.p.req; }));
+    sell = sell.filter(function (s) { return s.p.req; }).concat(sell.filter(function (s) { return !s.p.req; })).slice(0, 5);
     ideas.sort(function (a, b) { return b.w - a.w; });
-    var tries = 0;
-    // selling first when there is a reason to
-    for (var s = 0; s < sell.length && tries < 8; s++) {
-      var asked = !!sell[s].p.req, buyers = shuffle(st, others.slice()).slice(0, asked ? others.length : 10);
-      for (var b = 0; b < buyers.length && tries < (asked ? 30 : 14); b++) {
-        tries++;
-        var d = buildDeal(st, buyers[b], A, sell[s].p, o, sell[s].why);
-        if (d) return d;
-      }
+    // v164: he used to take the first offer that would do. Now he calls around, as many teams as his Business makes him call, and takes the best one
+    var calls = 3 + Math.round(biz * 17), best = null, take = function (d, gain) { if (d && (!best || d[gain] > best[gain])) best = d; };
+    for (var s = 0; s < sell.length && !best; s++) {
+      var asked = !!sell[s].p.req;
+      shuffle(st, others.slice()).slice(0, calls + (asked ? 6 : 0)).forEach(function (B) { take(buildDeal(st, B, A, sell[s].p, o, sell[s].why), 'gS'); });
     }
-    for (var k = 0; k < ideas.length && k < 10; k++) {
-      var d2 = buildDeal(st, A, ideas[k].B, ideas[k].get, o, 'upgrade');
-      if (d2) return d2;
-    }
-    return null;
+    if (!best) ideas.slice(0, 2 + Math.round(calls / 2)).forEach(function (x) { take(buildDeal(st, A, x.B, x.get, o, 'upgrade'), 'gT'); });
+    return best;
   }
-  // buyer T gets player y from seller S, sending a package back that both sides accept and the rules allow
   // v161: over a line that costs the first-round pick, and no title to show for it: he wants to be under it before the season ends
   function ducks(st, t) { var C = ctx(st, t); return C.tier >= 2 && !shotOf(C, t.gm) && C.pay > budgetOf(st, t); }
+  function picksOf(st, T, S) {
+    var out = [], s0 = st.season + (st.phase === 'offseason' ? 1 : 0);
+    [s0, s0 + 1].forEach(function (s) { var P = ensurePicks(st, s); for (var orig in P) if (P[orig] === T.id) out.push({ s: s, orig: orig, vT: pickValue(st, T, s, orig), vS: pickValue(st, S, s, orig) }); });
+    return out;
+  }
+  // buyer T gets player y from seller S, sending a package back that both sides accept and the rules allow
   function buildDeal(st, T, S, y, o, why) {
-    var sy = salOf(st, y), CT = ctx(st, T), CS = ctx(st, S);
+    var sy = salOf(st, y), CT = ctx(st, T), CS = ctx(st, S), rT = a100(T.gm.risk), rS = a100(S.gm.risk);
     var linT = Math.max(CT.pay, budgetOf(st, T) + 1500), linS = Math.max(CS.pay, budgetOf(st, S) + 1500);   // v161: no trade takes a payroll past what its GM plans for
-    var vT = assetValue(st, T, y, { own: false }), vS = assetValue(st, S, y, { own: true });
-    if (vT <= 0 && why !== 'money') return null;
-    var pool = rosterOf(st, T).filter(function (p) { return tradeable(st, p, o) && !isMe(p); });
-    // T keeps its two best unless it is rebuilding
-    var keep = CT.list.slice(0, CT.strat === 'rebuild' ? 0 : 2).map(function (x) { return x.id; });
-    pool = pool.filter(function (p) { return keep.indexOf(p.id) < 0 && p.id !== y.id; });
-    pool.forEach(function (p) { p._vT = assetValue(st, T, p, { own: true }); p._vS = assetValue(st, S, p, { own: false }); });
-    var picks = [];
-    [st.season + (st.phase === 'offseason' ? 1 : 0), st.season + (st.phase === 'offseason' ? 2 : 1)].forEach(function (s) {
-      var P = ensurePicks(st, s); for (var orig in P) if (P[orig] === T.id) picks.push({ s: s, orig: orig, vT: pickValue(st, T, s, orig), vS: pickValue(st, S, s, orig) });
+    var vT = assetValue(st, T, y, { own: false }), vS = assetValue(st, S, y, { own: true }), dump = why === 'money' && CS.pay > budgetOf(st, S);
+    if (vT <= 0 && !dump) return null;
+    if (y.req || why === 'request') vS *= 0.85;   // v117: nobody gets full price for a man who wants out
+    else if (why === 'upgrade') vS += Math.abs(vS) * 0.08;   // he was not for sale
+    // what each of them wants to come out ahead by, in his own eyes. A careful man wants more of a margin
+    var thT = 800 + (1 - rT) * 2500 + Math.max(0, vT) * (0.02 + (1 - rT) * 0.06), thS = dump ? -2500 : 800 + (1 - rS) * 2500 + Math.max(0, vS) * (0.02 + (1 - rS) * 0.06);
+    if (why === 'ego' || why === 'request') thS = Math.min(thS, 0);
+    // T keeps its two best unless it is rebuilding, or the man coming in is better than they are
+    var oy = ovrOf(st, y) + misread(T.gm, y), keep = CT.list.slice(0, CT.strat === 'rebuild' ? 0 : 2).filter(function (x) { return x.ovr > oy - 2; }).map(function (x) { return x.id; });
+    var pool = rosterOf(st, T).filter(function (p) { return tradeable(st, p, o) && !isMe(p) && p.id !== y.id && keep.indexOf(p.id) < 0; }).map(function (p) {
+      return { p: p, sal: salOf(st, p), vT: assetValue(st, T, p, { own: true }), vS: assetValue(st, S, p, { own: false }) };
     });
-    var best = null;
-    var consider = function (out, pk) {
-      var legT = tradeLegal(st, T, out, [y]), legS = tradeLegal(st, S, [y], out);
-      if (!legT.ok || !legS.ok || legT.after > linT || legS.after > linS) return;
-      var gainT = vT - out.reduce(function (s, p) { return s + p._vT; }, 0) - pk.reduce(function (s, x) { return s + x.vT; }, 0);
-      var gainS = out.reduce(function (s, p) { return s + p._vS; }, 0) + pk.reduce(function (s, x) { return s + x.vS; }, 0) - vS;
-      var thT = 1500 + (1 - a100(T.gm.risk)) * 3000, thS = 1500 + (1 - a100(S.gm.risk)) * 3000;
-      if (why === 'ego' || why === 'request') thS -= 4000 * a100(S.gm.ego) + 2000;
-      if (y.req) thS -= 3000 + sy * 0.15;   // v117: nobody gets full price for a man who wants out
-      if (why === 'money') thS -= 6000;
-      if (gainT < thT || gainS < thS) return;
-      var sc = gainT + gainS * 0.5;
-      if (!best || sc > best.sc) best = { a: T, b: S, aOut: out, bOut: [y], aPicks: pk, bPicks: [], sc: sc, why: why };
+    pool.sort(function (a, b) { return b.sal - a.sal; });
+    var picks = picksOf(st, T, S).sort(function (a, b) { return b.vS - a.vS; }).slice(0, 4), sets = [[]], best = null, wT = 0.35 + a100(T.gm.biz), wS = 0.35 + a100(S.gm.biz), i, j, k;
+    picks.forEach(function (x) { sets.slice().forEach(function (l) { sets.push(l.concat([x])); }); });
+    var packs = sets.map(function (l) { return { l: l, vT: l.reduce(function (a, x) { return a + x.vT; }, 0), vS: l.reduce(function (a, x) { return a + x.vS; }, 0) }; }), none = { l: [], vT: 0, vS: 0 };
+    var consider = function (out, back) {
+      var cT = 0, cS = 0, pay = 0; out.forEach(function (x) { cT += x.vT; cS += x.vS; pay += x.sal; });
+      var legal = null; back = back || none;
+      packs.forEach(function (pk) {
+        if (back.l.length && pk.l.length) return;
+        var gT = vT + back.vT - cT - pk.vT, gS = cS + pk.vS - vS - back.vS; if (gT < thT || gS < thS) return;
+        // where between their two limits they meet: the better businessman gets more of it
+        var sc = wT * Math.log(gT - thT + 1500) + wS * Math.log(gS - thS + 1500); if (best && sc <= best.sc) return;
+        if (legal === null) {
+          var ps = out.map(function (x) { return x.p; }), a = tradeLegal(st, T, ps, [y]), b = tradeLegal(st, S, [y], ps);
+          legal = a.ok && b.ok && a.after <= linT && b.after <= linS && (!dump || pay < sy);
+        }
+        if (legal) best = { a: T, b: S, aOut: out.map(function (x) { return x.p; }), bOut: [y], aPicks: pk.l, bPicks: back.l, sc: sc, gT: gT, gS: gS, why: why };
+      });
     };
-    pool.sort(function (a, b) { return salOf(st, b) - salOf(st, a); });
-    // under the cap with room: absorb him for a pick or a cheap player
-    if (payroll(st, T) + sy <= CAP) { consider([], []); picks.forEach(function (pk) { consider([], [pk]); }); }
-    for (var i = 0; i < pool.length; i++) {
-      consider([pool[i]], []);
-      picks.forEach(function (pk) { consider([pool[i]], [pk]); });
-      for (var j = i + 1; j < pool.length && j < i + 6; j++) { consider([pool[i], pool[j]], []); if (picks[0]) consider([pool[i], pool[j]], [picks[0]]); }
+    consider([]);
+    var big = vS > 40000;   // a star costs a package: three players, if that is what it takes
+    for (i = 0; i < pool.length; i++) {
+      consider([pool[i]]);
+      for (j = i + 1; j < pool.length; j++) { consider([pool[i], pool[j]]); if (big) for (k = j + 1; k < pool.length; k++) if (pool[k].vS > 4000) consider([pool[i], pool[j], pool[k]]); }
     }
-    pool.forEach(function (p) { delete p._vT; delete p._vS; });
+    // a contract nobody wants moves with a pick on top of it
+    if (dump && !best) picksOf(st, S, T).map(function (x) { return { l: [x], vT: x.vS, vS: x.vT }; }).forEach(function (bk) { consider([], bk); pool.forEach(function (x) { consider([x], bk); }); });
     return best;
   }
   function doTrade(st, d) {
@@ -1736,8 +1758,10 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     var aGets = nm(d.bOut).concat(pkTxt(d.bPicks, B.id)), bGets = nm(d.aOut).concat(pkTxt(d.aPicks, A.id));
     var txt = 'TRADE: The ' + A.name + ' get ' + (aGets.join(', ') || 'cap space') + '; the ' + B.name + ' get ' + (bGets.join(', ') || 'cap space');
     logMove(st, 'trade', txt, [A.id, B.id], { why: d.why });
+    var pkSum = function (l) { return Math.round(l.reduce(function (s, pk) { return s + pickWorth(clamp(31 - ctx(st, H.team(st, pk.orig)).rank, 1, 30)); }, 0)); };
     F.trades = F.trades || [];
-    F.trades.push({ s: st.season, ph: st.phase === 'offseason' ? 'off' : 'season', a: A.id, b: B.id, aGot: d.bOut.map(function (p) { return isMe(p) ? 'me' : p.id; }), aGave: d.aOut.map(function (p) { return isMe(p) ? 'me' : p.id; }), bGot: d.aOut.map(function (p) { return isMe(p) ? 'me' : p.id; }), bGave: d.bOut.map(function (p) { return isMe(p) ? 'me' : p.id; }) });
+    F.trades.push({ s: st.season, ph: st.phase === 'offseason' ? 'off' : 'season', a: A.id, b: B.id, aGot: d.bOut.map(function (p) { return isMe(p) ? 'me' : p.id; }), aGave: d.aOut.map(function (p) { return isMe(p) ? 'me' : p.id; }), bGot: d.aOut.map(function (p) { return isMe(p) ? 'me' : p.id; }), bGave: d.bOut.map(function (p) { return isMe(p) ? 'me' : p.id; }),
+      aPk: pkSum(d.aPicks), bPk: pkSum(d.bPicks) });   // v164: what the picks each of them gave up were worth
     A.gm.rec.trades++; B.gm.rec.trades++;
     var star = d.aOut.concat(d.bOut).some(function (p) { return ovrOf(st, p) >= 78 || isMe(p); });
     if (star) H.addNews(st, txt);

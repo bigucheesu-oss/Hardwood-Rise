@@ -4,7 +4,7 @@
 'use strict';
 const path = require('path'), root = path.join(__dirname, '..'), assert = require('node:assert/strict');
 const db = new Map(); global.localStorage = { getItem: k => db.get(k) || null, setItem: (k, v) => db.set(k, v), removeItem: k => db.delete(k) };
-const S = require(root + '/sim.js'); global.window = global; global.HR = { Sim: S };
+const S = require(root + '/sim.js'); global.window = global; global.HR = { Sim: S, Tend: require(root + '/tendencies.js'), College: require(root + '/college.js') };
 const SEASONS = +process.argv[2] || 3, copy = x => JSON.parse(JSON.stringify(x));
 const mk = (i) => S.newCareer({ name: 'Rule ' + i, number: 3, position: ['PG', 'SG', 'SF', 'PF', 'C'][i % 5], look: { skin: 1, hair: 'buzz', heightIn: 74 + i * 2, weightLb: 205, wingspanIn: 80 + i * 2 }, seed: 40 + i, noSave: true });
 

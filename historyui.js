@@ -12,8 +12,14 @@
     function seasons() {
       const L = q('bookSeasons') || []; if (!L.length) return none('The first champion is crowned at the end of this season.');
       const side = (t, r, w) => t ? `<div class="hy-t ${w ? 'w' : ''}">${logo(t, 'sm')}<span class="hy-nm"><b class="w">${esc(t.name)}</b><b class="a">${esc(t.abbr)}</b>${r ? `<small>${r[2] ? '#' + r[2] + '<s> ·</s> ' : ''}${r[0]}-${r[1]}</small>` : ''}</span></div>` : '<span class="hy-no">Not on file</span>';
+      const top = s => (q('seasonStories', s) || [])[0];
       return `<div class="hy-list"><div class="hy-h"><span>YEAR</span><span>CHAMPION</span><span></span><span>OPPONENT</span></div>${L.map(c => `<button class="hy-row ${c.team.id === meTid() ? 'me' : ''}" data-act="hsea" data-arg="${c.season}" aria-label="${yr(c.season)}: ${esc(c.team.name)}">
-        <i>${yr(c.season)}</i>${side(c.team, c.rec, 1)}<em>${c.sc ? c.sc.join('-') : ''}</em>${side(c.opp, c.orec)}</button>`).join('')}</div><p class="dim sm center">Tap a season for its awards, every team's record and roster, and the draft.</p>`;
+        <i>${yr(c.season)}</i>${side(c.team, c.rec, 1)}<em>${c.sc ? c.sc.join('-') : ''}</em>${side(c.opp, c.orec)}${top(c.season) ? `<span class="hy-tale">${esc(top(c.season).head)}</span>` : ''}</button>`).join('')}</div><p class="dim sm center">Tap a season for its awards, every team's record and roster, and the draft.</p>`;
+    }
+    // v164: what the league remembers about it (stories.js)
+    function stories(s) {
+      const L = q('seasonStories', s) || [];
+      return L.map(x => { const t = teamById(x.id), k = !t && known(x.id); return `<${k || t ? 'button' : 'div'} class="hy-st" ${k ? `data-act="pcid" data-arg="${esc(x.id)}"` : t ? `data-act="teamm" data-arg="${esc(x.id)}"` : ''}><b>${esc(x.head)}</b><span>${esc(x.text)}</span></${k || t ? 'button' : 'div'}>`; }).join('');
     }
     const FACE = [6, 1, 0, 7, 2, 8, 3, 4, 5];
     function roll(h) {   // one season's honour roll
@@ -22,7 +28,7 @@
     }
     function season(s) {   // the card behind a row
       const c = (q('bookSeasons') || []).find(x => x.season === +s); if (!c) return null;
-      const T = [['aw', 'AWARDS', (c.fmvp ? `<div class="hy-roll"><div><small>Finals MVP</small><p>${man(c.fmvp[0], c.fmvp[1])}</p></div></div>` : '') + (c.honors ? roll(c.honors) : '<p class="dim center">The awards of that season are not on file.</p>')], ['st', 'STANDINGS', table1(c)], ['dr', 'DRAFT', draft(c.season)]];
+      const tales = stories(c.season), T = (tales ? [['sy', 'STORY', `<div class="hy-stl">${tales}</div>`]] : []).concat([['aw', 'AWARDS', (c.fmvp ? `<div class="hy-roll"><div><small>Finals MVP</small><p>${man(c.fmvp[0], c.fmvp[1])}</p></div></div>` : '') + (c.honors ? roll(c.honors) : '<p class="dim center">The awards of that season are not on file.</p>')], ['st', 'STANDINGS', table1(c)], ['dr', 'DRAFT', draft(c.season)]]);
       return { title: yr(c.season) + ' SEASON', html: `<div class="hy-sea" style="--tc:${c.team.primary}">${logo(c.team, 'lg')}<div><small>CHAMPIONS</small><b>${esc(c.team.city + ' ' + c.team.name)}</b>
           <span>${c.rec ? `${c.rec[0]}-${c.rec[1]}` : ''}${c.sc && c.opp ? ` · beat the ${esc(c.opp.name)} ${c.sc.join('-')}` : ''}</span></div></div>
         <div class="subtabs hy-tabs" role="tablist" aria-label="Season pages">${T.map(([k, lab], i) => `<button class="btn sm ${i ? '' : 'on'}" role="tab" aria-selected="${!i}" data-act="htab" data-arg="${k}">${lab}</button>`).join('')}</div>

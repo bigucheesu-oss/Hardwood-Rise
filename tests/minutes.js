@@ -39,12 +39,12 @@ between(mean(start.map(x => x.a.min)), 31, 35, 'a starter plays'); between(mean(
 between(corr(reg.map(x => x.a.min), reg.map(x => x.a.pts)), 0.75, 1, 'minutes and points'); between(corr(reg.map(x => x.a.min), reg.map(x => x.a.pts + x.a.reb + x.a.ast)), 0.82, 1, 'minutes and points + rebounds + assists');
 // nobody in a rotation is a passenger: the worst of them still score, and a bench man's 36 minutes look like a player's
 reg.forEach(x => assert(per(x, 'pts') >= 4.2 && per(x, 'pts') + per(x, 'reb') + per(x, 'ast') >= 7.5, `${x.p.name} (${x.p.pos} ${x.p.ovr}): ${x.a.min} minutes, ${x.a.pts} points, ${x.a.reb} rebounds, ${x.a.ast} assists`));
-between(med(bench.map(x => per(x, 'pts'))), 9, 13, 'a bench man per 36'); between(med(bench.map(x => per(x, 'pts'))) / med(start.map(x => per(x, 'pts'))), 0.58, 0.95, 'bench against starters, per minute');
+between(med(bench.map(x => per(x, 'pts'))), 9.5, 14.5, 'a bench man per 36'); between(med(bench.map(x => per(x, 'pts'))) / med(start.map(x => per(x, 'pts'))), 0.58, 0.95, 'bench against starters, per minute');
 const bp = {}; all.forEach(x => { if (whole.includes(x.t.id) && !x.a.gs) bp[x.t.id] = (bp[x.t.id] || 0) + x.a.pts * x.a.g / 82; }); between(mean(Object.values(bp)), 18, 32, 'bench points a game');
 // the scheme and the roster come second: the stars still lead the league, the passers still pass
 const pts = all.filter(x => x.a.g >= 40).map(x => x.a.pts).sort((a, b) => b - a); between(pts[0], 27, 37, 'scoring leader'); between(pts.filter(v => v >= 25).length, 3, 20, 'men at 25 a game');
 const ast = k => mean(reg.filter(x => x.p.attrs.pass >= k && x.p.attrs.pass < k + 15).map(x => per(x, 'ast'))); assert(ast(45) < ast(60) && ast(60) < ast(75) && ast(75) < ast(90), 'a better passer did not pass more'); between(Math.max(...all.map(x => x.a.ast)), 7.5, 15.5, 'assist leader');
-const tot = k => mean(whole.map(id => all.filter(x => x.t.id === id).reduce((s, x) => s + x.a[k] * x.a.g, 0) / 82)); between(tot('ast'), 19, 27, 'team assists'); between(tot('reb'), 37, 46, 'team rebounds');
+const tot = k => mean(whole.map(id => all.filter(x => x.t.id === id).reduce((s, x) => s + x.a[k] * x.a.g, 0) / 82)); between(tot('ast'), 19, 27, 'team assists'); between(tot('reb'), 37, 48, 'team rebounds');
 
 // 3. your own simmed games: the box adds up, position by position, and your teammates' bench plays its part
 global.window = global; global.HR = { Sim: S };

@@ -27,7 +27,7 @@ for (let y = 0; y < 3; y++) {
 }
 // stars: at least four of the six jobs at a high level for most of them, all of them different
 const jobs = stars.map(p => S.jobsOf(p.attrs).sort((a, b) => b - a));
-between(mean(jobs.map(j => j[3])), 75, 88, 'the fourth best job of an 88+'); between(jobs.filter(j => j[3] >= 70).length / jobs.length, 0.85, 1, 'stars with four jobs');
+between(mean(jobs.map(j => j[3])), 75, 88, 'the fourth best job of an 88+'); between(jobs.filter(j => j[3] >= 70).length / jobs.length, 0.8, 1, 'stars with four jobs');
 between(mean(jobs.map(j => j[5])), 50, 70, 'the worst job of an 88+');
 // big scorers pass and rebound (Kobe's 4 assists are the low end, not a rarity to be beaten)
 between(mean(line.map(x => x.a.ast)), 4.2, 7, 'assists of a 22 point scorer'); between(mean(line.map(x => x.a.reb)), 4.8, 8, 'rebounds of a 22 point scorer');

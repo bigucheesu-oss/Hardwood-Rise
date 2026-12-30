@@ -13,7 +13,7 @@ P.forEach(r => assert(Math.abs(r.reduce((a, b) => a + b, 0) - 1) < 1e-9));
 for (let k = 0; k < 16; k++) assert(Math.abs(N.reduce((s, n, g) => s + n * P[g][k], 0) - 1) < 1e-9);
 assert(P[0].slice(12).every(x => x === 0), 'the worst teams stop at 12');
 for (let e = 1; e < 30; e++) assert(F._pickWorth(e) > 0);
-assert(F._pickWorth(7) > F._pickWorth(22) && F._pickWorth(2) < F._pickWorth(17) * 1.2, 'losing on purpose buys nothing');
+assert(F._pickWorth(7) > F._pickWorth(22) && F._pickWorth(2) < F._pickWorth(7), 'losing on purpose buys nothing');
 
 let st = S.cmNew({ seed: SEED }), last = null, before = null, traded = 0, apron = 0, repeats = 0; const ones = new Set();
 const play = () => { for (let i = 0; i < 400 && st.phase !== 'offseason'; i++) S.cmNight(st, { noSave: true, autoEnd: true }); assert.equal(st.phase, 'offseason'); };
