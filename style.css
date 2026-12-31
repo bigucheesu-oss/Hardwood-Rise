@@ -1218,8 +1218,11 @@ body.building .cr-tag .ct-arch { display: none; }
 .fh-titles > b { font: 18px/1 var(--hd); color: var(--gold); }
 .fh-titles > span { font: 14px/1 var(--bd); color: var(--ink); }
 .fh-titles em { font: 600 14px var(--bd); color: var(--dim); }
-.fh-yrs { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
-.fh-yrs i { font: 13px/1 var(--bd); font-style: normal; color: var(--night); background: var(--gold); padding: 4px 4px 3px; border: 2px solid var(--deep); }
+.fh-yrs { display: flex; flex-wrap: wrap; gap: 7px 6px; width: 100%; }
+.fh-yr { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 48px; min-height: 40px; padding: 2px 10px 0; font: 17px/1 var(--bd); color: var(--night); background: var(--gold); border: 2px solid var(--deep); box-shadow: 0 3px 0 var(--deep); cursor: pointer; }
+.fh-yr:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--deep); }
+.fh-yr .chev { width: 6px; height: 6px; margin-top: -2px; border-top: 2px solid var(--night); border-right: 2px solid var(--night); transform: rotate(45deg); }
+.fh-tip { width: 100%; font: 600 14px/1.2 var(--bd); color: var(--dim); }
 .fh-leg, .fh-row { display: flex; gap: 10px; align-items: center; padding: 10px; background: radial-gradient(ellipse 80% 120% at 0% 50%, rgba(255, 210, 63, .2), transparent 70%), var(--deep); border: 2px solid var(--gold); }
 .fh-row { width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; margin-bottom: 10px; }
 .fh-lid { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }

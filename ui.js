@@ -919,7 +919,7 @@ window.HR = window.HR || {};
         ${W ? `<div class="fh-watch"><small>LEGEND WATCH</small><span><b>${esc(W.isMe ? 'YOU' : W.name)}</b> · ${W.yrs}/${R.years} seasons · ${W.as}× All-Star · ${W.rings} title${W.rings === 1 ? '' : 's'}</span></div>` : ''}</div>`;
     }
     return `<div class="card fhist" style="--tc:${t.primary}"><small class="co-lab">${ico('trophy', 'sm')} FRANCHISE HISTORY</small>
-      <div class="fh-titles"><b>${titles.length}</b><span>${titles.length === 1 ? 'TITLE' : 'TITLES'}</span>${titles.length ? `<div class="fh-yrs">${titles.slice(-12).map(s => `<i>${yr(s)}</i>`).join('')}${titles.length > 12 ? '<i>…</i>' : ''}</div>` : '<em>No banners yet</em>'}</div>
+      <div class="fh-titles"><b>${titles.length}</b><span>${titles.length === 1 ? 'TITLE' : 'TITLES'}</span>${titles.length ? `<div class="fh-yrs">${titles.map(s => `<button class="fh-yr" data-act="hros" data-arg="${s}:${esc(t.id)}" aria-label="${yr(s)} championship roster">${yr(s)}<i class="chev"></i></button>`).join('')}</div><small class="fh-tip">Tap a title for the roster that won it.</small>` : '<em>No banners yet</em>'}</div>
       ${leg}</div>`;
   }
   function openTeam(id) {
