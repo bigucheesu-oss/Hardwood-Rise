@@ -5973,7 +5973,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       seasonAvg: seasonAvg, myHonors: myHonors, legendChase: legendChase, makeCoach: makeCoach, POSITIONS: POSITIONS, ageLeague: ageLeague,
       findAny: findAny, splitSeason: splitSeason, fitNumber: fitNumber, genFringe: genFringe, leaveLeague: leaveLeague });
     var Co = ColMod();   // v103
-    if (Co) Co.bind({ findAny: findAny, posStars: posStars, posLack: posLack, POS_AT: POS_AT, genProspect: genProspect, roundOut: roundOut, growTo: growTo, ovrFor: ovrFor, setArch: setArch, makeTraits: makeTraits, addNews: addNews, yearOf: yearOf, fmtHeight: fmtHeight, LAST: LAST,
+    if (Co) Co.bind({ findAny: findAny, posStars: posStars, posLack: posLack, POS_AT: POS_AT, genProspect: genProspect, roundOut: roundOut, growTo: growTo, ovrFor: ovrFor, setArch: setArch, makeTraits: makeTraits, addNews: addNews, yearOf: yearOf, fmtHeight: fmtHeight, leaveLeague: leaveLeague, LAST: LAST,
       names: function (st) { return (st.league._names = st.league._names || buildNameSet(st)); },
       agePro: function (st, p) { agePlayer(st, { name: '', roster: [] }, p, null); } });
   })();

@@ -1269,10 +1269,10 @@
   function trim(C) { var ids = Object.keys(C.ar); if (ids.length <= 700) return; ids.sort(function (a, b) { return C.ar[a].w - C.ar[b].w; }).slice(0, ids.length - 660).forEach(function (id) { delete C.ar[id]; }); }
   // called when a pro leaves the league (hall.js): his college story stays in the archive
   function proLeft(st, p, why) {
-    var C = st.col, bk = C && bookFind(C, p.id); if (bk) bk.e[7] = [p.yrs || 0, p.as || 0, p.mvp || 0, p.rings || 0];
+    var C = st.col, bk = C && bookFind(C, p.id); if (bk) bk.e[7] = [seasons(p), p.as || 0, p.mvp || 0, p.rings || 0];
     if (!C || !p.col || why === 'overseas' && canReturn(p)) return;
     var hon = (p.as || 0) + (p.mvp || 0) * 6 + (p.alg || 0) * 2 + (p.rings || 0) * 0.7, w = fame({ aw: p.col.aw }) + Math.min(12, hon) + (p.yrs || 0) * 0.15; if (w < 1.6) return;
-    C.ar[p.id] = { n: p.name, p: p.pos, c: p.col, w: r1(w), no: p.number, pro: [p.yrs || 0, p.as || 0, p.mvp || 0, p.rings || 0, st.season] }; trim(C);
+    C.ar[p.id] = { n: p.name, p: p.pos, c: p.col, w: r1(w), no: p.number, pro: proLine(p, st.season).concat(why === 'overseas' && (p.age || 25) < 33 ? [1] : []) }; trim(C);
     var u = lastSchool(p.col); if (u >= 0 && hon >= 14 && C.sc[u].re.length < 30 && !C.sc[u].re.some(function (r) { return r[0] === p.id; })) { C.sc[u].re.push([p.id, p.name, p.number, st.season]); news(st, C, 'RETIRED NUMBER: ' + L_(u).name + ' honors ' + p.name + ' after a legendary pro career.', { k: 'legacy', id: p.id, u: u }); }
   }
   // v153: a Hall of Famer's college years are never cleared out of the archive (hall.js calls this when he is inducted)
@@ -1280,7 +1280,9 @@
     var C = st.col; if (!C) return; var A = C.ar[p.id]; if (!A) { if (!p.col) return; A = C.ar[p.id] = { n: p.name, p: p.pos, c: p.col, no: p.number, pro: proLine(p, st.season) }; }
     A.w = Math.max(A.w || 0, 99);
   }
-  function proLine(p, out) { return [p.yrs || 0, p.as || 0, p.mvp || 0, p.rings || 0, out]; }
+  // v168: every season he played, not only the ones with his last team (p.yrs starts over when he moves)
+  function seasons(p) { return Math.max(p.exp || 0, p.yrs || 0); }
+  function proLine(p, out) { return [seasons(p), p.as || 0, p.mvp || 0, p.rings || 0, out]; }
   // Greats who retired before this save had college basketball, or whose college years were cleared out: once, each gets one that fits the
   // player he was, the way the pros who were already here did (past). No league dice.
   var TILT = { PG: { pass: 6, dribble: 6, three: 3, reb: -14, intD: -12, block: -16, inside: -10 }, SG: { three: 5, mid: 4, reb: -10, block: -12 }, SF: { block: -6 }, PF: { reb: 7, intD: 5, inside: 5, pass: -8, three: -6 }, C: { reb: 12, intD: 9, block: 9, inside: 8, three: -20, pass: -10, dribble: -14 } };
@@ -1297,16 +1299,21 @@
     });
     trim(C);
   }
-  // undrafted and unsigned: up to three summers of trying again
-  function canReturn(p) { return p.undrafted && (p.exp || 0) < 1 && (p.age || 25) <= 25 && (p.tries || 0) < 3; }
+  // young and unsigned: up to three summers of trying again. v168: drafted or not, and whether he has played here yet or not. Nobody that age retires
+  var ABROAD = 60;
+  function canReturn(p) { return (p.age || 25) <= 25 && (p.tries || 0) < 3; }
   function overseas(st, p) {   // the front office sends the unsigned ones here; they keep playing somewhere
     var C = st.col; if (!C || !canReturn(p)) return false;
-    p.tries = (p.tries || 0) + 1; C.ov = (C.ov || []).concat([p]).sort(function (a, b) { return b.ovr - a.ovr; }).slice(0, 26); return true;
+    p.tries = (p.tries || 0) + 1; C.ov = (C.ov || []).concat([p]).sort(function (a, b) { return hope(b) - hope(a); }); C.ov.splice(ABROAD).forEach(function (q) { settle(st, q); }); return true;
   }
+  function hope(p) { return p.ovr + Math.max(0, (p.pot || p.ovr) - p.ovr) * 0.4; }   // what he is, and some of what he could still be
+  function settle(st, p) { p.tries = 3; if (H.leaveLeague) H.leaveLeague(st, p, null, 'overseas'); else proLeft(st, p, 'overseas'); }   // he stays over there for good
   function comeBack(st) {   // next summer: a year older, and the good ones get another look
     var C = st.col; if (!C || !C.ov) return [];
     var L = C.ov; C.ov = []; L.forEach(function (p) { H.agePro(st, p); });
-    return L.filter(function (p) { return p.ovr >= 60; }).sort(function (a, b) { return b.ovr - a.ovr; }).slice(0, 12);
+    var back = L.filter(function (p) { return p.ovr >= 60; }).sort(function (a, b) { return b.ovr - a.ovr; }).slice(0, 12);
+    L.forEach(function (p) { if (back.indexOf(p) < 0 && !overseas(st, p)) settle(st, p); });   // v168: the others play another year over there, or stay
+    return back;
   }
 
   // programs change slowly: winning, recruiting and the pros they produce pull a school up; losing lets it slide
@@ -1430,7 +1437,7 @@
     P.forEach(function (p) { p.col.L.forEach(function (l) { var s2 = C.sc[l[1]]; REC.forEach(function (R) { var v = r1(l[R[2]] / l[3]); [s2.rec, C.rec].forEach(function (T, i) { if (!T[R[0]] || v > T[R[0]][0]) T[R[0]] = [v, p.name, p.id, l[0]].concat(i ? [l[1]] : []); }); }); }); });
   }
 
-  var College = { D: D, favOf: favOf, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, prospects: prospects, drafted: drafted, bookDraft: bookDraft, honor: honor, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, past: function (st, p) { var C = st.col; if (!C) return null; p.col = past(st, C, p); return report(st, p); },
+  var College = { D: D, favOf: favOf, bind: bind, ensure: ensure, tick: tick, draftClass: draftClass, prospects: prospects, drafted: drafted, bookDraft: bookDraft, honor: honor, newYear: newYear, proLeft: proLeft, overseas: overseas, comeBack: comeBack, abroad: function (st, id) { return !!(st.col && st.col.ov || []).some(function (p) { return p.id === id; }); }, past: function (st, p) { var C = st.col; if (!C) return null; p.col = past(st, C, p); return report(st, p); },
     STEPS: STEPS, REG: REG, CT: CT, CLS: CLS, CLS_S: CLS_S, NT_NAMES: NT_NAMES, REGIONS: REGIONS, AWARD: AWARD, WHY_TR: WHY_TR, REC: REC, STYLES: STYLES, KEYS: KEYS, PI: PI, LN: LN,
     GAME_MIN: GAME_MIN, OT_MIN: OT_MIN,
     _: { knownFor: knownFor, rosters: rosters, lineup: lineup, boxMins: boxMins, index: index, rankOf: rankOf, ranks: ranks, standings: standings, scout: scout, board: board, mates: mates, tier: tier, titles: titles, tot: tot, lineObj: lineObj, lineOf: lineOf, dec: dec, enc: enc, encLook: encLook, decLook: decLook, town: town, name: name, starTxt: starTxt, fmtK: fmtK, form: form, rate: rate,

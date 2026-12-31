@@ -138,11 +138,11 @@
     if (k && k.lv !== undefined && !k.f) k = null;
     var pro = null, T = null; st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { if (p.id === id) { pro = p; T = t; } }); });
     if (!pro && st.fo) (st.fo.pool || []).concat(st.fo.adds || [], C.ov || []).forEach(function (p) { if (p.id === id) pro = p; });
-    if (pro) return { id: id, kind: 'pro', name: pro.name, pos: pro.pos, no: pro.number, look: pro.look, age: pro.age, p: pro, team: T, col: pro.col || null, u: X.lastSchool(pro.col), draft: pro.draft || null, origin: pro.origin };
+    if (pro) return { id: id, kind: 'pro', name: pro.name, pos: pro.pos, no: pro.number, look: pro.look, age: pro.age, p: pro, team: T, col: pro.col || null, u: X.lastSchool(pro.col), draft: pro.draft || null, origin: pro.origin, abroad: !T && Co.abroad(st, id) };
     if (k) return { id: id, kind: k.y ? 'col' : 'hs', name: X.name(k), pos: k.p, no: k.no, look: X.decLook(k.lk), age: k.a, k: k, col: X.colOf(C, k, true), u: k.y ? k.u : k.cm != null ? k.cm : -1, origin: k.og };
     var A = C.ar[id], R = (st.league.ret || []).filter(function (r) { return r.id === id; })[0];
     var B = A && X.bookFind(C, id);
-    if (A) return { id: id, kind: 'old', draft: B ? { s: B.s, pick: B.e[0], team: B.e[4] } : null, name: A.n, pos: A.p, no: A.no, look: R ? R.look : A.lk ? X.decLook(A.lk) : null, col: A.c, u: X.lastSchool(A.c), pro: A.pro || null, ret: R || null };
+    if (A) return { id: id, kind: 'old', draft: B ? { s: B.s, pick: B.e[0], team: B.e[4] } : null, name: A.n, pos: A.p, no: A.no, look: R ? R.look : A.lk ? X.decLook(A.lk) : null, col: A.c, u: X.lastSchool(A.c), pro: A.pro || null, ret: R || null, abroad: wentAbroad(st, id, A.pro, R) };
     return null;
   }
   function lines(col) {
@@ -153,6 +153,12 @@
     var by = {}, order = ['NC', 'POY', 'TMVP', 'DPOY', 'FOY', 'AA1', 'AA2', 'FF']; (col && col.aw || []).forEach(function (a) { (by[a[1]] = by[a[1]] || []).push(a[0]); });
     return order.filter(function (c) { return by[c]; }).map(function (c) { var y = by[c]; return { c: c, n: y.length, name: c === 'FF' ? 'Final Four' : Co.AWARD[c], years: y.map(year) }; });
   }
+  // v168: a young player nobody signed did not retire, he plays overseas. pro = [seasons, All-Stars, MVPs, titles, the season he left, 1 = overseas]
+  function wentAbroad(st, id, pro, ret) {
+    if (!pro) return false; if (pro[5]) return true; if (ret) return ret.why === 'overseas' && (ret.age || 25) < 33;
+    var B = X.bookFind(st.col, id); return !!B && pro[4] - B.s <= 5;   // left before v168, soon after his draft
+  }
+  function ns(n) { return n + ' season' + (n === 1 ? '' : 's'); }
   // his story so far, one line per chapter
   function timeline(st, P) {
     var C = st.col, c = P.col, o = []; if (!c) return o;
@@ -174,7 +180,7 @@
     honours(c).forEach(function (h) { h.years.forEach(function (y) { add(y - 2026, h.c === 'NC' ? 'Won the national championship.' : h.c === 'FF' ? 'Reached the Final Four.' : h.name + '.'); }); });
     night();
     if (c.lp) add(c.lp[0] + 0.7, 'Made the leap. The scouts had him wrong: his potential went from ' + c.lp[1] + ' to ' + c.lp[2] + '.');   // v155
-    if (P.pro) add(P.pro[4] + 0.6, 'Left the pros after ' + P.pro[0] + ' seasons' + (P.pro[1] ? ', ' + P.pro[1] + '× All-Star' : '') + (P.pro[2] ? ', ' + P.pro[2] + '× MVP' : '') + (P.pro[3] ? ', ' + P.pro[3] + ' title' + (P.pro[3] > 1 ? 's' : '') : '') + '.');
+    if (P.pro) add(P.pro[4] + 0.6, (P.abroad ? P.pro[0] ? 'Went overseas after ' + ns(P.pro[0]) : 'Went overseas before his first season' : 'Left the pros after ' + ns(P.pro[0])) + (P.pro[1] ? ', ' + P.pro[1] + '× All-Star' : '') + (P.pro[2] ? ', ' + P.pro[2] + '× MVP' : '') + (P.pro[3] ? ', ' + P.pro[3] + ' title' + (P.pro[3] > 1 ? 's' : '') : '') + '.');
     return o.map(function (x, i) { x.i = i; return x; }).sort(function (a, b) { return (a.s == null ? -99 : a.s) - (b.s == null ? -99 : b.s) || a.i - b.i; });
   }
   // v152: one draft class, years later: who was called where, and what became of them. und = still in the league without being picked
@@ -182,7 +188,7 @@
     var C = st.col, live = {}, mine = X.myPick(st, s), und = [];
     X.everyPro(st, C).forEach(function (p) { live[p.id] = { p: p, team: null }; if (p.draft && p.draft.s === s && !p.draft.pick) und.push(p); });
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { if (live[p.id]) live[p.id].team = t; }); });
-    var picks = (C.dc && C.dc[s] || []).map(function (e) { var x = live[e[1]]; return { pick: e[0], id: e[1], name: x ? x.p.name : e[2], pos: x ? x.p.pos : e[3], tid: e[4], u: e[5], s2: e[6], p: x ? x.p : null, team: x ? x.team : null, end: x ? null : e[7] || [] }; });
+    var picks = (C.dc && C.dc[s] || []).map(function (e) { var x = live[e[1]]; return { pick: e[0], id: e[1], name: x ? x.p.name : e[2], pos: x ? x.p.pos : e[3], tid: e[4], u: e[5], s2: e[6], p: x ? x.p : null, team: x ? x.team : null, abroad: !!x && !x.team && Co.abroad(st, e[1]), end: x ? null : e[7] || [] }; });
     if (mine) picks.push({ pick: mine, id: 'me', me: 1, name: st.player.name, pos: st.player.position, tid: st.player.draft.teamId, u: -1, s2: null });
     picks.sort(function (a, b) { return a.pick - b.pick; });
     return { s: s, picks: picks, part: picks.some(function (x, i) { return x.pick !== i + 1; }) || picks.length < 31,
@@ -231,7 +237,7 @@
     var went = function (c) { return c && (c.L || []).some(function (l) { return l[1] === u; }); };
     if (me === L_(u).name) o.push({ id: 'me', name: st.player.name, pos: st.player.position, v: 1e4, x: 'YOU', act: 1 });
     st.league.teams.forEach(function (t) { t.roster.forEach(function (p) { if (went(p.col)) { seen[p.id] = 1; o.push({ id: p.id, name: p.name, pos: p.pos, v: (p.as || 0) * 8 + (p.mvp || 0) * 20 + p.ovr, x: t.abbr + (p.as ? ' · ' + p.as + '× All-Star' : ''), act: 1 }); } }); });
-    Object.keys(C.ar).forEach(function (id) { var a = C.ar[id]; if (a.pro && went(a.c) && !seen[id]) o.push({ id: id, name: a.n, pos: a.p, v: a.pro[1] * 8 + a.pro[2] * 20 + 62, x: 'Retired · ' + a.pro[0] + ' seasons' + (a.pro[1] ? ' · ' + a.pro[1] + '× All-Star' : ''), act: 0 }); });
+    Object.keys(C.ar).forEach(function (id) { var a = C.ar[id]; if (a.pro && went(a.c) && !seen[id]) o.push({ id: id, name: a.n, pos: a.p, v: a.pro[1] * 8 + a.pro[2] * 20 + 62, x: (wentAbroad(st, id, a.pro, (st.league.ret || []).filter(function (r) { return r.id === id; })[0]) ? 'Overseas · ' : 'Retired · ') + ns(a.pro[0]) + (a.pro[1] ? ' · ' + a.pro[1] + '× All-Star' : ''), act: 0 }); });
     return o.sort(function (a, b) { return b.v - a.v; });
   }
   function oldTitles(u) {   // the banners from before this world's records begin

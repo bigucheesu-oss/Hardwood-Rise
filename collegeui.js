@@ -241,7 +241,7 @@
   function person(id) {
     const s = st(), c = C(), Q = St.person(s, id); if (!Q) return none('That player has left the record books.');
     const col = Q.col, k = Q.k, u = Q.u, cl = u >= 0 ? L(u) : null, look = Q.look || { skin: 2, hair: 'buzz', hairColor: '#1a1a1a', heightIn: 78, weightLb: 210, wingspanIn: 82 }, hs = col && col.hs >= 0 ? D.HIGH[col.hs] : null;
-    const sub = Q.kind === 'hs' ? `High school senior · ${Q.pos}` : Q.kind === 'col' ? `#${Q.no} · ${Q.pos} · ${Co.CLS[k.y]}` : Q.kind === 'pro' ? `${Q.pos} · ${Q.team ? esc(Q.team.city + ' ' + Q.team.name) : 'Free agent'}` : `${Q.pos}${Q.pro ? ' · Retired from the pros' : ' · College legend'}`;
+    const sub = Q.kind === 'hs' ? `High school senior · ${Q.pos}` : Q.kind === 'col' ? `#${Q.no} · ${Q.pos} · ${Co.CLS[k.y]}` : Q.kind === 'pro' ? `${Q.pos} · ${Q.team ? esc(Q.team.city + ' ' + Q.team.name) : Q.abroad ? 'Playing overseas' : 'Free agent'}` : `${Q.pos}${Q.abroad ? ' · Playing overseas' : Q.pro ? ' · Retired from the pros' : ' · College legend'}`;
     const r = k && k.y ? St.row(s, k) : null, strip = r && r.gp ? `<div class="st-strip"><div class="st-sh"><span>${St.yr(c.s)} SEASON</span><small>${r.gp} GP · ${Co.GAME_MIN}-MIN GAMES</small></div><div class="st-cells">${[['PPG', r.pts], ['RPG', r.reb], ['APG', r.ast], ['FG%', r.fg], ['3P%', r.tp], ['MPG', r.min]].map(x => `<div><b>${f1(x[1])}</b><small>${x[0]}</small></div>`).join('')}</div></div>` : '';
     const pick = k && k.y ? (c.mock || []).indexOf(k.id) : -1, dr = k && k.y && (pick >= 0 || k.s2 >= 7) ? St.draftReport(s, k) : null, dc = k && (c.dec || []).filter(d => d[0] === k.id)[0];
     const pg = k && k.y && k.S ? St.progress(s, k) : [], hl = col && col.hl, ho = col ? St.honours(col) : [], tie = St.ties(s, Q), tl = St.timeline(s, Q), lean = k && !k.y && k.cm == null ? St.leaning(s, k) : null;
@@ -269,7 +269,7 @@
     const row = x => {
       const by = U.teamById(x.tid), Q = x.me ? null : x.p ? { look: x.p.look } : St.person(st(), x.id), me = st().player, now = x.me ? U.teamById(me.teamId) : x.team, look = x.me ? me.look : Q && Q.look, no = x.me ? me.number : x.p ? x.p.number : Q && Q.no;
       const h = x.p ? fame([0, x.p.as || 0, x.p.mvp || 0, x.p.rings || 0]) : x.end ? fame(x.end) : '', n = x.end && x.end[0];
-      const right = x.me ? `<b>YOU</b><small>${now ? esc(now.abbr) : ''}</small>` : x.p ? `<b>${x.p.ovr}</b><small>${x.team ? 'OVR · ' + esc(x.team.abbr) : 'FREE AGENT'}</small>` : `<small>OUT OF THE LEAGUE</small>${n ? `<small>${n} season${n === 1 ? '' : 's'}</small>` : ''}`;
+      const right = x.me ? `<b>YOU</b><small>${now ? esc(now.abbr) : ''}</small>` : x.p ? `<b>${x.p.ovr}</b><small>${x.team ? 'OVR · ' + esc(x.team.abbr) : x.abroad ? 'OVERSEAS' : 'FREE AGENT'}</small>` : `<small>OUT OF THE LEAGUE</small>${n ? `<small>${n} season${n === 1 ? '' : 's'}</small>` : ''}`;
       return `<button class="cg-p cg-dcr ${x.id === from ? 'on' : ''}" ${act ? (x.me || Q ? `data-act="pcid" data-arg="${esc(x.id)}"` : 'disabled') : x.me ? 'data-cg="me"' : Q ? `data-cg="person:${esc(x.id)}"` : 'disabled'}><span class="cg-n">${x.pick || '–'}</span>${by ? U.logo(by, 'sm') : ''}${look ? U.pfImg(look, U.kitOf(now || by || team(0), no), 'sm') : '<span class="pf sm"></span>'}
         <span class="cg-pm"><b>${esc(x.name)}</b><small>${logo(x.u, 'xs')}${x.u >= 0 ? esc(L(x.u).short) + ' · ' : ''}${esc(x.pos)}</small>${h ? `<em>${h}</em>` : ''}</span><span class="cg-pv">${right}</span></button>`;
     };

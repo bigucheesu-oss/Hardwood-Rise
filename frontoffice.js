@@ -1267,6 +1267,9 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     });
   }
   // roster minimums: the best leftovers on minimum deals, then (rarely) a call-up; roster maximums: waive the least useful
+  // v168 (Shine: "players are retiring as soon as they get drafted"): nobody is cut the summer he is drafted, and a first-round pick gets two
+  // seasons to show something. The 16th man goes instead, whoever he is
+  function newPick(st, p) { var d = p.draft; return !!(d && d.pick && d.s != null && p.ct && p.ct.rookie && st.season - d.s < (d.pick <= DRAFT_N ? 2 : 1)); }
   function fillRosters(st) {
     var F = fo(st);
     st.league.teams.forEach(function (t) {
@@ -1287,8 +1290,8 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
       }
       guard = 0;
       while (rosterN(st, t) > ROSTER_MAX && guard++ < 6) {
-        var low = null, lv = 1e12;
-        t.roster.forEach(function (p) {
+        var low = null, lv = 1e12, open = t.roster.filter(function (p) { return !newPick(st, p); });
+        (open.length ? open : t.roster).forEach(function (p) {
           if (H.legendChase(p)) return;   // v161: his money is owed whether he stays or not, so the payroll has no say in who goes
           // v164: nor may it speak against him, as it did. Who goes is whoever brings the least over the next three seasons, and a young man is what he can become
           var v = road(st, t.gm, p, 3).reduce(function (s, o, k) { return s + Math.exp((o - 75) / TALENT_K) * Math.pow(0.85, k); }, 0);
