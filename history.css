@@ -85,3 +85,4 @@ button.rn-ban { cursor: pointer; }
 .hy-str > i { font: normal 16px/1 var(--bd); color: var(--dim); min-width: 18px; text-align: right; } .hy-str > em { font: normal 19px/1 var(--bd); color: var(--gold); white-space: nowrap; }
 .hy-str .logo, .hy-ro .ovrb { flex: none; } .hy-str small.ch { color: var(--gold); } .hy-ro:disabled { cursor: default; }
 .hy-tab .cg-p { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 60px; padding: 7px 4px; border: 0; border-bottom: 2px solid var(--deep); background: none; font: 17px/1.3 var(--bd); color: var(--ink); text-align: left; cursor: pointer; }
+@media (max-width: 374px) { .subtabs.hy-tabs { gap: 4px; } .hy-tabs .btn { font-size: 12px; letter-spacing: 0; padding-left: 1px; padding-right: 1px; } }   /* v167: five tabs on a small phone */

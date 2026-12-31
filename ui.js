@@ -1186,7 +1186,7 @@ window.HR = window.HR || {};
   // in-page modal: resolves with the pressed button's value (null on backdrop tap when cancellable)
   function modal(opts) {
     return new Promise(res => {
-      const bg = document.createElement('div'); bg.className = 'modal-bg';
+      const bg = document.createElement('div'); bg.className = 'modal-bg' + (opts.bg ? ' ' + opts.bg : '');
       bg.innerHTML = `<div class="modal ${opts.cls || ''}">${opts.title ? `<div class="m-title">${esc(opts.title)}</div>` : ''}
         <div class="m-scroll">${opts.html || `<div class="m-body">${esc(opts.body || '')}</div>`}</div>
         <div class="m-btns">${(opts.buttons || [{ label: 'OK', value: true, cls: 'gold' }]).map((b, i) =>
@@ -3158,12 +3158,12 @@ window.HR = window.HR || {};
   }
   function homeHTML() {
     const ng = sim('nextGame', state), my = myTeam(), R = records();
-    if (Sim().seasonReady(state)) return '<div class="card center hb-done"><div class="h">THE SEASON IS OVER</div><p class="dim">Press END to see how it all finished.</p></div>';
+    if (Sim().seasonReady(state)) return '<div class="card center hb-done"><div class="h">THE SEASON IS OVER</div><p class="dim">Press END to see how it all finished.</p></div>' + bracketBtn();
     if (ng && asDue()) return asCard();   // v65: the All-Star break: the weekend comes before the next game
-    if (!ng) return `<div class="card center hb-done"><div class="h">SEASON COMPLETE</div><p class="dim">No games left on the schedule. Press NEXT for the offseason.</p></div>`;
+    if (!ng) return `<div class="card center hb-done"><div class="h">SEASON COMPLETE</div><p class="dim">No games left on the schedule. Press NEXT for the offseason.</p></div>${bracketBtn()}`;
     if (offOn()) {   // v46: an off day
       let od = ''; try { od = ODm().todayHTML(); } catch (e) { console.error('offday', e); }
-      if (od) return noticeHTML() + od.replace('</button>', '</button>' + weekStrip());
+      if (od) return noticeHTML() + od.replace('</button>', '</button>' + weekStrip() + bracketBtn());
     }
     const opp = teamById(ng.opp) || {}, side = (t, cls) => `<span class="gc-t ${cls}">${logo(t)}<span><b>${esc(t.abbr)}</b><small>${rec(R, t)}</small></span></span>`;
     return `${noticeHTML()}
@@ -3171,7 +3171,7 @@ window.HR = window.HR || {};
       <button class="gamecard" data-act="pg" data-arg="today:next" aria-label="The next game" style="--ca:${esc(my.primary || '#3d3870')};--cb:${esc(opp.primary || '#3d3870')}">
         <span class="gc-row">${side(my, 'me')}<i class="gc-vs">${ng.home ? 'VS' : 'AT'}</i>${side(opp, 'r')}</span>
       </button>
-      ${weekStrip()}
+      ${weekStrip()}${bracketBtn()}
       <div class="row2 day-acts"><button class="btn teal" data-act="train">${ico('up')}<span>TRAIN</span><small>-20${ico('energy', 'sm')}</small></button>
         <button class="btn" data-act="rest">${ico('calendar')}<span>REST</span><small>+60${ico('energy', 'sm')}</small></button></div>`;
   }
@@ -3321,10 +3321,10 @@ window.HR = window.HR || {};
   let hyUI = null;
   const HY = () => hyUI || (hyUI = window.HR.HistoryUI.make({ esc, logo, ico, glyph, pfImg, bodyImg, kitOf, yr, none, subPages, isCm, teamById, q: (fn, ...a) => simQ(fn, state, ...a),
     meTid: () => isCm() ? null : meTid(), rolls: () => state.player.career.seasons.filter(e => e.honors),
-    ovrBox, draftClass: s => Cg() && !(s === state.season && !((state.col || {}).dc || {})[s]) ? Cg().classOf(s) : '', lookOf: id => { const S = Cg() && state.col && window.HR.CollegeStory.person(state, id); return S ? S.look : null; },
+    ovrBox, tree: treeHTML, draftClass: s => Cg() && !(s === state.season && !((state.col || {}).dc || {})[s]) ? Cg().classOf(s) : '', lookOf: id => { const S = Cg() && state.col && window.HR.CollegeStory.person(state, id); return S ? S.look : null; },
     known: id => id === 'me' ? !isCm() : !!(simQ('findPlayer', state, id) || (simQ('findRetired', state, id) || {}).hof || (state.col && state.col.ar && state.col.ar[id])) }));
   function openSeason(s) {
-    const o = HY().season(s); if (o) modal({ title: o.title, cls: 'om', buttons: [{ label: 'CLOSE', value: true }], html: o.html });
+    const o = HY().season(s); if (o) modal({ title: o.title, cls: 'om', bg: 'wide', buttons: [{ label: 'CLOSE', value: true }], html: o.html });   // v167: room for the bracket
   }
   function openPastTeam(a) {   // v160: a team as it was at the end of a season
     const i = a.indexOf(':'), o = HY().roster(+a.slice(0, i), a.slice(i + 1)); if (o) modal({ title: o.title, cls: 'om', buttons: [{ label: 'BACK', value: true }], html: o.html });
@@ -3422,7 +3422,7 @@ window.HR = window.HR || {};
   // on a page of its own: one conference at a time, with the Finals under both
   function bracketPages(PV) {
     const me = PV.conf, C = Object.keys(PV.confs).filter(c => PV.confs[c]).sort((x, y) => (y === me) - (x === me));
-    return subPages('po', C.map(c => [c.toLowerCase(), c.toUpperCase(), bracketHTML(PV, c)]));
+    return subPages('po', [['all', 'BRACKET', treeHTML(PV) + '<p class="dim sm center">Tap a series for its games.</p>']].concat(C.map(c => [c.toLowerCase(), c.toUpperCase(), bracketHTML(PV, c)])));
   }
   function bracketHTML(PV, only) {
     const me = meTid();
@@ -3447,6 +3447,70 @@ window.HR = window.HR || {};
       <div class="card bracket">${head}${CF.map(conf).join('')}
         <div class="bk-conf bk-fin"><div class="bk-cn">FINALS · BEST OF 7</div>${PV.final ? mu(PV.final) : TBD}</div>
       </div>`;
+  }
+  // v167 (Shine: "Add a view playoff bracket button and also have a bracket tab when seeing season history", with a picture of the real one):
+  // the whole bracket on one screen. West on the left, East on the right, the trophy and the Finals in the middle; whoever lost goes dark.
+  // V is Sim.playoffView (this season) or History.bracket (a past one). o: { tag (keeps one bracket's series apart from another's), year }
+  const BK = {}, BK_ROUND = ['PLAY-IN', 'FIRST ROUND', 'CONFERENCE SEMIFINALS', 'CONFERENCE FINALS', 'THE FINALS'], BK_PAIRS = [[1, 8], [4, 5], [3, 6], [2, 7]], BK_PI = { '78': '7 VS 8', '910': '9 VS 10', '8': 'FOR 8TH' };
+  const bkWon = m => m && m.winner && m.a && m.b ? (m.winner === m.a.id ? m.a : m.b) : null;
+  function treeHTML(V, o) {
+    o = o || {}; const me = isCm() ? null : meTid(), tag = o.tag || 'now', C = Object.keys(V.confs || {}), L = C.includes('West') ? 'West' : C[0], R = C.find(c => c !== L), confOf = t => simQ('confOf', t.id);
+    Object.keys(BK).forEach(k => { if (k.split(':')[0] === tag) delete BK[k]; });
+    const seedW = m => m.winner === m.a.id ? m.seedA : m.seedB, open = (a, b, sa, sb) => ({ a, b, seedA: sa, seedB: sb, wa: 0, wb: 0, need: 4, games: [], open: 1 });
+    // a series that is not set yet still shows whoever is already through to it
+    const part = (x, y) => { const a = bkWon(x), b = bkWon(y); return a || b ? open(a, b, a ? seedW(x) : 0, b ? seedW(y) : 0) : null; };
+    const rounds = c => {
+      const X = V.confs[c] || {}, S8 = X.seeds || [], pw = k => bkWon((X.playin || []).find(m => m && m.pi === k)), at = n => n <= 6 ? (S8[n - 1] || {}).team || null : pw(n === 7 ? '78' : '8');
+      let r1 = (X.r1 || []).filter(Boolean); if (r1.length < 4) r1 = S8.length >= 6 ? BK_PAIRS.map(p => open(at(p[0]), at(p[1]), p[0], p[1])) : [null, null, null, null];
+      const r2 = [0, 1].map(i => (X.r2 || [])[i] || part(r1[2 * i], r1[2 * i + 1])), r3 = [(X.r3 || [])[0] || part(r2[0], r2[1])];
+      return [r1, r2, r3];
+    };
+    const cell = (t, seed, w, m, side) => {
+      if (!t) return '<span class="bt-t tbd"></span>'; const bits = [`<i>${seed || ''}</i>`, logo(t), `<b>${m.open ? '' : w}</b>`];
+      return `<span class="bt-t ${m.winner ? (m.winner === t.id ? 'w' : 'l') : ''} ${t.id === me ? 'me' : ''}">${(side === 'R' ? bits.reverse() : bits).join('')}</span>`;
+    };
+    const say = m => `${m.a.name} ${m.wa}, ${m.b.name} ${m.wb}`;
+    const mu = (m, side, r, c, i) => {
+      if (!m || (!m.a && !m.b)) return '<div class="bt-m"><span class="bt-t tbd"></span><span class="bt-t tbd"></span></div>';
+      if (!m.a || !m.b) return `<div class="bt-m">${cell(m.a, m.seedA, m.wa, m, side)}${cell(m.b, m.seedB, m.wb, m, side)}</div>`;
+      const k = tag + ':' + r + (c || '') + i; BK[k] = { m, r, c, kept: V.kept !== false };
+      return `<button class="bt-m" data-act="bkser" data-arg="${esc(k)}" aria-label="${esc(say(m))}">${cell(m.a, m.seedA, m.wa, m, side)}${cell(m.b, m.seedB, m.wb, m, side)}</button>`;
+    };
+    const A = rounds(L), B = R ? rounds(R) : [[null, null, null, null], [null, null], [null]];
+    const col = (list, r, side, c) => `<div class="bt-c r${r} ${side}">${list.map((m, i) => `<div class="bt-s">${mu(m, side, r, c, i)}</div>`).join('')}</div>`;
+    // the Finals: the West's champion on the left, whoever has home court
+    let F = V.final || part(A[2][0], B[2][0]); if (F && F.a && F.b && confOf(F.a) !== L && confOf(F.b) === L) F = Object.assign({}, F, { a: F.b, b: F.a, seedA: F.seedB, seedB: F.seedA, wa: F.wb, wb: F.wa, games: (F.games || []).map(g => [g[1], g[0], g[2] ? 0 : 1]) });
+    else if (F && F.open && F.a && !F.b && confOf(F.a) !== L) F = open(null, F.a, 0, F.seedA);
+    const ft = (t, seed, w) => t ? `<span class="bt-ft ${F.winner ? (F.winner === t.id ? 'w' : 'l') : ''} ${t.id === me ? 'me' : ''}"><i>${seed || ''}</i>${logo(t)}<b>${F.open ? '' : w}</b></span>` : '<span class="bt-ft tbd"></span>';
+    const fk = tag + ':4'; if (F && F.a && F.b) BK[fk] = { m: F, r: 4, c: '', kept: V.kept !== false };
+    const fin = !F ? '<div class="bt-f"><span class="bt-ft tbd"></span><span class="bt-ft tbd"></span></div>' : F.a && F.b ? `<button class="bt-f" data-act="bkser" data-arg="${esc(fk)}" aria-label="The Finals: ${esc(say(F))}">${ft(F.a, F.seedA, F.wa)}${ft(F.b, F.seedB, F.wb)}</button>` : `<div class="bt-f">${ft(F.a, F.seedA, F.wa)}${ft(F.b, F.seedB, F.wb)}</div>`;
+    const ch = V.champion, year = o.year || yr(state.season);
+    const foot = ch ? `<div class="bt-ch won" style="--tc:${esc(ch.primary)}"><small>${esc(year)}</small><b>CHAMPIONS</b><span>${esc(ch.city + ' ' + ch.name)}</span></div>` : `<div class="bt-ch"><small>${esc(year)} PLAYOFFS</small><b>${esc(String(V.roundName || 'Playoffs').toUpperCase())}</b></div>`;
+    const pin = c => { const P = ((V.confs[c] || {}).playin || []).filter(Boolean); if (!P.length) return '';
+      const tm = (t, v, m) => `<span class="${m.winner ? (m.winner === t.id ? 'w' : 'l') : ''} ${t.id === me ? 'me' : ''}">${esc(t.abbr)}${v == null ? '' : ' ' + v}</span>`;
+      return `<div><small>${esc(c.toUpperCase())} PLAY-IN</small>${P.map(m => { const g = (m.games || [])[0]; return `<p><i>${BK_PI[m.pi] || ''}</i>${tm(m.a, g ? g[0] : null, m)}${tm(m.b, g ? g[1] : null, m)}</p>`; }).join('')}</div>`; };
+    const play = pin(L) + (R ? pin(R) : '');
+    return `<div class="bt"><div class="bt-hd"><b>${esc(String(L || '').toUpperCase())}</b><b>${esc(String(R || '').toUpperCase())}</b></div>
+      <div class="bt-rl"><span>ROUND 1</span><span>SEMIS</span><span class="cf">CONF FINALS</span><span></span><span class="cf">CONF FINALS</span><span>SEMIS</span><span>ROUND 1</span></div>
+      <div class="bt-g">${col(A[0], 1, 'L', L)}${col(A[1], 2, 'L', L)}${col(A[2], 3, 'L', L)}
+        <div class="bt-c fin"><div class="bt-cup">${ico('trophy', 'lg')}<small>THE FINALS</small></div>${fin}${foot}</div>
+        ${col(B[2], 3, 'R', R)}${col(B[1], 2, 'R', R)}${col(B[0], 1, 'R', R)}</div>
+      ${play ? `<div class="bt-pi">${play}</div>` : ''}</div>`;
+  }
+  const bracketBtn = cls => simQ('playoffView', state) ? `<button class="btn bk-open ${cls || ''}" data-act="bracket">${ico('trophy', 'sm')}<span>VIEW PLAYOFF BRACKET</span></button>` : '';
+  function openBracket() {
+    const V = simQ('playoffView', state); if (!V) return;
+    modal({ title: yr(state.season) + ' PLAYOFFS', cls: 'om bkm', bg: 'wide', buttons: [{ label: 'CLOSE', value: true }], html: treeHTML(V) + '<p class="dim sm center">Tap a series for its games.</p>' });
+  }
+  // one series, game by game
+  function openSeries(k) {
+    const x = BK[k]; if (!x) return; const m = x.m, A = m.a, B = m.b, w = bkWon(m), hi = Math.max(m.wa, m.wb), lo = Math.min(m.wa, m.wb), G = m.games || [];
+    const st = w ? `${w.name} win ${hi}-${lo}` : m.wa === m.wb ? (hi ? `Series tied ${hi}-${lo}` : 'Best of 7') : `${(m.wa > m.wb ? A : B).name} lead ${hi}-${lo}`;
+    const side = (t, seed, n) => `<button class="bs-t ${w ? (w === t ? 'w' : 'l') : ''}" data-act="teamm" data-arg="${esc(t.id)}">${logo(t, 'lg')}<span>${seed ? `<i>#${seed}</i> ` : ''}${esc(t.name)}</span></button>`;
+    const row = (g, i) => `<li><i>GAME ${i + 1}</i><span class="${g[0] > g[1] ? 'w' : ''}">${esc(A.abbr)} <b>${g[0]}</b></span><span class="${g[1] > g[0] ? 'w' : ''}"><b>${g[1]}</b> ${esc(B.abbr)}</span><small>at ${esc((g[2] ? A : B).abbr)}</small></li>`;
+    modal({ title: BK_ROUND[x.r] + (x.c ? ' · ' + String(x.c).toUpperCase() : ''), cls: 'om', buttons: [{ label: 'BACK', value: true }],
+      html: `<div class="bs-h">${side(A, m.seedA)}<b class="bs-sc">${m.wa}<s>-</s>${m.wb}</b>${side(B, m.seedB)}</div><p class="bs-st">${esc(st)}</p>
+        ${G.length ? `<ol class="bs-g">${G.map(row).join('')}</ol>` : `<p class="dim center">${w ? (x.kept ? 'The scores of this series are not on file.' : 'The scores of this series were never saved. Seasons from now on keep every game.') : 'The series has not started.'}</p>`}` });
   }
   // v37 (Shine): the Hall of Fame. All-Star 1 · All-League 3.5 · MVP 10 · title 5; 15 points gets a player in when he
   // retires. Your own case, the inductees, and the active locks.
@@ -5666,6 +5730,7 @@ window.HR = window.HR || {};
             <div><b data-count="${Math.round((l.apg || 0) * 10)}" data-fmt="dec">${(+l.apg || 0).toFixed(1)}</b><small>APG</small></div>
           </div>
         </div>
+        ${bracketBtn()}
         ${paydayCard()}
         ${s.legend ? `<div class="card legend-won" style="--tc:${s.legend.team.primary}"><small>${glyph('crown', '#ffd23f')} FRANCHISE LEGEND</small><b>“${esc(s.legend.nick)}”</b><p>20 seasons with the ${esc(s.legend.team.name)}. Nobody else in team history can ever wear this name.</p></div>` : ''}
         <div class="sec">AWARDS</div>
@@ -5900,7 +5965,7 @@ window.HR = window.HR || {};
     place: a => { const L = LANES()[a]; if ((L ? L[0] : a) !== hubAt()) openSub(a); else { laneClose(); const B = $('#hub-body', ui); if (B) B.scrollTop = 0; } }, pg: a => openSub(a), back: () => hubBack(), step: a => hubStep(+a), laneList: () => laneList(), psub: a => pickSub(a), totInfo: () => totInfo(), mvMore: () => { mvN += 24; renderTab(true); },
     tvOff: a => toast(a === 'pre' ? 'Tip-off is on before your next game' : 'The Fallout is on after your next game'),
     pcard: a => openPlayerCard(REG.get(a)),
-    pcid: a => openCardById(a), hsea: a => openSeason(a), hros: a => openPastTeam(a), htab: (a, b) => seasonTab(a, b), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
+    pcid: a => openCardById(a), hsea: a => openSeason(a), hros: a => openPastTeam(a), bracket: () => openBracket(), bkser: a => openSeries(a), htab: (a, b) => seasonTab(a, b), college: a => openCollege(a || 'home'), collegeOf: a => openCollege('person', a), box: a => openBox(a), stv: (a, b) => stView(a, b), tndEdit: () => tendEdit(),
     origin: a => openOrigin(a), oPicker: a => openOriginPicker(a), oPick: a => originPick(a), oRoll: () => originRoll(), trInfo: () => openTraitInfo(), tlInfo: () => openToolsInfo(), itgInfo: () => openIntInfo(), bdInfo: a => openBadges(a),
     guide: () => openGuide(),
     teamm: a => openTeam(a),
@@ -6265,11 +6330,11 @@ window.HR = window.HR || {};
     const S = CMS(), b = (k, lab, cls) => `<button class="btn ${cls || ''}" data-act="cmSim" data-arg="${k}">${lab}</button>`, ready = Sim().seasonReady(state), row = (...a) => `<div class="cm-sims">${a.join('')}</div>`;
     const years = row(b('s1', '1 SEASON'), b('s5', '5 SEASONS'));
     if (ready) return '<button class="btn big gold wide" data-act="endSeason">END SEASON?</button>';
-    if (S.phase === 'offseason') return `<button class="btn big gold cm-next" data-act="cmSim" data-arg="next">DRAFT + FREE AGENCY<small>VIEW PICKS · START SEASON ${S.season + 1}</small></button>${years}`;
+    if (S.phase === 'offseason') return `<button class="btn big gold cm-next" data-act="cmSim" data-arg="next">DRAFT + FREE AGENCY<small>VIEW PICKS · START SEASON ${S.season + 1}</small></button>${years}${bracketBtn()}`;
     const tn = simQ('cmTonight', state) || [], tl = tn.filter(g => !g.done).length;
     return (S.allStarDue ? asCard() : '') + (tn.length ? `<button class="btn big coral od-sched cm-sched" data-act="cmSched"><span>SCHEDULE</span><small>${tn.length} GAME${tn.length === 1 ? '' : 'S'} TONIGHT${tl ? ' · WATCH ONE' : ''}${tn.length - tl ? ' · ' + (tn.length - tl) + ' FINAL' : ''}</small></button>` : '')
       + (S.phase === 'regular' ? row(b('week', 'SIM 7 NIGHTS'), '<button class="btn" data-act="cmMeet">MATCHUPS</button>') + row(S.night < S.allStarAt ? b('allstar', 'TO ALL-STAR') : '', b('playoffs', 'TO PLAYOFFS'), b('season', 'FINISH SEASON'))
-        : row(b('round', 'FINISH ROUND', 'teal'), b('season', 'TO THE CHAMPION', 'coral'))) + years;
+        : row(b('round', 'FINISH ROUND', 'teal'), b('season', 'TO THE CHAMPION', 'coral')) + bracketBtn()) + years;
   }
   // ---- last night's scores and the news
   function cmScores() {

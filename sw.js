@@ -2,7 +2,7 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = '78cdfee82543';
+const VERSION = 'e9d0fb005b5c';
 const FILES = {
 "./": "674b6be4783cf300",
 "index.html": "674b6be4783cf300",
@@ -19,9 +19,9 @@ const FILES = {
 "frontoffice.js": "62abf0991d2bc279",
 "nicknames.js": "2680f725732dcd7a",
 "origins.js": "0d2a72753bd33383",
-"history.js": "c2409d27f5e0ba01",
-"stories.js": "cb35e021c0435c3a",
 "hall.js": "ce074e610eb9c3d4",
+"history.js": "c92e2463bfed46ff",
+"stories.js": "cb35e021c0435c3a",
 "saves.js": "77901d2e7e0ba578",
 "tools.js": "bcbe5cbe68f7539e",
 "impact.js": "74fb9b4defc40193",
@@ -30,7 +30,7 @@ const FILES = {
 "college.js": "62fd607d3262dab0",
 "collegestory.js": "cde8d7b63df8e0f5",
 "compare.js": "425b388e260aeece",
-"sim.js": "26ac203a4e8c6476",
+"sim.js": "911fad66d2fedb76",
 "dynamite.js": "9c2daf6f4eff496b",
 "tweeter.js": "c26397ee110c3ba5",
 "endorse.js": "847d6764db123715",
@@ -87,11 +87,11 @@ const FILES = {
 "pregame.js": "4f631c92b522a9e5",
 "collegeui.js": "49f436b3531bbe8c",
 "courtsound.js": "499309e15b3d6095",
-"ui.js": "371ea2ec78eadc99",
-"style.css": "3173a87029954702",
-"history.css": "72aa8d6265e214b4",
-"historyui.js": "3771fe9d8556b5c9",
+"historyui.js": "0d2efd855942098c",
+"ui.js": "4b4acb9cb9c9133d",
+"style.css": "f06f1659f55f2e86",
 "hall.css": "284987ed2b251c2b",
+"history.css": "00a1bf39d7d2952b",
 "hub.css": "2e200cd0e81f83a7",
 "music/arena.mp3": "ebc129d0dcc1ac03",
 "music/chosen.mp3": "f2426b747af2d21d",

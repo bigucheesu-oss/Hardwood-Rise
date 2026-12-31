@@ -4,6 +4,8 @@
 //   book = { v, from (first season counted), last (last season closed), h: { tid: [[season, w, l, seed, result, playoff w, playoff l]] },
 //            co: { tid: [[coach, first season, titles before the book]] }, g / s / c: { stat: [entry] }, f: { tid: { g, s, c } } }
 //            r: { season: { tid: [id, ovr, id, ovr...] } } (v160: who was on every team when the season ended, and how good) }
+//            k: { season: [[round, a, b, seed a, seed b, wins a, wins b, score a, score b, a at home...]] } (v167: the playoff bracket, game by game.
+//               round: 1-3 the conference rounds in bracket order, 4 the Finals, 5 the 7-8 play-in game, 6 the 9-10 game, 7 the game for the 8 seed)
 //   entry = [value, player id, name, season, team id, games or opponent, playoffs]. g: one game, s: a season's average, c: a career's total.
 //   result: 0 missed, 1 play-in, 2 first round, 3 conference semifinals, 4 conference finals, 5 lost the Finals, 6 champion.
 // On a player: p.tn = { tid: [number, seasons, honours points earned there] } decides whose number goes up. On a team: t.rn, the retired numbers.
@@ -71,8 +73,12 @@
   // ------------------------------------------------------------------ opening the book, once
   function open(st) {
     var L = st.league, b = L.book;
-    if (b && b.v) { if (!b.r) { b.r = {}; if (b.last === st.season) snap(st, b, true); } return b; }   // a book from before v160 starts keeping rosters
-    b = L.book = { v: 1, from: st.season, last: 0, h: {}, co: {}, g: {}, s: {}, c: {}, f: {}, r: {} };
+    if (b && b.v) {
+      if (!b.r) { b.r = {}; if (b.last === st.season) snap(st, b, true); }   // a book from before v160 starts keeping rosters
+      if (!b.k) { b.k = {}; if (b.last === st.season) keep(st, b); }         // and one from before v167 the brackets
+      return b;
+    }
+    b = L.book = { v: 1, from: st.season, last: 0, h: {}, co: {}, g: {}, s: {}, c: {}, f: {}, r: {}, k: {} };
     L.teams.forEach(function (t) { b.h[t.id] = []; coachOf(b, t, st.season); });
     honoursPast(st);
     everybody(st, function (id, p, t) { addMan(st, b, id, p, null); if (id !== 'me' && t) stints(p, t); });
@@ -176,7 +182,7 @@
       var ru = f.winner === f.a ? f.b : f.a, T = team(st, c.teamId), U = team(st, ru);
       c.sc = [Math.max(f.wa, f.wb), Math.min(f.wa, f.wb)]; if (T) c.rec = [T.w, T.l, seed[T.id] || 0]; if (U) c.ru = [ru, U.w, U.l, seed[ru] || 0];
     }
-    snap(st, b, late);
+    snap(st, b, late); keep(st, b);
     // the record book, and who took what from whom
     var top = {}; ['s', 'c'].forEach(function (g) { STATS.forEach(function (K) { var x = (b[g][K[0]] || [])[0]; if (x) top[g + K[0]] = x.slice(); }); });
     everybody(st, function (id, p, t) {
@@ -234,6 +240,57 @@
     if (b.r[s]) for (var i = 0; a && i < a.length; i += 2) add(a[i], a[i + 1]);
     else { Object.keys(F).forEach(function (id) { if (row(F[id])) add(id, null); }); o.sort(function (x, y) { return y.avg[0] - x.avg[0]; }); }
     return { list: o, rated: !!b.r[s] };
+  }
+
+  // ------------------------------------------------------------------ v167 (Shine: "have a bracket tab when seeing season history to see the bracket
+  // from that year"). The whole bracket as the season ends: the play-in, every series and every score. About 1.5 KB a season.
+  function keep(st, b) {
+    var pf = st.playoff || {}, B = pf.bracket, out = []; if (!pf.fmt || !B || !B.champion) return;
+    var add = function (r, m) {
+      if (!m || !m.a || !m.b) return; var x = [r, m.a, m.b, m.seedA || 0, m.seedB || 0, m.wa || 0, m.wb || 0];
+      (m.g || []).forEach(function (g) { x.push(g[0], g[1], g[2] ? 1 : 0); }); out.push(x);
+    };
+    Object.keys(pf.pi || {}).forEach(function (c) { var x = pf.pi[c] || {}; add(5, x.s78); add(6, x.s910); add(7, x.s8); });
+    [B.r1, B.r2, B.r3].forEach(function (L, i) { (L || []).forEach(function (m) { add(i + 1, m); }); }); add(4, B.final);
+    b.k[st.season] = out;
+  }
+  var PI = { 5: '78', 6: '910', 7: '8' }, PAIRS = [[1, 8], [4, 5], [3, 6], [2, 7]];
+  // one season's bracket, in the shape of Sim.playoffView. A season that ended before v167 is put back together from what the book has of it: every
+  // playoff team's seed, how far it went and its playoff wins give every series and its score, and nothing else (kept: false, no play-in, no games).
+  // A season from before the book: null.
+  function bracket(st, s) {
+    var b = open(st), S = sim(), K = b.k[s], o = { season: s, confs: {}, final: null, champion: null, kept: !!K }, bad = false;
+    S.CONFS.forEach(function (c) { o.confs[c] = { playin: [], r1: [], r2: [], r3: [] }; });
+    var mk = function (r, a, b2, sa, sb, wa, wb, g) {
+      var A = team(st, a), B = team(st, b2), need = r >= 5 ? 1 : 4, w = wa >= need ? a : wb >= need ? b2 : null; if (!A || !B) return null;
+      return { a: A, b: B, seedA: sa, seedB: sb, wa: wa, wb: wb, need: need, pi: PI[r] || null, conf: r === 4 ? null : S.confOf(a), winner: w, done: !!w, games: g, round: r > 4 ? 0 : r };
+    };
+    if (K) K.forEach(function (x) {
+      var g = [], m; for (var i = 7; i + 2 < x.length; i += 3) g.push([x[i], x[i + 1], x[i + 2]]);
+      m = mk(x[0], x[1], x[2], x[3], x[4], x[5], x[6], g); if (!m) return;
+      if (x[0] === 4) o.final = m; else o.confs[m.conf][x[0] > 4 ? 'playin' : 'r' + x[0]].push(m);
+    });
+    else {
+      var by = {}, ser = function (r, x, y) {   // x and y met in round r: whoever went further won it, and the loser's wins are what he has left
+        if (r < 4 && by[x] && by[y] && by[y][3] < by[x][3]) { var z = x; x = y; y = z; }   // the better seed is the home side
+        var X = by[x], Y = by[y], w = X && Y ? (X[4] > r + 1 && Y[4] === r + 1 ? x : Y[4] > r + 1 && X[4] === r + 1 ? y : null) : null, n = w ? by[w === x ? y : x][5] - 4 * (r - 1) : -1;
+        if (!w || n < 0 || n > 3) { bad = true; return null; }
+        return mk(r, x, y, X[3], Y[3], w === x ? 4 : n, w === x ? n : 4, []);
+      };
+      st.league.teams.forEach(function (t) { var x = (b.h[t.id] || []).filter(function (x) { return x[0] === s; })[0]; if (x && x[4] >= 2 && x[3]) by[t.id] = x; });
+      var top = S.CONFS.map(function (c) {
+        var at = {}, C = o.confs[c], next = function (L) { var out = []; for (var i = 0; i + 1 < L.length; i += 2) if (L[i] && L[i + 1]) out.push(L[i].winner, L[i + 1].winner); return out; };
+        Object.keys(by).forEach(function (id) { if (S.confOf(id) === c) at[by[id][3]] = id; });
+        PAIRS.forEach(function (p) { if (at[p[0]] && at[p[1]]) C.r1.push(ser(1, at[p[0]], at[p[1]])); else bad = true; });
+        if (bad) return null; var w = next(C.r1); C.r2 = [ser(2, w[0], w[1]), ser(2, w[2], w[3])];
+        if (bad) return null; w = next(C.r2); C.r3 = [ser(3, w[0], w[1])];
+        return bad ? null : C.r3[0].winner;
+      });
+      if (!bad && top.length === 2 && top[0] && top[1]) { var hi = by[top[0]][1] >= by[top[1]][1] ? 0 : 1; o.final = ser(4, top[hi], top[1 - hi]); }
+      if (bad || !o.final) return null;
+    }
+    if (!o.final || !o.final.winner) return null;
+    o.champion = team(st, o.final.winner); return o;
   }
 
   // ------------------------------------------------------------------ Coach of the Year: wins, and wins nobody saw coming
@@ -319,7 +376,7 @@
   }
 
   var H = { STATS: STATS, RETIRE: RETIRE, WORD: WORD, open: open, awards: awards, game: game, close: close, left: left, taken: taken, summer: summer, coachVote: coachVote, legacy: legacy,
-    teams: teams, coaches: coaches, seasons: seasons, records: records, numbers: numbers, retired: retired, teamPage: teamPage, standings: standings, roster: roster, num: num };
+    teams: teams, coaches: coaches, seasons: seasons, records: records, numbers: numbers, retired: retired, teamPage: teamPage, standings: standings, roster: roster, bracket: bracket, num: num };
   if (isBrowser) { window.HR = window.HR || {}; window.HR.History = H; }
   if (typeof module !== 'undefined' && module.exports) module.exports = H;
 })();

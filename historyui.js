@@ -28,11 +28,16 @@
     }
     function season(s) {   // the card behind a row
       const c = (q('bookSeasons') || []).find(x => x.season === +s); if (!c) return null;
-      const tales = stories(c.season), T = (tales ? [['sy', 'STORY', `<div class="hy-stl">${tales}</div>`]] : []).concat([['aw', 'AWARDS', (c.fmvp ? `<div class="hy-roll"><div><small>Finals MVP</small><p>${man(c.fmvp[0], c.fmvp[1])}</p></div></div>` : '') + (c.honors ? roll(c.honors) : '<p class="dim center">The awards of that season are not on file.</p>')], ['st', 'STANDINGS', table1(c)], ['dr', 'DRAFT', draft(c.season)]]);
+      const tales = stories(c.season), T = (tales ? [['sy', 'STORY', `<div class="hy-stl">${tales}</div>`]] : []).concat([['aw', 'AWARDS', (c.fmvp ? `<div class="hy-roll"><div><small>Finals MVP</small><p>${man(c.fmvp[0], c.fmvp[1])}</p></div></div>` : '') + (c.honors ? roll(c.honors) : '<p class="dim center">The awards of that season are not on file.</p>')], ['bk', 'BRACKET', bracket(c.season)], ['st', 'STANDINGS', table1(c)], ['dr', 'DRAFT', draft(c.season)]]);
       return { title: yr(c.season) + ' SEASON', html: `<div class="hy-sea" style="--tc:${c.team.primary}">${logo(c.team, 'lg')}<div><small>CHAMPIONS</small><b>${esc(c.team.city + ' ' + c.team.name)}</b>
           <span>${c.rec ? `${c.rec[0]}-${c.rec[1]}` : ''}${c.sc && c.opp ? ` · beat the ${esc(c.opp.name)} ${c.sc.join('-')}` : ''}</span></div></div>
         <div class="subtabs hy-tabs" role="tablist" aria-label="Season pages">${T.map(([k, lab], i) => `<button class="btn sm ${i ? '' : 'on'}" role="tab" aria-selected="${!i}" data-act="htab" data-arg="${k}">${lab}</button>`).join('')}</div>
         ${T.map(([k, , h], i) => `<div class="hy-tab" role="tabpanel" data-tab="${k}" ${i ? 'hidden' : ''}>${h}</div>`).join('')}` };
+    }
+    // v167: that season's playoffs, the way the bracket looked when it was over
+    function bracket(s) {
+      const V = q('bookBracket', s); if (!V) return '<p class="dim center">The bracket of that season was never saved.</p>';
+      return U.tree(V, { tag: 'h' + s, year: yr(s) }) + `<p class="dim sm center">${V.kept ? 'Tap a series for its games.' : 'Put back together from that season\'s seeds and series. The play-in and the game scores were never saved.'}</p>`;
     }
     // v160: every team that season, best record first, and the roster behind it
     function table1(c) {

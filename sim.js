@@ -6857,7 +6857,7 @@ if (typeof window !== 'undefined') { window.HR = window.HR || {}; }
     // v65 All-Star weekend
     allStarDue: allStarDue, allStarView: allStarView, allStarContestField: allStarContestField, allStarContestDone: allStarContestDone, allStarContestSim: allStarContestSim,
     allStarGame: allStarGame, allStarGameDone: allStarGameDone, allStarGameSim: allStarGameSim, allStarSimAll: allStarSimAll, allStarBreakAt: asBreakAt,
-    bookTeams: histCall('teams'), bookCoaches: histCall('coaches'), bookSeasons: histCall('seasons'), seasonStories: function (st, n) { var M = StoriesMod(); return M && st && st.league ? M.of(st, n) : []; }, bookRecords: histCall('records'), bookNumbers: histCall('numbers'), bookTeam: histCall('teamPage'), coachVote: histCall('coachVote'), bookStandings: histCall('standings'), bookRoster: histCall('roster'),   // v159, v160
+    bookTeams: histCall('teams'), bookCoaches: histCall('coaches'), bookSeasons: histCall('seasons'), seasonStories: function (st, n) { var M = StoriesMod(); return M && st && st.league ? M.of(st, n) : []; }, bookRecords: histCall('records'), bookNumbers: histCall('numbers'), bookTeam: histCall('teamPage'), coachVote: histCall('coachVote'), bookStandings: histCall('standings'), bookRoster: histCall('roster'), bookBracket: histCall('bracket'),   // v159, v160, v167
     teamHistory: teamHistory, leagueHistory: leagueHistory, findRetired: findRetired, leaveLeague: leaveLeague, hallView: hallView, nickWhy: nickWhy, myHonors: myHonors, LEGEND_RULE: LEGEND_RULE, ALL_STARS: ALL_STARS,
     _checkLegends: checkLegends, _recordHistory: recordHistory,
     // contract v5: wingspan + body model
