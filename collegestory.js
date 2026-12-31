@@ -85,11 +85,12 @@
   }
   // v146: the report on a pro who left college before reports were kept (college.js freezes everybody's on draft night). His skills,
   // size, high school years and last college line are still on file; what the years did to his legs and his feel for the game comes out
-  function pastReport(st, p) {
+  function pastReport(st, p) { return report(st, pastKid(p)); }
+  function pastKid(p) {
     var c = p.col, l = X.lineObj(c.L[c.L.length - 1]), T = X.TL, o = p.ovr - (p.ib || 0), a = 18 + l.y;
     var S = [l.gp, 0, l.min, l.pts, l.reb, l.ast, l.stl, l.blk, l.tov, l.fgm, l.fga, l.tpm, l.tpa, l.ftm, l.fta], m = (c.m || []).filter(function (q) { return q[3] >= 7 && c.h >= 7; })[0];
-    return report(st, { id: p.id, p: p.pos, a: a, y: l.y, u: l.u, A: X.enc(p.attrs), o: o, T: p.pot || o, lk: X.encLook(p.look), sd: p.seed, tr: [p.traits && p.traits.composure != null ? p.traits.composure : 50, p.traits && p.traits.hustle != null ? p.traits.hustle : 50],
-      h: c.h, hr: c.hr, hs: c.hs, ha: c.ha, gen: c.gen, S: S, ath: T.ath(p) + T.wear(p), iq: T.iq(p) - Math.round(T.iqPar(o, p.age) - T.iqPar(o, a)), past: { m: m ? { k: { p: m[2] }, d: 1, n: m[1] } : null } });
+    return { id: p.id, p: p.pos, a: a, y: l.y, u: l.u, A: X.enc(p.attrs), o: o, T: p.pot || o, lk: X.encLook(p.look), sd: p.seed, tr: [p.traits && p.traits.composure != null ? p.traits.composure : 50, p.traits && p.traits.hustle != null ? p.traits.hustle : 50],
+      h: c.h, hr: c.hr, hs: c.hs, ha: c.ha, gen: c.gen, S: S, ath: T.ath(p) + T.wear(p), iq: T.iq(p) - Math.round(T.iqPar(o, p.age) - T.iqPar(o, a)), past: { m: m ? { k: { p: m[2] }, d: 1, n: m[1] } : null } };
   }
   function pastSeason(k) {   // his last college line, without the league around him
     var g = k.S[0], p = k.S[3] / g, sc = L_(k.u).short;
@@ -246,7 +247,7 @@
     return o.map(function (x, i) { return { u: x[0], nil: x[1], pct: Math.round(w[i] / t * 100) }; });
   }
 
-  var St = { year: year, yr: yr, ord: ord, list: list, stars: stars, report: report, pastReport: pastReport, draftReport: draftReport, progress: progress, season: season, person: person, draftClass: draftClass, lines: lines, honours: honours, honoursHS: honoursHS, timeline: timeline, ties: ties, status: status, row: row, leaders: leaders, race: race,
+  var St = { year: year, yr: yr, ord: ord, list: list, stars: stars, report: report, pastReport: pastReport, pastKid: pastKid, draftReport: draftReport, progress: progress, season: season, person: person, draftClass: draftClass, lines: lines, honours: honours, honoursHS: honoursHS, timeline: timeline, ties: ties, status: status, row: row, leaders: leaders, race: race,
     results: results, nextGame: nextGame, alumni: alumni, oldTitles: oldTitles, mock: mock, leaning: leaning, place: place, feet: feet, skills: skills };
   if (isBrowser) window.HR.CollegeStory = St;
   if (typeof module !== 'undefined' && module.exports) module.exports = St;

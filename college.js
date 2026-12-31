@@ -72,7 +72,7 @@
   function town(ct) { return !ct ? '' : ct[0] < 0 ? D.ABROAD[ct[1]][0] + ', ' + D.ABROAD[ct[1]][1] : D.STATES[ct[0]][5][ct[1]] === D.STATES[ct[0]][1] ? D.STATES[ct[0]][1] : D.STATES[ct[0]][5][ct[1]] + ', ' + D.STATES[ct[0]][1]; }
 
   // the save keeps every player as a plain list in this order (no field names a thousand times over)
-  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq', 'gw', 'o0', 'sp', 'cp', 'wy', 'lt', 'fav'];   // saved by position: add to the end
+  var FLD = ['id', 'f', 'l', 'p', 'a', 'y', 'u', 'no', 'A', 'K', 'o', 'T', 'X', 'lk', 'og', 'fl', 'sd', 'tr', 'pe', 'ct', 'hs', 'h', 'hr', 'hl', 'ha', 'r', 's2', 'S', 'L', 'aw', 'ev', 'nl', 'fm', 'gr', 'tn', 'inj', 'rise', 'lv', 'nl2', 'pj', 'cm', 'tc', 'cw', 'why', 'of', 'pt', 'gen', 'ath', 'iq', 'gw', 'o0', 'sp', 'cp', 'wy', 'lt', 'fav', 'tw'];   // saved by position: add to the end
   function pack(k) { var a = FLD.map(function (n) { var v = k[n]; return v === undefined ? null : n === 'S' && !v[0] ? 0 : v; }); while (a.length && a[a.length - 1] === null) a.pop(); return a; }
   function unpack(a) { var k = {}; for (var i = 0; i < a.length; i++) if (a[i] !== null) k[FLD[i]] = a[i]; if (k.S === 0) k.S = blank(); return k; }
   function packed() { var o = {}; for (var n in this) if (n !== 'toJSON' && n !== '_quiet') o[n] = n === 'pl' || n === 'hs' ? this[n].map(pack) : this[n]; o.pk = 1; return o; }
@@ -396,7 +396,7 @@
   function ensure(st) {
     if (!H || !st || !st.league) return null;
     var C = st.col;
-    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); if (!C.rp) reports(st, C); if (!C.ho) oldPros(st, C); if (!C.dc) openBook(st, C); if (C.fv !== 2) grewUp(st, C); return C; }
+    if (C && C.v === MODEL) { wake(C); catchUp(st, C); opening(C); if (!C.rp) reports(st, C); if (!C.ho) oldPros(st, C); if (!C.dc) openBook(st, C); if (C.fv !== 2) grewUp(st, C); if (!C.tw) twists(st, C); return C; }
     var S = st.season || 1, done = st.phase === 'offseason' && st.fo && st.fo.lastDraft && st.fo.lastDraft.s === S;   // an older save past its draft gets next season's world
     C = st.col = { v: MODEL, rng: hash('college:' + (st.player && st.player.name || '') + ':' + (st.rng >>> 0) + ':' + S), nid: 1, s: done ? S + 1 : S, s0: done ? S + 1 : S, w: 0, ph: 'season',
       sc: [], pl: [], hs: [], out: [], news: [], hist: [], rec: {}, ar: {}, sch: [], gm: [], por: [], mock: [], tr: null };
@@ -413,7 +413,7 @@
     if (done) C.wait = 1;            // it tips off with the next pro season
     genWatch(st, C);
     delete C._quiet;
-    catchUp(st, C); opening(C); reports(st, C); oldPros(st, C); openBook(st, C); grewUp(st, C);
+    catchUp(st, C); opening(C); reports(st, C); oldPros(st, C); openBook(st, C); grewUp(st, C); twists(st, C);
     return C;
   }
   // ------------------------------------------------------------------ v152: the draft book
@@ -454,6 +454,14 @@
     st.league.teams.map(function (t) { return t.roster; }).concat([(st.fo && st.fo.pool) || [], (st.fo && st.fo.adds) || [], C.ov || []]).forEach(function (L) { L.forEach(function (p) { if (p) report(st, p); }); });
   }
   function report(st, p) { if (p.attrs && p.col && !p.col.rp && p.col.L && p.col.L.length) p.col.rp = CS().pastReport(st, p); return p.col; }
+  // v165: "X with a jetpack" (compare.js nick). Out of high school it is said the day his class is; in college when there are ten games to go by, twice
+  // more during the season and at the end. It goes with him to the pros. A new league and an older save get theirs once, the pros' from men older than they are
+  function nick(st, C, m) { if (!CM()) return; CM().fresh(); CM().nick(st, m === 'hs' ? C.hs : C.pl, m); CM().fresh(); }
+  function twists(st, C) {
+    if (!CM() || !CS()) return; C.tw = 1; nick(st, C, 'hs'); CM().nick(st, C.pl, 'hs'); nick(st, C, 'col');
+    var L = everyPro(st, C).filter(function (p) { return p.attrs && p.col && !p.col.tw && !p.col.pro && p.col.L && p.col.L.length; }).map(function (p) { var k = CS().pastKid(p); k.p0 = p; k.hl = p.col.hl; k.s2 = p.col.s2; k.L = p.col.L; return k; }), old = function (k) { return k.p0.age + 4; };
+    ['hs', 'col'].forEach(function (m) { CM().nick(st, L, m, old); }); L.forEach(function (k) { if (k.tw) k.p0.col.tw = k.tw; });
+  }
   // four years of classes that have already chosen: the best of the older ones are gone to the pros
   function firstRosters(st, C) {
     var need = C.sc.map(function () { return ROSTER; }), have = C.sc.map(function () { return [0, 0, 0, 0, 0]; });
@@ -932,6 +940,7 @@
     if (C.w === 10 || C.w === 20) C.pl.forEach(function (k) { var S = k.S; (k.sp = k.sp || []).push([S[0], S[2], S[3], S[4], S[5], Math.round(S[15])]); });   // where his numbers stood, for the scouts to compare
     if (C.w <= REG && C.w % 5 === 0 || C.w === REG + CT || C.w === STEPS) { moveStars(st, C); power(C); }   // the caches are always what this very week says, so a reloaded save plays on the same
     if (C.w <= REG && C.w % 3 === 0 || C.w === REG || C.w === STEPS) mockNews(st, C);
+    if (C.w === 10 || C.w === 20 || C.w === STEPS) nick(st, C, 'col');   // v165
     if (C.w === 20 || C.w === 29) riser(st, C);
     if (C.w === 8 || C.w === 16 || C.w === 24) numberOne(st, C);
     wave(st, C);
@@ -1162,7 +1171,7 @@
   function colOf(C, k, fin) {
     var o = { h: k.h, hr: k.hr || 0, hs: k.hs, ct: k.ct, s2: k.s2, hl: k.hl, ha: k.ha, L: (k.L || []).slice(), aw: k.aw.slice(), ev: k.ev.slice(), e: C.s };
     if (k.S && k.u >= 0 && (C.ph !== 'season' || fin)) o.L.push(lineOf(C, k));   // a season on the bench counts: gp 0
-    if (k.gen) o.gen = k.gen; if (k.fm) o.fm = k.fm; if (k.fav) o.fav = k.fav; if (k.gr) o.gr = k.gr; if (k.of && k.of.length) o.of = k.of.slice(0, 4).map(function (q) { return q[0]; });
+    if (k.gen) o.gen = k.gen; if (k.fm) o.fm = k.fm; if (k.fav) o.fav = k.fav; if (k.tw) o.tw = k.tw.slice(); if (k.gr) o.gr = k.gr; if (k.of && k.of.length) o.of = k.of.slice(0, 4).map(function (q) { return q[0]; });
     var m = mates(C, k).filter(function (q) { return q.d <= 1 && (q.k.h >= 6 || k.h >= 6); }).sort(function (a, b) { return b.k.h - a.k.h; }).slice(0, 3).map(function (q) { return [q.k.id, name(q.k), q.k.p, q.k.h]; });
     if (m.length) o.m = m;
     return o;
@@ -1366,7 +1375,7 @@
     fillRosters(st, C); seniorsReset(C); startSeason(st, C); seniors(st, C); opening(C);
     var t = C.hs[0]; if (!genOn(t)) news(st, C, 'HIGH SCHOOL WATCH: ' + name(t) + ', a ' + H.fmtHeight(ht(t)) + ' ' + t.p + ' from ' + town(t.ct) + ', opens the year as the No. 1 recruit in the country.', { k: 'commit', id: t.id });
     var o = index(C)[C.mock[0]]; if (o && !genOn(o)) news(st, C, 'DRAFT BOARD: ' + name(o) + ' (' + CLS[o.y] + ', ' + L_(o.u).short + ') opens the season as the projected No. 1 pick.', { k: 'mock', id: o.id, u: o.u });
-    genWatch(st, C);
+    genWatch(st, C); nick(st, C, 'hs');
     return C;
   }
   function seniorsReset(C) { C.hs = []; C.cr = null; }

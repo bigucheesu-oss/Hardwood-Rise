@@ -61,6 +61,12 @@
     const o = col ? [['cc', MODE.col], ['cp', MODE.hs]].filter(x => col[x[0]]) : [];
     return o.length ? sec('SCOUTS COMPARED HIM TO') + `<div class="card flush cg-cms">${o.map(x => `<button class="cg-cmp" data-cg="pro:${esc(col[x[0]][0])}"><span class="cg-pm"><small class="l">${x[1]}</small><b>${esc(col[x[0]][1])}</b></span><span class="cg-pv"><b>${col[x[0]][2]}%</b><small>MATCH</small></span></button>`).join('')}</div>` : '';
   }
+  // v165: "X with a jetpack": the same player as somebody famous, with one thing better. One out of high school and one in college, if any fits
+  function twistRows(Q) {
+    const T = Q.k ? Q.k.tw : Q.col && Q.col.tw; if (!T) return '';
+    const row = i => { const t = T[i]; if (!t) return ''; const go = Q.k && Cm.against(st(), Q.k, i ? 'col' : 'hs', t[0]) ? `comp:${esc(Q.k.id)}~${i ? 'col' : 'hs'}~${esc(t[0])}` : 'pro:' + esc(t[0]); return `<button data-cg="${go}"><small>${i ? 'IN COLLEGE' : 'OUT OF HIGH SCHOOL'}</small><q>${esc(t[2])}</q></button>`; };
+    const h = row(1) + row(0); return h ? `<div class="cg-tw">${h}</div>` : '';
+  }
   // v162: the player he grew up watching, and what that did to his choice of school
   function favSec(Q) {
     const f = Co.favOf(st(), Q.k || Q.col); if (!f) return '';
@@ -242,7 +248,7 @@
     return `<div class="cg-top pp" style="--tc:${cl ? cl.primary : '#4a4580'};--t2:${cl ? cl.secondary : '#f4f1ff'}">${U.pfImg(look, kit(u, Q.no), 'big')}<div><small>${sub}</small><h2>${esc(Q.name)}</h2>${k ? gen(k) : ''}${cl ? `<button class="cg-sl" data-cg="school:${u}">${logo(u, 'xs')}${esc(Q.kind === 'hs' ? 'Committed to ' + cl.short : cl.name)}</button>` : Q.kind === 'hs' ? '<b>Uncommitted</b>' : ''}</div></div>
       ${col && !col.pro ? `<div class="card cg-sr">${Q.kind === 'col' ? `<div><small>RATING TODAY</small>${stars(k.s2, 'lg')}</div>` : col.L.length ? `<div><small>FINAL COLLEGE RATING</small>${stars(col.s2, 'lg')}</div>` : ''}<div><small>OUT OF HIGH SCHOOL</small>${stars(col.h, 'lg')}${col.hr ? `<em>No. ${col.hr} in the country</em>` : ''}</div></div>` : ''}
       <div class="card cg-now four"><div><b>${U.ht(look.heightIn)}</b><small>HEIGHT</small></div><div><b>${look.weightLb}</b><small>LB</small></div><div><b>${U.ht(look.wingspanIn)}</b><small>WINGSPAN</small></div><div><b>${Q.age || '–'}</b><small>AGE</small></div></div>
-      ${strip}${compSec(Q)}${favSec(Q)}${k ? sec('SCOUTING REPORT') + `<div class="card cg-rep">${esc(St.report(s, k))}</div>` : col && col.rp ? sec('SCOUTING REPORT', 'COMING OUT OF COLLEGE') + `<div class="card cg-rep">${esc(col.rp)}</div>` : ''}
+      ${strip}${compSec(Q)}${favSec(Q)}${k ? sec('SCOUTING REPORT') + `<div class="card cg-rep">${twistRows(Q)}${esc(St.report(s, k))}</div>` : col && col.rp ? sec('SCOUTING REPORT', 'COMING OUT OF COLLEGE') + `<div class="card cg-rep">${twistRows(Q)}${esc(col.rp)}</div>` : ''}
       ${k ? sec('ATHLETICISM, IQ AND BUILD', 'PRO SCALE') + `<div class="card">${toolsHTML(X.TL.rows(X.asP(k)))}</div>` : ''}
       ${dr ? sec('DRAFT STOCK') + `<div class="card cg-ds"><div class="cg-dh"><b>${pick >= 0 ? 'Projected No. ' + (pick + 1) : 'Outside the top 60'}</b><span>${esc(dr.role)}</span></div>${dc ? `<p class="cg-dc">${dc[1] ? 'Declared for the draft.' : 'Going back to school.'}</p>` : ''}<ul>${dr.plus.map(x => `<li class="p">${esc(x)}</li>`).join('')}${dr.minus.map(x => `<li class="m">${esc(x)}</li>`).join('')}</ul></div>` : ''}
       ${lean ? sec('WHERE HE IS LEANING') + `<div class="card cg-ln">${lean.length ? lean.map(x => `<button data-cg="school:${x.u}">${logo(x.u, 'sm')}<b>${esc(L(x.u).short)}</b><i><u style="width:${x.pct}%"></u></i><em>${x.pct}%</em><small>NIL ${money(x.nil)}</small></button>`).join('') : '<p class="dim">No offers yet.</p>'}</div>` : k && !k.y && k.of && k.of.length > 1 ? sec('OFFERS HE TURNED DOWN') + `<div class="card cg-ln">${k.of.slice(1).map(x => `<button data-cg="school:${x[0]}">${logo(x[0], 'sm')}<b>${esc(L(x[0]).short)}</b><small>NIL ${money(x[1])}</small></button>`).join('')}</div>` : ''}
