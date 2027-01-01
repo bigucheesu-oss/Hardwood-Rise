@@ -49,6 +49,9 @@
 .od-ex.off{box-shadow:inset 0 0 0 2px var(--line),0 4px 0 var(--deep)} .od-ex.off em{background:var(--deep);color:var(--coral)} .od-ex.done{opacity:.6;cursor:default}
 .od-co{display:grid;grid-template-columns:60px 1fr;gap:11px;align-items:center;margin-bottom:12px} .od-co img{width:60px;height:60px;image-rendering:pixelated;background:var(--deep)} .od-co b{display:block;font:9px/1.5 var(--hd);color:var(--gold)} .od-co span{font:600 16px/1.3 var(--bd);color:var(--ink)}
 .od-dr{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;padding:9px 10px;margin-bottom:6px;background:var(--panel2);border:2px solid var(--deep);color:var(--ink);cursor:pointer}
+.od-dr.off{opacity:.55;cursor:default} .od-dr>i img{width:34px;height:34px;object-fit:cover;object-position:50% 20%;image-rendering:pixelated;display:block}
+.btn.od-own{width:100%;min-height:44px;margin-top:8px;font:600 15px/1 var(--bd);display:flex;align-items:center;justify-content:center;gap:8px}
+@media (max-height:600px){.btn.od-own{min-height:36px;margin-top:4px;padding-top:0;padding-bottom:0}}
 .od-dr.top{box-shadow:inset 0 0 0 2px var(--line);padding:11px 10px;margin-bottom:8px} .od-dr>i{font-style:normal;font-size:24px;text-align:center}
 .od-dr small{display:block;font:14px/1.6 var(--bd)} .od-dr small.l{color:var(--coral)} .od-dr small.y{color:var(--gold)} .od-dr small.g{color:var(--teal)}
 .od-dr span b{display:block;font:700 17px/1.15 var(--bd);color:#fff} .od-dr span span{display:block;font:600 14px/1.25 var(--bd);color:var(--dim)}
@@ -187,7 +190,7 @@
         <span class="od-top"><b class="od-wd">${D.weekday(st)}</b><span class="tag gold">OFF DAY</span></span>
         ${ng && opp ? `<span class="od-next"><small>TOMORROW</small><b>${ng.home ? 'vs' : '@'} ${esc(opp.abbr)}</b>${A.logo(opp)}</span>` : ''}<u>›</u></button>
       ${workHTML(st, DD)}
-      ${extraHTML(st)}${studioHTML(st)}`;   // v148: bed is the big button in the bar
+      ${extraHTML(st)}${studioHTML(st)}${ownHTML(st)}`;   // v148: bed is the big button in the bar
   }
   // v88 today and the next eight days: your games, your date nights, and what you promised
   function weekHTML() {
@@ -228,6 +231,24 @@
     const cost = [e.en > 0 ? '−' + e.en + '⚡' : '', e.cost ? usd(e.cost) : ''].filter(Boolean).join(' · ');
     return `<button class="card od-ex k-${e.k} ${e.why ? 'off' : ''}" data-act="od" data-arg="extra" data-why="${esc(e.why || '')}"><div class="f">${faceOf(e)}<u>${e.ico || ''}</u></div><div class="t"><b>${esc(e.title)}</b><span>${esc(e.sub)}${cost ? ' ' + esc(cost) : ''}</span></div><em>${e.why ? esc(e.why) : GO[e.k] || 'GO'}</em></button>`;
   }
+  // v169 (Shine: "make them actual activities"): the invite is one way to spend the night. This is every other one, and you can
+  // ask a teammate yourself. Same one night slot, same costs.
+  const OWN = [['park', '🏀', '1-on-1 at the park', 'First to 11 on the blacktop'], ['games', '🎮', 'Video games', 'Three games, one couch'], ['bowl', '🎳', 'Bowling', 'Five frames against a teammate'], ['stream'], ['film'], ['studio', '🎙️', 'Studio with Laz', 'Make a record'], ['golf'], ['club'], ['volunteer'], ['spa'], ['coach'], ['food', '🍔', 'Late-night food run', 'You and a teammate'], ['barber', '💈', 'Barbershop', 'Fresh cut with a teammate'], ['mom']];
+  function ownList(st) {
+    const D = Dy(), V = {}; D.actView(st).forEach(a => { V[a.id] = a; }); const ms = D.mates(st, 8);
+    return OWN.map(o => { const k = o[0], m = /^(park|games|bowl|food|barber)$/.test(k), a = m ? V.mates : V[k];
+      if (k === 'studio') { const I = HR.Songs && HR.Songs.ensure(st).met ? HR.Songs.invite(st) : null; return I ? { k, ico: o[1], n: o[2], s: o[3], why: I.why || (D.canUse(st, 'night') ? '' : 'Your day is full'), cost: '' } : null; }
+      if (!a || (m && !ms.length) || a.why === 'Not available') return null;
+      return { k, m, ico: o[1] || a.ico, n: o[2] || a.name, s: o[3] || a.sub, why: a.why || '', cost: [a.en > 0 ? '−' + a.en + '⚡' : a.en < 0 ? '+' + -a.en + '⚡' : '', a.cost ? usd(a.cost) : ''].filter(Boolean).join(' ') }; }).filter(Boolean);
+  }
+  function ownHTML(st) { let pr = null; try { pr = Lv() && Lv().nightOf(st); } catch (e) { pr = null; } return Dy().canUse(st, 'night') && !(pr && pr.plan) ? '<button class="btn od-own" data-act="od" data-arg="own">🌙 PICK YOUR OWN NIGHT <b>›</b></button>' : ''; }
+  async function openOwn() {
+    const st = S(), L = ownList(st), row = x => `<button class="od-dr ${x.why ? 'off' : ''}" ${x.why ? 'disabled' : `data-pick="${x.k}"`}><i>${x.ico}</i><span><b>${esc(x.n)}</b><span>${esc(x.s)}</span></span><em>${esc(x.why || x.cost)}</em></button>`;
+    const k = await A.modal({ title: 'TONIGHT', cls: 'picker od-pr', buttons: [{ label: 'NOT NOW', value: null }], html: L.filter(x => !x.why).concat(L.filter(x => x.why)).map(row).join('') }); if (!k) return;
+    const x = L.filter(q => q.k === k)[0]; if (k === 'studio') return HR.Session.start(); if (!x.m) return doAct(k);
+    const ms = Dy().mates(st, 8).sort((a, b) => b.chem - a.chem), pid = await A.modal({ title: 'WHO ARE YOU CALLING?', cls: 'picker od-pr', buttons: [{ label: 'NOT NOW', value: null }], html: ms.map(m => `<button class="od-dr" data-pick="${esc(m.id)}"><i><img src="${A.portraitURL(m.look, A.myKitN(m.number))}" alt=""></i><span><b>${esc(m.name)}</b><span>Chemistry: ${esc(Dy().chemWord ? Dy().chemWord(m.chem).toLowerCase() : m.chem)}</span></span><em>${esc(m.pos || '')}</em></button>`).join('') });
+    const m = ms.filter(q => String(q.id) === String(pid))[0]; if (m) HR.ActScene.play({ st, A, chipsHTML, esc }, 'mates', { pid: m.id, kind: k });
+  }
   // v87 the night you booked with Laz, when something else has the invite card
   function studioHTML(st) {
     const G = HR.Songs, e = Dy().extra(st), t = G && G.tonight(st); if (!t || (e && e.k === 'studio')) return ''; const I = G.invite(st, 1);
@@ -264,6 +285,7 @@
     A.Snd.play('tap');
     if (a === 'prac') return openPractice();
     if (a === 'extra') return doExtra();
+    if (a === 'own') return openOwn();
     if (a === 'studio') return HR.Session.start();
     if (a === 'agent') return openAgent();
     if (a === 'sleep') return doSleep();
@@ -416,7 +438,7 @@
       A.Snd.play('coin'); A.save();
       const res = (r.results || []).map(x => { const a = A.teamById(x.a), b = A.teamById(x.b); if (!a || !b) return ''; return `<div>${A.logo(a)}${esc(a.abbr)} ${x.sa}<span class="dim">–</span>${x.sb} ${esc(b.abbr)}${A.logo(b)}</div>`; }).join('');
       const extra = [r.love ? (r.love.list || [r.love]).map(x => `<p style="color:#ff8ac8;margin-bottom:8px">${x.k === 'stood' || x.k === 'bday' ? '😞' : '💔'} ${esc(x.t)}</p>`).join('') : '', r.scandal ? `<p style="color:var(--coral);margin-bottom:8px">⚠️ ${esc(r.scandal)}</p>` : '', r.laz ? `<p style="color:#ffb347;margin-bottom:8px">🎙️ ${esc(r.laz.t)}</p>` : ''].join('');
-      A.modal({ title: '☀ GAME DAY', html: `<div class="m-body">You slept like a baby. <b style="color:var(--teal)">+${r.energy} energy</b>.</div>${gl ? `<p style="color:#ffd23f;margin-bottom:8px">🌙 ${esc(gl.n)} is still on your mind. +${gl.e} energy and +${gl.c} composure for this game.</p>` : ''}${extra}${res ? `<div class="sec">LAST NIGHT AROUND THE LEAGUE</div><div class="od-res">${res}</div>` : ''}`, buttons: [{ label: 'LET\'S GO', value: 1, cls: 'gold' }] })
+      A.modal({ title: '☀ GAME DAY', html: `<div class="m-body">You slept like a baby. <b style="color:var(--teal)">+${r.energy} energy</b>.</div>${gl ? `<p style="color:#ffd23f;margin-bottom:8px">${gl.film ? `📼 ${esc(gl.n)} is fresh in your head.` : `🌙 ${esc(gl.n)} is still on your mind.`} ${gl.e ? `+${gl.e} energy and ` : ''}+${gl.c} composure for this game.</p>` : ''}${extra}${res ? `<div class="sec">LAST NIGHT AROUND THE LEAGUE</div><div class="od-res">${res}</div>` : ''}`, buttons: [{ label: 'LET\'S GO', value: 1, cls: 'gold' }] })
         .then(() => A.goHub('today'));
     };
     const X = D.extra(st), owe = X && X.k === 'date' && !X.done && !X.why && Lv().view(st, X.id) && Lv().view(st, X.id).plan;

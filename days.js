@@ -263,14 +263,14 @@
       var L = Lv(), rel = L && L.status ? L.status(st) : null, f3 = +P.fans || 0;
       fx.fansP = 0.004 + R(D) * 0.004;
       if (perf && perf.safe) { text = 'You stay an hour, take some photos, and leave before anything happens. Mature.'; fx.fansP *= 0.5; }
-      else if (rel && rel.serious && chance(D, perf && perf.vip ? 0.55 : 0.4)) {
+      else if (rel && rel.serious && (perf && perf.caught != null ? perf.caught > 0 : chance(D, perf && perf.vip ? 0.55 : 0.4))) {   // v169 what happens is what you did in there
         text = 'A photo of you in VIP with a group of models is all over Tweeter by 2 AM. ' + rel.first + ' has seen it.';
         try { L.event(st, 'club'); } catch (e) { warn(e); }
       } else if (!rel || !rel.serious) {
-        if (chance(D, 0.3) && L && L.spark) { var sp = L.spark(st); text = sp ? 'You end up talking to ' + sp.name + ' (' + sp.job + ') for an hour. She follows you on Tweeter before you leave. She might be on Findr…' : 'Big night. You get home at 4 AM.'; }
+        if ((perf && perf.met != null ? perf.met : chance(D, 0.3)) && L && L.spark) { var sp = L.spark(st); text = sp ? 'You end up talking to ' + sp.name + ' (' + sp.job + ') for an hour. She follows you on Tweeter before you leave. She might be on Findr…' : 'Big night. You get home at 4 AM.'; }
         else text = pick(D, ['Bottle service, a DJ shout-out, a photo with every person in the building. Big night.', 'You get home at 4 AM. The club played your name in a song. Somebody else\'s song. Still.']);
       } else text = 'You stay an hour, take some photos, and leave before anything happens. Mature.';
-      if (!(perf && perf.safe) && chance(D, perf && perf.q != null ? 0.3 - perf.q * 0.25 : 0.15)) { fx.haters = Math.round(Math.max(30, f3 * 0.003)); text += ' Also: a blurry photo of you mid-dance is a meme now.'; }
+      if (perf && perf.caught != null ? perf.caught > 0 : !(perf && perf.safe) && chance(D, 0.15)) { fx.haters = Math.round(Math.max(30, f3 * 0.003)); text += ' Also: a blurry photo of you mid-dance is a meme now.'; }
       if (perf && perf.vip) fx.fansP *= 1.5;
       if (!(perf && perf.safe)) D.risk.push({ k: 'club', d: D.day });
     } else if (id === 'mom') {
@@ -287,7 +287,7 @@
       if (id === 'stream' && fx.cash > 0) fx.cash = Math.round(fx.cash * mq / 10) * 10;
       if (fx.chem) Object.keys(fx.chem).forEach(function (k) { fx.chem[k] = Math.round(fx.chem[k] * mq); if (extra && extra.mate === k) { extra.chem = clamp(c0 + fx.chem[k], 0, 100); extra.word = chemWord(extra.chem); } });
       if (perf.fx) Object.keys(perf.fx).forEach(function (k) { fx[k] = (fx[k] || 0) + perf.fx[k]; });
-      if (perf.text) text = perf.text + (text && id !== 'film' && id !== 'mates' && id !== 'golf' && id !== 'spa' ? ' ' + text : '');
+      if (perf.text) text = perf.text + (text && !perf.only && id !== 'film' && id !== 'mates' && id !== 'golf' && id !== 'spa' ? ' ' + text : '');
     }
     if (!useSlot(st, a.when)) return { ok: false, why: 'No time left today.' };
     D.used[id] = (D.used[id] || 0) + 1; if (a.when === 'night') exDone(st);
@@ -311,7 +311,7 @@
     actView(st).forEach(function (a) { ok[a.id] = !a.why; });
     if (P.energy < 38 && ok.spa && chance(D, 0.6)) return { k: 'act', id: 'spa' };
     var pool = [['park', ms.length ? 6 : 0], ['hang', ms.length ? 2.2 : 0], ['watch', gt.length ? 2.2 : 0], ['film', ok.film ? 1.6 : 0], ['coach', ok.coach ? 1.2 : 0], ['golf', ok.golf ? 0.7 : 0], ['spa', ok.spa ? 0.8 : 0], ['volunteer', ok.volunteer ? 0.8 : 0],
-      ['stream', ok.stream ? 0.5 : 0], ['studio', canUse(st, 'night') ? sw : 0], ['club', ms.length && ok.club && cash > 40000 ? 0.4 : 0]];
+      ['stream', ok.stream ? 1.2 : 0], ['studio', canUse(st, 'night') ? sw : 0], ['club', ms.length && ok.club && cash > 40000 ? 0.4 : 0]];
     // v87 the producer: your night if you booked it, and he asks now and then (songs.js says how much he wants you up there)
     pool.forEach(function (x) { if (x[0] === D.exL && x[0] !== 'studio') x[1] *= x[0] === 'park' ? 0.45 : 0; });
     var tot = pool.reduce(function (a, x) { return a + x[1]; }, 0); if (!tot) return { k: 'act', id: 'mom' };

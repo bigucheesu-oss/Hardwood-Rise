@@ -4682,7 +4682,7 @@ function wkBar(b, x0, x1, y, behind) {
   }
 }
 function wkSquat(L, fit, frame, stripe) {
-  const k = [0, 0.34, 0.7, 1, 1][frame], grind = frame === 4;
+  const k = frame >= 100 ? (frame % 50) / 12 : [0, 0.34, 0.7, 1, 1][frame], grind = frame === 4 || frame >= 150;   // v169 100 + depth in twelfths, 150 + when he's fighting it
   let hands = null;
   const P = D => {
     const c = Math.round(D.legLen * 0.42 * k), q = { c, tl: Math.round(k * 2), kn: 1, fx: [2 + Math.round(k * 4), 2 + Math.round(k * 4)], f: k > 0.6 ? (grind ? 'shock' : 'focus') : 'flat', x: grind ? 1 : 0, hd: Math.round(k) };
@@ -4707,7 +4707,7 @@ function wkSquat(L, fit, frame, stripe) {
 // side view, then laid on its back: the standing profile (facing screen-right) is turned a quarter turn so the chest
 // faces the ceiling, the head is on the left and the arms that were reaching forward now press straight up
 function wkBench(L, fit, frame, stripe) {
-  const ext = [0.98, 0.74, 0.5, 0.3, 0.6, 0.98][frame], grind = frame === 4, racked = frame === 5;
+  const ext = frame >= 100 ? 0.98 - 0.68 * (frame % 50) / 12 : [0.98, 0.74, 0.5, 0.3, 0.6, 0.98][frame], grind = frame === 4 || frame >= 150, racked = frame === 5;
   const D = dims(L), lean = 0, cx = 18;
   const thigh = D.thighLen, shin = D.shinLen;
   const P = { lean, y: 0, c: 0, hd: 0, hdx: 0, kp: [[-2, thigh], [-1, thigh]], ft: [[-shin - 2, D.ankleY - (D.hipY + thigh) - 1], [-shin - 1, D.ankleY - (D.hipY + thigh)]], ah: [[ext, grind ? 0.12 : 0.04], [ext, grind ? 0.1 : 0]] };
@@ -4774,7 +4774,7 @@ function wkPlank(L, fit, frame) {
 }
 function workout(look, kit, kind, frame) {
   const L = normLook(look), K = normKit(kit), fit = fitFor(L, K), N = { squat: 5, bench: 6, curl: 3, spot: 2, plank: 2 }[kind] || 1;
-  const f = ((frame | 0) % N + N) % N, stripe = hx(K.primary);
+  const f = frame >= 100 ? frame | 0 : ((frame | 0) % N + N) % N, stripe = hx(K.primary);
   return cached('wk' + JSON.stringify([L, K, kind, f]), 72, 72, () => {
     if (kind === 'squat') return wkSquat(L, fit, f, stripe);
     if (kind === 'bench') return wkBench(L, fit, f, stripe);
@@ -4785,8 +4785,21 @@ function workout(look, kit, kind, frame) {
   });
 }
 
+// ---------------------------------------------------------------- v169 any pose, worked out by whoever asks (the off-day
+// activities: a punch, a golf swing, a bowler's slide). view: 's' side on facing right (P as in SIDE), 'f' front, 'b' back
+// (P as in POSE). key names the pose for the cache. item(put, hands, D): what's in the hands; put(x, y, '#colour', w, h).
+// Wide: 64 pixels across with the body's centre on 32, so a long arm or a kick has room.
+function posed(look, kit, view, P, key, item) {
+  const L = normLook(look), K = normKit(kit);
+  return cached('ps' + JSON.stringify([L, K, view, key]), 64, L.heightIn - HPX, () => {
+    const it = item ? (b, R, D) => item((x, y, c, w, h) => { const q = hx(c); for (let j = 0; j < (h || 1); j++) for (let i = 0; i < (w || 1); i++) b.s(Math.round(x) + i, Math.round(y) + j, q); }, R.arms.map(a => a.h), D) : null;
+    W = 64; CX = 32; TOP = 0;
+    try { return view === 's' ? personSide(L, fitFor(L, K), Object.assign({ cx: 30 }, P), { item: it }) : person(L, fitFor(L, K), P, { back: view === 'b', item: view === 'b' ? null : it }); } finally { W = 40; CX = 20; TOP = 0; }
+  });
+}
+
 HR.Sprites = {
-  stride, finish, jumper, move, MOVES, tumble, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
+  posed, stride, finish, jumper, move, MOVES, tumble, gait, gaitLen, gaitStat, actor8, normLook, officialLook, W, SKINS, HAIRS, HAIR_COLORS, BEARDS, HEADS: HEADS.map(h => h.id), GEARS, POSES, SHOE_COLORS, SIDE_POSES: Object.keys(SIDE),
   HPX, heightPx, randomLook, player, JEWELS: Object.keys(JEWELS).map(id => Object.assign({ id }, JEWELS[id])), handle, official, npc, figure, draftFig, analyst, analystDims, ANALYSTS: Object.keys(ANALYSTS), rep, REPS: Object.keys(REPS), portrait, seated, bodyDims, workout, ball, icon, logo, texture, sheet, bust,
   ICONS: Object.keys(ICONS)
 };

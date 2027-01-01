@@ -7,7 +7,7 @@ const path = require('path'), root = path.join(__dirname, '..'), assert = requir
 const db = new Map(); global.localStorage = { getItem: k => db.get(k) || null, setItem: (k, v) => db.set(k, v), removeItem: k => db.delete(k) };
 const S = require(root + '/sim.js'), Match = require(root + '/match.js'), Coach = require(root + '/coach.js');
 // days.js, love.js and practice.js as the page loads them
-global.window = global; global.HR = { Tend: require(root + '/tendencies.js'), College: require(root + '/college.js'), Sim: S, LoveGfx: { css: c => String(c), VENUES: {}, bodyLook: () => ({}) } }; global.document = { createElement: () => ({ getContext: () => ({}) }) };
+global.window = global; global.HR = { Tend: require(root + '/tendencies.js'), College: require(root + '/college.js'), Sim: S, Tools: require(root + '/tools.js'), LoveGfx: { css: c => String(c), VENUES: {}, bodyLook: () => ({}) } }; global.document = { createElement: () => ({ getContext: () => ({}) }) };
 for (const f of ['days', 'figure', 'figdraw', 'dateplaces', 'lovetext', 'lovearcs', 'love', 'lovedates', 'practice']) require(path.join(root, f + '.js'));
 const Days = HR.Days, PR = HR.Practice, Love = HR.Love;
 const FUTURE = +process.argv[2] || 6, clone = x => JSON.parse(JSON.stringify(x)), kinds = {}, tags = {}, lead = {}, drills = {};

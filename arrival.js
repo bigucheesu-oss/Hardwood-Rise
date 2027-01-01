@@ -4814,7 +4814,7 @@
     function loop(ts) {
       if (I.done) return;
       I.raf = requestAnimationFrame(loop);
-      if (I.paused || LIVE || document.hidden || !cv.isConnected || cv.style.display === 'none') { I.last = ts; return; }
+      if (I.paused || LIVE || document.querySelector('.od-ov.pl') || document.hidden || !cv.isConnected || cv.style.display === 'none') { I.last = ts; return; }
       if (!I.last) { I.last = ts; return; } var dt = (ts - I.last) / 1000; if (dt < 1 / 31) return; I.last = ts;
       try { withR(myR, function () { draw(Math.min(dt, 0.1)); }); } catch (e) { if (window.console) console.warn('home idle frame', e); homeIdleStop(); }
     }
@@ -5063,6 +5063,15 @@
     A.cheer = function () { A.ct = I.t; };
     A.stop = gymStop;
     function lerpA(a, b, t) { return a + (b - a) * t; }
+    // v169 (Shine: "make them actual activities"): the gym with your hands on it. A.live = function (dt, X) runs every frame
+    // in place of the rep animations; X is the room: who's in it, the ball, the lights on the floor, where the camera sits
+    var podM = [0, 1, 2, 3, 4].map(function (i) { var m = new T.Mesh(new T.CircleGeometry(0.3, 20), bas({ color: '#2a2a34' })); m.rotation.x = -Math.PI / 2; m.position.set(CONES_S[0] + i * 1.2, 0.02, 2.4); m.visible = false; room.add(m); var g = glowSprite('#ffffff', 1.5, 0, room, CONES_S[0] + i * 1.2, 0.18, 2.4); return { m: m, g: g }; });
+    var arrows = [1, -1].map(function (s0) { var m = new T.Mesh(new T.ConeGeometry(0.16, 0.34, 3), bas({ color: '#ffd23f' })); m.visible = false; room.add(m); void s0; return m; });
+    var X = A.X = { me: ME, spot: SPOT, coach: COACH, ball: BALL, rim: { x: RIMX, y: RIMY }, slides: CONES_S, cones: CONES_D, conesZ: -1.6, cam: null, tilt: 0,
+      pod: function (i, c, op) { var p = podM[i]; if (!p) return; p.m.visible = !!c; p.g.visible = !!c; if (c) { p.m.material.color.copy(col(c)); p.g.material.color.copy(col(c)); p.g.material.opacity = op == null ? 0.8 : op; } },
+      mark: function (x, z) { arrows[0].visible = x != null; if (x != null) { arrows[0].position.set(x, 0.42 + Math.sin(I.t * 6) * 0.06, z); arrows[0].rotation.x = Math.PI; arrows[0].rotation.y = I.t * 2; } },
+      net: function (k) { net.scale.set(1, 1 + k, 1); }, hit: function (sh, fl) { if (sh) I.shake = sh; if (fl) I.flash = fl; } };
+    A.live = null;
     function animate(dt) {
       var t = I.t, a = A.anim, s = SET[A.d];
       // the background: raises, a squat on its own clock, the coach watching
@@ -5071,6 +5080,7 @@
       var cheering = t - A.ct < 2.2;
       [BG[0], BG[1]].forEach(function (b, i) { if (b && cheering && i === 0) b.set('celebrate', Math.floor(t * 6) % 4); });
       COACH.set(cheering ? 'celebrate' : (a && !a.good ? 'unc_talk' : 'unc_idle'), Math.floor(t * (cheering ? 6 : 2)) % 4);
+      if (A.live) { if (SPOT && s.spot && A.d === 'bench') SPOT.set('wk:spot', X.spotUp ? 1 : 0); A.live(dt, X); return; }
       if (!a) {
         // between reps: breathing, the ball in hand
         if (A.d === 'squat') ME.set('wk:squat', 0);
@@ -5137,12 +5147,13 @@
       var push = A.anim ? Math.sin(clamp(A.anim.t / A.anim.dur, 0, 1) * Math.PI) * 0.06 : 0;
       I.shake = Math.max(0, I.shake - dt * 0.5); I.flash = Math.max(0, I.flash - dt * 1.4);
       var sh = I.shake * Math.sin(t * 60);
-      cam.position.set(lerp(cx, ax, push) + sh * 0.3, s.cam[1] + sh * 0.2, lerp(cz, az, push));
-      cam.lookAt(ax, s.at[1] + sh * 0.1, az);
+      var wide = s.w, ay = s.at[1], cy = s.cam[1]; if (X.cam) { ax = X.cam.at[0]; ay = X.cam.at[1]; az = X.cam.at[2]; cx = X.cam.pos[0]; cy = X.cam.pos[1]; cz = X.cam.pos[2]; wide = X.cam.w; }
+      cam.position.set(lerp(cx, ax, push) + sh * 0.3, cy + sh * 0.2, lerp(cz, az, push));
+      cam.lookAt(ax, ay + sh * 0.1, az);
       var d = Math.hypot(cam.position.x - ax, cam.position.z - az);
-      cam.aspect = asp; cam.fov = clamp(fovFit(d, s.w, s.w * 0.75, asp), 24, 70); cam.updateProjectionMatrix();
+      cam.aspect = asp; cam.fov = clamp(fovFit(d, wide, wide * 0.75, asp), 24, 70); cam.updateProjectionMatrix();
       dust.forEach(function (p, i) { var ds = dustS[i]; ds.position.set(p.x + Math.sin(t * 0.2 + i) * 0.3, p.y + Math.sin(t * 0.13 + i * 1.7) * 0.25, p.z + Math.cos(t * 0.17 + i) * 0.3); });
-      I.actors.forEach(function (a) { a.upd(dt, cam, 0); });
+      I.actors.forEach(function (a) { a.upd(dt, cam, 0); }); if (X.tilt) ME.m.rotation.z = X.tilt;
       I.fx.t = t; I.fx.fade = 0; if (I.flash > 0) { I.fx.fade = I.flash * 0.5; I.fx.fc = [1, 0.97, 0.88]; }
       gfxFrame({ scene: sc, cam: cam, grade: { lift: [0.012, 0.01, 0.02], gain: [1.02, 1.0, 0.98], sat: 1.12, exp: 1.08, bloom: 0.8 } }, null, 0, I.fx);
     }

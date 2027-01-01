@@ -3148,7 +3148,7 @@ window.HR = window.HR || {};
     if (ex && !ex.none) add('pg', 'player:deals', ico('contract'), 'Extension offer', `The ${esc(ex.team.name)} want to keep you`, 'LOOK');
     if (V && V.promo) add('biz', '', pic(V.promo.deal.co), esc(V.promo.deal.co.name) + ' wants you', esc(V.promo.lab), 'LOOK');
     if (V && V.offers.length) { const o = V.offers[0]; add('biz', '', pic(o.co), `Offer from ${esc(o.co.name)}`, `${o.kind === 'shoe' ? En().money(o.amt) : En().moneyK(o.amt)} a year · ${o.left} game${o.left === 1 ? '' : 's'} to answer`, 'LOOK'); }
-    if (glowNow() && !offOn()) L.push(`<div class="nt gl-c"><span class="nt-p">🌙</span><span class="nt-t"><b>${esc(glowNow().n)}</b><small>+${glowNow().e} energy, +${glowNow().c} composure this game</small></span></div>`);
+    if (glowNow() && !offOn()) L.push(`<div class="nt gl-c"><span class="nt-p">${glowNow().film ? '📼' : '🌙'}</span><span class="nt-t"><b>${esc(glowNow().n)}</b><small>${glowNow().e ? `+${glowNow().e} energy, ` : ''}+${glowNow().c} composure this game</small></span></div>`);
     return L.length ? L[0].replace('</button>', L.length > 1 ? `<u>+${L.length - 1}</u></button>` : '</button>') : '';
   }
   // the next seven days in a row
