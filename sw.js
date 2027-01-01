@@ -2,10 +2,10 @@
 // First visit online: every file is saved on the phone. After that the game opens from the phone, with or without internet.
 // v53 updates: a new version downloads only the files that changed (others are copied from the saved copy), checks each
 // download against its hash, and then waits. The page switches to it at launch, or shows a "tap to update" banner.
-const VERSION = 'b8a8b3178b13';
+const VERSION = 'd56a889f664a';
 const FILES = {
-"./": "f68990b35e10e90a",
-"index.html": "f68990b35e10e90a",
+"./": "f253323f1cc8d9dc",
+"index.html": "f253323f1cc8d9dc",
 "sprites.js": "fc2ed10656b58e61",
 "draft.js": "bf819255e8c7a9ff",
 "voice.js": "4ac962d8e134aa9b",
@@ -35,8 +35,8 @@ const FILES = {
 "tweeter.js": "c26397ee110c3ba5",
 "endorse.js": "847d6764db123715",
 "dribble.js": "c1c1eab32003c20c",
-"dribbleai.js": "4d73294c1137a2a7",
-"match.js": "9073e3721cb6651e",
+"dribbleai.js": "1c710c874f5f73a5",
+"match.js": "85523ad8f320cc91",
 "contest.js": "243d858130990544",
 "moments.js": "d2742407d25af382",
 "bowl.js": "dec0d05446635216",
@@ -58,8 +58,9 @@ const FILES = {
 "kicks.js": "4ec9eb35889614fa",
 "jewels.js": "8fd1e97e9f50af73",
 "homes.js": "9d993b16d94f713e",
-"designer.js": "68ad19b8477b9c3a",
-"days.js": "a5b90b55ef486f96",
+"designer.js": "83caa358af2d7317",
+"days.js": "209ef269adbe026e",
+"challenge.js": "55926bbe254ccc08",
 "lovegfx.js": "d0434d814716765a",
 "figure.js": "be544f5e82126bc8",
 "figdraw.js": "e8d1b03a77fa1412",
@@ -73,7 +74,7 @@ const FILES = {
 "playsim.js": "0b101163c4c40e23",
 "arcade.js": "9a38584ce1ec652f",
 "play.js": "80848ab0986f100e",
-"actscene.js": "aac77a85a9cae013",
+"actscene.js": "8ee7783fc7957679",
 "loveui.js": "3fa3a757a59078ea",
 "practice.js": "36a8bf34b6cf51f7",
 "beats.js": "fa91c653ed14fe41",
@@ -82,7 +83,7 @@ const FILES = {
 "messages.js": "6ece6fe1ebbd862f",
 "session.js": "4ebf7f20709736d3",
 "phone.js": "8c7aecd1d356ee6b",
-"offday.js": "e54a4a6cea4a0a7d",
+"offday.js": "3990b96ef4cd77e2",
 "awards.js": "4b86854945d8be8b",
 "lottery.js": "5af264de13c0e559",
 "tour.js": "7bd9a4cc60896283",
@@ -91,7 +92,7 @@ const FILES = {
 "collegeui.js": "010129e8aacd3e27",
 "courtsound.js": "499309e15b3d6095",
 "historyui.js": "0d2efd855942098c",
-"ui.js": "d740c89e9f09a559",
+"ui.js": "e69e4f4abaf78f1e",
 "style.css": "f06f1659f55f2e86",
 "hall.css": "284987ed2b251c2b",
 "history.css": "00a1bf39d7d2952b",

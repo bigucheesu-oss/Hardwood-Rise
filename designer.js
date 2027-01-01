@@ -94,6 +94,76 @@
     return out;
   }
 
+  // ------------------------------------------------------------------ v170 what everybody else wears to the park
+  // (Shine: "your opponent should have a randomized outfit on when at the park not just a white shirt and blue pants, the
+  // clothing based off of how much money they make and good they are and personality for the best"). A rule, not a list of
+  // names: what he can spend comes from his contract and his name in the league, what he likes from who he is (his traits),
+  // and the better he is the more it is him and the less it is whatever was clean. Seeded, so he is in the same clothes all day.
+  function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; return h >>> 0; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  // the plain clothes anybody owns (not for sale at Maison Élan): [price, tags, fit]. Tees and hoodies come in his colours
+  var COLS = { white: '#eceae4', black: '#1f1f27', grey: '#8d929e', navy: '#24345f', red: '#b5302a', green: '#2f6a46', gold: '#d8a032', purple: '#5a3d8f', sky: '#6fb0d8', orange: '#d9692a', teal: '#2a8a86', wine: '#6d2238', sand: '#cdb892', rose: '#d98aa4' };
+  var PLAIN_TOP = [[40, '', { }], [60, 'work', { bag: 1, tex: 'fleece' }], [95, 'work kind', { ls: 1 }], [140, 'work cold', { top: 'hoodie' }], [180, 'work', { top: 'hoodie', bag: 1, tex: 'fleece' }]];
+  var PLAIN_LEG = [[60, 'work', { pants: '#2b2c35', track: 1 }], [70, 'work', { pants: '#8b8f9a' }], [80, '', { pants: '#35527f' }], [85, 'cold', { pants: '#25262e' }], [75, 'kind', { pants: '#b59c74' }], [90, 'work', { pants: '#26335a', track: 1 }], [110, 'quiet', { pants: '#4a4f5c' }], [95, 'kind', { pants: '#6b86ad' }]];
+  // who would wear it: flash (look at me), quiet (money that whispers), work (here to hoop), kind (easy, warm), cold (all black)
+  var TAG = { d_logo_tee: 'kind', d_box_tee: 'flash cold', d_sand_tee: 'quiet', d_grey_hood: 'work', d_mono_hood: 'flash', d_pink_hood: 'flash', d_varsity: 'kind', d_leather: 'cold quiet', d_croc: 'flash', d_ice_denim: 'flash', d_box_heavy: 'work cold', d_camo_hood: 'work',
+    d_cable_knit: 'quiet kind', d_green_knit: 'quiet', d_flannel: 'kind work', d_puffer_black: 'cold', d_puffer_orange: 'flash', d_shearling: 'quiet', d_mink: 'cold', d_black_fox: 'cold flash', d_blue_fox: 'quiet flash', d_coyote: 'quiet', d_pink_knit: 'flash', d_yellow_shag: 'flash kind',
+    d_white_trousers: 'quiet flash', d_ice_baggy: 'flash', d_gold_pants: 'flash', d_baggy_denim: 'kind flash', d_baggy_black: 'cold', d_camo_cargo: 'work', d_cord: 'quiet kind', d_leather_baggy: 'flash cold', d_black_jeans: 'cold quiet', d_light_jeans: 'kind', d_track: 'work', d_cargo: 'work', d_leather_pants: 'flash',
+    d_black_shades: 'cold', d_aviators: 'quiet', d_white_shades: 'flash', d_ice_shades: 'flash', d_beanie_white: 'kind', d_beanie_black: 'work cold', d_beanie_cream: 'quiet', d_beanie_pink: 'flash' };
+  function rgb(h) { var n = parseInt(String(h || '#000').slice(1), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function far(a, b) { var x = rgb(a), y = rgb(b); return Math.abs(x[0] - y[0]) + Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]); }
+  function loud(h) { var x = rgb(h); return Math.max(x[0], x[1], x[2]) - Math.min(x[0], x[1], x[2]); }
+  // who he is when nobody is keeping score
+  function taste(p) {
+    var t = p.traits || {}, g = function (k) { return ((t[k] == null ? 50 : +t[k]) - 50) / 15; }, n = function (k) { return hash(p.id + ':' + k) / 4294967296; };
+    var W = { flash: n('flash') * 2.4 - 0.5 - 0.6 * g('composure'), quiet: n('quiet') * 1.4 - 0.3 + g('composure'), work: n('work') * 1.4 - 0.2 + g('hustle'), kind: n('kind') * 1.4 - 0.3 + g('compassion'), cold: n('cold') * 1.6 - 0.4 - 0.8 * g('compassion') }, b = 'work';
+    Object.keys(W).forEach(function (k) { if (W[k] > W[b]) b = k; });
+    return b;
+  }
+  // 0 (the end of the bench on the minimum) .. 1 (the best in the league on the biggest deal)
+  function means(p) {
+    var sal = Math.max(1.2, ((p.ct && +p.ct.amt) || 1200) / 1000), m = clamp(Math.log(sal / 1.2) / Math.log(42), 0, 1), q = clamp(((+p.ovr || 60) - 58) / 36, 0, 1);
+    return { money: m, good: p.superstar ? Math.max(q, 0.9) : p.star ? Math.max(q, 0.65) : q, w: clamp(0.62 * m + 0.38 * (p.superstar ? 1 : p.star ? Math.max(q, 0.7) : q * 0.8), 0, 1) };
+  }
+  // the look he turns up in. o: { day: what makes it a different fit next time, not: the colour of your top, so the two of you don't match }
+  function outfit(p, o) {
+    o = o || {}; var look = p.look || {};
+    if (look.wear && Object.keys(look.wear).length) return street(look);   // he already has his own clothes
+    var seed = hash(p.id + ':fit:' + (o.day == null ? 0 : o.day)), R = function () { seed = (seed + 0x6D2B79F5) >>> 0; var x = Math.imul(seed ^ (seed >>> 15), seed | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+    var M = means(p), T = taste(p), him = 0.6 + 2.6 * M.good * M.good, cap = Math.pow(10, 2.15 + 3.2 * M.w), top$ = Math.log(cap) / Math.LN10;
+    if (M.w > 0.88 && T === 'flash' && R() < 0.3) { cap = 3e6; top$ = 6.5; }   // the gold puffer is out there, on one or two of them
+    var mine = Object.keys(COLS), fav = mine[hash(p.id + ':col') % mine.length], fav2 = mine[hash(p.id + ':col2') % mine.length];
+    var pick = function (L, lo) {   // what he grabs: near what he felt like spending today, and more likely if it is him
+      var aim = top$ - R() * lo, W = L.map(function (x) { var d = Math.log(Math.max(30, x.price)) / Math.LN10 - aim; return x.price > cap ? 0 : Math.exp(-d * d * 1.6) * (String(x.tag).split(' ').indexOf(T) >= 0 ? 1 + him * 1.6 : x.tag ? 1 / (1 + him * 0.5) : 0.9) * (x.k || 1); });
+      var tot = W.reduce(function (a, b) { return a + b; }, 0), v = R() * tot, i = 0; if (!tot) return L[0]; for (; i < L.length - 1; i++) { v -= W[i]; if (v <= 0) break; } return L[i];
+    };
+    var shop = function (sl) {   // (nobody hoops with a fur hood up: you can't see who he is, and neither can he)
+      return LIST.filter(function (x) { return x.slot === sl && !x.fit.fhood; }).map(function (x) { return { price: x.price, tag: TAG[x.id] || (x.cat === 'fur' || x.cat === 'couture' ? 'flash' : ''), fit: x.fit, k: x.cat === 'fur' ? 0.35 : 1 }; }); };
+    var plain = [];
+    PLAIN_TOP.forEach(function (b) { [fav, fav2, 'black', mine[Math.floor(R() * mine.length)]].forEach(function (c, i) { var f = Object.assign({ tee: COLS[c] }, b[2]); if (f.top === 'hoodie') f.c2 = c === 'white' || c === 'sand' ? '#b9b4a8' : '#cfd2da'; plain.push({ price: b[0], tag: c === 'black' ? 'cold' : b[1], fit: f, k: i ? 0.5 : 0.9 }); }); });
+    var tops = plain.concat(shop('top')), ok = function (x) { return !(o.not && x.fit.tee && far(x.fit.tee, o.not) < 120); }, t = pick(tops.filter(ok), 2.1);
+    var legs = PLAIN_LEG.map(function (b) { return { price: b[0], tag: b[1], fit: b[2] }; }).concat(shop('bottom')).filter(function (x) {
+      if (t.fit.tex && t.fit.tex === x.fit.ptex && t.fit.tex !== 'fleece') return false;                     // camo with camo
+      if (loud(t.fit.tee) > 70 && loud(x.fit.pants) > 70 && T !== 'flash') return false;                  // one loud thing at a time, unless that is the point
+      return T === 'cold' || far(t.fit.tee, x.fit.pants) > 60;                                                 // and not one long block of the same colour
+    });
+    var g = pick(legs.length ? legs : PLAIN_LEG.map(function (b) { return { price: b[0], tag: b[1], fit: b[2] }; }), 2.1), c = Object.assign({ tee: BASE.tee, pants: '#25262e' }, t.fit, g.fit);
+    var hooded = c.top === 'hoodie' || c.fhood || c.shawl;
+    if (!hooded && R() < { work: 0.3, quiet: 0.14, kind: 0.22, cold: 0.24, flash: 0.14 }[T]) Object.assign(c, R() < 0.5 || cap < 290 ? { hat: 'beanie', hatC: COLS[R() < 0.5 ? 'black' : fav] } : pick(shop('hat'), 1).fit);
+    if (!c.fhood && R() < { work: 0.04, quiet: 0.16, kind: 0.08, cold: 0.3, flash: 0.42 }[T] * (0.5 + M.w)) Object.assign(c, pick(shop('shades'), 1.6).fit);
+    var out = Object.assign({}, look, { casual: c }); delete out.headband;
+    var J = HR.Jewels && HR.Jewels.LIST, Sp = S() && S().JEWELS, jw = {};   // the ice: some of them never leave the house without it
+    if (J && Sp && !look.jewel) {
+      var love = { flash: 1.25, cold: 0.7, kind: 0.55, work: 0.35, quiet: 0.45 }[T] * M.w, slotOf = function (id) { var q = Array.isArray(Sp) ? Sp.filter(function (x) { return x.id === id; })[0] : Sp[id]; return q && q.slot; };
+      [['chain', 0.75], ['necklace', 0.3], ['ears', 0.55], ['ring', 0.35]].forEach(function (x) {
+        if (R() >= love * x[1] || (x[0] === 'necklace' && jw.chain) || (x[0] !== 'ears' && x[0] !== 'ring' && (c.neck === 'zip' || c.fhood))) return;
+        var L = J.filter(function (q) { return slotOf(q.id) === x[0] && q.price <= cap * 8; }); if (L.length) jw[x[0]] = L[Math.floor(Math.pow(R(), 1.3 - 0.5 * M.w) * L.length)].id;
+      });
+      if (Object.keys(jw).length) out.jewel = jw;
+    }
+    return out;
+  }
+
   // ------------------------------------------------------------------ pictures
   var MODEL = { heightIn: 72, weightLb: 200, skin: 2, hair: 'buzz', hairColor: '#1a1a1a', shoes: '#f4f1ff', beard: false };
   var KIT = { primary: '#3a6df0', secondary: '#ffffff', number: '' };
@@ -139,5 +209,5 @@
   }
   function worn(st, id) { var it = BY[id], L = st && st.player && st.player.look; return !!(it && L && L.wear && L.wear[it.slot] === id); }
 
-  HR.Designer = { LIST: LIST, items: items, img: img, mirror: mirror, street: street, wear: wear, takeOff: takeOff, worn: worn };
+  HR.Designer = { outfit: outfit, taste: taste, means: means, LIST: LIST, items: items, img: img, mirror: mirror, street: street, wear: wear, takeOff: takeOff, worn: worn };
 })();

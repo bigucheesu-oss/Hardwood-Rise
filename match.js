@@ -7549,6 +7549,42 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
     if (k) p.mq = { k: k, t: t, hand: hand, aim: aim, face: null, eye: null, air: 0, ball: ball, lazy: lazy, watch: k !== 'swipe' };
   };
 
+  // ------------------------------------------------------------------ v170 (Shine): EVERYBODY PLAYS ISO AT THE PARK
+  // "when you 1v1 someone at the park put their iso rating to 100, when its a role player all they do is stand still and do like drive".
+  // In a game a role player waits for the play; out there he is the play. His iso tendency is 100, he looks for a move before a
+  // straight line, he never holds it waiting, and between two goes at you he takes it somewhere else on the floor. What he tries comes
+  // from HR.DribbleAI (info.park); how well it works is still his hands, his legs and his shot against yours.
+  var PK_UP = ['sizeCross', 'chain', 'driveCross', 'driveHesi', 'driveSnatch', 'pullup', 'stepback', 'spin', 'contested'];
+  function parkTn(t) { var o = Object.assign({}, t); o.iso = 100; o.share = Math.min(o.share || 0, 10); PK_UP.forEach(function (k) { if (o[k] != null) o[k] = Math.round(o[k] + (100 - o[k]) * 0.3); }); o.straight = Math.round((o.straight || 0) * 0.5); return o; }
+  MP._park = function () { return !!(this.street && !this.street.prac); };
+  var pkP = MP._dribP;
+  MP._dribP = function (H) {
+    if (H.dp || !this._park()) return pkP.call(this, H);
+    if (H.tn) H.tn = parkTn(H.tn);
+    return (H.dp = DAI.profile({ id: H.id, a: H.a, spd: H.spd, hIn: H.hIn, pos: H.pos, big: H.big, canDunk: H.canDunk, composure: trait(H.pl, 'composure'), smart: H.mind * 0.7, tn: H.tn, park: true }));
+  };
+  var pkH = MP._handler;
+  MP._handler = function (T, D, H, dt, forced) {
+    var m = this;
+    if (!forced && m._park() && m._aiCtl(H) && m.phase === 'live' && !m._stCheck && !H.ai && !H.drive && !H.postUp && !H.post && m.shot > 3.2) {
+      var P = m._dribP(H), d = m._defOf(H), dh = dHoop(H, T.s * HX);
+      if (H.act) return pkH.call(m, T, D, H, dt, forced);
+      H.think = Math.min(H.think, 0.3); H.aiCool = Math.min(H.aiCool || 0, m.time + 0.9);
+      // a big on a smaller or weaker man, or one who lives down there, backs him in now and then instead
+      if (H.big && (!H.pTry || m.time - H.pTry > 6) && dh < 8.6 && H.hold > 0.5 && g(H.a, 'inside') >= 55 && g(H.a, 'inside') + 6 > g(H.a, 'dribble')) {
+        H.pTry = m.time; if (m.R() < clamp(0.35 + (d ? 0.25 * m._muscle(H, d) : 0) + (g(H.a, 'inside') - 70) / 90, 0.1, 0.75) * tm(H, 'post', 0.5, 1.4) && m._postStart(H)) { H.postUp.next = 1.8 + m.R(); return; }
+      }
+      if (H.hold > 0.35 && m.time >= H.aiCool) { H.aiN = 0; H.pkGo = 0; m._aiStart(H, false); return; }
+      // between goes: he takes it to another spot, dribbling, instead of standing there
+      if (H.pkGo !== H.aiCool) {
+        H.pkGo = H.aiCool; var a = Math.atan2(H.z, T.s * HX - H.x), side = Math.abs(a) > 0.55 ? (a > 0 ? -1 : 1) : m.R() < 0.5 + 0.3 * P.fav ? 1 : -1, na = clamp(a + side * (0.35 + 0.35 * m.R()), -1, 1), rr = clamp(dh + (dh > 8 ? -1 : dh < 5 ? 1.6 : 0), 4.6, 8.6);
+        setT(H, T.s * HX - T.s * Math.cos(na) * rr, clamp(Math.sin(na) * rr, -6.4, 6.4), 'run');
+      }
+      return;
+    }
+    return pkH.call(m, T, D, H, dt, forced);
+  };
+
   Match.NF = NF; Match.HX = HX; Match.COURT = { HX: HX, BASE: BASE, SIDE: SIDE, R3: R3, C3Z: C3Z, FTD: FTD, LANE_L: LANE_L, LANE_W: LANE_W }; Match.contestLabel = contestLabel;
   HR.Match = Match;
   if (typeof module !== 'undefined' && module.exports) module.exports = Match;

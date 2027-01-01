@@ -22,6 +22,7 @@
   function ri(D, a, b) { return a + Math.floor(R(D) * (b - a + 1)); }
   function pick(D, a) { return a[Math.floor(R(D) * a.length)]; }
   function chance(D, p) { return R(D) < p; }
+  function CH() { return (typeof HR !== 'undefined' && HR && HR.Challenge) || null; }   // v170 a run with somebody off another team
   function Mu() { return (typeof HR !== 'undefined' && HR && HR.Songs) || null; }   // v87 the music career
   function pace(st) { var s = S(); return s && s.seasonPace ? s.seasonPace(st) : 1; }
   function first(n) { return String(n || '').split(' ')[0]; }
@@ -76,7 +77,8 @@
     if (st.phase === 'regular' && s && s.weekSlate) {
       var sl = null; try { sl = s.weekSlate(st); } catch (e) { sl = null; }
       if (sl && sl.games) {
-        sl.games.forEach(function (gm, i) { if (i % 2 === 0 && !gm[3]) { gm[5] = 1; D.games.push(i); } });
+        var hold = {}; try { hold = CH() ? CH().holds(st, D.n) : {}; } catch (e) { warn(e); }   // v170 a man you have plans with is off today too
+        sl.games.forEach(function (gm, i) { if (i % 2 === 0 && !gm[3] && !hold[gm[0]] && !hold[gm[1]]) { gm[5] = 1; D.games.push(i); } });
         D.key = sl.key;
         D.tips = D.games.map(function (x, i) { return TIPS[Math.min(TIPS.length - 1, Math.floor(i * TIPS.length / Math.max(1, D.games.length)))]; });
       }
@@ -86,7 +88,8 @@
     var L = Lv(), dn = null;
     if (D.lday) { try { if (L && L.onDay) L.onDay(st); dn = L && L.nightOf ? L.nightOf(st) : null; } catch (e) { warn(e); } }
     var bk = null; try { if (Mu()) { Mu().onDay(st); bk = Mu().tonight(st); } } catch (e) { warn(e); }
-    if (!(dn && dn.plan) && !bk) D.ag = rollAgent(st);   // a promise to her comes first; your agent can call another day
+    try { if (CH()) CH().onDay(st, !!(dn && dn.plan) || !!bk); } catch (e) { warn(e); }
+    if (!(dn && dn.plan) && !bk && !(CH() && CH().due(st))) D.ag = rollAgent(st);   // a promise to her comes first; your agent can call another day
     D.ex = rollExtra(st);
   }
   // what's left of today
@@ -118,6 +121,7 @@
     try { var L = Lv(); if (D.lday && L && L.endDay) out.love = L.endDay(st, D); } catch (e) { warn(e); }
     try { var L2 = Lv(); if (D.lday && L2 && L2.tweetDay) L2.tweetDay(st, D); } catch (e) { warn(e); }
     try { if (Mu()) out.laz = Mu().endDay(st); } catch (e) { warn(e); }
+    try { if (CH()) out.chal = CH().endDay(st); } catch (e) { warn(e); }
     riskCheck(st, out);
     D.off = 0; D.day++; D.slots = null; D.ex = null; D.lday = 0;
     D.log.unshift({ d: D.day - 1, k: 'sleep', e: out.energy }); if (D.log.length > 30) D.log.length = 30;
@@ -188,6 +192,7 @@
   var ACTS = [
     { id: 'mates', ico: '🤝', name: 'Hang out with teammates', sub: 'Chemistry, fans', when: 'night', en: 8, need: 'mate' },
     { id: 'train', ico: '🏋️', name: 'Workout', sub: 'XP, a chance to raise a rating', when: 'day', en: 20, ui: 'train' },
+    { id: 'chal', ico: '🏀', name: '1-on-1 at the park', sub: 'A player off another team', when: 'night', en: 8, need: 'chal' },   // v170 challenge.js
     { id: 'film', ico: '📼', name: 'Film room', sub: 'Study tomorrow\'s opponent. XP', when: 'night', en: 4 },
     { id: 'spa', ico: '🧖', name: 'Recovery spa', sub: 'Ice bath, massage. Energy', when: 'night', en: 0, cost: 2500 },
     { id: 'stream', ico: '🕹️', name: 'Stream video games', sub: 'Fans, a little money. Risky mouth', when: 'night', en: 5 },
@@ -232,6 +237,14 @@
       D.st.hang++;
       extra = { mate: m.id, chem: clamp(c0 + dc, 0, 100), word: chemWord(clamp(c0 + dc, 0, 100)) };
       if (chance(D, 0.55)) twPost(st, 'hang:' + D.day + m.id, [{ a: 'p:' + m.id, c: 'news', t: fill(pick(D, ['{H} with {me} today {e}', 'me and {me} 🤝 {e}', 'off day. {H}. {me} still owes me $20 {e}', 'team bonding {e} @{hd}', '{me} said he was nice at this. he lied {e}']), { H: H.name.toLowerCase(), me: P.name, e: H.ico, hd: handle(P.name) }), k: 'fan', ab: ['me', 'p:' + m.id], img: { m: 'snap', pid: 'me', s: { games: 'game', bowl: 'bowl', park: 'city', food: 'food', barber: 'fit' }[arg && arg.kind] || 'city' } }]);
+    } else if (id === 'chal') {   // v170 you and somebody off another team: what it was worth is challenge.js's call
+      var ch = CH(), hp = ch && arg && ch.who(st, arg.pid), no = hp ? ch.canPlay(st, hp.id) : 'Nobody is there.'; if (no) return { ok: false, why: no };
+      var rs = arg.res || { won: false, us: 0, them: 0 }, Z = ch.settle(st, hp.id, rs), sc = Math.max(rs.us, rs.them) + '-' + Math.min(rs.us, rs.them), ht = ch.teamOf(st, hp.id);
+      Object.keys(Z.fx).forEach(function (k) { fx[k] = (fx[k] || 0) + Z.fx[k]; }); title = 'You vs ' + hp.name; text = '';
+      extra = { rec: Z.rec.slice(), name: hp.name };
+      if (!rs.quit) twPost(st, 'chal:' + D.day, [{ a: 'f:party', c: 'news', t: fill(pick(D, rs.won ? ['{me} just beat {him} {sc} at the park. I was THERE 😭🔥', '{me} {sc} over {him}. one on one. no refs. somebody check on {him}', 'the {T} are not going to like this video. {me} beat {him} {sc}'] :
+        ['{him} beat {me} {sc} at the park tonight. respect for pulling up though', '{me} called out {him} and lost {sc} 💀 park footage is everywhere', '{him} vs {me} at the park. {sc}. best thing I have seen all year and it was free']), { me: P.name, him: hp.name, sc: sc, T: ht ? ht.name : 'other guys' }), k: rs.won ? 'fan' : 'meme', ab: ['me', 'p:' + hp.id] },
+        { a: 'p:' + hp.id, c: 'news', t: fill(pick(D, rs.won ? ['{me} got me today. run it back', 'good run @{hd}. next one is mine', 'no excuses. {me} can hoop'] : ['light work at the park 🏀', '@{hd} good run. get home safe', 'the park stays undefeated. me too']), { me: P.name, hd: handle(P.name) }), k: 'fan', ab: ['me', 'p:' + hp.id] }]);
     } else if (id === 'film') {
       var ng = nextG(st), op = ng && ng.opp, star = op && op.roster ? op.roster.slice().sort(function (x, y) { return (y.ovr || 0) - (x.ovr || 0); })[0] : null;
       text = op ? pick(D, ['Three hours of {T} tape. {S} goes left off the catch almost every time.', 'You break down {T}\'s pick-and-roll coverage. They drop their bigs. That mid-range is open.', 'Film on {S}. He hates being picked up full court.']).replace('{T}', op.name).replace('{S}', star ? star.name : 'their star') : 'You rewatch your last game. You see things you didn\'t feel.';
@@ -305,6 +318,7 @@
     try { dn = D.lday && L && L.nightOf ? L.nightOf(st) : null; } catch (e) { warn(e); }
     if (dn && dn.plan) return { k: 'date', id: dn.id };
     try { if (Mu() && Mu().tonight(st)) return { k: 'studio', b: 1 }; sw = Mu() ? Mu().inviteW(st) : 0; } catch (e) { warn(e); }
+    try { var cd = CH() && CH().due(st); if (cd) return { k: 'chal', id: cd.id }; } catch (e) { warn(e); }   // v170 the run you two agreed on
     if (D.ag && !D.ag.done) return { k: 'agent' };
     if (dn) return { k: 'date', id: dn.id };
     var ok = {}, gt = gamesToday(st).filter(function (g) { return !g.done; });
@@ -330,6 +344,7 @@
     }
     return { k: 'act', id: k };
   }
+  function P0(st) { return +st.player.energy || 0; }
   function exDone(st) { var D = ensure(st); if (D && D.ex) D.ex.done = 1; }
   // what it says on the card: { k, ico, title, sub, look / c (whose face), why (why not now), done, ... }
   function extra(st) {
@@ -348,6 +363,10 @@
     else if (X.k === 'date') {
       var v = L && L.view ? L.view(st, X.id) : null; if (!v) { D.ex = null; D.lday = 0; return extra(st); }
       out.ico = '💘'; out.c = v.c; out.title = v.plan ? 'Date night with ' + v.first : v.first + ' wants to go on a date'; out.sub = v.plan && v.plan.vn ? 'You promised her ' + v.plan.vn + '.' : v.label + '. Tonight.'; out.why = canUse(st, 'night') ? null : 'Your day is full'; if (v.dated) out.done = 1;
+    }
+    else if (X.k === 'chal') {   // v170
+      var hm = CH() && CH().who(st, X.id), tm = hm && CH().teamOf(st, X.id); if (!hm && !X.done) { D.ex = null; return extra(st); }
+      out.ico = '🏀'; out.title = '1-on-1 with ' + (hm ? hm.name : 'him') + ' at the park'; out.sub = 'You two said tonight. First to 11.'; out.look = hm && hm.look; out.number = hm && hm.number; out.team = tm; out.why = canUse(st, 'night') ? (P0(st) < 8 ? 'Too tired' : null) : 'Your day is full';
     }
     else if (X.k === 'studio') { var I = Mu().invite(st, X.b); out.ico = '🎙️'; out.title = I.t; out.sub = I.s; out.laz = 1; out.why = I.why; }
     else if (X.k === 'agent') { var q = D.ag; if (!q) { D.ex = null; return extra(st); } out.ico = '📞'; out.ag = q; out.title = (q.who ? q.who.name : 'Your agent') + ' is calling'; out.sub = q.title; if (q.done) out.done = 1; }
@@ -614,6 +633,7 @@
         var k = Math.ceil(d / 2), ln = d === 0 ? (D.lday ? D.ln : null) : k >= (D.lx || LOVE_EVERY) && (k - (D.lx || LOVE_EVERY)) % LOVE_EVERY === 0 ? D.ln + 1 + (k - (D.lx || LOVE_EVERY)) / LOVE_EVERY : null;
         if (ln != null) { x.dn = ln; x.date = pl.filter(function (p) { return p.n === ln; })[0] || null; }
         if (bk && bk.n === (D.n || 0) + k) x.studio = 1;
+        try { if (CH()) x.chal = CH().plansOn(st, (D.n || 0) + k)[0] || null; } catch (e) { warn(e); }
       }
       out.push(x);
     }

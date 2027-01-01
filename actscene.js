@@ -245,19 +245,37 @@
     // v48 (Shine: "1v1ing your teammate will make it a actual 1v1 on a concrete court with a crowd around you guys"): the park
     // is a real live 1v1 on the street court (ui.js startStreet). This overlay steps aside while you play, then shows how it went.
     if (kind === 'park' && ctx.A.street) {
-      E.el.style.visibility = 'hidden';
-      var res = await new Promise(function (resolve) { var ok = false; try { ok = ctx.A.street({ pid: m.id, to: 11, done: resolve }); } catch (e) { if (window.console) console.warn('street', e); ok = false; } if (!ok) resolve(null); });
-      E.el.style.visibility = '';
+      var res = await atPark(E, ctx, { pid: m.id, to: 11 });
       if (res) {
-        E.hud.innerHTML = '';
-        if (res.pic) { E.draw = null; E.cv.style.visibility = 'hidden'; E.pic.style.background = '#07061a url(' + res.pic + ') center/cover no-repeat'; } else E.pic.style.display = 'none';
-        var L = res.line || {}, mg = res.us - res.them, sl = L.pts + ' points on ' + (L.fgm || 0) + '-of-' + (L.fga || 0) + (L.stl ? ', ' + L.stl + ' steal' + (L.stl > 1 ? 's' : '') : '') + (L.blk ? ', ' + L.blk + ' block' + (L.blk > 1 ? 's' : '') : '') + '.';
+        var L = res.line || {}, mg = res.us - res.them, sl = L.pts + ' point' + (L.pts === 1 ? '' : 's') + ' on ' + (L.fgm || 0) + '-of-' + (L.fga || 0) + (L.stl ? ', ' + L.stl + ' steal' + (L.stl > 1 ? 's' : '') : '') + (L.blk ? ', ' + L.blk + ' block' + (L.blk > 1 ? 's' : '') : '') + '.';
         if (res.quit) return { perf: { q: 0.25, text: 'You walk off at ' + res.us + '-' + res.them + '. ' + m.first + ' calls it a forfeit, loudly, to everybody at the fence.' } };
         if (res.won) return { perf: { q: clamp(0.78 + mg / 40, 0.78, 1), text: (mg >= 6 ? 'You run ' + m.first + ' off the court, ' + res.us + '-' + res.them + '. Somebody at the fence filmed the whole thing.' : 'You take it ' + res.us + '-' + res.them + '. ' + m.first + ' wants a rematch before you have even caught your breath.') + ' ' + sl } };
         return { perf: { q: clamp(0.62 - (res.them - res.us) / 40, 0.38, 0.6), text: (res.them - res.us <= 2 ? m.first + ' gets you ' + res.them + '-' + res.us + ' in a war. You both needed that.' : m.first + ' beats you ' + res.them + '-' + res.us + '. You will be hearing about this at practice for a month.') + ' ' + sl } };
       }
     }
     return { cancel: 1 };   // no court to play on here
+  };
+  // the court itself (ui.js startStreet) while this overlay steps aside, and the last frame behind the card afterwards
+  async function atPark(E, ctx, o) {
+    E.el.style.visibility = 'hidden';
+    var res = await new Promise(function (resolve) { var ok = false; try { ok = ctx.A.street(Object.assign({ done: resolve }, o)); } catch (e) { if (window.console) console.warn('street', e); ok = false; } if (!ok) resolve(null); });
+    E.el.style.visibility = ''; if (!res) return null;
+    E.hud.innerHTML = '';
+    if (res.pic) { E.draw = null; E.cv.style.visibility = 'hidden'; E.pic.style.background = '#07061a url(' + res.pic + ') center/cover no-repeat'; } else E.pic.style.display = 'none';
+    return res;
+  }
+  // v170 (Shine: "challenge them to a 1v1 at the park"): a player off another team who said yes (challenge.js)
+  SC.chal = async function (E, ctx, arg) {
+    var st = ctx.st, C = HR.Challenge, p = C && C.who(st, arg.pid), t = p && C.teamOf(st, p.id); if (!p || C.canPlay(st, p.id) || !ctx.A.street) return { cancel: 1 };
+    var f = String(p.name).split(' ')[0], r = C.available(st).filter(function (x) { return x.id === p.id; })[0], rc = r && r.rec, gap = C.hisName(st, p) - C.myName(st);
+    var note = rc && rc[0] + rc[1] ? (rc[0] > rc[1] ? f + ' has been waiting to get this one back. You lead it ' + rc[0] + '-' + rc[1] + '.' : rc[1] > rc[0] ? f + ' leads the two of you ' + rc[1] + '-' + rc[0] + '. He brought that up before he said hello.' : 'The two of you are even at ' + rc[0] + '-' + rc[1] + '. Not after tonight.')
+      : gap > 0.15 ? 'Word got out that ' + p.name + ' is at the park. Nobody here came to see you. Yet.' : gap < -0.15 ? f + ' told everybody he was playing you tonight. They all came to see if he was lying.' : 'Two pros, one rim. The ' + (t ? t.name : 'other guys') + ' probably do not know he is here.';
+    var res = await atPark(E, ctx, { pid: p.id, mate: p, team: t, to: 11, note: note }); if (!res) return { cancel: 1 };
+    arg.res = { won: res.won, quit: res.quit, us: res.us, them: res.them };
+    var L = res.line || {}, mg = res.us - res.them, sl = (L.pts || 0) + ' point' + (L.pts === 1 ? '' : 's') + ' on ' + (L.fgm || 0) + '-of-' + (L.fga || 0) + (L.stl ? ', ' + L.stl + ' steal' + (L.stl > 1 ? 's' : '') : '') + (L.blk ? ', ' + L.blk + ' block' + (L.blk > 1 ? 's' : '') : '') + '.';
+    if (res.quit) return { perf: { q: 0.1, text: 'You walk off at ' + res.us + '-' + res.them + '. Every phone at the fence was filming.' } };
+    if (res.won) return { perf: { q: clamp(0.78 + mg / 40, 0.78, 1), text: (mg >= 6 ? 'You take ' + p.name + ' apart, ' + res.us + '-' + res.them + '. The video is everywhere before you get home.' : 'You get him ' + res.us + '-' + res.them + '. ' + f + ' daps you up and asks when you are free again.') + ' ' + sl } };
+    return { perf: { q: clamp(0.62 + mg / 40, 0.38, 0.6), text: (mg >= -2 ? f + ' gets you ' + res.them + '-' + res.us + '. Two possessions, maybe. The whole park saw how close it was.' : f + ' beats you ' + res.them + '-' + res.us + '. Now you know what that looks like up close.') + ' ' + sl } };
   };
   // the late-night food run: across the table from him (the date view, with him in the other seat)
   SC.food = async function (E, ctx, m, ml, me) {
@@ -391,7 +409,7 @@
     if (!E.pov) E.cv.style.display = '';
   }
 
-  var TITLES = { train: '🏋️ WORKOUT · TEAM GYM', stream: '🕹️ LIVE ON STREAM', mates: '🤝 HANGING OUT', film: '📼 FILM ROOM', spa: '🧖 RECOVERY SPA', volunteer: '🧑‍🏫 THE REC CENTER', golf: '⛳ GOLF WITH THE GM', coach: '🍝 DINNER WITH COACH', club: '🪩 NIGHT OUT', mom: '📞 CALL HOME' };
+  var TITLES = { chal: '🏀 1V1 AT THE PARK', train: '🏋️ WORKOUT · TEAM GYM', stream: '🕹️ LIVE ON STREAM', mates: '🤝 HANGING OUT', film: '📼 FILM ROOM', spa: '🧖 RECOVERY SPA', volunteer: '🧑‍🏫 THE REC CENTER', golf: '⛳ GOLF WITH THE GM', coach: '🍝 DINNER WITH COACH', club: '🪩 NIGHT OUT', mom: '📞 CALL HOME' };
   function has(id) { return !!SC[id] && !!(HR.DatePOV && HR.DatePOV.P) && !!SP(); }
   async function play(ctx, id, arg) {
     var E = open(ctx, TITLES[id] || id.toUpperCase());
@@ -407,7 +425,7 @@
     var r = D.doAct(st, id, arg, out.perf || { q: 0.55 });
     if (!r.ok) { await E.say(r.why || 'Not now.'); E.close(); ctx.A.refreshHub(); return; }
     ctx.A.save();
-    var fx = r.fx.slice(); if (r.extra) fx.unshift({ k: 'chem', v: 1, t: 'Chemistry ' + r.extra.chem + ' · ' + r.extra.word });
+    var fx = r.fx.slice(); if (r.extra && r.extra.rec) fx.unshift({ k: 'xp', v: 1, t: 'You ' + r.extra.rec[0] + ', ' + String(r.extra.name).split(' ')[0] + ' ' + r.extra.rec[1] }); else if (r.extra) fx.unshift({ k: 'chem', v: 1, t: 'Chemistry ' + r.extra.chem + ' · ' + r.extra.word });
     E.sfx(fx.some(function (c) { return c.k === 'haters'; }) ? 'bad' : 'coin');
     var q = out.perf && out.perf.q != null ? out.perf.q : null;
     await E.result({ title: (r.title || '').toUpperCase(), q: q, gw: q == null ? '' : q >= 0.85 ? 'GREAT DAY' : q >= 0.65 ? 'GOOD DAY' : q >= 0.4 ? 'OKAY DAY' : 'ROUGH DAY', text: r.text, fx: fx });

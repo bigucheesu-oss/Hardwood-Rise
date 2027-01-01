@@ -101,6 +101,9 @@
       mid: nrm(at(a, 'mid'), 58, 93), thr: nrm(at(a, 'three'), 60, 93),
       tall: nrm(hIn, 76.5, 81.5)
     };
+    // v170 (Shine: "when you 1v1 someone at the park put their iso rating to 100"): one on one nobody has a play to run or a man to give
+    // it to, so everybody works. This is what he tries out there; whether it beats you is still his ratings (match.js)
+    var park = !!info.park, hands = t.hnd; if (park) t.hnd = Math.max(t.hnd, 0.4 + 0.6 * t.hnd);
     t.ath = clamp(0.55 * t.burst + 0.45 * nrm(at(a, 'dunk'), 50, 95), 0, 1);       // athleticism: quick and above the rim
     t.agi = clamp(0.6 * t.burst + 0.25 * nrm(84 - hIn, 0, 12) + 0.15 * t.hnd, 0, 1);   // agility: quick, low, coordinated
     var fits = {}, sum = 0, tilt = TYPE_TILT[info.type] || {}, id, top = null, tv = 0, second = null, sv = 0;
@@ -128,6 +131,7 @@
     P.open = clamp(P.open - 0.22 * t.burst + 0.1 * (1 - t.fin), 0.08, 0.7);         // a quick man needs less of an opening
     // v26 (Shine): his tendencies lean all of that. What he can do stays the ratings' call (the chain cap below still
     // holds, a move he can't do stays out of his bag); what he LIKES to do is his. Nothing here is a rule
+    if (park) { P.chain = Math.max(P.chain, 2.2 + 2 * hands); P.patience = Math.min(P.patience, 0.85); P.maxDrives = Math.max(P.maxDrives, 2); var J = Math.max(t.mid, t.thr); P.step = Math.max(P.step * 1.25, 0.95 * J); P.side = Math.max(P.side, 0.6 * J); P.pullMid = Math.max(P.pullMid * 1.25, 0.9 * t.mid); P.pull3 = Math.max(P.pull3 * 1.2, 0.9 * t.thr); P.go *= 1 - 0.3 * J; }
     if (P.tn) {
       P.chain = Math.min(Math.max(1, P.chain * tm(P, 'chain', 0.42, 1.5)), 1.0 + t.hnd * 7);
       P.counter *= tm(P, 'driveCross', 0.3, 1.7);
@@ -142,7 +146,7 @@
     }
     P.read = 0.3 - 0.16 * t.hnd - (((info.composure || 50) - 50) / 600);           // how long he takes to see what his man did
     P.iq = clamp(0.35 + 0.5 * t.hnd + ((info.composure || 50) - 50) / 160 + (info.smart || 0) * 0.15, 0.2, 1);   // v107: smart, his Basketball IQ, -1..1
-    P.drb = at(a, 'dribble');
+    P.drb = park ? Math.max(at(a, 'dribble'), 62) : at(a, 'dribble'); P.park = park;
     // his bag: a move he can't do isn't in it; one he barely can he uses rarely
     if (DRB) for (var mid in DRB.MOVES) { var need = DRB.MOVES[mid].need || 0; if (P.mv[mid] != null) P.mv[mid] *= clamp((P.drb - need + 5) / 9, 0, 1); }
     // and the things that are just him: a side he likes, a move he loves, how much he shows off
@@ -338,7 +342,7 @@
         }
       }
       // 5. nothing there: give it up and run the offence
-      opts.push(['reset', (B.n >= 1 ? 0.02 : -0.08) + 0.045 * B.n * tm(P, 'chain', 1.5, 0.55) + 0.1 * B.fail + (next ? -0.3 : 0) + (late ? -0.6 : 0) + 0.08 * tk(P, 'share') - 0.07 * tk(P, 'iso')]);
+      opts.push(['reset', (B.n >= 1 ? 0.02 : -0.08) + 0.045 * B.n * tm(P, 'chain', 1.5, 0.55) + 0.1 * B.fail + (next ? -0.3 : 0) + (late ? -0.6 : 0) + 0.08 * tk(P, 'share') - 0.07 * tk(P, 'iso') - (P.park ? 0.45 : 0)]);
       opts.sort(function (a, b) { return b[1] - a[1]; });
       return opts[0];
     };

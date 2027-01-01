@@ -2761,7 +2761,9 @@ window.HR = window.HR || {};
     if (!S_ || !S_.startMatch || !M_ || !P || !mate) return false;
     streetCSS();
     const street = l => (window.HR.Designer && window.HR.Designer.street) ? window.HR.Designer.street(l) : Object.assign({}, l, { casual: true });
-    const meLook = street(P.look), hisLook = street(mate.look);
+    const meLook = street(P.look), D_ = window.HR.Designer, day = state.season + '.' + ((state.days && state.days.n) || 0);
+    let hisLook = null; try { hisLook = D_ && D_.outfit ? D_.outfit(mate, { day, not: meLook.casual && meLook.casual.tee }) : null; } catch (e) { console.warn('outfit', e); }   // v170 his own clothes: his money, his game, who he is
+    hisLook = hisLook || street(mate.look);
     const first = String(mate.name || 'him').split(' ')[0], last = mate.last || String(mate.name || '').split(' ').slice(-1)[0];
     const meE = { id: 'me', isMe: true, name: P.name, pos: P.position, attrs: P.attrs, look: P.look, number: P.number, traits: P.traits, tendOv: P.tendOv, gene: !!P.gene };
     const my = { abbr: 'YOU', city: '', name: P.name, primary: '#ffd23f', secondary: '#14122b' };
@@ -2785,7 +2787,7 @@ window.HR = window.HR || {};
     const ov = document.createElement('div'); ov.className = 'st-in';
     const mOvr = Math.round(sim('ovr', P) || 0);
     ov.innerHTML = `<small>1V1 AT THE PARK</small>
-      <div class="vs"><div><img src="${portraitURL(P.look, myKit())}" alt=""><b>YOU</b><i>${mOvr} OVR</i></div><em>VS</em><div><img src="${portraitURL(mate.look, kitOf(mt, mate.number))}" alt=""><b>${esc(String(first).toUpperCase())}</b><i>${o.tag ? esc(o.tag) : g.street.ovr ? g.street.ovr + ' OVR' : esc(mate.pos || '')}</i></div></div>
+      <div class="vs"><div><img src="${portraitURL(meLook, myKit())}" alt=""><b>YOU</b><i>${mOvr} OVR</i></div><em>VS</em><div><img src="${portraitURL(hisLook, kitOf(o.team || mt, mate.number))}" alt=""><b>${esc(String(first).toUpperCase())}</b><i>${o.team ? esc(o.team.abbr) + ' · ' : ''}${o.tag ? esc(o.tag) : g.street.ovr ? g.street.ovr + ' OVR' : esc(mate.pos || '')}</i></div></div>
       <div class="rules"><span>FIRST TO ${to}</span><span>1s AND 2s</span>${o.lab ? '<span>YOUR BALL EVERY TIME</span>' : '<span>MAKE IT, TAKE IT</span><span>MISS, LOSE IT</span>'}<span>CHECK UP TOP</span></div>
       <p>${o.note ? esc(o.note) : esc(first) + ' talked a lot of trash on the way over. Half the neighbourhood followed you here to see if he can back it up.'}</p>
       <button class="btn big gold" data-st="go">CHECK IT UP</button>`;
@@ -6111,7 +6113,7 @@ window.HR = window.HR || {};
     if (ODm()) {   // v46 the off-day screens borrow the hub's helpers
       try {
         ODm().init({ st: () => state, save, refreshHub: () => { if ($('#hub-body', ui)) refreshHub(); }, renderTop: () => renderTop(), toast, modal, Snd, logo, teamById, myTeam, sim: (f, ...a) => simQ(f, ...a), records,
-          agentFace, portraitURL, myKitN: n => kitOf(myTeam(), n), train: after => doTrain(after), trainRun, groups: () => AGROUPS(), goTab: t => { openSub(t); }, attend: (i, h) => startAttend(i, h), street: o => startStreet(o), practice: o => startPractice(o), tweeter: (p, f) => openTweeter(p, f), phoneBadge: () => twBadges(), app: () => app, flash, goHub, twSync, music, glow: () => glowNow() });
+          agentFace, portraitURL, myKitN: n => kitOf(myTeam(), n), kitFor: (t, n) => kitOf(t, n), train: after => doTrain(after), trainRun, groups: () => AGROUPS(), goTab: t => { openSub(t); }, attend: (i, h) => startAttend(i, h), street: o => startStreet(o), practice: o => startPractice(o), tweeter: (p, f) => openTweeter(p, f), phoneBadge: () => twBadges(), app: () => app, flash, goHub, twSync, music, glow: () => glowNow() });
       } catch (e) { console.warn('offday init', e); }
     }
     if (Tr()) {   // v78 the new player's tutorial (tour.js) watches the screens and needs the save, the stage and the live game

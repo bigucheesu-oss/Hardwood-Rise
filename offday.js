@@ -52,6 +52,14 @@
 .od-dr.off{opacity:.55;cursor:default} .od-dr>i img{width:34px;height:34px;object-fit:cover;object-position:50% 20%;image-rendering:pixelated;display:block}
 .btn.od-own{width:100%;min-height:44px;margin-top:8px;font:600 15px/1 var(--bd);display:flex;align-items:center;justify-content:center;gap:8px}
 @media (max-height:600px){.btn.od-own{min-height:36px;margin-top:4px;padding-top:0;padding-bottom:0}}
+/* v170 the players who are off today too, and the texts */
+.btn.od-av{box-shadow:inset 0 0 0 2px var(--teal),0 4px 0 var(--deep)} .od-av .fs{display:flex} .od-av .fs img{width:28px;height:28px;object-fit:cover;object-position:50% 20%;image-rendering:pixelated;background:var(--deep);border:2px solid var(--deep);margin-left:-9px} .od-av .fs img:first-child{margin-left:0} .od-av b.n{color:var(--gold)}
+@media (max-height:600px){.od-av .fs img{width:22px;height:22px}}
+.od-dr.pl em{font:600 14px/1.2 var(--bd);max-width:92px} .od-dr.pl em.go{color:var(--night);background:var(--teal);font:9px/1.4 var(--hd);padding:8px 8px;text-align:center} .od-dr.pl em.y{color:var(--teal)} .od-dr.pl em.m{color:var(--gold)} .od-dr.pl em.n{color:var(--coral)}
+.od-tx{display:flex;flex-direction:column;gap:9px;padding:2px 0 6px;min-height:150px} .od-tx p{font:600 16px/1.3 var(--bd);max-width:80%;padding:9px 12px;margin:0;border:2px solid var(--deep)} .od-tx .me{align-self:flex-end;background:#2b6fd6;color:#fff;border-radius:13px 13px 3px 13px} .od-tx .him{align-self:flex-start;background:var(--panel2);color:var(--ink);border-radius:13px 13px 13px 3px;animation:odIn .01s 1.5s both} .od-tx small{align-self:flex-end;font:600 14px/1 var(--bd);color:var(--dim);animation:odIn .01s 1.5s both} .od-tx .no{align-self:center;margin-top:10px;color:var(--coral);animation-delay:2.2s}
+.od-tx .dots{align-self:flex-start;position:absolute;margin-top:52px;color:var(--dim);font:600 20px/1 var(--bd);animation:odOut .01s 1.5s both} .od-tx .dots i{font-style:normal;animation:odPulse .6s steps(2) infinite} .od-tx .dots i:nth-child(2){animation-delay:.2s} .od-tx .dots i:nth-child(3){animation-delay:.4s}
+.modal.od-pt .m-btns{animation:odIn .01s 1.9s both} @keyframes odPulse{50%{opacity:.25}} @keyframes odIn{from{opacity:0;pointer-events:none}to{opacity:1}} @keyframes odOut{to{opacity:0}}
+.od-who{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:center} .od-who img{width:84px;height:84px;image-rendering:pixelated;background:var(--deep)} .od-who b{display:block;font:700 20px/1.1 var(--bd);color:#fff} .od-who span{display:block;font:600 15px/1.35 var(--bd);color:var(--dim)} .od-who em{font:600 15px/1.35 var(--bd);font-style:normal;color:var(--gold)}
 .od-dr.top{box-shadow:inset 0 0 0 2px var(--line);padding:11px 10px;margin-bottom:8px} .od-dr>i{font-style:normal;font-size:24px;text-align:center}
 .od-dr small{display:block;font:14px/1.6 var(--bd)} .od-dr small.l{color:var(--coral)} .od-dr small.y{color:var(--gold)} .od-dr small.g{color:var(--teal)}
 .od-dr span b{display:block;font:700 17px/1.15 var(--bd);color:#fff} .od-dr span span{display:block;font:600 14px/1.25 var(--bd);color:var(--dim)}
@@ -190,14 +198,15 @@
         <span class="od-top"><b class="od-wd">${D.weekday(st)}</b><span class="tag gold">OFF DAY</span></span>
         ${ng && opp ? `<span class="od-next"><small>TOMORROW</small><b>${ng.home ? 'vs' : '@'} ${esc(opp.abbr)}</b>${A.logo(opp)}</span>` : ''}<u>›</u></button>
       ${workHTML(st, DD)}
-      ${extraHTML(st)}${studioHTML(st)}${ownHTML(st)}`;   // v148: bed is the big button in the bar
+      ${extraHTML(st)}${studioHTML(st)}${ownHTML(st)}${availHTML(st)}`;   // v148: bed is the big button in the bar
   }
   // v88 today and the next eight days: your games, your date nights, and what you promised
   function weekHTML() {
     css(); const st = S(), D = Dy(), w = D.week(st, 9), L = Lv(); if (!w.length) return ''; const girls = L ? L.list(st).length : 0;
-    const cell = x => `<div class="${x.today ? 'now' : ''} ${x.off ? '' : 'g'} ${x.date || x.studio ? 'pl' : ''}"><small>${x.today ? 'TODAY' : x.wd.slice(0, 3).toUpperCase()}</small><b>${x.off ? (x.date ? '💘' : '') + (x.studio ? '🎙️' : '') || (x.dn != null && girls ? '🌙' : '·') : x.opp ? A.logo(x.opp) : '🏀'}</b><u>${x.off ? 'OFF' : x.opp ? (x.home ? '' : '@') + esc(x.opp.abbr) : 'GAME'}</u></div>`;
+    const cell = x => `<div class="${x.today ? 'now' : ''} ${x.off ? '' : 'g'} ${x.date || x.studio || x.chal ? 'pl' : ''}"><small>${x.today ? 'TODAY' : x.wd.slice(0, 3).toUpperCase()}</small><b>${x.off ? (x.date ? '💘' : '') + (x.studio ? '🎙️' : '') + (x.chal ? '⛹️' : '') || (x.dn != null && girls ? '🌙' : '·') : x.opp ? A.logo(x.opp) : '🏀'}</b><u>${x.off ? 'OFF' : x.opp ? (x.home ? '' : '@') + esc(x.opp.abbr) : 'GAME'}</u></div>`;
     const when = i => /^in/.test(i.inn) ? `${i.day}, ${i.inn}` : i.inn === 'tomorrow' ? 'Tomorrow night' : 'Tonight', pl = L ? L.plans(st) : [], sp = HR.Songs && HR.Songs.planText(st), nx = w.filter(x => x.dn != null && !x.today)[0];
     const rows = pl.map(p => `<p>💘 <b>${esc(p.c.first)}</b> ${esc(when(p))}${p.vn ? ' · ' + esc(p.vn) : ''}</p>`).concat(sp ? [`<p>🎙️ <b>Studio with Laz</b> ${esc(sp)}</p>`] : []);
+    w.filter(x => x.chal).forEach(x => rows.push(`<p>⛹️ <b>1-on-1 with ${esc(x.chal.name)}</b> ${x.today ? 'Tonight' : x.d === 1 ? 'Tomorrow night' : esc(x.wd) + ', ' + D.inDays(x.d)}</p>`));   // v170
     if (!pl.length && girls && nx) rows.push(`<p>🌙 Next date night: <b>${nx.wd}</b>, ${D.inDays(nx.d)}</p>`);
     return `<div class="od-week">${w.map(cell).join('')}</div>${rows.length ? `<div class="od-pl">${rows.join('')}</div>` : ''}`;
   }
@@ -220,11 +229,11 @@
       if (e.laz && HR.Messages && HR.Songs.ensure(S()).met) return `<img src="${HR.Messages.crew('laz')}" alt="">`;
       if (e.c && HR.LoveUI) return `<img src="${HR.LoveUI.face(e.c)}" alt="">`;
       if (e.ag && e.ag.who) return A.agentFace(e.ag.who) || `<i>${e.ico}</i>`;
-      if (e.look) return `<img src="${A.portraitURL(e.look, A.myKitN(e.number))}" alt="">`;
+      if (e.look) return `<img src="${A.portraitURL(e.look, e.team ? A.kitFor(e.team, e.number) : A.myKitN(e.number))}" alt="">`;
     } catch (x) { /* an icon will do */ }
     return `<i>${e.ico || '⭐'}</i>`;
   }
-  const GO = { park: 'RUN IT', hang: 'PULL UP', watch: 'GO', date: 'GO', agent: 'ANSWER', act: 'GO', studio: 'PULL UP' };
+  const GO = { chal: 'RUN IT', park: 'RUN IT', hang: 'PULL UP', watch: 'GO', date: 'GO', agent: 'ANSWER', act: 'GO', studio: 'PULL UP' };
   function extraHTML(st) {
     const e = Dy().extra(st); if (!e) return '';
     if (e.done) return `<div class="card od-ex done"><div class="f">${faceOf(e)}</div><div class="t"><b>${esc(e.title)}</b><span>Done for today.</span></div></div>`;
@@ -249,6 +258,32 @@
     const ms = Dy().mates(st, 8).sort((a, b) => b.chem - a.chem), pid = await A.modal({ title: 'WHO ARE YOU CALLING?', cls: 'picker od-pr', buttons: [{ label: 'NOT NOW', value: null }], html: ms.map(m => `<button class="od-dr" data-pick="${esc(m.id)}"><i><img src="${A.portraitURL(m.look, A.myKitN(m.number))}" alt=""></i><span><b>${esc(m.name)}</b><span>Chemistry: ${esc(Dy().chemWord ? Dy().chemWord(m.chem).toLowerCase() : m.chem)}</span></span><em>${esc(m.pos || '')}</em></button>`).join('') });
     const m = ms.filter(q => String(q.id) === String(pid))[0]; if (m) HR.ActScene.play({ st, A, chipsHTML, esc }, 'mates', { pid: m.id, kind: k });
   }
+  // v170 (Shine: "below the activities it says ____ players available and its the best players who are also on their off days
+  // and you can challenge them to a 1v1 at the park"). The rules are challenge.js; this is the button, the list and the texts
+  const CH = () => HR.Challenge, face = x => A.portraitURL(x.p.look, A.kitFor(x.team, x.p.number));
+  function availHTML(st) {
+    let L = []; try { L = CH() ? CH().available(st) : []; } catch (e) { console.warn('available', e); } if (!L.length) return '';
+    return `<button class="btn od-own od-av" data-act="od" data-arg="avail"><span class="fs">${L.slice(0, 3).map(x => `<img src="${face(x)}" alt="">`).join('')}</span><span><b class="n">${L.length}</b> PLAYER${L.length > 1 ? 'S' : ''} AVAILABLE</span> <b>›</b></button>`;
+  }
+  const fansW = n => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : big(n)) + ' fans', recW = r => r && r[0] + r[1] ? ` · You ${r[0]}-${r[1]}` : '';
+  async function openAvail() {
+    const st = S(), C = CH(), D = Dy(), L = C.available(st), W = D.week(st, 13), dayOf = x => { const w = W.filter(q => q.chal && q.chal.id === x.id)[0]; return w ? w.wd : 'LATER'; };
+    const tag = x => x.state === 'due' || x.state === 'yes' ? ['go', x.state === 'due' ? 'TONIGHT' : 'HE SAID YES'] : x.state === 'plan' ? ['y', dayOf(x)] : x.state === 'ghost' || x.state === 'cold' ? ['n', 'Left you on read'] : x.state === 'full' ? ['', 'Busy this week'] : x.state === 'played' ? ['', 'Played today'] : x.word === 'LIKELY' ? ['y', 'Would play you'] : x.word === 'MAYBE' ? ['m', 'Might answer'] : ['n', 'Long shot'];
+    const row = x => { const t = tag(x), off = /^(ghost|cold|full|played)$/.test(x.state || ''); return `<button class="od-dr pl ${off ? 'off' : ''}" ${off ? 'disabled' : `data-pick="${esc(x.id)}"`}><i><img src="${face(x)}" alt=""></i><span><b>${esc(x.p.name)}</b><span>${esc(x.team.abbr)} · ${x.ovr} OVR · ${fansW(x.fans)}${recW(x.rec)}</span></span><em class="${t[0]}">${esc(t[1])}</em></button>`; };
+    const id = await A.modal({ title: `${L.length} PLAYER${L.length > 1 ? 'S' : ''} AVAILABLE`, cls: 'picker od-pr', buttons: [{ label: 'NOT NOW', value: null }], html: `<div class="od-note">The best in the league who are off today too. Who answers depends on how big your name is.</div>${L.map(row).join('')}` }); if (!id) return;
+    const x = L.filter(q => String(q.id) === String(id))[0]; if (!x) return;
+    if (x.state === 'due' || x.state === 'yes') return runIt(x);
+    const f = String(x.p.name).split(' ')[0], who = s => `<div class="od-who"><img src="${face(x)}" alt=""><div><b>${esc(x.p.name)}</b><span>${esc(x.team.city ? x.team.city + ' ' + x.team.name : x.team.name)} · ${esc(x.p.pos)} · ${x.ovr} OVR<br>${fansW(x.fans)}${recW(x.rec)}</span><em>${esc(s)}</em></div></div>`;
+    if (x.state === 'plan') { const v = await A.modal({ title: 'YOU HAVE PLANS', html: who('The park, ' + dayOf(x) + '. First to 11.'), buttons: [{ label: 'GOOD', value: 0, cls: 'gold' }, { label: 'CALL IT OFF', value: 1 }] }); if (v) { C.cancel(st, x.id); done(); A.toast(f + ' leaves you on read', 'bad'); } return openAvail(); }
+    const go = await A.modal({ title: 'CHALLENGE HIM?', html: who(x.word === 'LIKELY' ? 'He knows your name. He would play you.' : x.word === 'MAYBE' ? 'He has heard of you. He might answer.' : 'You are not on his level yet. Long shot.'), buttons: [{ label: 'TEXT HIM', value: 1, cls: 'gold' }, { label: 'BACK', value: 0 }] });
+    if (!go) return openAvail();
+    const r = C.ask(st, x.id); if (!r) return openAvail(); A.Snd.play('tap'); done();
+    const gh = r.a === 'ghost', yes = r.a === 'yes', v = await A.modal({ title: x.p.name.toUpperCase(), cls: 'od-pt', html: `<div class="od-tx"><p class="me">${esc(r.ask)}</p>${gh ? `<small>Read</small><small class="no">${esc(f)} left you on read.</small>` : `<span class="dots"><i>●</i> <i>●</i> <i>●</i></span><p class="him">${esc(r.t)}</p>`}</div>`,
+      buttons: yes ? [{ label: 'HEAD TO THE PARK', value: 1, cls: 'gold' }, { label: 'LATER TONIGHT', value: 0 }] : [{ label: gh ? 'COLD' : r.a === 'later' ? 'BET, ' + String(r.day).toUpperCase() : 'ALRIGHT', value: 0, cls: gh ? '' : 'gold' }] });
+    if (v) return runIt(x);
+    if (!yes) return openAvail();
+  }
+  function runIt(x) { const st = S(), no = CH().canPlay(st, x.id); if (no) { A.Snd.play('bad'); A.toast(no, 'bad'); return; } HR.ActScene.play({ st, A, chipsHTML, esc }, 'chal', { pid: x.id }); }
   // v87 the night you booked with Laz, when something else has the invite card
   function studioHTML(st) {
     const G = HR.Songs, e = Dy().extra(st), t = G && G.tonight(st); if (!t || (e && e.k === 'studio')) return ''; const I = G.invite(st, 1);
@@ -260,6 +295,7 @@
     if (e.k === 'watch') return attendAsk(e.idx);
     if (e.k === 'date') return HR.LoveUI.plan(e.id);
     if (e.k === 'studio') return HR.Session.start();
+    if (e.k === 'chal') { HR.ActScene.play({ st, A, chipsHTML, esc }, 'chal', { pid: e.id }); return; }
     if (e.k === 'park' || e.k === 'hang') { HR.ActScene.play({ st, A, chipsHTML, esc }, 'mates', { pid: e.pid, kind: e.kind }); return; }
     doAct(e.id);
   }
@@ -286,6 +322,7 @@
     if (a === 'prac') return openPractice();
     if (a === 'extra') return doExtra();
     if (a === 'own') return openOwn();
+    if (a === 'avail') return openAvail();
     if (a === 'studio') return HR.Session.start();
     if (a === 'agent') return openAgent();
     if (a === 'sleep') return doSleep();
@@ -437,13 +474,14 @@
       const r = D.sleep(st), nm = { }, gl = A.glow && A.glow();
       A.Snd.play('coin'); A.save();
       const res = (r.results || []).map(x => { const a = A.teamById(x.a), b = A.teamById(x.b); if (!a || !b) return ''; return `<div>${A.logo(a)}${esc(a.abbr)} ${x.sa}<span class="dim">–</span>${x.sb} ${esc(b.abbr)}${A.logo(b)}</div>`; }).join('');
-      const extra = [r.love ? (r.love.list || [r.love]).map(x => `<p style="color:#ff8ac8;margin-bottom:8px">${x.k === 'stood' || x.k === 'bday' ? '😞' : '💔'} ${esc(x.t)}</p>`).join('') : '', r.scandal ? `<p style="color:var(--coral);margin-bottom:8px">⚠️ ${esc(r.scandal)}</p>` : '', r.laz ? `<p style="color:#ffb347;margin-bottom:8px">🎙️ ${esc(r.laz.t)}</p>` : ''].join('');
+      const extra = [r.love ? (r.love.list || [r.love]).map(x => `<p style="color:#ff8ac8;margin-bottom:8px">${x.k === 'stood' || x.k === 'bday' ? '😞' : '💔'} ${esc(x.t)}</p>`).join('') : '', r.scandal ? `<p style="color:var(--coral);margin-bottom:8px">⚠️ ${esc(r.scandal)}</p>` : '', r.laz ? `<p style="color:#ffb347;margin-bottom:8px">🎙️ ${esc(r.laz.t)}</p>` : '', r.chal ? `<p style="color:var(--coral);margin-bottom:8px">🏀 ${esc(r.chal.t)}</p>` : ''].join('');
       A.modal({ title: '☀ GAME DAY', html: `<div class="m-body">You slept like a baby. <b style="color:var(--teal)">+${r.energy} energy</b>.</div>${gl ? `<p style="color:#ffd23f;margin-bottom:8px">${gl.film ? `📼 ${esc(gl.n)} is fresh in your head.` : `🌙 ${esc(gl.n)} is still on your mind.`} ${gl.e ? `+${gl.e} energy and ` : ''}+${gl.c} composure for this game.</p>` : ''}${extra}${res ? `<div class="sec">LAST NIGHT AROUND THE LEAGUE</div><div class="od-res">${res}</div>` : ''}`, buttons: [{ label: 'LET\'S GO', value: 1, cls: 'gold' }] })
         .then(() => A.goHub('today'));
     };
     const X = D.extra(st), owe = X && X.k === 'date' && !X.done && !X.why && Lv().view(st, X.id) && Lv().view(st, X.id).plan;
     const lz = HR.Songs && HR.Songs.tonight(st);
-    if (L.day > 0 || owe || lz) A.modal({ title: 'GO TO SLEEP?', body: owe && lz ? `You told ${Lv().view(st, X.id).first} you\'d take her out AND you told Laz you\'d be at the studio. Go to sleep now and you stand them both up.` : lz ? 'You told Laz you\'d be at the studio tonight. Go to sleep now and he waits up for you.' : owe ? `You have a date with ${Lv().view(st, X.id).first} tonight. Go to sleep now and you stand her up.` : 'You haven\'t been to the gym or practice yet. Skip it and you wake up with a little more energy.', buttons: [{ label: 'NOT YET', value: false }, { label: 'SLEEP', value: true, cls: 'gold' }] }).then(ok => { if (ok) go(); });
+    const run = CH() && CH().due(st), rn = run && run.p && D.canUse(st, 'night') ? run.p.name : '';   // v170 he is at the park already
+    if (L.day > 0 || owe || lz || rn) A.modal({ title: 'GO TO SLEEP?', body: rn && !owe && !lz ? `You told ${rn} you\'d be at the park tonight. Go to sleep now and he waits there on his own.` : owe && lz ? `You told ${Lv().view(st, X.id).first} you\'d take her out AND you told Laz you\'d be at the studio. Go to sleep now and you stand them both up.` : lz ? 'You told Laz you\'d be at the studio tonight. Go to sleep now and he waits up for you.' : owe ? `You have a date with ${Lv().view(st, X.id).first} tonight. Go to sleep now and you stand her up.` : 'You haven\'t been to the gym or practice yet. Skip it and you wake up with a little more energy.', buttons: [{ label: 'NOT YET', value: false }, { label: 'SLEEP', value: true, cls: 'gold' }] }).then(ok => { if (ok) go(); });
     else go();
   }
 
