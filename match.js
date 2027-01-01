@@ -1090,6 +1090,7 @@
     var gd = clamp((g(H.a, 'dunk') - 60) / 35, 0, 1) * clamp(0.2 + (h - 74) * 0.1, 0.2, 1) + clamp((hyp(H.vx, H.vz) - 5) / 10, 0, 0.12);
     return Math.min(want, gd);
   };
+  function hk171(H) { return clamp((g(H.a, 'dribble') - 50) / 45, 0, 1); }
   MP._drive = function (T, D, H, dt) {
     var m = this, hx = T.s * HX, dr = H.drive; dr.t += dt;
     var dh = dHoop(H, hx), ux = (hx - H.x) / (dh || 1), uz = -H.z / (dh || 1), d0 = m._defOf(H), hsp = hyp(H.vx, H.vz);
@@ -1115,7 +1116,8 @@
       // it back off a man who is still going backwards
       if (dr.end === 'mid' && dr.t > 0.42 && dh < 6.0 && dh > 2.9) {
         var pe = m._shotEV(H, 0), P0 = m._dribP(H);
-        if (!pe.three) {
+        var bt = d0 && hk171(H) > 0.3 && (d0.x - H.x) * ux + (d0.z - H.z) * uz < 0.15 && m._driveLane(H, hx);   // v171 he has gone by him and there is nobody else: that is a layup, not a runner
+        if (!pe.three && !bt) {
           // (a real shot-maker lives with a hand nearer to him than most would)
           if (pe.c < 0.2 + 0.14 * clamp((P0.pullMid - 0.5) / 0.45, 0, 1) && dh < 5.5) { H.drive = null; H.src = 'pullup'; m._shoot(H, pe, 'jumper'); return; }
           var back = d0 ? d0.vx * ux + d0.vz * uz : 0;
@@ -2654,6 +2656,8 @@
     if (!hd.user) {            // a computer player: his legs take it from here (_drive), the handle stays his body through the first step
       H.drive = { t: 0, ai: true, dir: w, end: hd.goEnd || 'rim', mode: hd.goMode || 'full', then: hd.goThen || null, tp: 0.45 + 0.3 * m.R(), xc: 0 }; H.burst = 0.34;
       hd.goMode = hd.goThen = null;
+      // v171 the first step: what he leaves with is his handle (yours has always had its push)
+      var k171 = Math.max(0, 0.5 + 1.5 * Math.min(1, hd.sell || 0) - (H.vx * w[0] + H.vz * w[1])); if (!H.plant) { H.vx += w[0] * k171; H.vz += w[1] * k171; }
       setT(H, clamp(H.x + w[0] * 3, -BASE + 0.4, BASE - 0.4), clamp(H.z + w[1] * 3, -SIDE + 0.4, SIDE - 0.4), 'sprint');
       m._ev('drive', { me: false, team: H.team, who: H.name, end: H.drive.end });
       return;
@@ -2748,6 +2752,7 @@
       if (a.type === 'shoot') { var e0 = m._shotEV(H, 0); m._aiEnd(H); H.src = 'offdrib'; m._shoot(H, e0); return; }
       if (a.type === 'reset') { m._aiEnd(H, 'reset'); return; }
       if (a.type === 'hop') { m._aiHop(H, a.dir); return; }
+      if (a.type === 'pump') { m._aiEnd(H, 'pump'); m._pump(H, { rd: true }); return; }   // v171
       if (a.type === 'go') { hd.goEnd = a.end; hd.goMode = a.mode; hd.goThen = a.then; }
     }
     if (out.down) { if (I.st === 'idle') I.down(clamp(out.x, -0.7, 0.7), clamp(out.y, -0.7, 0.7)); else I.move(out.x, out.y); }
@@ -2786,8 +2791,9 @@
     if (bite) { if (bite.kind !== 'side' || w[0] * bite.dir[0] + w[1] * bite.dir[1] < 0.35) m._wrongFoot(d, H, bite); else bite.on = false; }
     H.drive = null; H.dribT = 1;
     if (live) { hd.push = 1; hd.mv = null; }
+    var hopV = 2.1 + 0.95 * clamp((g(H.a, 'dribble') - 55) / 38, 0, 1);   // v171 the room he gets off it is his handle
     H.act = { type: 'stepb', pose: 'stepback', t: 0, T: side ? 0.4 : 0.44, frame: 0, dir: w, ai: true, how: how || (side ? 'side' : 'step'), want: want || null }; H.burst = 0.25;
-    H.vx = H.vx * 0.3 + w[0] * 2.4; H.vz = H.vz * 0.3 + w[1] * 2.4;          // the push off the front foot
+    H.vx = H.vx * 0.3 + w[0] * hopV; H.vz = H.vz * 0.3 + w[1] * hopV;          // the push off the front foot
     if (d) d.hopSee = m.time + 0.1 + 0.3 * (1 - Math.max(0, m._guard(d).pd)) + (d.biteRec > 0 || (d.bite && d.bite.on) ? 0.14 : 0);   // when his man recognises it
     if (H.ai) H.ai.hops++; else if (H.seqB) H.seqB.moves.push('snatch');
     m._ev('move', { who: H.name, move: side ? 'side' : how === 'snatch' ? 'snatch' : 'step', label: side ? 'SIDE-STEP' : 'STEP-BACK', team: H.team, me: false });
@@ -3257,7 +3263,7 @@
       var man = !onO ? m._manOf(p) : null;
       if (man && m.ball.holder === man && dist(man, p) < 2.8) {
         var ax = p.tx - p.x, az = p.tz - p.z, al = hyp(ax, az), agree = al > 0.05 ? (ax * dx + az * dz) / al : 1;
-        if (agree > -0.2) { var w = 0.55 * clamp((2.8 - dist(man, p)) / 1.2, 0, 1); tx = lerp(tx, p.tx, w); tz = lerp(tz, p.tz, w); if (p.gait === 'sprint') { gait = 'sprint'; cap = 9; } }
+        if (agree > -0.2) { var w = m._feetLate(p, man) * 0.55 * clamp((2.8 - dist(man, p)) / 1.2, 0, 1); tx = lerp(tx, p.tx, w); tz = lerp(tz, p.tz, w); if (p.gait === 'sprint') { gait = 'sprint'; cap = 9; } }
       }
       setT(p, clamp(tx, -BASE + 0.3, BASE - 0.3), clamp(tz, -SIDE + 0.3, SIDE - 0.3), gait);
       p.capV = cap;
@@ -7583,6 +7589,95 @@ var you = H.isMe, a = you ? 'You' : H.name, b = to.isMe ? 'you' : to.name;   // 
       return;
     }
     return pkH.call(m, T, D, H, dt, forced);
+  };
+
+  // ------------------------------------------------------------------ v171 (Shine): WHAT HIS RATINGS FEEL LIKE WHEN YOU GUARD HIM
+  // "if someone has a 93 dribble, it should feel like im guarding someone with a 93 dribble, if someone has a 93 three pointer it should
+  // feel like it, and if they have both i should be terrified". Nothing here knows who is a star: every line is a rating, for everybody.
+  //  the read      how this man has been guarding him: up in him, off him, biting on the fake, getting beaten (HR.DribbleAI decides with it)
+  //  the dime      a scorer on his way in stops when his man is running for the rim: the middie, or the fake of it
+  //  the fake      you go up, or come flying: he goes by you. You stay down: he shoots it if you gave him room, or goes back to work
+  //  your feet     the help your stick gets on the ball comes a beat late against a handle your P DEF can't read
+  //  the make      an open layup goes in; a great shooter's open look is a great shooter's look
+  MP._rd = function (H, d) {
+    var S = H.rds || (H.rds = {}), k = d.id; return S[k] || (S[k] = { press: 0.35, sag: 0, win: 0.5, jumpy: 0.15, t: this.time });
+  };
+  var rdView = MP._aiView;
+  MP._aiView = function (H) {
+    var m = this, V = rdView.call(m, H), d = m._defOf(H); if (!V.d || !d) return V;
+    var r = m._rd(H, d), dt = clamp(m.time - r.t, 0, 0.1), k = 1 - Math.exp(-dt / 0.9); r.t = m.time;
+    if (!H.act && !H.drive) { r.press += (clamp((1.8 - V.d.dist) / 0.6, 0, 1) - r.press) * k; r.sag += (clamp((V.d.dist - 1.9) / 0.6, 0, 1) - r.sag) * k; }
+    V.g = r; return V;
+  };
+  // a beat late: how long his change of direction stays news to your feet
+  MP._feetLate = function (p, H) {
+    var hd = H.hd, dr = H.drive; if (!hd || hd.user) return 1;
+    var since = Math.min(this.time - (hd.crossT || -9), dr ? dr.t : 9), adv = clamp(0.4 + (g(H.a, 'dribble') - g(p.a, 'perD')) / 50, 0, 1);
+    return since > 1 ? 1 : clamp((since - 0.5 * adv) / 0.2, 0, 1);
+  };
+  MP._dime = function (T, H) {
+    var m = this, dr = H.drive, hx = T.s * HX, dh = dHoop(H, hx), d = m._defOf(H);
+    if (!dr || !dr.ai || dr.dm || H.act || dr.up || dr.t < 0.34 || !m._aiCtl(H) || H.g94 || m.shot < 2 || !d || d.stun > 0) return false;
+    if (dr.dmAt == null) dr.dmAt = 3.5 + 2.5 * m.R();
+    if (dh > dr.dmAt || dh < 2.9) return false;
+    var f = unit2(hx - H.x, -H.z), q = (d.x - H.x) * f[0] + (d.z - H.z) * f[1], back = d.vx * f[0] + d.vz * f[1], P = m._dribP(H), r = m._rd(H, d); dr.dm = true;
+    if (hyp(H.vx, H.vz) < 2.2 || back < 0.8 || q < -0.5 || dist(d, H) > 3) return false;       // he has gone by him, or there is nobody running back: he finishes
+    var sk = clamp(0.8 * P.t.mid + 0.4 * (P.t.real || 0) - 0.15, 0, 1), pr = sk * (q > 0.5 ? 0.95 : 0.78) * tm(H, 'pullup', 0.6, 1.3) * (m.street ? 1 : 0.6) * (r.win > 0.7 ? 0.8 : 1);
+    if (m.R() > pr) return false;
+    H.drive = null; H.seqB = null; H.vx *= 0.5; H.vz *= 0.5; H.dime = { t: 0, at: 0.13 + 0.06 * (1 - (P.t.real || 0)) }; var s = settle(H); setT(H, s[0], s[1], 'walk');
+    m._ev('move', { who: H.name, move: 'dime', label: 'STOPS ON A DIME', team: H.team, me: false }); return true;
+  };
+  var dmDrive = MP._drive;
+  MP._drive = function (T, D, H, dt) {
+    var m = this, dr = H.drive, d = dr && m._defOf(H);
+    if (dr && dr.ai && !dr.rdJ && dr.t > 0.6 && d) { dr.rdJ = true; var hx = T.s * HX, r = m._rd(H, d); r.win += ((d.stun > 0 || dHoop(d, hx) > dHoop(H, hx) - 0.1 ? 1 : 0) - r.win) * 0.3; }
+    if (dr && m.phase === 'live' && m.ball.holder === H && m._dime(T, H)) return;
+    dmDrive.call(m, T, D, H, dt);
+  };
+  // going by him: away from where he is, or from where he is falling
+  MP._goBy = function (H, d) {
+    var m = this, T = m.teams[H.team], hd = m._hdlStart(H, false), B = hd.B, x = d ? (d.x + d.vx * 0.25 - H.x) * B.rx + (d.z + d.vz * 0.25 - H.z) * B.rz : 0, s = x > 0.05 ? -1 : x < -0.05 ? 1 : m._dribP(H).fav;
+    if (Math.abs(H.z + B.rz * s * 1.6) > SIDE - 0.6) s = -s;
+    hd.goEnd = 'rim'; hd.goMode = 'full'; H.ai = null; m._hdlCommit(T, H, d, { dir: [s * 0.55, 0.84] }); if (H.drive) { H.drive.dm = m.R() < 0.6; H.drive.rdJ = true; }
+  };
+  var dmHand = MP._handler;
+  MP._handler = function (T, D, H, dt, forced) {
+    var m = this, q = H.dime;
+    if (q && (m.phase !== 'live' || H.act || H.drive || !m._aiCtl(H))) q = H.dime = null;
+    if (!q) return dmHand.call(m, T, D, H, dt, forced);
+    q.t += dt; H.lookAt = { x: T.s * HX, z: 0 }; H.faceLook = true; if (q.t < q.at) return;
+    H.dime = null; var d = m._defOf(H), e = m._shotEV(H, 0), dd = d ? dist(d, H) : 9, vt = d ? (d.vx * (H.x - d.x) + d.vz * (H.z - d.z)) / (dd || 1) : 0, r = d ? m._rd(H, d) : null;
+    H.src = 'pullup';
+    if (d && dd < 2.8 && m.shot > 3 && m.R() < clamp(0.2 + 0.3 * clamp(vt, 0, 2) + 0.5 * r.jumpy + (e.c > 0.25 ? 0.25 : 0), 0, 0.85)) { m._pump(H, { rd: true }); return; }
+    if (e.c < 0.36 || m.shot < 3) { m._shoot(H, e, 'jumper'); return; }
+    if (!m._aiStart(H, true)) H.think = 0.1;
+  };
+  var dmAct = MP._act;
+  MP._act = function (p, dt) {
+    var m = this, A = p.act, d = A && A.type === 'pump' && !A.user && m.ball.holder === p && m.phase === 'live' ? m._defOf(p) : null;
+    if (d && d.isMe && !m.autoMe) {          // you decide for yourself whether you go for it. He is watching
+      var dd = dist(d, p), vt = (d.vx * (p.x - d.x) + d.vz * (p.z - d.z)) / (dd || 1), C = d.act && d.act.type === 'contest', r = m._rd(p, d);
+      if (A.t > 0.08 && dd < 3 && (C || d.y > 0 || vt > 2.3)) A.hb = true;
+      if (A.t >= (A.hb && (C || d.y > 0) ? 0.3 : A.T - dt)) {
+        p.act = null; p.hold = Math.max(p.hold, 0.3); r.jumpy += ((A.hb ? 1 : 0) - r.jumpy) * 0.35; d = m._defOf(p);
+        if (A.hb) { m._goBy(p, d); return; }
+        var e = m._shotEV(p, 0); if (e.d > 2.6 && e.c < 0.3) { p.pumpT = m.time; p.src = p.src || 'offdrib'; m._shoot(p, e, 'jumper'); return; }
+        p.src = null; if (!m._aiStart(p, false)) p.think = 0.1; return;
+      }
+    }
+    return dmAct.call(m, p, dt);
+  };
+  // the make. Added on top of everything else the shot is judged on (r.cb carries it through a late contest)
+  var mkEV = MP._shotEV;
+  MP._shotEV = function (p, cb, kind) {
+    var m = this, r = mkEV.call(m, p, cb, kind), A = p.act && p.act.type === 'shot' ? p.act : null, k = A ? A.kind : kind || (r.d < 1.8 ? 'layup' : 'jumper'), add = 0, c = Math.max(0, r.c);
+    if (k !== 'jumper') {
+      if (r.d < 3) { var fin = clamp((Math.max(g(p.a, 'layup'), p.canDunk ? g(p.a, 'dunk') * 0.95 : 0) - 55) / 38, 0, 1); add = (1 - r.p) * clamp(1 - c / 0.22, 0, 1) * (0.35 + 0.57 * fin); }
+    } else if (r.d > 2.6 && !(p.isMe && !m.autoMe) && !(A && A.postShot)) {
+      var E = clamp((g(p.a, r.three ? 'three' : 'mid') - 78) / 17, 0, 1.1); add = Math.pow(E, 1.2) * (0.03 + 0.07 * clamp(1 - c / 0.4, 0, 1));
+    }
+    if (add > 0) { r.cb = (r.cb || 0) + add; r.p = clamp(r.p + add, 0.04, 0.985); r.ev = r.p * (r.three ? 3 : 2); }
+    return r;
   };
 
   Match.NF = NF; Match.HX = HX; Match.COURT = { HX: HX, BASE: BASE, SIDE: SIDE, R3: R3, C3Z: C3Z, FTD: FTD, LANE_L: LANE_L, LANE_W: LANE_W }; Match.contestLabel = contestLabel;

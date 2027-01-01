@@ -106,6 +106,7 @@
     var park = !!info.park, hands = t.hnd; if (park) t.hnd = Math.max(t.hnd, 0.4 + 0.6 * t.hnd);
     t.ath = clamp(0.55 * t.burst + 0.45 * nrm(at(a, 'dunk'), 50, 95), 0, 1);       // athleticism: quick and above the rim
     t.agi = clamp(0.6 * t.burst + 0.25 * nrm(84 - hIn, 0, 12) + 0.15 * t.hnd, 0, 1);   // agility: quick, low, coordinated
+    t.real = hands;   // v171 what his handle really is, park or not
     var fits = {}, sum = 0, tilt = TYPE_TILT[info.type] || {}, id, top = null, tv = 0, second = null, sv = 0;
     for (id in STYLES) { var f = Math.max(0, STYLES[id].fit(t)) * (tilt[id] || 1); f = f * f * f; fits[id] = f; sum += f; }
     if (sum <= 0) { fits.basic = 1; sum = 1; }
@@ -131,7 +132,7 @@
     P.open = clamp(P.open - 0.22 * t.burst + 0.1 * (1 - t.fin), 0.08, 0.7);         // a quick man needs less of an opening
     // v26 (Shine): his tendencies lean all of that. What he can do stays the ratings' call (the chain cap below still
     // holds, a move he can't do stays out of his bag); what he LIKES to do is his. Nothing here is a rule
-    if (park) { P.chain = Math.max(P.chain, 2.2 + 2 * hands); P.patience = Math.min(P.patience, 0.85); P.maxDrives = Math.max(P.maxDrives, 2); var J = Math.max(t.mid, t.thr); P.step = Math.max(P.step * 1.25, 0.95 * J); P.side = Math.max(P.side, 0.6 * J); P.pullMid = Math.max(P.pullMid * 1.25, 0.9 * t.mid); P.pull3 = Math.max(P.pull3 * 1.2, 0.9 * t.thr); P.go *= 1 - 0.3 * J; }
+    if (park) { P.chain = Math.max(P.chain, 2.2 + 2 * hands); P.patience = Math.min(P.patience, 0.85); P.maxDrives = Math.max(P.maxDrives, 2); var J = Math.max(t.mid, t.thr); P.step = Math.max(P.step * 1.1, 0.65 * J); P.side = Math.max(P.side, 0.5 * J); P.pullMid = Math.max(P.pullMid * 1.25, 0.9 * t.mid); P.pull3 = Math.max(P.pull3 * 1.2, 0.9 * t.thr); }
     if (P.tn) {
       P.chain = Math.min(Math.max(1, P.chain * tm(P, 'chain', 0.42, 1.5)), 1.0 + t.hnd * 7);
       P.counter *= tm(P, 'driveCross', 0.3, 1.7);
@@ -263,7 +264,8 @@
       B.x = B.y = 0; B.q.length = 0; B.n = 0; B.phase = V && V.hot ? 'read' : 'size'; B.went = false; B.moves.length = 0; B.used = {}; B.fail = 0; B.pending = false;
       // (v15, Shine: "they should start it up with a size up usually")
       B.sizeT = (0.6 + 0.7 * R()) * clamp(P.patience, 0.65, 1.2) * (V && V.clock < 8 ? 0.45 : 1); B.wait = 0; B.t = 0; B.k = 1;
-      B.plan = null; B.pi = 0; B.drives = 0; B.last = null;
+      B.plan = null; B.pi = 0; B.drives = 0; B.last = null; B.pumps = 0;
+      B.work = (P.t.real || 0) > 0.3 && R() < 0.2 + 0.35 * (P.t.real || 0);   // v171 left alone, a good handle doesn't always just let it go: sometimes he brings you to him first
       // what he has in mind: one of his combos (a closeout to attack needs no plan)
       var C = P.combos, i, sum = 0, r;
       if (C && C.length && !(V && V.hot) && !(V && V.clock < 7)) {
@@ -303,6 +305,11 @@
       if ((B.last === 'cut' || B.last === 'stop' || B.last === 'snatch') && !late && !gift && next !== 'go') goU -= 0.5;
       // a scorer standing outside his spot attacks to get to it (the drive is for the pull-up, not the rim)
       if (V.shot && V.shot.three && P.midW > 0.25) goU += 0.32 * P.midW * P.pullMid;
+      // v171 (Shine: "if someone has a 93 dribble, it should feel like im guarding someone with a 93 dribble"): how his man has been playing
+      // him (V.g, match.js). Up in him: a real handle goes by. Off him: there is nothing to beat, he shoots it or works for an angle.
+      // And what has been working: a man who keeps getting beaten gets it again
+      var gr = V.g || { press: 0, sag: 0, win: 0.5, jumpy: 0 }, hk = P.t.real == null ? P.t.hnd : P.t.real, up = d && d.dist < 1.75 && d.vy < 0.9 ? 1 : 0;
+      goU += hk * hk * (up * (0.35 + 0.6 * gr.press) + 0.7 * (gr.win - 0.5)) * Math.pow(0.8, B.fail) - 0.25 * gr.sag * (V.shot && V.shot.c < 0.2 ? clamp(zoneAff(V), 0, 1) : 0);
       opts.push(['go', goU + nz(), s]);
       B.dbg = { oS: oS, oO: oO, need: need };
       // 2. rise: he has the space he was working for
@@ -310,16 +317,27 @@
       if (sh) {
         var space = 1 - clamp(sh.c * 3.3 * tm(P, 'contested', 1.35, 0.62), 0, 1.4);   // v26: a tough-shot maker doesn't need as much room
         // (a shooter whose man has just been put off balance has his window: the cross into the pull-up)
-        opts.push(['shoot', za * 1.3 * space + (sh.ev - 0.98) * 0.9 - 0.42 + (late ? 0.3 : 0) + (B.n > 0 && sh.c < 0.12 ? 0.18 : 0) + (d && B.n > 0 && sh.c < 0.3 ? zq * 0.7 * d.off : 0) + ((next === 'shot' || (next === 'mid' && !sh.three)) && sh.c < 0.4 ? 0.35 : 0) + nz()]);
+        opts.push(['shoot', za * 1.3 * space + (sh.ev - 0.98) * 0.9 - 0.42 + (late ? 0.3 : 0) + (B.n > 0 && sh.c < 0.12 ? 0.18 : 0) + (d && B.n > 0 && sh.c < 0.3 ? zq * 0.7 * d.off : 0) + ((next === 'shot' || (next === 'mid' && !sh.three)) && sh.c < 0.4 ? 0.35 : 0) - (B.work && B.n < 1 && !B.drives && !late && !V.hot ? 1.9 : 0) + nz()]);
         // 3. hop for it: back off a man who is close, or to the side of one sliding past
         if (d && d.dist < 1.9 && sh.c >= 0.1 && sh.d > 3.4 && !V.hopped) {
           var back = P.step * zq * (0.4 + (d.vy > 0.5 ? 0.4 : 0) + d.off * 0.4 + (B.n >= 1 ? 0.15 : 0) + (d.dist < 1.2 ? 0.1 : 0)) - 0.2 + (late ? 0.2 : 0);
+          // v171 a step back is the answer to something: he is on his heels, he has been rocked, or he has just had to stop a drive. Against a
+          // man standing up in him it makes no room, so it isn't where he starts
+          var why = clamp(0.3 + (sh.three ? 0.15 * P.t.thr + 0.6 * Math.max(0, P.t.thr - hk) : 0) + clamp(d.vy, 0, 2) * 0.35 + d.off * 0.5 + (d.froze ? 0.3 : 0) + (B.drives > 0 ? 0.5 : 0) + 0.7 * (gr.win - 0.5) - 0.2 * gr.press, 0.1, 1.15);
+          if (!late) back = (back + 0.2) * why - 0.2;
           var sdir = d.vx > 0.5 ? -1 : d.vx < -0.5 ? 1 : d.x > 0 ? -1 : 1, sideU = P.side * zq * (0.55 + Math.min(0.45, Math.abs(d.vx) * 0.25) + d.off * 0.35 + (B.n >= 1 ? 0.15 : 0)) - 0.2 + (late ? 0.2 : 0);
+          if (!late) sideU = (sideU + 0.2) * Math.min(1.1, why + clamp(Math.abs(d.vx) - 0.6, 0, 1.5) * 0.35) - 0.2;
           if (V.wall === sdir) sideU -= 0.3;
           if (next === 'step') back += 0.45; else if (next === 'side') sideU += 0.45;
           if (back > 0.04) opts.push(['hop', back + nz(), [0, -1]]);
           if ((sh.three || sh.d > 5.4) && sideU > 0.04) opts.push(['hop', sideU + nz(), [sdir * 0.82, -0.7]]);
         }
+      }
+      // v171 (Shine: "he stopped on a time and pump faked a middie and i over commited on it and he drove it"): the shot fake, at a man who
+      // respects the shot: running at him, or one who has been leaving his feet
+      if (sh && d && V.g && sh.d > 2.7 && sh.d < 8.4 && d.dist < 2.7 && !late && (B.pumps || 0) < (gr.jumpy > 0.5 ? 2 : 1)) {
+        var run = clamp((-d.vy - 0.6) / 1.8, 0, 1), pu = zq * (0.45 + 0.55 * hk) * (0.12 + 0.75 * run + 0.55 * gr.jumpy + (B.n + B.drives >= 1 ? 0.18 : 0)) - 0.12;
+        if (pu > 0.05) opts.push(['pump', pu + nz()]);
       }
       // 4. another move, if he still has one in him: the one that answers what the defender is doing
       var left = P.chain - B.n, more = left >= 1 ? 1 : left > 0 ? (R() < left ? 1 : 0) : 0, planned = !!(next && GEST[next] && P.mv[next] > 0.04);
@@ -399,6 +417,7 @@
       }
       if (pick[0] === 'shoot') { B.moves.push('shot'); out.act = { type: 'shoot' }; out.down = false; return out; }
       if (pick[0] === 'hop') { B.moves.push(tok); out.act = { type: 'hop', dir: pick[2] }; out.down = false; B.phase = 'gone'; return out; }
+      if (pick[0] === 'pump') { B.moves.push('pump'); B.pumps = (B.pumps || 0) + 1; out.act = { type: 'pump' }; out.down = false; return out; }
       if (pick[0] === 'reset') { out.act = { type: 'reset', n: B.n }; out.down = false; return out; }
       // a move
       var mvId = pick[2]; B.last = mvId; B.moves.push(mvId); B.used[mvId] = 1;
