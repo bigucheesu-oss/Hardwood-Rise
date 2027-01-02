@@ -405,7 +405,7 @@ window.HR = window.HR || {};
   }
   // one tappable row for a roster/leaders list
   // o (v141, the commissioner's PLAYERS list): `box` { v, lab } puts another rating in the box, and his overall goes in the text line;
-  // `from` says where a man without a team is; `mvp` (a row of Sim.mvpBoard) puts his MVP rating under his overall, and what it comes from in the text
+  // `from` says where a man without a team is; `also` [[label, v]] (v172) the ratings the list is filtered by; `mvp` (a row of Sim.mvpBoard) puts his MVP rating under his overall, and what it comes from in the text
   function personRow(p, team, lead, role, o = {}) {
     const x = person(p, team), key = reg({ p, team }), kit = kitOf(team, x.number);
     const dc = isCm() && !x.isMe && !x.raw.hof ? simQ('declineAge', state, x.raw) : null;   // v88 the commissioner sees when everybody's prime ends
@@ -418,6 +418,7 @@ window.HR = window.HR || {};
         ${x.nick ? `<span class="pr-nick ${x.legend ? 'lg' : ''}">“${esc(x.nick)}”</span>` : ''}
         <span class="pr-sub">${lead != null && team ? `<img class="logo xs" src="${logoURL(team)}" alt="">${esc(team.abbr)} · ` : o.from ? esc(o.from) + ' · ' : ''}${esc(sub)}</span>
         <span class="pr-arch t${x.arch.tier || 0}">${tierMark(x.arch)}<span>${esc(x.arch.name)}</span></span>
+        ${o.also && o.also.length ? `<span class="pr-also">${o.also.map(([l, v]) => `<span>${esc(l)} <b style="color:${statColor(v)}">${v}</b></span>`).join('')}</span>` : ''}
         ${role ? `<span class="pr-role r-${esc(role.role)}">${esc(role.label)}</span>` : ''}</span>
       ${M ? `<span class="pr-mvp">${ovrBox(x.ovr)}<span><small>MVP</small><b>${M.v.toFixed(1)}</b></span></span>` : o.box ? ovrBox(o.box.v == null ? '–' : o.box.v, 'rtv', o.box.lab) : ovrBox(x.ovr)}</button>`;
   }
@@ -2465,7 +2466,7 @@ window.HR = window.HR || {};
       roster: ['ROSTER', pgRoster], playbook: ['PLAYBOOK', () => identityCard(myTeam(), identityOf(myTeam()))], coach: ['COACH', () => relCard() + coachCard(myTeam())],
       gm: ['GM OFFICE', () => gmCard(myTeam()) + marketCard(myTeam()), { stage: 'office' }], pay: ['PAYROLL', () => financeCard(myTeam(), true), { stage: 'office' }], history: ['HISTORY', pgTeamHistory] } },
     league: { lab: 'LEAGUE', c: '#7a5cff', pages: {
-      playoffs: ['PLAYOFFS', () => { const V = simQ('playoffView', state); return V ? bracketPages(V) : none('The bracket is set when the season ends.'); }], standings: ['STANDINGS', pgStandings], leaders: ['LEADERS', pgLeaders], stars: ['BEST 25', pgBest],
+      playoffs: ['PLAYOFFS', () => { const V = simQ('playoffView', state); return V ? bracketPages(V) : none('The bracket is set when the season ends.'); }], standings: ['STANDINGS', pgStandings], leaders: ['LEADERS', pgLeaders], stars: ['BEST 25', pgBest], players: ['PLAYERS', cmPlayers],
       moves: ['MOVES', pgMoves], draft: ['DRAFT', pgDraft], history: ['HISTORY', () => HY().history()], records: ['RECORDS', () => HY().records()], hall: ['HALL', pgHall] } },
     city: { lab: 'CITY', c: '#2ea8ff', front: cityFront, tiles: cityTiles },
     tv: { lab: 'TV', c: '#ff8a1f', front: tvFront, tiles: tvTiles, pages: { news: ['NEWS', () => subPages('tv', [['news', 'NEWS', pgNews()], ['desk', 'THE DESK', dynCard()]])] } },
@@ -2473,7 +2474,7 @@ window.HR = window.HR || {};
   };
   // the lanes: which stops, in which order. The bracket leads its lane while there is one
   function LANES() {
-    const L = ['standings', 'leaders', 'stars', FOc() ? 'moves' : '', 'draft', 'history', 'records', 'hall'].filter(Boolean).map(k => 'league:' + k); if (simQ('playoffView', state)) L.unshift('league:playoffs');
+    const L = ['standings', 'leaders', 'stars', isCm() ? '' : 'players', FOc() ? 'moves' : '', 'draft', 'history', 'records', 'hall'].filter(Boolean).map(k => 'league:' + k); if (simQ('playoffView', state)) L.unshift('league:playoffs');
     if (isCm()) return { today: ['today', 'scores', 'add', 'tv', 'settings'], teams: ['teams'], players: ['players'], league: L };
     return { today: ['today', 'today:next', 'city', 'tv', 'tv:news', 'park'], player: ['player', 'ratings', 'badges', 'game', 'stats', 'career', 'deals', 'settings'].map((k, i) => i ? 'player:' + k : k),
       team: ['roster', 'playbook', 'coach', 'gm', 'pay', 'history'].map(k => 'team:' + k), league: L };
@@ -6002,7 +6003,7 @@ window.HR = window.HR || {};
     // v66 commissioner mode
     cmDraft: () => cmDraft(), lotShow: a => lotteryShow(!!a), cmPick: (a, b) => cmPick(b.closest('.cm-draft'), a),
     cmGo: () => goCommish(), cmExit: () => exitCm(), cmSim: a => cmSim(a), cmStop: () => { if (cmRun) cmRun.stop = true; },
-    cmSub: a => { cmSub = a; cmN = 40; cmQ = ''; cmBody(); }, cmPos: a => { cmPos = a; cmN = 40; cmBody(true); }, cmMore: () => { cmN += 60; cmBody(true); },
+    cmSub: a => { cmSub = a; cmN = 40; cmQ = ''; cmBody(); }, cmPos: a => { cmPos = a; cmN = 40; cmBody(true); }, cmMore: () => { cmN += 60; cmBody(true); }, cmFilAdd: a => cmFilAdd(a), cfStep: a => { const [id, d] = a.split(':'); if (cfNew) cfSet(id, cfNew[id] + +d); }, cmFilDel: a => { cmFil.splice(+a, 1); cmN = 40; Snd.play('tick'); cmBody(true); }, cmFilClr: () => { cmFil = []; cmN = 40; cmBody(true); },
     mvpInfo: () => openMvpInfo(), cmQClr: () => { cmQ = ''; cmN = 40; cmBody(true); const i = $('#cm-q', ui); if (i) i.focus(); },
     cmSched: () => cmSchedule(), cmMeet: () => cmMatchups(), cmMfSlot: a => { cmMf.slot = +a ? 1 : 0; cmMfDraw(); }, cmMfPick: a => cmMfPick(a), cmCreate: () => cmCreateAct(), cmSkills: (a, b) => cmSkills(a, b), cmNew: () => cmNewAsk(), cmEdit: a => cmEditor(a),
     exhSlot: a => { if (!exhPick) return; exhPick.slot = a === 'b' ? 'b' : 'a'; renderExh(); },
@@ -6263,7 +6264,7 @@ window.HR = window.HR || {};
   // (its own save; a career in this browser is never touched): sim a night, a week, to the All-Star break, to the
   // playoffs, the whole season or several seasons; the summers (draft, free agency, trades) run by themselves. Tap any
   // player, EDIT, and change anything; the ADD tab makes new players for any team, free agency or the next draft.
-  let cmSub = 'all', cmPos = 'ALL', cmN = 40, cmRun = null, cmBack = 'title', cmWhere = 'fa', cmQ = '', cmSort = 'mvp';
+  let cmSub = 'all', cmPos = 'ALL', cmN = 40, cmRun = null, cmBack = 'title', cmWhere = 'fa', cmQ = '', cmSort = 'mvp', cmFil = [], cmFor = null, cfNew = null;
   const CMS = () => simQ('cmStatus', state) || {};
   const isCm = () => !!(state && state.commish);
   // his places (see PLACES): the sims are at home, TEAMS, PLAYERS and ADD are one page each
@@ -6297,7 +6298,7 @@ window.HR = window.HR || {};
   }
   function enterCm(st) {
     cmBack = state && state.player && !state.commish ? 'hub' : 'title';
-    state = st; setPlace('today'); cmSub = 'all'; cmN = 40; cmPos = 'ALL'; cmQ = ''; cmSort = 'mvp';
+    state = st; setPlace('today'); cmSub = 'all'; cmN = 40; cmPos = 'ALL'; cmQ = ''; cmSort = 'mvp'; cmFil = []; cmFor = 'cm';
     renderCm(true);
   }
   function exitCm() {
@@ -6547,38 +6548,89 @@ window.HR = window.HR || {};
     return v == null || isNaN(+v) ? null : Math.round(+v);
   }
   const cmFold = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  // v172 (Shine: "in career mode let you be able to filter players by attribute and ovr"): the career has this page too
+  // (LEAGUE > PLAYERS), with your own player in the list. A filter is { k: a rating from SORT BY, lo, hi }; a player has to
+  // pass all of them. Filters only hide rows: the number on a row stays his rank in the league.
+  const CF_LO = 25, CF_HI = 99;
+  function cmEverybody(where) {
+    const L = simQ('cmList', state, where) || [], me = !isCm() && (!where || where === 'team') ? simQ('findPlayer', state, 'me') : null;
+    if (me) L.push({ p: me, t: myTeam(), where: 'team' });
+    return L;
+  }
+  const cfText = f => f.lo <= CF_LO ? `${f.hi} or less` : f.hi >= CF_HI ? f.lo + '+' : f.lo === f.hi ? String(f.lo) : f.lo + '-' + f.hi;
+  const cfPass = (p, F) => F.every(f => { const v = cmRate(p, f.k); return v != null && v >= f.lo && v <= f.hi; });
+  const cmWhereNow = () => cmFold(cmQ) ? undefined : cmSub === 'all' ? 'team' : cmSub;
+  function cmFilBar() {
+    return `<div class="cm-fil">${cmFil.map((f, i) => `<span class="cf-chip"><button type="button" data-act="cmFilAdd" data-arg="${i}" aria-label="Change the ${esc(cmSortLab(f.k).full)} filter">${esc(cmSortLab(f.k).full)} <b>${cfText(f)}</b></button><button type="button" class="cf-x" data-act="cmFilDel" data-arg="${i}" aria-label="Remove the ${esc(cmSortLab(f.k).full)} filter">✕</button></span>`).join('')}
+      <button type="button" class="btn sm cf-add" data-act="cmFilAdd">+ FILTER${cmFil.length ? '' : ' BY RATING'}</button>${cmFil.length > 1 ? '<button type="button" class="btn sm cf-add" data-act="cmFilClr">CLEAR</button>' : ''}</div>`;
+  }
+  const cmRateKeys = () => { const G = AGROUPS(); return [[null, ['ovr']]].concat(Object.keys(G).map(g => [g, G[g]]), [['Physical and mental', CM_MORE.map(x => x[0])]]); };
+  // make a filter, or change one: pick a rating, set the lowest and the highest number. The button counts who is left
+  async function cmFilAdd(at) {
+    const i = at === undefined || at === '' ? -1 : +at, was = cmFil[i], used = cmFil.map(f => f.k), keys = cmRateKeys(), all = [].concat(...keys.map(x => x[1]));
+    const k0 = was ? was.k : !used.includes(cmSort) && all.includes(cmSort) ? cmSort : all.find(k => !used.includes(k)) || 'ovr';
+    cfNew = { k: k0, lo: was ? was.lo : 80, hi: was ? was.hi : CF_HI, i, vals: null };
+    const opt = k => `<option value="${k}" ${k === k0 ? 'selected' : ''} ${k !== k0 && used.includes(k) ? 'disabled' : ''}>${esc(cmSortLab(k).full)}</option>`;
+    const row = (id, lab) => `<div class="cf-row"><div class="cf-top"><span>${lab}</span><button type="button" class="btn sm" data-act="cfStep" data-arg="${id}:-1" aria-label="${lab}, one less">−</button><b id="cf-${id}-v"></b><button type="button" class="btn sm" data-act="cfStep" data-arg="${id}:1" aria-label="${lab}, one more">+</button></div>
+      <input type="range" id="cf-${id}" min="${CF_LO}" max="${CF_HI}" step="1" value="${cfNew[id]}" aria-label="${lab}"></div>`;
+    const done = modal({ title: was ? 'CHANGE FILTER' : 'FILTER PLAYERS', cls: 'cf', buttons: [{ label: 'CANCEL', value: null }, { label: 'SHOW', value: true, cls: 'gold' }],
+      html: `<label class="cm-sort"><small>RATING</small><select id="cf-k">${keys.map(([g, K]) => g ? `<optgroup label="${esc(g)}">${K.map(opt).join('')}</optgroup>` : K.map(opt).join('')).join('')}</select></label>${row('lo', 'At least')}${row('hi', 'At most')}` });
+    cfDraw();
+    const ok = await done, f = cfNew; cfNew = null; if (!ok || !f) return;
+    const F = { k: f.k, lo: f.lo, hi: f.hi }; if (i >= 0) cmFil[i] = F; else cmFil.push(F);
+    cmN = 40; cmBody(true);
+  }
+  function cfSet(id, v) {
+    if (!cfNew) return; v = clamp(Math.round(+v), CF_LO, CF_HI); cfNew[id] = v;
+    if (cfNew.lo > cfNew.hi) cfNew[id === 'lo' ? 'hi' : 'lo'] = v;   // one pushes the other
+    cfDraw();
+  }
+  function cfDraw() {
+    const M = $('.modal.cf', app), f = cfNew; if (!M || !f) return;
+    if (!f.vals) {   // who the rest of the page leaves, and his number: read once for each rating
+      const rest = cmFil.filter((x, i) => i !== f.i), w = cmFold(cmQ).split(' ').filter(Boolean);
+      f.vals = cmEverybody(cmWhereNow()).filter(x => (cmPos === 'ALL' || x.p.pos === cmPos) && cmNamed(x.p, w) && cfPass(x.p, rest)).map(x => cmRate(x.p, f.k));
+    }
+    ['lo', 'hi'].forEach(id => { $('#cf-' + id, M).value = f[id]; $(`#cf-${id}-v`, M).textContent = f[id]; });
+    const n = f.vals.filter(v => v != null && v >= f.lo && v <= f.hi).length; $('[data-mi="1"]', M).textContent = `SHOW ${n} PLAYER${n === 1 ? '' : 'S'}`;
+  }
+  const cmNamed = (p, w) => { if (!w.length) return true; const n = ' ' + cmFold(p.name) + ' ' + cmFold(p.nickname); return w.every(t => n.includes(' ' + t)); };
   function cmRanked(where) {
     const M = {}; if (cmSort === 'mvp') (simQ('mvpBoard', state) || []).forEach(r => { M[r.id] = r; });   // nobody without a team is in the race: his row shows his overall
-    const L = (simQ('cmList', state, where) || []).filter(x => cmPos === 'ALL' || x.p.pos === cmPos).map(x => cmSort === 'mvp' ? { ...x, mvp: M[x.p.id], v: M[x.p.id] ? M[x.p.id].v : null } : { ...x, v: cmRate(x.p, cmSort) });
+    const L = cmEverybody(where).filter(x => cmPos === 'ALL' || x.p.pos === cmPos).map(x => cmSort === 'mvp' ? { ...x, mvp: M[x.p.id], v: M[x.p.id] ? M[x.p.id].v : null } : { ...x, v: cmRate(x.p, cmSort) });
     const n = v => v == null ? -1 : v;
     return L.sort((a, b) => n(b.v) - n(a.v) || ovrOf(b.p) - ovrOf(a.p));
   }
   function cmPlayers() {
-    const S = CMS(), q = cmFold(cmQ), on = k => !q && cmSub === k ? 'on' : '', opt = ([k, lab]) => `<option value="${k}" ${cmSort === k ? 'selected' : ''}>${esc(lab)}</option>`, G = AGROUPS();
-    const sub = `<div class="subtabs snav"><button class="btn sm ${on('all')}" data-act="cmSub" data-arg="all">LEAGUE</button><button class="btn sm ${on('fa')}" data-act="cmSub" data-arg="fa">FREE AGENTS${S.fa ? ' · ' + S.fa : ''}</button><button class="btn sm ${on('draft')}" data-act="cmSub" data-arg="draft">DRAFT${S.adds ? ' · ' + S.adds : ''}</button></div>`;
+    const cm = isCm(), who = cm ? 'cm' : 'me'; if (cmFor !== who) { cmFor = who; cmSub = 'all'; cmPos = 'ALL'; cmN = 40; cmQ = ''; cmSort = cm ? 'mvp' : 'ovr'; cmFil = []; }   // the career and the commissioner's league each start clean
+    const S = cm ? CMS() : { fa: ((state.fo && state.fo.pool) || []).length }; if (!cm && !S.fa) cmSub = 'all';   // a career has free agents in the summer, and no list for them the rest of the year
+    const q = cmFold(cmQ), on = k => !q && cmSub === k ? 'on' : '', opt = ([k, lab]) => `<option value="${k}" ${cmSort === k ? 'selected' : ''}>${esc(lab)}</option>`, G = AGROUPS();
+    const sub = !cm && !S.fa ? '' : `<div class="subtabs snav"><button class="btn sm ${on('all')}" data-act="cmSub" data-arg="all">LEAGUE</button><button class="btn sm ${on('fa')}" data-act="cmSub" data-arg="fa">FREE AGENTS${S.fa ? ' · ' + S.fa : ''}</button>${cm ? `<button class="btn sm ${on('draft')}" data-act="cmSub" data-arg="draft">DRAFT${S.adds ? ' · ' + S.adds : ''}</button>` : ''}</div>`;
     const find = `<div class="cm-find"><label class="cm-q ${cmQ ? 'has' : ''}"><i class="tw-mag"></i><input id="cm-q" type="search" maxlength="30" placeholder="Search any player" aria-label="Search any player" value="${esc(cmQ)}" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="cm-qx" data-act="cmQClr" aria-label="Clear the search">✕</button></label>
       <label class="cm-sort"><small>SORT BY</small><select id="cm-sort">${CM_TOP.map(opt).join('')}${Object.keys(G).map(g => `<optgroup label="${esc(g)}">${G[g].map(k => opt([k, ALAB(k)])).join('')}</optgroup>`).join('')}<optgroup label="Physical and mental">${CM_MORE.map(opt).join('')}</optgroup></select></label></div>`;
     const posBar = `<div class="cm-pos">${['ALL', 'PG', 'SG', 'SF', 'PF', 'C'].map(p => `<button class="btn sm ${cmPos === p ? 'on' : ''}" data-act="cmPos" data-arg="${p}">${p}</button>`).join('')}</div>`;
-    return `${sub}${find}${posBar}<div id="cm-plist">${cmPlayerList()}</div>`;
+    return `${sub}${find}${posBar}${cmFilBar()}<div id="cm-plist">${cmPlayerList()}</div>`;
   }
   function cmPlayerList() {
     const q = cmFold(cmQ), lab = cmSortLab(cmSort), box = v => cmSort === 'ovr' || cmSort === 'mvp' ? null : { v, lab: lab.box };
-    let L = cmRanked(q ? undefined : cmSub === 'all' ? 'team' : cmSub), rank = 0;
+    let L = cmRanked(cmWhereNow()), rank = 0; const cm = isCm(), also = cmFil.map(f => f.k).filter(k => k !== 'ovr' && k !== cmSort);   // the row shows what it was filtered by
     L.forEach(x => { if (x.where === 'team') x.rank = ++rank; });
-    if (q) { const w = q.split(' '); L = L.filter(x => { const n = ' ' + cmFold(x.p.name) + ' ' + cmFold(x.p.nickname); return w.every(t => n.includes(' ' + t)); }); }
-    const rows = L.slice(0, cmN).map((x, i) => personRow(x.p, x.t, x.where === 'team' ? x.rank : q || cmSort === 'ovr' || cmSort === 'mvp' ? undefined : i + 1, null, { box: box(x.v), mvp: x.mvp, from: q ? { fa: 'Free agent', draft: 'Next draft' }[x.where] : '' })).join('');
-    const empty = q ? `No ${cmPos === 'ALL' ? 'player' : cmPos} called “${esc(cmQ.trim())}”.`
-      : cmSub === 'fa' ? 'No free agents right now. Release anyone to free agency from his card (EDIT), or make one in the ADD tab. Teams bid on free agents every summer.'
+    if (q) { const w = q.split(' '); L = L.filter(x => cmNamed(x.p, w)); }
+    if (cmFil.length) L = L.filter(x => cfPass(x.p, cmFil));
+    const rows = L.slice(0, cmN).map((x, i) => personRow(x.p, x.t, x.where === 'team' ? x.rank : q || cmSort === 'ovr' || cmSort === 'mvp' ? undefined : i + 1, null, { box: box(x.v), mvp: x.mvp, also: also.map(k => [cmSortLab(k).box, cmRate(x.p, k)]), from: q ? { fa: 'Free agent', draft: 'Next draft' }[x.where] : '' })).join('');
+    const empty = cmFil.length ? `No ${cmPos === 'ALL' ? 'player' : cmPos} ${q ? `called “${esc(cmQ.trim())}” ` : ''}fits ${cmFil.length > 1 ? 'all of these filters' : 'this filter'}.` : q ? `No ${cmPos === 'ALL' ? 'player' : cmPos} called “${esc(cmQ.trim())}”.`
+      : cmSub === 'fa' && !cm ? 'No free agents right now.' : cmSub === 'fa' ? 'No free agents right now. Release anyone to free agency from his card (EDIT), or make one in the ADD tab. Teams bid on free agents every summer.'
       : cmSub === 'draft' ? 'No prospects of yours yet. Make one in the ADD tab: he joins the generated class at the next draft and a team picks him.' : 'Nobody here.';
     const note = q ? '' : cmSub === 'draft' && L.length ? '<p class="dim sm center">These prospects join the generated class at the next draft (after the playoffs). Anyone not picked becomes a free agent.</p>'
-      : cmSub === 'fa' && L.length ? '<p class="dim sm center">AI teams sign free agents in the summer. To sign one now, open his card, EDIT and pick a team.</p>' : '';
-    const title = `${q ? `${L.length} FOUND · ` : cmSort === 'mvp' ? 'BEST PLAYERS · ' : ''}${esc(lab.full.toUpperCase())}${q || cmSort !== 'mvp' ? ', HIGH TO LOW' : ''}`;
-    const head = !L.length || (!q && cmSort === 'ovr') || (cmSort === 'mvp' && !L.some(x => x.mvp)) ? '' : cmSort === 'mvp' ? mvpHead(title) : `<div class="sec">${title}</div>`;
+      : cmSub === 'fa' && L.length && cm ? '<p class="dim sm center">AI teams sign free agents in the summer. To sign one now, open his card, EDIT and pick a team.</p>' : '';
+    const title = `${q || cmFil.length ? `${L.length} FOUND · ` : cmSort === 'mvp' ? 'BEST PLAYERS · ' : ''}${esc(lab.full.toUpperCase())}${q || cmFil.length || cmSort !== 'mvp' ? ', HIGH TO LOW' : ''}`;
+    const head = !L.length || (!q && !cmFil.length && cmSort === 'ovr') || (cmSort === 'mvp' && !L.some(x => x.mvp)) ? '' : cmSort === 'mvp' ? mvpHead(title) : `<div class="sec">${title}</div>`;
     return `${note}${head}<div class="plist tight">${rows || `<div class="card dim center">${empty}</div>`}</div>
       ${L.length > cmN ? `<button class="btn wide" data-act="cmMore">SHOW MORE · ${L.length - cmN}</button>` : ''}`;
   }
   // typing only redraws the list, so the keyboard stays up
   document.addEventListener('input', e => {
+    if (e.target && /^cf-(lo|hi)$/.test(e.target.id)) { cfSet(e.target.id.slice(3), e.target.value); return; }
     if (!e.target || e.target.id !== 'cm-q') return;
     if (!cmFold(cmQ) && cmPos !== 'ALL') { cmPos = 'ALL'; $$('.cm-pos .btn', ui).forEach(b => b.classList.toggle('on', b.dataset.arg === 'ALL')); }   // a new search looks at every position
     cmQ = e.target.value; cmN = 40;
@@ -6587,6 +6639,7 @@ window.HR = window.HR || {};
     $('#cm-plist', ui).innerHTML = cmPlayerList();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'cm-q') e.target.blur(); });
+  document.addEventListener('change', e => { if (e.target && e.target.id === 'cf-k' && cfNew) { cfNew.k = e.target.value; cfNew.vals = null; cfDraw(); Snd.play('tick'); } });
   document.addEventListener('change', e => { if (e.target && e.target.id === 'cm-sort') { cmSort = e.target.value; cmN = 40; $('#cm-plist', ui).innerHTML = cmPlayerList(); Snd.play('tick'); } });
   function cmSkills(view, button) {
     const box = button.closest('.cm-skills');

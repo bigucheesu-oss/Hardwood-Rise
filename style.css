@@ -3789,6 +3789,21 @@ body.mode-game.tp-on { --stage-h: 100%; }
 .cm-sort small { flex: none; font: 600 13px var(--bd); }
 .cm-sort select { padding-right: 32px; color: var(--gold); background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%); background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 .cm-sort option, .cm-sort optgroup { color: var(--ink); background: var(--deep); }
+/* v172 filters: a chip for each one under the positions, and the box that makes them */
+.cm-fil { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 14px; }
+.cf-chip { display: inline-flex; max-width: 100%; background: var(--teal); color: var(--night); border: 2px solid var(--deep); }
+.cf-chip button { min-height: 40px; padding: 0 2px 0 10px; border: 0; background: none; color: inherit; font: 600 15px/1.1 var(--bd); text-align: left; cursor: pointer; }
+.cf-chip b { font-weight: 800; white-space: nowrap; }
+.cf-chip .cf-x { flex: none; width: 38px; padding: 0; text-align: center; font: 700 14px/1 Arial, sans-serif; }
+.btn.cf-add { flex: 1 0 auto; }
+.cf-row { margin-top: 16px; }
+.cf-top { display: flex; align-items: center; gap: 8px; font: 600 16px var(--bd); }
+.cf-top span { flex: 1; }
+.cf-top b { width: 40px; text-align: center; font: 16px var(--hd); color: var(--gold); }
+.cf-top .btn { width: 44px; padding: 0; font-size: 14px; }
+.cf-row input[type=range] { width: 100%; height: 36px; margin: 6px 0 0; accent-color: var(--gold); }
+.modal.cf .m-btns { margin-top: 10px; }
+.pr-also { display: flex; flex-wrap: wrap; gap: 2px 10px; font: 600 13px/1.2 var(--bd); color: var(--dim); }
 .ovrb.rtv { width: 50px; }
 .pr-mvp { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 56px; }
 .pr-mvp > span { display: flex; align-items: baseline; gap: 4px; }
